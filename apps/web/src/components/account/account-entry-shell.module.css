@@ -40,7 +40,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: 55% center;
 }
 .shell[data-approved-entry] .hero {
   position: relative;
@@ -64,6 +64,7 @@
   z-index: -1;
   inset: 0;
   pointer-events: none;
+  background: linear-gradient(104deg, #10212bcc, #12263125 77%, transparent);
 }
 .heroContent {
   position: relative;
@@ -126,13 +127,13 @@
   min-height: 0;
   max-height: none;
   padding: clamp(1.4rem, 2.4vw, 3.25rem) !important;
-  border: 8px solid #16231f !important;
+  border: 8px solid #20353e !important;
   border-radius: 0;
-  color: #242a27;
-  background: radial-gradient(ellipse at 50% 38%, #eee0bf, #decca8 75%, #c5ae83) !important;
+  color: #233640;
+  background: radial-gradient(ellipse at 50% 38%, #edf2f2, #d5e1e5 75%, #bbcbd2) !important;
   box-shadow:
     inset 0 0 0 2px #b29357,
-    inset 0 0 28px #5b391b40,
+    inset 0 0 28px #33495430,
     0 0 0 1px #d1ae69,
     0 5px 25px #03090899;
 }

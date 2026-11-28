@@ -47,9 +47,10 @@ export function ManualIndexDirectory({ entries }: { entries: readonly ManualInde
       <header className={styles.header}>
         <div className={styles.headerScenery} aria-hidden="true">
           <AurevaneImage
-            assetId="environment.archive.interior"
+            assetId="environment.adventure.arcane-horizon"
             className={styles.headerSceneryImage}
             sizes="(max-width: 768px) 100vw, 74rem"
+            loading="eager"
           />
           <span className={styles.headerVeil} />
         </div>

@@ -66,10 +66,6 @@
     border-inline: 1px solid var(--av-border-strong);
   }
 
-  [data-public-concept='true'] > :first-child {
-    inset-block-start: 4rem !important;
-  }
-
   [data-public-concept='true'] > main {
     width: 100% !important;
     max-width: 100rem !important;

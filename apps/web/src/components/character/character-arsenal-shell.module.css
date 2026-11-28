@@ -19,7 +19,7 @@
   border-radius: 0;
   background:
     linear-gradient(#192a291f, #192a2925),
-    url('/media/art/concept-ui/world-v01.webp') center / cover;
+    var(--av-expedition-expanse) center / cover;
   box-shadow: none;
   color: #333a33;
 }

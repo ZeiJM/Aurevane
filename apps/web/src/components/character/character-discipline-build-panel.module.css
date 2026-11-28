@@ -225,7 +225,7 @@
   color: #f3e9d6;
   background:
     linear-gradient(90deg, rgba(7, 23, 34, 0.98), rgba(9, 37, 51, 0.82)),
-    url('/media/art/concept-ui/world-v01.webp') center 48% / cover;
+    var(--av-expedition-expanse) center 48% / cover;
 }
 
 .currentDiscipline[data-locked='true'] {
@@ -661,7 +661,7 @@
     inset 0 0 0 2px #82edd7;
   background:
     linear-gradient(90deg, rgba(16, 66, 66, 0.98), rgba(12, 53, 62, 0.94)),
-    url('/media/art/concept-ui/world-v01.webp') center 48% / cover;
+    var(--av-expedition-expanse) center 48% / cover;
 }
 .currentDiscipline:focus-visible,
 .disciplineCard:focus-visible,

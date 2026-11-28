@@ -6,9 +6,15 @@ interface AurevaneImageProps {
   assetId: ImageAssetId
   className?: string
   sizes?: string
+  loading?: 'eager' | 'lazy'
 }
 
-export function AurevaneImage({ assetId, className, sizes = '100vw' }: AurevaneImageProps) {
+export function AurevaneImage({
+  assetId,
+  className,
+  sizes = '100vw',
+  loading,
+}: AurevaneImageProps) {
   const asset = getImageAsset(assetId)
 
   if (asset.status !== 'approved' || !asset.src || !asset.width || !asset.height) {
@@ -38,6 +44,7 @@ export function AurevaneImage({ assetId, className, sizes = '100vw' }: AurevaneI
       width={asset.width}
       height={asset.height}
       sizes={sizes}
+      loading={loading}
       className={className}
       unoptimized={asset.src.startsWith('data:') || asset.src.toLowerCase().endsWith('.gif')}
     />

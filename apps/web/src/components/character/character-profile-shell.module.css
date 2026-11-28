@@ -11,22 +11,30 @@
   min-height: 0;
   gap: 0.75rem;
   padding: 1rem;
-  background:
-    linear-gradient(#18242325, #18242325),
-    url('/media/art/adventure/haven-v01.webp') center / cover;
+  background: none;
 }
 .pageHeading {
   position: relative;
   z-index: 1;
-  color: #f1e5cd;
-  text-shadow: 0 2px 8px #000;
+  display: grid;
+  min-width: 0;
+  min-height: clamp(4.2rem, 10vh, 6rem);
+  align-content: center;
+  gap: 0.2rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #a48b606f;
+  color: #f3eee0;
+  text-shadow: 0 1px 6px #0d1921;
+  background:
+    linear-gradient(90deg, #122732f5, #12273225 88%),
+    var(--av-expedition-horizon) center 54% / cover;
 }
 .pageHeading h1 {
   margin: 0;
   font: 500 2.5rem var(--av-font-display);
 }
 .pageHeading p {
-  margin: 0.3rem 0;
+  margin: 0;
   font-size: 1rem;
 }
 .profile {
@@ -63,10 +71,10 @@
   padding: 0.3rem 0.75rem;
   border: 1px solid #a58a53;
   border-radius: 0.25rem 0.9rem;
-  background: linear-gradient(135deg, #f7efdd, #e6d9bd 65%, #d5c29d);
+  background: linear-gradient(135deg, #edf3f2, #cedde2);
   box-shadow:
-    inset 0 0 0 2px #fff4d855,
-    0 1px 3px #65533120;
+    inset 0 0 0 2px #f7faf766,
+    0 1px 3px #3a545126;
 }
 .identityTag[data-profile-tag='secondary'] {
   --tag-color: #3e5970;
@@ -135,5 +143,49 @@
   }
   .identityTags {
     padding-bottom: 0.4rem;
+  }
+}
+
+.mobilePortrait {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .pageHeading {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    grid-template-rows: repeat(2, auto);
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.55rem;
+  }
+
+  .mobilePortrait {
+    display: block;
+    width: 5rem;
+    height: 5rem;
+    grid-row: 1 / 3;
+    overflow: hidden;
+    border: 1px solid #b9a37b;
+  }
+
+  .mobilePortrait img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pageHeading h1,
+  .pageHeading p {
+    grid-column: 2;
+  }
+
+  .pageHeading h1 {
+    font-size: 1.75rem;
+  }
+
+  .pageHeading p {
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
   }
 }

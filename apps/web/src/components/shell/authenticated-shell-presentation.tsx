@@ -3,7 +3,6 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { PvpBattleKeyInputAssist } from '@/components/battle/pvp-battle-key-input-assist'
-import { getImageAsset } from '@/media/registry'
 
 import { AccountMenu } from './account-menu'
 import { SiteHeader } from './site-header'
@@ -11,9 +10,6 @@ import { GameRail, type GameRailProps } from './game-rail'
 import { MobileShellInsets } from './mobile-shell-insets'
 import { OnlinePresenceHeartbeat, OnlinePresenceLink } from './online-presence-link'
 import styles from './authenticated-game-shell.module.css'
-
-const worldBackdrop = getImageAsset('ui.foundation.vista')
-const mobileWorldBackdrop = getImageAsset('ui.foundation.vista-mobile')
 
 export interface AuthenticatedShellPresentationProps extends GameRailProps {
   children: ReactNode
@@ -44,18 +40,6 @@ export function AuthenticatedShellPresentation({
 }: AuthenticatedShellPresentationProps) {
   return (
     <div className={styles.worldFrame}>
-      <picture className={styles.worldBackdrop}>
-        <source media="(max-width: 760px)" srcSet={mobileWorldBackdrop.src} />
-        {/* Registry-owned compressed artwork uses picture for a deliberate mobile crop. */}
-        <img
-          src={worldBackdrop.src}
-          width={worldBackdrop.width}
-          height={worldBackdrop.height}
-          alt=""
-          decoding="async"
-          fetchPriority="low"
-        />
-      </picture>
       <div
         className={styles.shell}
         data-testid="authenticated-shell"

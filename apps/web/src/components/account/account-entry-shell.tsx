@@ -39,7 +39,7 @@ export function AccountEntryShell({
 
       <main className={styles.main} id="account-main">
         <div className={styles.scene} aria-hidden="true">
-          <AurevaneImage assetId="environment.entry.gateway" />
+          <AurevaneImage assetId="environment.adventure.arcane-horizon" loading="eager" />
         </div>
         <section className={styles.hero} aria-labelledby="aurevane-title">
           <div className={styles.heroMedia} aria-hidden="true" />

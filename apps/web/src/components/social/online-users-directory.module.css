@@ -9,7 +9,7 @@
   border: 1px solid #9a8359;
   background:
     linear-gradient(90deg, #06101ae8, #06101a77 65%, #06101ac9),
-    url('/media/art/concept-ui/world-v01.webp') center 42% / cover;
+    var(--av-expedition-expanse) center 42% / cover;
 }
 .headingCopy {
   min-width: 0;

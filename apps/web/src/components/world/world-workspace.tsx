@@ -773,7 +773,10 @@ export function WorldWorkspace({
       <header
         className={styles.header}
         style={{
-          backgroundImage: `linear-gradient(90deg, #071c24 30%, #071c2480), url("/media/art/world/${region?.art ?? 'verdant-expanse'}-v02.webp")`,
+          backgroundImage:
+            mode === 'local' && region
+              ? `linear-gradient(90deg, #071c24 30%, #071c2480), url("/media/art/world/${region.art}-v02.webp")`
+              : 'linear-gradient(90deg, #071c24 30%, #071c2480), var(--av-expedition-expanse)',
         }}
       >
         <div>

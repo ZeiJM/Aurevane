@@ -27,7 +27,7 @@ export function OfflineTrainingShell({
       <section className={styles.sheet} data-training-sheet="true">
         <section className={styles.hero} data-training-scene="true">
           <AurevaneImage
-            assetId="environment.passive-training.cloister"
+            assetId="environment.adventure.arcane-expanse"
             className={styles.heroMedia}
             sizes="(max-width: 760px) 100vw, 72vw"
           />

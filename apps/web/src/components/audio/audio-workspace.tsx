@@ -21,7 +21,7 @@ export function AudioWorkspace() {
         <h2 id="audio-now-playing">Now playing</h2>
         <div className={styles.track}>
           <AurevaneImage
-            assetId="environment.adventure.threshold"
+            assetId="environment.adventure.arcane-expanse"
             className={styles.art}
             sizes="10rem"
           />

@@ -196,7 +196,7 @@ export function CharacterSelectShell({
   return (
     <div className={styles.shell} data-character-select-page="true" data-character-concept="roster">
       <div className={styles.world} aria-hidden="true">
-        <AurevaneImage assetId="environment.entry.roster-gallery" />
+        <AurevaneImage assetId="environment.adventure.arcane-expanse" loading="eager" />
       </div>
       <a className="skip-link" href="#roster-main">
         Skip to character selection

@@ -169,7 +169,7 @@ try {
       `${mode} terrace should span 86% of the battlefield, got ${geometry.widthRatio}`,
     )
     assert.ok(geometry.frontWidth > geometry.backWidth)
-    assert.match(geometry.background, /citadel-terrace-anime-v01\.webp/)
+    assert.match(geometry.background, /arcane-lake-terrace-v01\.webp/)
     assert.equal(geometry.allCentersTargetTheirTile, true)
     assert.equal(await board.locator('[data-terrain-elevated="true"]').count(), 6)
     const relief = await board.evaluate((element) => {

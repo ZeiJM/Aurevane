@@ -19,6 +19,7 @@ import { Surface } from '@aurevane/ui'
 import { CharacterAttributeAllocationPanel } from '@/components/character/character-attribute-allocation-panel'
 import { CharacterRailSynchronizedLayout } from '@/components/character/character-rail-synchronized-layout'
 import { CharacterProfileDetails } from '@/components/character/character-profile-details'
+import { CharacterPortraitImage } from '@/components/character/character-portrait-image'
 import type { EquipmentStatBonus } from '@/lib/items/equipment-stat-presentation'
 import { type SupernaturalChoiceOption } from '@/components/character/character-supernatural-choice-controls'
 import { getStarterPortraitImageAssetId } from '@/media/character'
@@ -160,6 +161,14 @@ export function CharacterProfileShell({
       data-composition="correction"
     >
       <header className={styles.pageHeading}>
+        <div className={styles.mobilePortrait}>
+          <CharacterPortraitImage
+            imageUrl={liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef)}
+            fallbackAssetId={getStarterPortraitImageAssetId(profile.identity.portraitRef)}
+            sizes="(max-width: 760px) 80px, 1px"
+            alt={profile.identity.name + ' portrait'}
+          />
+        </div>
         <h1>Profile</h1>
         <p>Your journey, your choices, your story.</p>
       </header>

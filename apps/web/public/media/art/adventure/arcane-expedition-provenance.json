@@ -1,0 +1,67 @@
+{
+  "requestId": "ART-UI-EXPEDITION-20261128",
+  "status": "owner-review-candidate",
+  "authorization": "Owner requested open magical spaces and implementation for review.",
+  "assets": [
+    {
+      "brief": "A fractured stone ring beyond wide tidal flats, with narrow pale-blue magical currents.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-bd461e21-1fbb-4d74-82fe-f72f67042fb8.png",
+        "sha256": "e4712d664f457a74e0852523297f4568578178d65515a88b54e6f2c6b8c15e89",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/arcane-horizon-v01.webp",
+          "width": 1600,
+          "height": 533,
+          "bytes": 141814,
+          "sha256": "95dcc9af8dd69908702ff8445b0ca7bb5a6400adda17560655c3445d581b513b"
+        }
+      ]
+    },
+    {
+      "brief": "An unbuilt highland expanse, windswept trails and a bright basin of aether.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-3b757ee5-d293-47e0-87dc-e8685eb58c97.png",
+        "sha256": "8d3765ab439e198c2d5394212fcfddd3cc90e9dbc0ca9331cb96e11a31fbff95",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/arcane-expanse-v01.webp",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 485322,
+          "sha256": "9159997ec105d20aa297bdb9ad7662cc3c05395dcd7900351c106fd87becf148"
+        }
+      ]
+    },
+    {
+      "brief": "A clear stone playing field at the shore of a magical lake, with the spectacle beyond the play surface.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-34c82e7a-73bb-479b-bf89-236236e376f3.png",
+        "sha256": "2b330d952608adbdd530b341975a43827a1df6e3bf56ed5abdedd681e88936d2",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/arcane-lake-terrace-v01.webp",
+          "width": 1600,
+          "height": 900,
+          "bytes": 186562,
+          "sha256": "481e3b6b0b5bd8a3ec5906c51ac9d371940d2cf638acebea5990091586e3dae7"
+        }
+      ]
+    }
+  ]
+}
