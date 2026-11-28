@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
 
 import {
   chatApi,
@@ -62,11 +63,13 @@ export function ChatPanel({
   selfName,
   lockedChannel,
   active = true,
+  docked = false,
 }: {
   selfName: string
   /** Lobby chat pins the panel to one channel and hides the switcher. */
   lockedChannel?: ChannelId
   active?: boolean
+  docked?: boolean
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
   const [channel, setChannel] = useState<ChannelId>(lockedChannel ?? 'world')
@@ -293,9 +296,11 @@ export function ChatPanel({
 
   const unread = inbox?.unreadTotal ?? 0
   const inviteCount = inbox?.groupInvites.length ?? 0
+  const title =
+    view === 'chat' ? channelTitle(channel, inbox) : view === 'friends' ? 'Friends' : 'Settings'
 
   return (
-    <div className={styles.panel} data-chat-panel>
+    <div className={styles.panel} data-chat-panel data-chat-layout={docked ? 'docked' : undefined}>
       <div className={styles.bar}>
         {lockedChannel ? (
           <strong className={styles.switcher}>{channelTitle(channel, inbox)}</strong>
@@ -307,12 +312,9 @@ export function ChatPanel({
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {view === 'chat'
-              ? channelTitle(channel, inbox)
-              : view === 'friends'
-                ? 'Friends'
-                : 'Settings'}
-            <span aria-hidden="true">▾</span>
+            {docked ? <InterfaceIcon name="chat" /> : null}
+            {docked ? <span className={styles.channelTitle}>{title}</span> : title}
+            {docked ? <InterfaceIcon name="chevron" /> : <span aria-hidden="true">▾</span>}
             {unread + inviteCount > 0 ? (
               <span className={styles.badge} aria-label={`${unread + inviteCount} unread`}>
                 {unread + inviteCount}
@@ -330,7 +332,7 @@ export function ChatPanel({
               aria-pressed={view === 'friends'}
               onClick={() => setView(view === 'friends' ? 'chat' : 'friends')}
             >
-              👥
+              {docked ? <InterfaceIcon name="nearby" /> : '👥'}
             </button>
             <button
               type="button"
@@ -339,7 +341,7 @@ export function ChatPanel({
               aria-pressed={view === 'settings'}
               onClick={() => setView(view === 'settings' ? 'chat' : 'settings')}
             >
-              ⚙
+              {docked ? <InterfaceIcon name="settings" /> : '⚙'}
             </button>
           </>
         )}
@@ -532,6 +534,7 @@ export function ChatPanel({
                     key={message.id}
                     message={message}
                     grouped={grouped}
+                    docked={docked}
                     selfName={selfName}
                     knownNames={knownNames}
                     showEmbeds={settings?.showEmbeds ?? true}
@@ -670,7 +673,7 @@ export function ChatPanel({
                     aria-pressed={emojiOpen}
                     onClick={() => setEmojiOpen((open) => !open)}
                   >
-                    🙂
+                    {docked ? <InterfaceIcon name="smile" /> : '🙂'}
                   </button>
                   <button
                     type="button"
@@ -679,7 +682,7 @@ export function ChatPanel({
                     disabled={sending || !draft.trim()}
                     onClick={() => void send()}
                   >
-                    ➤
+                    {docked ? <InterfaceIcon name="send" /> : '➤'}
                   </button>
                 </div>
               </>

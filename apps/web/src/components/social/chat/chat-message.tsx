@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
 
 import type { ChatMessage } from './chat-api'
 import { extractEmbeds, mentionsName, segmentMentions, type ChatEmbed } from './chat-format'
@@ -75,6 +76,7 @@ function Embed({ embed }: { embed: ChatEmbed }) {
 export function ChatLine({
   message,
   grouped,
+  docked = false,
   selfName,
   knownNames,
   showEmbeds,
@@ -83,6 +85,7 @@ export function ChatLine({
 }: {
   message: ChatMessage
   grouped: boolean
+  docked?: boolean
   selfName: string
   knownNames: readonly string[]
   showEmbeds: boolean
@@ -107,6 +110,58 @@ export function ChatLine({
   const { text, embeds } = extractEmbeds(message.body, showEmbeds)
   const segments = segmentMentions(text, [...knownNames, selfName], selfName)
   const mentioned = mentionsName(message.body, selfName)
+  const replyAction = (
+    <button
+      type="button"
+      className={styles.replyAction}
+      aria-label="Reply"
+      onClick={() => onReply(message)}
+    >
+      {docked ? <InterfaceIcon name="reply" /> : 'Reply'}
+    </button>
+  )
+  const reactions = (message.reactions ?? []).map((reaction) => (
+    <button
+      type="button"
+      key={reaction.emoji}
+      className={styles.reactionBadge}
+      aria-pressed={reaction.mine}
+      aria-label={`${reaction.emoji}, ${reaction.count} reactions`}
+      disabled={!onReact}
+      onClick={() => onReact?.(message, reaction.emoji)}
+    >
+      {reaction.emoji} {reaction.count}
+    </button>
+  ))
+  const reactAction = onReact ? (
+    <button
+      type="button"
+      className={styles.reactionToggle}
+      aria-label={`React to message from ${name}`}
+      aria-expanded={reactionsOpen}
+      onClick={() => setReactionsOpen((open) => !open)}
+    >
+      {docked ? <InterfaceIcon name="smile" /> : 'React'}
+    </button>
+  ) : null
+  const reactionChoices =
+    reactionsOpen && onReact ? (
+      <div className={styles.reactionChoices} role="group" aria-label="Choose a reaction">
+        {REACTION_CHOICES.map((emoji) => (
+          <button
+            type="button"
+            key={emoji}
+            aria-label={`React ${emoji}`}
+            onClick={() => {
+              onReact(message, emoji)
+              setReactionsOpen(false)
+            }}
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+    ) : null
   return (
     <div
       className={styles.row}
@@ -151,60 +206,30 @@ export function ChatLine({
         {embeds.map((embed, index) => (
           <Embed key={index} embed={embed} />
         ))}
-        <div className={styles.messageActions}>
-          <button
-            type="button"
-            className={styles.time}
-            style={{ background: 'none', border: 0, cursor: 'pointer', padding: '2px 0' }}
-            onClick={() => onReply(message)}
-          >
-            Reply
-          </button>
-          {(message.reactions ?? []).map((reaction) => (
-            <button
-              type="button"
-              key={reaction.emoji}
-              className={styles.reactionBadge}
-              aria-pressed={reaction.mine}
-              aria-label={`${reaction.emoji}, ${reaction.count} reactions`}
-              disabled={!onReact}
-              onClick={() => onReact?.(message, reaction.emoji)}
-            >
-              {reaction.emoji} {reaction.count}
-            </button>
-          ))}
-          {onReact ? (
-            <div className={styles.reactionPicker}>
-              <button
-                type="button"
-                className={styles.reactionToggle}
-                aria-label={`React to message from ${name}`}
-                aria-expanded={reactionsOpen}
-                onClick={() => setReactionsOpen((open) => !open)}
-              >
-                React
-              </button>
-              {reactionsOpen ? (
-                <div className={styles.reactionChoices} role="group" aria-label="Choose a reaction">
-                  {REACTION_CHOICES.map((emoji) => (
-                    <button
-                      type="button"
-                      key={emoji}
-                      aria-label={`React ${emoji}`}
-                      onClick={() => {
-                        onReact(message, emoji)
-                        setReactionsOpen(false)
-                      }}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        {docked ? (
+          <>
+            {reactions.length > 0 ? <div className={styles.messageActions}>{reactions}</div> : null}
+            {reactionChoices}
+          </>
+        ) : (
+          <div className={styles.messageActions}>
+            {replyAction}
+            {reactions}
+            {reactAction ? (
+              <div className={styles.reactionPicker}>
+                {reactAction}
+                {reactionChoices}
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
+      {docked ? (
+        <div className={styles.inlineMessageActions}>
+          {replyAction}
+          {reactAction}
+        </div>
+      ) : null}
     </div>
   )
 }
