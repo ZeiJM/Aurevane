@@ -47,7 +47,7 @@ function ShellCharacterPortrait({
         imageUrl={liveCharacterAppearanceUrl(imageUrl, character.portraitRef)}
         fallbackAssetId={getStarterPortraitImageAssetId(character.portraitRef)}
         className={styles.screenPortraitImage}
-        sizes={rail ? '(max-height: 620px) 88px, (max-height: 700px) 112px, 165px' : '3.25rem'}
+        sizes={rail ? '2.75rem' : '3.25rem'}
         alt=""
         priority
       />

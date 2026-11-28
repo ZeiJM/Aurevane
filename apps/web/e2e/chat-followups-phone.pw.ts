@@ -88,7 +88,6 @@ test('chat reactions, ephemeral typing and private Game feed work on a phone', a
     const sentMessage = (await posted.json()) as { message: { id: number } }
 
     await host.goto('/game/world')
-    await host.getByRole('button', { name: 'Details', exact: true }).click()
     await host.getByRole('tab', { name: /Chat/ }).click()
     const panel = host.locator('[data-chat-panel]')
     const row = panel.locator(`[data-chat-message-id="${sentMessage.message.id}"]`)

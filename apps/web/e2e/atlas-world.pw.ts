@@ -415,14 +415,34 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(identityBox.x + identityBox.width)
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(identityBox.y + identityBox.height)
     }
-    expect(railBox.width).toBe(190)
+    const main = (await page.locator('#game-main').boundingBox())!
+    expect(railBox.width).toBeCloseTo(main.width, 0)
+    expect(railBox.y + railBox.height).toBeCloseTo(main.y, 0)
   }
   await expectLocation(page, 'Verdant Expanse')
   await expect(page.locator('canvas[data-world-stage]')).toBeVisible()
   await expect(page.locator('[data-world-workspace] header')).toContainText('UTC')
-  if (info.project.name === 'mobile-chromium')
-    await page.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByRole('tab', { name: /^Nearby/ })).toBeVisible()
+  const chat = page.locator('[data-world-chat]')
+  if (info.project.name === 'mobile-chromium') {
+    const chatAction = page.getByRole('tab', { name: 'Chat', exact: true })
+    const actionBox = (await chatAction.boundingBox())!
+    const dock = (await rail.boundingBox())!
+    expect(actionBox.y).toBeGreaterThan(page.viewportSize()!.height / 2)
+    expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(dock.y)
+    await expect(chat).toBeHidden()
+    await chatAction.click()
+    await expect(chat.getByRole('log')).toBeVisible()
+    await page.getByRole('tab', { name: /^Nearby/ }).click()
+    await expect(chat).toBeHidden()
+    await expect(page.getByRole('tabpanel', { name: /^Nearby/ })).toBeVisible()
+  } else {
+    await expect(chat.getByRole('log')).toBeVisible()
+    await page.getByRole('tab', { name: 'Places', exact: true }).click()
+    await expect(page.getByRole('tabpanel', { name: 'Places', exact: true })).toBeVisible()
+    await expect(chat.getByRole('log')).toBeVisible()
+    await page.getByRole('tab', { name: /^Nearby/ }).click()
+  }
   await expect(page.getByText('Protected settlement', { exact: true })).toHaveCount(0)
   await expect(page.locator('[data-world-workspace] footer')).toHaveCount(0)
   if (info.project.name === 'mobile-chromium')

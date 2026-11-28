@@ -1,5 +1,5 @@
 import { buildPrimaryDisciplinePreview } from '@aurevane/game-core/character/discipline-build'
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { starterItemDefinitions } from '@aurevane/game-core/content/starter-items'
@@ -17,10 +17,6 @@ vi.mock('./character-attribute-allocation-panel', () => ({
   CharacterAttributeAllocationPanel: () => null,
 }))
 vi.mock('./character-portrait-image', () => ({ CharacterPortraitImage: () => null }))
-vi.mock('./character-rail-synchronized-layout', () => ({
-  CharacterRailSynchronizedLayout: ({ children }: { children: ReactNode }) =>
-    createElement('div', null, children),
-}))
 
 const attributes = { might: 6, finesse: 6, vitality: 6, agility: 6, intellect: 6, resolve: 6 }
 

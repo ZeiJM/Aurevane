@@ -18,12 +18,10 @@ function renderRail(props: Parameters<typeof GameRail>[0] = {}) {
 }
 
 describe('shared game rail', () => {
-  it('uses a decorative flowing field and preserves the identity content', () => {
+  it('keeps identity content and the named game navigation in the same dock', () => {
     const markup = renderRail({ characterIdentity: <article>Character resources</article> })
-    expect(markup).toContain('data-aether-wisp="true"')
-    expect(markup).toContain('data-aether-runes="true"')
-    expect(markup).not.toContain('data-aether-orb')
-    expect(markup).toContain('aria-hidden="true"')
+    expect(markup).toContain('data-av-primary-dock="true"')
+    expect(markup).toContain('aria-label="Primary game navigation"')
     expect(markup).toContain('Character resources')
   })
 

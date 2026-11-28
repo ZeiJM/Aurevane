@@ -13,6 +13,7 @@
   --master-panel: var(--av-moonstone-elevated);
   --master-inset: #cdd9de;
   display: grid;
+  grid-template-areas: 'title' 'navigation' 'content';
   grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -25,6 +26,7 @@
   isolation: isolate;
 }
 .heading {
+  grid-area: title;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -41,7 +43,7 @@
   letter-spacing: 0.015em;
 }
 .heading :global(.av-eyebrow) {
-  display: none;
+  color: #ddc88d;
 }
 .heading > p {
   margin: 0;
@@ -49,6 +51,7 @@
   font-size: 0.875rem;
 }
 .navigation {
+  grid-area: navigation;
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem;
@@ -87,6 +90,7 @@
   color: #e2c181;
 }
 .content {
+  grid-area: content;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -132,6 +136,48 @@
   align-self: start;
   overflow: auto;
 }
+@media (min-width: 1180px) and (min-height: 551px) {
+  .workspace {
+    grid-template-areas: 'title title' 'navigation content';
+    grid-template-columns: minmax(10.25rem, 12%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .navigation {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    overflow: auto;
+    padding: 0.55rem 0.45rem;
+    border-block: 0;
+    border-inline-end: 1px solid var(--av-border-strong);
+    border-radius: 0 0 0 0.4rem;
+    scrollbar-width: thin;
+  }
+
+  .navigation a {
+    flex: 0 0 auto;
+    min-height: 2.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  .navigation > button {
+    margin-top: 0.4rem;
+  }
+
+  .content {
+    border-radius: 0 0 0.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .navigation a {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
+  }
+}
+
 @media (max-width: 960px) {
   .workspace[data-master-composition='combat-timing'] .content {
     grid-template-columns: minmax(0, 1fr);
@@ -160,6 +206,9 @@
     padding: 0.65rem 0.75rem;
   }
   .navigation {
+    position: sticky;
+    z-index: 10;
+    top: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 0.35rem;

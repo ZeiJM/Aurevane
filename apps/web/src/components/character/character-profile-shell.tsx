@@ -17,7 +17,6 @@ import type { AnyResonanceDefinition } from '@aurevane/game-core/combat/resonanc
 import { Surface } from '@aurevane/ui'
 
 import { CharacterAttributeAllocationPanel } from '@/components/character/character-attribute-allocation-panel'
-import { CharacterRailSynchronizedLayout } from '@/components/character/character-rail-synchronized-layout'
 import { CharacterProfileDetails } from '@/components/character/character-profile-details'
 import { CharacterPortraitImage } from '@/components/character/character-portrait-image'
 import type { EquipmentStatBonus } from '@/lib/items/equipment-stat-presentation'
@@ -152,32 +151,30 @@ export function CharacterProfileShell({
   const attributePolicy = disciplineAttributePolicyForProfile(disciplineBuild.current.profile)
   const focusAttributes: readonly CharacterAttributeId[] = attributePolicy?.focusAttributes ?? []
   const buildTypeLabel = disciplineBuild.currentSecondary ? 'Resonance Build' : 'Essence Build'
+  const portraitUrl = liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef)
+  const portraitAssetId = getStarterPortraitImageAssetId(profile.identity.portraitRef)
 
   return (
-    <CharacterRailSynchronizedLayout
+    <div
       className={styles.layout}
       data-profile-workspace
       data-character-concept="profile"
       data-composition="correction"
     >
-      <header className={styles.pageHeading}>
-        <div className={styles.mobilePortrait}>
+      <header className={styles.pageHeading} data-profile-dossier>
+        <div className={styles.portrait}>
           <CharacterPortraitImage
-            imageUrl={liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef)}
-            fallbackAssetId={getStarterPortraitImageAssetId(profile.identity.portraitRef)}
-            sizes="(max-width: 760px) 80px, 1px"
+            imageUrl={portraitUrl}
+            fallbackAssetId={portraitAssetId}
+            sizes="(max-width: 760px) 80px, (max-height: 640px) 176px, 260px"
             alt={profile.identity.name + ' portrait'}
           />
         </div>
-        <h1>Profile</h1>
-        <p>Your journey, your choices, your story.</p>
-      </header>
-      <Surface
-        className={styles.profile}
-        tone="elevated"
-        data-av-surface="moonstone"
-        data-profile-sheet="true"
-      >
+        <div className={styles.identity}>
+          <span className="av-eyebrow">Profile</span>
+          <h1>{profile.identity.name}</h1>
+          <p>Level {profile.progression.level}</p>
+        </div>
         <div className={styles.identityTags} aria-label="Disciplines and titles">
           <div
             className={styles.identityTag}
@@ -215,6 +212,13 @@ export function CharacterProfileShell({
             </div>
           ) : null}
         </div>
+      </header>
+      <Surface
+        className={styles.profile}
+        tone="elevated"
+        data-av-surface="moonstone"
+        data-profile-sheet="true"
+      >
         <CharacterProfileDetails
           presentationLabel={profile.identity.presentationLabel}
           buildTypeLabel={buildTypeLabel}
@@ -238,8 +242,8 @@ export function CharacterProfileShell({
               resetLabel="Reset Stats"
               portrait={{
                 name: profile.identity.name,
-                imageUrl: liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef),
-                assetId: getStarterPortraitImageAssetId(profile.identity.portraitRef),
+                imageUrl: portraitUrl,
+                assetId: portraitAssetId,
               }}
               focusAttributes={focusAttributes}
               attributeCaps={attributePolicy?.attributeCaps ?? {}}
@@ -247,6 +251,6 @@ export function CharacterProfileShell({
           }
         />
       </Surface>
-    </CharacterRailSynchronizedLayout>
+    </div>
   )
 }

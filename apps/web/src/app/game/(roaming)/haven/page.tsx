@@ -39,21 +39,20 @@ export default async function HavenPage() {
       )
     : []
   return (
-    <div className={styles.haven} data-composition="correction">
-      <header className={styles.heading}>
-        <h1>Welcome home, {character.name}.</h1>
-        <p>A longer road awaits.</p>
+    <div className={styles.haven} data-composition="expedition">
+      <header className={styles.scene} data-haven-scene>
+        <div className={styles.heading}>
+          <h1>Welcome home, {character.name}.</h1>
+          <p>A longer road awaits.</p>
+          <Link className={`av-action ${styles.depart}`} href="/game/world">
+            Continue your journey <span aria-hidden="true">→</span>
+          </Link>
+        </div>
       </header>
-      <div className={styles.workspace}>
+      <div className={styles.workspace} data-haven-briefing>
         <aside className={`${styles.panel} ${styles.path}`} aria-label="Current Path">
           <span className="av-eyebrow">Current Path</span>
-          <div className={styles.pathArt} aria-hidden="true" />
-          <div className={styles.pathContent}>
-            <CharacterSupernaturalPath state={state} choices={choices} />
-            <Link className="av-action" href="/game/world">
-              Continue your journey →
-            </Link>
-          </div>
+          <CharacterSupernaturalPath state={state} choices={choices} />
         </aside>
         <section className={`${styles.panel} ${styles.training}`}>
           <span className="av-eyebrow">Your practice</span>

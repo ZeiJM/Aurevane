@@ -93,7 +93,7 @@ test('ordinary desktop shell fits its identity and every navigation control with
       const portrait = rail.querySelector('[data-character-portrait-frame] img')!
       const portraitFrame = rail.querySelector('[data-character-portrait-frame]')!
       const frameStyle = getComputedStyle(portraitFrame)
-      const viewportBottom = innerHeight
+      const header = rail.parentElement!.querySelector('header')!.getBoundingClientRect()
       const main = document.getElementById('game-main')!
       return {
         portrait: {
@@ -108,7 +108,9 @@ test('ordinary desktop shell fits its identity and every navigation control with
         mainOverflow: main.scrollHeight - main.clientHeight,
         documentOverflow: document.documentElement.scrollHeight - window.innerHeight,
         documentWidthOverflow: document.documentElement.scrollWidth - window.innerWidth,
-        viewportGap: viewportBottom - box.bottom,
+        railHeight: box.height,
+        railSpan: Math.abs(main.getBoundingClientRect().width - box.width),
+        headerGap: box.top - header.bottom,
         unreachable: Array.from(rail.querySelectorAll('a, button'))
           .filter((control) => {
             const rect = control.getBoundingClientRect()
@@ -145,13 +147,15 @@ test('ordinary desktop shell fits its identity and every navigation control with
       metrics.documentWidthOverflow,
       `${label}: horizontal document scroll`,
     ).toBeLessThanOrEqual(1)
-    expect(Math.abs(metrics.viewportGap), `${label}: rail fits viewport`).toBeLessThanOrEqual(1)
+    expect(metrics.railHeight, `${label}: compact horizontal navigation`).toBeLessThan(90)
+    expect(metrics.railSpan, `${label}: full-width navigation`).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(metrics.headerGap),
+      `${label}: navigation follows masthead`,
+    ).toBeLessThanOrEqual(1)
     expect(metrics.unreachable, `${label}: clipped navigation`).toEqual([])
     expect(metrics.overflowingLabels, `${label}: navigation text outside its control`).toEqual([])
-    expect(metrics.portrait.frameWidth, `${label}: portrait frame size`).toBeCloseTo(
-      viewport.height > 700 ? 165 : viewport.height > 620 ? 112 : 88,
-      0,
-    )
+    expect(metrics.portrait.frameWidth, `${label}: inline portrait frame size`).toBeCloseTo(44, 0)
     expect(metrics.portrait.width + metrics.portrait.borderX).toBeCloseTo(
       metrics.portrait.frameWidth,
       0,
@@ -164,31 +168,22 @@ test('ordinary desktop shell fits its identity and every navigation control with
     await info.attach(`shell-${label}`, { body: await page.screenshot(), contentType: 'image/png' })
   }
 
-  const runes = page.locator('[data-aether-runes] > path')
-  expect(
-    await runes.evaluateAll((paths) =>
-      paths.every((path) => getComputedStyle(path).animationName !== 'none'),
-    ),
-  ).toBe(true)
-  const initialTransform = await runes.first().evaluate((path) => getComputedStyle(path).transform)
-  await expect
-    .poll(() => runes.first().evaluate((path) => getComputedStyle(path).transform))
-    .not.toBe(initialTransform)
-
+  const animatedSurfaces = [
+    page.locator('[data-haven-scene]'),
+    navigation.getByRole('link', { name: 'Haven', exact: true }),
+  ]
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  for (const surface of animatedSurfaces)
+    expect(
+      await surface.evaluate((node) => getComputedStyle(node, '::after').animationName),
+    ).not.toBe('none')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect(
-    await page
-      .locator('[data-aether-wisp]')
-      .evaluateAll((wisps) => wisps.map((wisp) => getComputedStyle(wisp).animationName)),
-  ).toEqual(['none', 'none'])
+  for (const surface of animatedSurfaces)
+    expect(await surface.evaluate((node) => getComputedStyle(node, '::after').animationName)).toBe(
+      'none',
+    )
 
-  expect(
-    await runes.evaluateAll((paths) =>
-      paths.every((path) => getComputedStyle(path).animationName === 'none'),
-    ),
-  ).toBe(true)
-
-  for (const width of [390, 360]) {
+  for (const width of [412, 390, 360]) {
     await page.setViewportSize({ width, height: 844 })
     const nav = page.getByRole('navigation', { name: 'Primary game navigation', exact: true })
     for (const label of ['Haven', 'Profile', 'Arsenal', 'World', 'Arena', 'Training']) {

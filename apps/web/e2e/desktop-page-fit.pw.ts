@@ -103,6 +103,8 @@ async function expectHallFits(page: Page, label: string): Promise<void> {
       alignedDesktop: concept && window.innerWidth >= 1200,
       railBottom: railRect?.bottom ?? null,
       railWidth: railRect?.width ?? null,
+      mainWidth: mainRect.width,
+      mainTop: mainRect.top,
       pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       mainOverflowY: main.scrollHeight - main.clientHeight,
       mainOverflowX: main.scrollWidth - main.clientWidth,
@@ -120,10 +122,10 @@ async function expectHallFits(page: Page, label: string): Promise<void> {
   }
   if (metrics.alignedDesktop) {
     expect(metrics.railBottom, `${label}: shared character rail exists`).not.toBeNull()
-    expect(metrics.railWidth, `${label}: compact shared character rail`).toBeCloseTo(190, 0)
+    expect(metrics.railWidth, `${label}: full-width navigation`).toBeCloseTo(metrics.mainWidth, 0)
     expect(
-      Math.abs(metrics.footerTop - metrics.railBottom!),
-      `${label}: shared rail ends above the frozen footer`,
+      Math.abs(metrics.mainTop - metrics.railBottom!),
+      `${label}: game workspace starts beneath shared navigation`,
     ).toBeLessThanOrEqual(2)
   }
   expect(metrics.mainOverflowX, `${label}: inner page horizontal overflow`).toBeLessThanOrEqual(1)

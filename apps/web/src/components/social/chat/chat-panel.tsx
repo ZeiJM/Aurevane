@@ -61,10 +61,12 @@ const FEED_POLL_MS = 2500
 export function ChatPanel({
   selfName,
   lockedChannel,
+  active = true,
 }: {
   selfName: string
   /** Lobby chat pins the panel to one channel and hides the switcher. */
   lockedChannel?: ChannelId
+  active?: boolean
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
   const [channel, setChannel] = useState<ChannelId>(lockedChannel ?? 'world')
@@ -111,13 +113,13 @@ export function ChatPanel({
     setInbox(await chatApi.inbox())
   }, [])
   useEffect(() => {
-    if (lockedChannel) return
+    if (!active || lockedChannel) return
     return startVisibleChatPolling(refreshInbox, 10000)
-  }, [lockedChannel, refreshInbox])
+  }, [active, lockedChannel, refreshInbox])
 
   // Load and poll the active channel.
   useEffect(() => {
-    if (view !== 'chat') return
+    if (!active || view !== 'chat') return
     let cancelled = false
     let acknowledgedId = 0
     lastId.current = 0
@@ -160,35 +162,39 @@ export function ChatPanel({
       cancelled = true
       stopPolling()
     }
-  }, [wireChannel, view])
+  }, [active, wireChannel, view])
 
   // Typing state expires in the database after five seconds; display only active
   // participants in private DM/group channels, never while appearing offline.
   useEffect(() => {
-    if (view !== 'chat' || !(channel.startsWith('whisper:') || channel.startsWith('group:'))) {
+    if (
+      !active ||
+      view !== 'chat' ||
+      !(channel.startsWith('whisper:') || channel.startsWith('group:'))
+    ) {
       return
     }
-    let active = true
+    let cancelled = false
     const poll = async () => {
       try {
         const { typers: current } = await chatApi.typers(wireChannel)
-        if (active) setTypers(current)
+        if (!cancelled) setTypers(current)
       } catch (error) {
-        if (active) setTypers([])
+        if (!cancelled) setTypers([])
         throw error
       }
     }
     const stopPolling = startVisibleChatPolling(poll, 2500)
     return () => {
-      active = false
+      cancelled = true
       stopPolling()
     }
-  }, [wireChannel, channel, view])
+  }, [active, wireChannel, channel, view])
 
   useEffect(() => {
     const feed = feedRef.current
     if (feed && stickToBottom.current) feed.scrollTop = feed.scrollHeight
-  }, [messages, view])
+  }, [active, messages, view])
 
   const visible = useMemo(
     () => (feedOnly ? messages.filter((m) => m.kind !== 'chat') : messages),
@@ -201,7 +207,7 @@ export function ChatPanel({
 
   // @mention autocomplete.
   useEffect(() => {
-    if (!mention || feedOnly) return
+    if (!active || !mention || feedOnly) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       void chatApi
@@ -213,7 +219,7 @@ export function ChatPanel({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [mention, wireChannel, feedOnly])
+  }, [active, mention, wireChannel, feedOnly])
 
   const onDraftChange = (value: string, caret: number) => {
     setDraft(value)

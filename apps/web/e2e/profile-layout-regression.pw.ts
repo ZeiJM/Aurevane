@@ -281,7 +281,7 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         ].every(([x, y]) => node.contains(document.elementFromPoint(box.x + x, box.y + y)))
       }),
     ).toBe(true)
-    await page.getByRole('heading', { name: 'Profile', exact: true }).click()
+    await page.locator('[data-profile-dossier]').getByRole('heading', { level: 1 }).click()
     await expect(statHelp).toHaveCount(0)
     await axis.focus()
     await axis.press(label === 'Damage' ? 'Space' : 'Enter')
@@ -298,7 +298,11 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
   await page.locator('#game-main').evaluate((node) => node.scrollTo(0, node.scrollHeight))
   expect(await shell.locator(':scope > header').boundingBox()).toEqual(headerBefore)
   expect(await rail.boundingBox()).toEqual(railBefore)
-  if (!mobile) expect(railBefore!.width).toBeCloseTo(190, 0)
+  if (!mobile) {
+    const main = (await shell.locator('#game-main').boundingBox())!
+    expect(railBefore!.width).toBeCloseTo(main.width, 0)
+    expect(railBefore!.y + railBefore!.height).toBeCloseTo(main.y, 0)
+  }
   await page.getByRole('button', { name: 'Reset Stats' }).click()
   const reset = page.getByRole('dialog', { name: 'Redistribute Attributes' })
   await expect(reset).toBeVisible()

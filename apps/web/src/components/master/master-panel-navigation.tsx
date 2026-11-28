@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   MASTER_PANEL_NAVIGATION,
@@ -36,8 +36,20 @@ export function MasterPanelNavigation({
   settings?: MasterPanelNavigationSettings
   canArrange: boolean
 }) {
+  const navigation = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const row = navigation.current
+    const active = row?.querySelector('a[aria-current="page"]')
+    if (!row || !active || row.scrollWidth <= row.clientWidth) return
+
+    const bounds = row.getBoundingClientRect()
+    const link = active.getBoundingClientRect()
+    if (link.left < bounds.left) row.scrollLeft += link.left - bounds.left
+    else if (link.right > bounds.right) row.scrollLeft += link.right - bounds.right
+  }, [activeSection, items])
+
   return (
-    <nav className={styles.navigation} aria-label="Master Panel navigation">
+    <nav ref={navigation} className={styles.navigation} aria-label="Master Panel navigation">
       {items.map((item) => (
         <Link
           key={item.id}

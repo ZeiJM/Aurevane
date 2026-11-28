@@ -23,7 +23,6 @@ const PAGES: { name: string; path: string; prep?: (page: Page) => Promise<void> 
     name: 'world-chat',
     path: '/game/world',
     prep: async (page) => {
-      await page.getByRole('button', { name: 'Details', exact: true }).click()
       await page.getByRole('tab', { name: /Chat/ }).click()
     },
   },
