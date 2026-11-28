@@ -141,7 +141,7 @@ export function ChatLine({
       aria-expanded={reactionsOpen}
       onClick={() => setReactionsOpen((open) => !open)}
     >
-      {docked ? <InterfaceIcon name="smile" /> : 'React'}
+      {docked ? <InterfaceIcon name="react" /> : 'React'}
     </button>
   ) : null
   const reactionChoices =

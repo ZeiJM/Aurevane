@@ -821,7 +821,7 @@ export function WorldWorkspace({
               {mode === 'local' ? localName : WORLD_LAND_NAME}
             </span>
             <span className={styles.mapSwitch} data-world-map-switch aria-hidden="true">
-              <InterfaceIcon name="swap" />
+              <InterfaceIcon name={mode === 'local' ? 'atlas' : 'swap'} />
               <span>{mode === 'local' ? 'Atlas' : 'Local map'}</span>
             </span>
           </button>
@@ -868,7 +868,9 @@ export function WorldWorkspace({
                 aria-controls="nearby-content"
                 onClick={() => selectDetails('nearby')}
               >
-                <InterfaceIcon name="nearby" />
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="nearby" />
+                </span>
                 <span>Nearby</span>
                 <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
               </button>
@@ -879,16 +881,23 @@ export function WorldWorkspace({
                 aria-controls="places-content"
                 onClick={() => selectDetails('places')}
               >
-                <InterfaceIcon name="places" /> <span>Places</span>
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="places" />
+                </span>
+                <span>Places</span>
               </button>
               <button
                 id="missions-tab"
+                className={styles.missionTab}
                 role="tab"
                 aria-selected={tab === 'missions' && (!drawerLayout || drawer === 'details')}
                 aria-controls="missions-content"
                 onClick={() => selectDetails('missions')}
               >
-                <InterfaceIcon name="missions" /> <span>Missions</span>
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="missions" />
+                </span>
+                <span>Missions</span>
                 {view.objectives.filter((o) => !o.completed).length ? (
                   <i>{view.objectives.filter((o) => !o.completed).length}</i>
                 ) : null}
@@ -902,7 +911,10 @@ export function WorldWorkspace({
               aria-controls="world-panel"
               onClick={() => drawerLayout && setDrawer('details')}
             >
-              <InterfaceIcon name="atlas" /> <span>World Atlas</span>
+              <span className={styles.tabIcon}>
+                <InterfaceIcon name="atlas" />
+              </span>
+              <span>World Atlas</span>
             </button>
           )}
           <button
@@ -916,7 +928,10 @@ export function WorldWorkspace({
               setDrawer('chat')
             }}
           >
-            <InterfaceIcon name="chat" /> <span>Chat</span>
+            <span className={styles.tabIcon}>
+              <InterfaceIcon name="chat" />
+            </span>
+            <span>Chat</span>
           </button>
         </div>
         <div className={styles.stageArea}>
