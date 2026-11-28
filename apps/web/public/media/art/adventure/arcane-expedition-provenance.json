@@ -82,6 +82,46 @@
           "sha256": "481e3b6b0b5bd8a3ec5906c51ac9d371940d2cf638acebea5990091586e3dae7"
         }
       ]
+    },
+    {
+      "brief": "Open sunlit floodplains cut by a winding spell-lit river.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-a3bc7f7b-262f-42b8-bc73-dd04a20ffddb.png",
+        "sha256": "559e7eb9e731a8e1d7799c9de6378b5b818e18b934322139c8e3ff2cf416bcf2",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/spellwater-flats-v01.webp",
+          "width": 1600,
+          "height": 800,
+          "bytes": 211178,
+          "sha256": "b7966ced25c7dabbd4ffedc658acc0d6ff55547ae5db5d800322a08eb013b3f0"
+        }
+      ]
+    },
+    {
+      "brief": "A single aether spiral over a windswept coastal grassland.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-becb2ff5-0825-47bd-803f-8ec57549acc9.png",
+        "sha256": "edc434782f07f759bc73caaab8fa5ac06649ef1986c2830b3b1cdd092ea87f8b",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/whisper-coast-v01.webp",
+          "width": 1200,
+          "height": 400,
+          "bytes": 43828,
+          "sha256": "ffab918e0f90127de400200e2cb569982b6fc04d3ff823cf34371ca3dad8ef23"
+        }
+      ]
     }
   ]
 }

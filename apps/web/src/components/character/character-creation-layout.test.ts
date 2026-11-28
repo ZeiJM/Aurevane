@@ -8,11 +8,11 @@ import { CharacterCreationExperience } from './character-creation-experience'
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 
 describe('Character Creation layout ownership', () => {
-  it('shows the new wayfarer-gate illustration and one portrait per race on entry', () => {
+  it('shows the spell-lit coastal illustration and one portrait per race on entry', () => {
     const markup = renderToStaticMarkup(
       createElement(CharacterCreationExperience, { slotIndex: 0 }),
     )
-    expect(markup).toContain('wayfarer-gate-v01.webp')
+    expect(markup).toContain('whisper-coast-v01.webp')
     expect(markup.match(/name="portrait"/gu)).toHaveLength(4)
   })
 

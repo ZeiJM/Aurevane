@@ -4,7 +4,10 @@
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: #0b1e25;
+  background:
+    linear-gradient(105deg, #253d43d6, #263d4480),
+    var(--av-whisper-coast) center / cover,
+    #344f53;
   color: #263e35;
 }
 .notice {
@@ -12,9 +15,9 @@
   width: min(100%, 34rem);
   min-width: 0;
   padding: clamp(1rem, 4vw, 2rem);
-  background: #f7f1e5;
-  border: 1px solid #a99879;
-  border-radius: 0.5rem;
+  background: #eee0ca;
+  border: 1px solid #a4896c;
+  border-radius: 0.75rem;
 }
 .notice h1 {
   margin: 0.5rem 0 1.25rem;
@@ -50,7 +53,7 @@
   color: #f7f1e5;
   background: #34584c;
   border: 1px solid #34584c;
-  border-radius: 0.25rem;
+  border-radius: 0.5rem;
   cursor: pointer;
 }
 .actions button:disabled {

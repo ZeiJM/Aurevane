@@ -15,7 +15,7 @@
   padding: clamp(1.1rem, 3vw, 3rem);
   overflow: clip;
   border: 1px solid #a9946d;
-  border-radius: 0.45rem 0.45rem 0.14rem 0.14rem;
+  border-radius: 0.75rem;
   background:
     linear-gradient(70deg, #102530df, #10253058 40%, transparent 68%),
     linear-gradient(0deg, #132a377d, transparent 50%),
@@ -43,7 +43,8 @@
 
 .heading h1 {
   margin: 0;
-  font: 500 clamp(2rem, 4.1vw, 4.7rem) / 1.02 var(--av-font-display);
+  font: 740 clamp(2rem, 4.1vw, 4.7rem) / 1.02 var(--av-font-body);
+  letter-spacing: -0.045em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }

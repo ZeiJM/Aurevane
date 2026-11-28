@@ -24,6 +24,7 @@
   --av-radius-sm: 3px;
   --av-radius-md: 5px;
   --av-radius-lg: 8px;
+  --av-whisper-coast: url('/media/art/adventure/whisper-coast-v01.webp');
   --av-expedition-horizon: url('/media/art/adventure/arcane-horizon-v01.webp');
   --av-expedition-expanse: url('/media/art/adventure/arcane-expanse-v01.webp');
   --av-expedition-arena: url('/media/art/battle/arcane-lake-terrace-v01.webp');
@@ -384,7 +385,7 @@ body {
   color: #29332d !important;
   background: #ded4bf !important;
   border: 1px solid #9b8769 !important;
-  border-radius: 3px;
+  border-radius: 0.5rem;
   font-size: 0.85rem !important;
 }
 .av-master :is(input, textarea)::placeholder {
@@ -412,7 +413,7 @@ body {
   color: #384c41;
 }
 .av-master :is(h2, h3, h4) {
-  font-family: var(--av-font-display);
+  font-family: var(--av-font-body);
 }
 /* Profile uses the space released by Current Path for two balanced stat columns. */
 @media (min-width: 1100px) {
@@ -592,5 +593,93 @@ body {
 @media (min-width: 761px) and (max-height: 620px) {
   :root {
     --av-navigation-portrait-size: 5.5rem;
+  }
+}
+
+/* Warm reading and working surfaces inside the adventure shell. */
+[data-av-shell='concept'][data-av-layout='standard'],
+[data-public-concept='true'] {
+  --av-moonstone: #ecddc7;
+  --av-moonstone-quiet: #e1cdae;
+  --av-moonstone-elevated: #f5e7d3;
+  --av-charcoal: #342c24;
+  --av-charcoal-muted: #584737;
+  --av-charcoal-dim: #65513d;
+}
+
+[data-av-shell='concept'][data-av-layout='standard']
+  :is([data-av-surface='moonstone'], [data-training-sheet], [data-character-concept='titles']),
+[data-public-concept='true'] [data-av-surface='moonstone'] {
+  border-radius: 0.68rem;
+}
+
+.av-stone-panel {
+  color: #382d24;
+  background: linear-gradient(127deg, #efdfc6, #dec7a6);
+  border-color: #a68d70;
+  border-radius: 0.72rem;
+  box-shadow: 0 4px 14px #1a282b2b;
+}
+
+.av-action {
+  border-radius: 0.58rem;
+  border-color: #79947c;
+  background: linear-gradient(125deg, #4f6652, #365242);
+  font: 680 0.9rem / 1.25 var(--av-font-body);
+}
+
+.av-page-heading h1,
+.av-stone-panel h2,
+[data-public-reading] :is(h1, h2),
+[data-public-concept='true'] main h1 {
+  font-family: var(--av-font-body);
+  font-weight: 730;
+  letter-spacing: -0.024em;
+}
+
+[data-character-concept='editor'] {
+  background: linear-gradient(120deg, #f0e1ca, #e3cbae) !important;
+  border-radius: 0.7rem;
+}
+
+[data-testid='profile-detail-popover'] {
+  background: #f0dfc7 !important;
+  border-radius: 0.62rem;
+}
+
+[aria-label='Account menu'],
+[data-audio-state] [role='dialog'] {
+  background: linear-gradient(145deg, #435954, #2d4648) !important;
+  border-color: #bd9d79 !important;
+  border-radius: 0.7rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .av-action,
+  [data-loadout-tabs] a {
+    transition:
+      background-color 150ms ease,
+      filter 150ms ease,
+      border-color 150ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-techniques-overlay] > [role='dialog'],
+  [data-character-concept='editor'] {
+    animation: av-reader-enter 160ms ease-out both;
+  }
+
+  @keyframes av-reader-enter {
+    from {
+      opacity: 0.8;
+      translate: 0 3px;
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  [data-arsenal-sheet] h2[id] {
+    scroll-margin-top: 0.75rem;
   }
 }

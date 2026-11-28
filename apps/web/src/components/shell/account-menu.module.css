@@ -19,6 +19,12 @@
   text-transform: none;
   cursor: pointer;
 }
+.trigger svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: #f2c28b;
+}
 .trigger:hover,
 .trigger:focus-visible {
   border-color: rgba(207, 169, 93, 0.65);

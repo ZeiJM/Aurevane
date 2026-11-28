@@ -4,6 +4,7 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
 
 import styles from './account-menu.module.css'
 
@@ -84,7 +85,7 @@ export function AccountMenu({
         aria-haspopup="menu"
         onClick={() => setOpen((value) => !value)}
       >
-        <span aria-hidden="true">◇</span> Account
+        <InterfaceIcon name="user" /> Account
       </button>
       {open ? (
         <div className={styles.menu} role="menu" aria-label="Account menu">

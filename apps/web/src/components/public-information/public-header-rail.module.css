@@ -1,128 +1,140 @@
-/* One shared masthead authority for public, account and authenticated pages. */
 .masthead {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
-  gap: clamp(0.6rem, 1.35vw, 1.15rem) !important;
   align-items: center !important;
-  height: 4rem;
-  min-height: 4rem !important;
-  padding: 0.35rem clamp(0.65rem, 1.5vw, 1.35rem) !important;
-  border-bottom: 1px solid var(--av-gold-rule);
-  color: var(--av-parchment-100);
-  background: linear-gradient(106deg, #14262e, #243b46 68%, #1b3039);
-  box-shadow: inset 0 -2px #af96603b;
+  gap: clamp(0.35rem, 1.3vw, 1.2rem) !important;
+  min-height: 3.35rem;
+  padding: 0.26rem clamp(0.65rem, 2vw, 1.55rem) !important;
+  border-bottom: 1px solid #b096795c;
+  background: linear-gradient(106deg, #2d4144, #304b51 72%, #30434b);
+  color: #fcf1db;
 }
 
-.masthead :global(.brand .brand__crest) {
-  width: 2.7rem;
-  height: 2.7rem;
+.brand {
+  display: inline-flex;
+  min-width: 0;
+  width: fit-content;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.55rem;
+  color: inherit;
+  border-radius: 0.5rem;
+  text-decoration: none;
 }
 
-.masthead :global(.brand .brand__wordmark strong) {
-  color: var(--av-parchment-100);
-  font: 500 1rem/1 var(--av-font-display);
-  letter-spacing: 0.22em;
+.mark {
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: none;
+  color: #edbd80;
 }
 
-.masthead :global(.brand .brand__wordmark small) {
-  font: 500 0.7rem/1.25 var(--av-font-body);
-  letter-spacing: 0.14em;
-  color: #c2c7c6;
+.wordmark {
+  font: 750 clamp(1.1rem, 1.6vw, 1.4rem) / 1 var(--av-font-body, system-ui, sans-serif);
+  letter-spacing: 0.02em;
 }
 
 .navigation {
   display: flex;
   grid-column: 2;
   min-width: 0;
-  gap: 0.12rem;
   align-items: center;
   justify-self: center;
+  gap: 0.14rem;
 }
 
-.navigation a {
-  display: inline-flex;
-  min-height: 2.5rem;
-  align-items: center;
-  padding: 0.5rem 0.65rem;
-  color: var(--av-parchment-100);
-  font: 600 0.72rem/1.2 var(--av-font-body);
-  letter-spacing: 0.03em;
-  text-decoration: none;
-}
-
-/* Keep shared masthead navigation typography identical across public and authenticated shells. */
 .masthead .navigation a {
-  font: 600 0.75rem/1.2 var(--av-font-body);
-  letter-spacing: 0.025em;
+  display: inline-flex;
+  min-height: 2.63rem;
+  align-items: center;
+  padding: 0.35rem clamp(0.4rem, 1.1vw, 0.9rem);
+  border: 1px solid transparent;
+  border-radius: 0.57rem;
+  color: #f3ead8;
+  font: 640 0.825rem / 1.2 var(--av-font-body, system-ui, sans-serif);
+  text-decoration: none;
 }
 
 .navigation a:hover,
 .navigation a[aria-current='page'] {
-  color: var(--av-teal-bright);
+  border-color: #d7b68d40;
+  background: #f1d3a71b;
+  color: #ffdcaa;
 }
 
 .utility {
   display: flex;
   grid-column: 3;
   min-width: 0;
-  gap: 0.65rem;
   align-items: center;
   justify-content: flex-end;
   justify-self: end;
-  padding-left: 0.85rem;
-  border-left: 1px solid var(--av-border-strong);
+  gap: 0.48rem;
 }
 
-/* Public, roster and in-game mobile pages share the same compact header. */
+.masthead .utility :global(button[aria-haspopup]),
+.masthead .utility > a {
+  min-height: 2.5rem;
+  border-radius: 0.58rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark {
+    transition: transform 180ms ease;
+  }
+
+  .brand:hover .mark {
+    transform: rotate(12deg);
+  }
+
+  .navigation a {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease;
+  }
+}
+
 @media (max-width: 760px) {
   .masthead {
     box-sizing: border-box;
     grid-template-columns: auto minmax(0, 1fr) auto !important;
     grid-template-rows: minmax(0, 1fr) !important;
-    height: 2.9rem !important;
-    min-height: 2.9rem !important;
-    gap: 0.3rem !important;
-    padding: 0.25rem 0.45rem !important;
+    height: 3rem !important;
+    min-height: 3rem !important;
+    gap: 0.23rem !important;
+    padding: 0.12rem 0.43rem !important;
   }
-  .masthead > :first-child {
-    grid-column: 1;
-    grid-row: 1;
-    align-self: center;
-    min-width: 0;
-    margin: 0;
-    line-height: 1;
+
+  .utility {
+    gap: 0.23rem;
   }
-  .masthead :global(.brand .brand__crest) {
-    width: 1.9rem;
-    height: 1.9rem;
+
+  .masthead .utility :global(button[aria-haspopup]),
+  .masthead .utility > a {
+    min-height: 2.75rem;
   }
-  .masthead :global(.brand .brand__wordmark) {
+
+  .masthead .navigation a {
+    min-height: 2.75rem;
+    padding-inline: 0.26rem;
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .wordmark {
     display: none;
   }
-  .navigation {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: center;
-    gap: 0;
+
+  .brand {
+    width: 2.28rem;
+    justify-content: center;
   }
+}
+
+@media (max-width: 360px) {
   .masthead .navigation a {
-    min-height: 2.4rem;
-    padding: 0.4rem 0.3rem;
-    font: 600 0.75rem/1.2 var(--av-font-body);
-    letter-spacing: 0.025em;
-  }
-  .utility {
-    grid-column: 3;
-    grid-row: 1;
-    gap: 0.3rem;
-    align-self: center;
-    height: auto;
-    padding-left: 0;
-    border-left: 0;
-  }
-  .masthead .utility :global(button[aria-haspopup]) {
-    align-self: center;
-    border-width: 1px;
-    margin: 0;
+    padding-inline: 0.16rem;
+    font-size: 0.71rem;
   }
 }

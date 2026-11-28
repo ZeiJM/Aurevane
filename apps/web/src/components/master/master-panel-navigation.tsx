@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { InterfaceIcon } from '@/components/interface-icon'
 import {
   MASTER_PANEL_NAVIGATION,
   normalizeMasterPanelOrder,
@@ -13,16 +14,16 @@ import { OperationalDialog } from './operational-dialog'
 import styles from './master-panel-shell.module.css'
 
 const icons = {
-  combat: '⚔',
-  'combat-timing': '◷',
-  events: '✧',
-  moderation: '⚑',
-  players: '♙',
-  staff: '♜',
-  music: '♫',
-  'world-environment': '☼',
-  activity: '≡',
-  'npc-design': '♟',
+  combat: 'missions',
+  'combat-timing': 'clock',
+  events: 'react',
+  moderation: 'shield',
+  players: 'nearby',
+  staff: 'settings',
+  music: 'music',
+  'world-environment': 'weather',
+  activity: 'activity',
+  'npc-design': 'village',
 } as const
 
 export function MasterPanelNavigation({
@@ -56,7 +57,7 @@ export function MasterPanelNavigation({
           href={item.href}
           aria-current={activeSection === item.id ? 'page' : undefined}
         >
-          <span aria-hidden="true">{icons[item.id]}</span> {item.label}
+          <InterfaceIcon name={icons[item.id]} /> {item.label}
         </Link>
       ))}
       {canArrange && <NavigationOrder initial={settings} />}

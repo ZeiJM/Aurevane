@@ -30,13 +30,23 @@ export function SiteHeader({
       data-av-site-header="true"
       data-av-surface="ink"
     >
-      <Link className="brand" href={brandHref} prefetch={false} aria-label={brandLabel}>
-        <span className="brand__crest" aria-hidden="true">
-          <span>A</span>
-        </span>
-        <span className="brand__wordmark">
-          <strong>AUREVANE</strong>
-          <small>Persistent tactical fantasy</small>
+      <Link className={styles.brand} href={brandHref} prefetch={false} aria-label={brandLabel}>
+        <svg className={styles.mark} viewBox="0 0 28 28" aria-hidden="true" data-av-brand-mark>
+          <path
+            d="M14 2c1.6 6.7 3.4 9 11.5 12C17.4 17 15.6 19.3 14 26 12.4 19.3 10.6 17 2.5 14 10.6 11 12.4 8.7 14 2Z"
+            fill="currentColor"
+            opacity=".26"
+          />
+          <path
+            d="M14 2c1.6 6.7 3.4 9 11.5 12C17.4 17 15.6 19.3 14 26 12.4 19.3 10.6 17 2.5 14 10.6 11 12.4 8.7 14 2ZM14 9l2 5-2 5-2-5 2-5Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span className={styles.wordmark} data-av-wordmark>
+          Aurevane
         </span>
       </Link>
       <nav className={styles.navigation} aria-label={navigationLabel}>

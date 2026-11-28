@@ -210,13 +210,7 @@ export function CharacterSelectShell({
 
       <main className={styles.main} id="roster-main" data-roster-stage="true">
         <header className={styles.hero}>
-          <div>
-            <span className={styles.headingOrnament} aria-hidden="true">
-              ◇
-            </span>
-            <h1>Choose your character</h1>
-          </div>
-          <p>A new journey awaits. Choose an adventurer or begin in an open slot.</p>
+          <h1>Choose your character</h1>
         </header>
 
         {message ? (
@@ -240,7 +234,6 @@ export function CharacterSelectShell({
                   data-slot-index={slotIndex}
                   key={slotIndex}
                 >
-                  <SlotFrame />
                   <span className={styles.slotNumber}>Slot {slotIndex + 1}</span>
                   <div className={styles.emptyBody}>
                     <SlotDoorway prestige={slotIndex === 2} />
@@ -259,7 +252,6 @@ export function CharacterSelectShell({
                   data-slot-index={slotIndex}
                   key={slotIndex}
                 >
-                  <SlotFrame />
                   <span className={styles.slotNumber}>
                     Slot {slotIndex + 1} · {slotIndex === 0 ? 'Free' : 'Prestige unlocked'}
                   </span>
@@ -290,7 +282,6 @@ export function CharacterSelectShell({
                 data-pending-delete={pending || undefined}
                 data-long-name={character.name.length > 16 || undefined}
               >
-                <SlotFrame />
                 <span className={styles.slotNumber}>
                   Slot {slotIndex + 1} ·{' '}
                   {selectedCharacter?.id === character.id ? 'Selected' : 'Unlocked'}
@@ -539,24 +530,6 @@ function SlotDoorway({ prestige }: { prestige: boolean }) {
         sizes="(max-width: 760px) 6rem, 18rem"
       />
     </div>
-  )
-}
-
-function SlotFrame() {
-  return (
-    <svg
-      className={styles.slotFrame}
-      viewBox="0 0 320 560"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path d="M3 3H317V557H3ZM9 9H311V551H9ZM27 17H130l30 12 30-12H293M27 543H130l30-12 30 12H293M17 40V520M303 40V520" />
-      <path
-        className={styles.cornerFill}
-        d="M12 12h38l-14 6-6 13-12 6-6 17ZM308 12h-38l14 6 6 13 12 6 6 17ZM12 548h38l-14-6-6-13-12-6-6-17ZM308 548h-38l14-6 6-13 12-6 6-17Z"
-      />
-      <path d="M16 27q25-20 31 4M304 27q-25-20-31 4M16 533q25 20 31-4M304 533q-25 20-31-4M160 3l8 12-8 12-8-12ZM160 533l8 12-8 12-8-12Z" />
-    </svg>
   )
 }
 

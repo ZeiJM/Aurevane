@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { InterfaceIcon } from '@/components/interface-icon'
 
 import styles from './loadout-tabs.module.css'
 
@@ -10,7 +11,7 @@ export function LoadoutTabs({ active }: { active: 'nexus' | 'items' }) {
         data-loadout-section="nexus"
         aria-current={active === 'nexus' ? 'page' : undefined}
       >
-        <span aria-hidden="true">✦</span>
+        <InterfaceIcon name="react" />
         <strong>Nexus</strong>
       </Link>
       <Link
@@ -18,7 +19,7 @@ export function LoadoutTabs({ active }: { active: 'nexus' | 'items' }) {
         data-loadout-section="items"
         aria-current={active === 'items' ? 'page' : undefined}
       >
-        <span aria-hidden="true">◇</span>
+        <InterfaceIcon name="items" />
         <strong>Items</strong>
       </Link>
     </nav>

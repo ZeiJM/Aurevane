@@ -252,7 +252,9 @@ export function CharacterArsenalShell({
           <header className={styles.sectionHeading}>
             <div>
               <span>✦</span>
-              <h2 id="nexus-disciplines-heading">Disciplines</h2>
+              <h2 id="nexus-disciplines-heading" tabIndex={-1}>
+                Disciplines
+              </h2>
             </div>
           </header>
 
@@ -325,7 +327,7 @@ export function CharacterArsenalShell({
               <header className={styles.sectionHeading}>
                 <div>
                   <span>✦</span>
-                  <h2 id="nexus-techniques-heading">
+                  <h2 id="nexus-techniques-heading" tabIndex={-1}>
                     Discipline Skills — {equipped.length} /{' '}
                     {disciplineBuild.disciplineSkills.capacity}
                   </h2>
@@ -414,7 +416,9 @@ export function CharacterArsenalShell({
             <header className={styles.sectionHeading}>
               <div>
                 <span>✦</span>
-                <h2 id="nexus-attunement-heading">Attunement</h2>
+                <h2 id="nexus-attunement-heading" tabIndex={-1}>
+                  Attunement
+                </h2>
               </div>
             </header>
 
@@ -471,7 +475,9 @@ export function CharacterArsenalShell({
             <header className={styles.sectionHeading}>
               <div>
                 <span>✦</span>
-                <h2 id="nexus-power-heading">Ascension / Severance</h2>
+                <h2 id="nexus-power-heading" tabIndex={-1}>
+                  Ascension / Severance
+                </h2>
               </div>
             </header>
 

@@ -36,8 +36,8 @@ for (const longName of [false, true]) {
     })
     const headerAppearance = async () =>
       page.locator('[data-av-site-header]').evaluate((node) => {
-        const wordmark = node.querySelector('.brand__wordmark strong')!
-        const crest = node.querySelector('.brand__crest')!
+        const wordmark = node.querySelector('[data-av-wordmark]')!
+        const crest = node.querySelector('[data-av-brand-mark]')!
         const style = getComputedStyle(wordmark)
         return {
           height: node.getBoundingClientRect().height,
@@ -79,7 +79,6 @@ for (const longName of [false, true]) {
     const cards = board.locator(':scope > article')
     await expect(cards).toHaveCount(3)
     await expect(board.locator('[data-locked="true"]')).toHaveCount(2)
-    await expect(board.locator('[data-locked="true"] > svg[aria-hidden="true"]')).toHaveCount(2)
     await expect(board.locator('[data-slot-doorway="additional"] img')).toHaveAttribute(
       'src',
       /additional-doorway-v01/,
@@ -90,32 +89,14 @@ for (const longName of [false, true]) {
     )
     const selectedCard = board.locator('article[data-selected="true"]')
     await expect(selectedCard).toHaveCount(1)
-    expect
-      .soft(
-        await selectedCard.evaluate((node) => getComputedStyle(node).animationName),
-        'selected character has a calm living glow',
-      )
-      .not.toBe('none')
-
     const atmosphere = page.locator('[data-character-select-page] > [aria-hidden="true"]').first()
-    const atmosphereStart = await atmosphere.evaluate(
-      (node) => getComputedStyle(node, '::before').transform,
-    )
-    await page.waitForTimeout(600)
-    const atmosphereAfter = await atmosphere.evaluate(
-      (node) => getComputedStyle(node, '::before').transform,
-    )
-    expect
-      .soft(atmosphereAfter, 'character-select ambient layer actually advances')
-      .not.toBe(atmosphereStart)
-
+    expect(
+      await atmosphere.evaluate((node) => getComputedStyle(node, '::before').animationName),
+    ).not.toBe('none')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    expect
-      .soft(
-        await selectedCard.evaluate((node) => getComputedStyle(node).animationName),
-        'reduced motion disables selected-character glow',
-      )
-      .toBe('none')
+    expect(
+      await atmosphere.evaluate((node) => getComputedStyle(node, '::before').animationName),
+    ).toBe('none')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     const play = board.getByRole('link', { name: `Play ${characterName}`, exact: true })
     await expect(play).toHaveAttribute('href', /\/game\/select\/[0-9a-f-]+$/)

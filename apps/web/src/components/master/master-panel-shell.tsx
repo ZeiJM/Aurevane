@@ -45,12 +45,12 @@ export function MasterPanelShell({
       >
         <header className={styles.heading}>
           <div>
-            <span className="av-eyebrow">
-              Master Panel ·{' '}
-              {access.roles.includes('game-owner') ? 'Worldwright' : 'Staff workspace'}
-            </span>
+            <span className={styles.workspaceLabel}>Master Panel</span>
             <h1>{title}</h1>
           </div>
+          <span className={styles.role}>
+            {access.roles.includes('game-owner') ? 'Worldwright' : 'Staff workspace'}
+          </span>
         </header>
         <MasterPanelNavigation
           items={masterNavigationForAccess(access)}
