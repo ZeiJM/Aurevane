@@ -4,6 +4,26 @@
   "authorization": "Owner requested open magical spaces and implementation for review.",
   "assets": [
     {
+      "brief": "A quiet roadside tavern hearth, illustrated for the World Chat channel header.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-90192de5-02fc-43b7-8fc1-1513af44a517.png",
+        "sha256": "1a1cc3982497fe40286a6d3dddb2d23c852ef24b97076626ea0412f4cc18a8ee",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/tavern-hearth-v01.webp",
+          "width": 960,
+          "height": 320,
+          "bytes": 12506,
+          "sha256": "36df354df1947e9b097eea8b1adfd02722202863aeff82de9d80687e4168cddc"
+        }
+      ]
+    },
+    {
       "brief": "A fractured stone ring beyond wide tidal flats, with narrow pale-blue magical currents.",
       "source": {
         "method": "generated",

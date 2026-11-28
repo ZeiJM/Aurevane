@@ -929,7 +929,7 @@ export function WorldWorkspace({
             }}
           >
             <span className={styles.tabIcon}>
-              <InterfaceIcon name="chat" />
+              <InterfaceIcon name="tavern" />
             </span>
             <span>Chat</span>
           </button>

@@ -19,7 +19,6 @@
   --map-accent: #c0d7ec;
   --console-surface: #d8d6cb;
   --console-raised: #e5decc;
-  --console-feed: #becbd4;
   --console-ink: #172d40;
   --console-muted: #3c505f;
   --console-line: #3b536636;
@@ -178,7 +177,7 @@
   grid-template:
     'map tabs' auto
     'map details' minmax(0, 0.77fr)
-    'map chat' minmax(0, 1.23fr) / minmax(0, 1fr) minmax(16rem, 27%);
+    'map chat' minmax(0, 1.23fr) / minmax(0, 1fr) clamp(16rem, 31%, 27rem);
   min-width: 0;
   min-height: 0;
   position: relative;
@@ -1344,14 +1343,15 @@
 
 .chatHost {
   position: relative;
+  container: tavern / size;
   grid-area: chat;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-top: 1px solid #55708465;
-  border-inline-start: 1px solid var(--console-line);
-  background: var(--console-feed);
+  border-top: 1px solid #a77a55;
+  border-inline-start: 1px solid #8b674d75;
+  background: #e8d1b2;
 }
 .chatHost[hidden] {
   display: none;
@@ -1385,8 +1385,8 @@
     display: grid;
     align-content: center;
     justify-items: center;
-    gap: 0.15rem;
-    min-height: 3rem;
+    gap: 0.12rem;
+    min-height: 3.48rem;
     padding: 0.18rem 0.22rem;
     border: 1px solid #f4ebd6bb;
     border-radius: 0.72rem;
@@ -1398,12 +1398,17 @@
       0 0.18rem 0.46rem #0a2a255c;
   }
   .tabIcon {
+    width: 1.92rem;
+    height: 1.92rem;
+    border-radius: 0.58rem;
+  }
+  .tabIcon svg {
     width: 1.52rem;
     height: 1.52rem;
   }
-  .tabIcon svg {
-    width: 1.12rem;
-    height: 1.12rem;
+  .workspace .tabs .mobileChatTab .tabIcon {
+    background: #ca854441;
+    color: #723d20;
   }
   .tabs i {
     position: absolute;
@@ -1417,20 +1422,36 @@
     box-shadow: inset 0 -2px #a6c6e478;
   }
 
+  .workspace .tabs .mobileChatTab[aria-selected='true'] {
+    border-color: #eac191b8;
+    background: rgb(95 52 30 / 94%);
+    color: #fff4de;
+    box-shadow: inset 0 -2px #dfaa6d;
+  }
+
+  .workspace .tabs .mobileChatTab[aria-selected='true'] .tabIcon {
+    background: #f4b57831;
+    color: #ffcf87;
+  }
+
   .sidebar,
   .chatHost {
     position: absolute;
     z-index: 6;
-    inset: auto 0.4rem 3.85rem;
+    inset: auto 0.4rem 4.32rem;
     width: auto;
-    height: min(35rem, calc(100% - 4.35rem));
+    height: min(35rem, calc(100% - 4.82rem));
     border: 1px solid #f5efdcba;
     border-radius: 0.9rem;
     box-shadow: 0 -0.55rem 1.7rem #0c22237a;
   }
 
+  .chatHost {
+    border-color: #e4b583cc;
+  }
+
   .errorNotice {
-    bottom: 4rem;
+    bottom: 4.5rem;
   }
 
   @media (prefers-reduced-motion: no-preference) {
