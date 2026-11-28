@@ -3,9 +3,17 @@ import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from 
 import type { MapDirection } from '@/world/wild-ids'
 import { WorldDestinationCard } from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
-import { ChatPanel } from '@/components/social/chat/chat-panel'
 import { InterfaceIcon } from '@/components/interface-icon'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import { WORLD_LAND_NAME } from '@/world/atlas'
 import { WORLD_REGIONS } from '@/world/catalog'
@@ -74,6 +82,9 @@ import {
 import { battleSessionHref } from '@/components/battle/battle-return-navigation'
 import styles from './workspace.module.css'
 
+const ChatPanel = lazy(() =>
+  import('@/components/social/chat/chat-panel').then(({ ChatPanel }) => ({ default: ChatPanel })),
+)
 const WORLD_FAVORITE_EVENT = 'aurevane-world-favorite'
 const subscribeWorldFavorite = (changed: () => void) => {
   window.addEventListener('storage', changed)
@@ -1264,7 +1275,15 @@ export function WorldWorkspace({
           hidden={!chatVisible}
         >
           {(!drawerLayout || openedChat) && (
-            <ChatPanel selfName={character.name} active={chatVisible} docked />
+            <Suspense
+              fallback={
+                <p className={styles.chatLoading} role="status">
+                  Opening chat…
+                </p>
+              }
+            >
+              <ChatPanel selfName={character.name} active={chatVisible} docked />
+            </Suspense>
           )}
         </section>
       </div>

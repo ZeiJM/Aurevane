@@ -799,3 +799,15 @@
 .shell[data-character-select-page] .portrait > :global(img) {
   object-fit: contain;
 }
+
+.shell[data-character-select-page] .slot[data-locked] {
+  background: radial-gradient(ellipse at 50% 20%, #f1edf8, #dcdbea);
+}
+.shell[data-character-select-page] .primaryAction {
+  clip-path: none;
+  border: 1px solid var(--av-iris);
+  border-radius: 0.62rem;
+  background: var(--av-iris);
+  color: #faf6ff;
+  box-shadow: 0 3px 8px #55507823;
+}

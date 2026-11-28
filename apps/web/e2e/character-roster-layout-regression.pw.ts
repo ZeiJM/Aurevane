@@ -225,7 +225,7 @@ for (const longName of [false, true]) {
         'Account removal has a cancellable 24-hour grace period.',
       )
       expect
-        .soft(metrics.lockedBackground, `${label}: approved parchment locked cards`)
+        .soft(metrics.lockedBackground, `${label}: locked cards use a tinted mist surface`)
         .toContain('radial-gradient')
       if (size.width > 760) {
         expect

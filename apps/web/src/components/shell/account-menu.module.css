@@ -204,3 +204,6 @@
     display: none;
   }
 }
+.menu[hidden] {
+  display: none;
+}

@@ -1662,3 +1662,19 @@
     overflow: visible;
   }
 }
+
+.dialog .autoSaveNote,
+.dialog .selectedCounter,
+.dialog .selectedCounter :is(span, small) {
+  color: var(--av-mist-ink, #30374d);
+}
+.dialog .selectedCounter {
+  background: var(--av-mist-raised, #e9eaf3);
+  border-color: var(--av-mist-line, #c8ccda);
+}
+@media (max-width: 820px), (max-width: 980px) and (max-height: 500px) and (pointer: coarse) {
+  .dialog {
+    box-sizing: border-box;
+    max-height: calc(100dvh - 2px);
+  }
+}

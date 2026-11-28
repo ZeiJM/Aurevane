@@ -106,82 +106,80 @@ export function AccountMenu({
           'Account'
         )}
       </button>
-      {open ? (
-        <div className={styles.menu} role="menu" aria-label="Account menu">
-          {characterName ? (
-            <div className={styles.characterGreeting}>
-              <div>
-                <span>Current character</span>
-                <strong>Welcome back, {characterName}.</strong>
-                {presence ? <div className={styles.presenceBlock}>{presence}</div> : null}
-              </div>
-              {characterPortrait}
+      <div className={styles.menu} role="menu" aria-label="Account menu" hidden={!open}>
+        {characterName ? (
+          <div className={styles.characterGreeting}>
+            <div>
+              <span>Current character</span>
+              <strong>Welcome back, {characterName}.</strong>
+              {presence ? <div className={styles.presenceBlock}>{presence}</div> : null}
             </div>
-          ) : null}
-          {characterSummary}
-          {pathname !== '/game/settings/audio' ? (
-            <Link
-              href="/game/settings/audio"
-              prefetch={false}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-            >
-              Audio
-            </Link>
-          ) : null}
-          {pathname !== '/game/settings/controls' ? (
-            <Link
-              href="/game/settings/controls"
-              prefetch={false}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-            >
-              Controls &amp; Keybinds
-            </Link>
-          ) : null}
-          {(!activeSessionHref || canQueueAppearance) && pathname !== '/game/account/titles' ? (
-            <Link
-              href="/game/account/titles"
-              prefetch={false}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-            >
-              {canQueueAppearance ? 'Character appearance' : 'Appearance & Title'}
-            </Link>
-          ) : null}
-          {activeSessionHref ? (
-            <Link
-              href={activeSessionHref}
-              prefetch={false}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-            >
-              {activeSessionLabel ?? 'Return to Active Session'}
-            </Link>
-          ) : pathname !== '/game' ? (
-            <Link href="/game" prefetch={false} role="menuitem" onClick={() => setOpen(false)}>
-              Switch Character
-            </Link>
-          ) : null}
-          {effectiveMasterPanelHref && !pathname.startsWith('/master') ? (
-            <Link
-              className={styles.masterPanelLink}
-              href={effectiveMasterPanelHref}
-              prefetch={false}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-            >
-              <span aria-hidden="true">✦</span>
-              Master Panel
-            </Link>
-          ) : null}
-          <form action="/auth/signout" method="post">
-            <button type="submit" role="menuitem">
-              Sign out
-            </button>
-          </form>
-        </div>
-      ) : null}
+            {characterPortrait}
+          </div>
+        ) : null}
+        {characterSummary}
+        {pathname !== '/game/settings/audio' ? (
+          <Link
+            href="/game/settings/audio"
+            prefetch={false}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            Audio
+          </Link>
+        ) : null}
+        {pathname !== '/game/settings/controls' ? (
+          <Link
+            href="/game/settings/controls"
+            prefetch={false}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            Controls &amp; Keybinds
+          </Link>
+        ) : null}
+        {(!activeSessionHref || canQueueAppearance) && pathname !== '/game/account/titles' ? (
+          <Link
+            href="/game/account/titles"
+            prefetch={false}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            {canQueueAppearance ? 'Character appearance' : 'Appearance & Title'}
+          </Link>
+        ) : null}
+        {activeSessionHref ? (
+          <Link
+            href={activeSessionHref}
+            prefetch={false}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            {activeSessionLabel ?? 'Return to Active Session'}
+          </Link>
+        ) : pathname !== '/game' ? (
+          <Link href="/game" prefetch={false} role="menuitem" onClick={() => setOpen(false)}>
+            Switch Character
+          </Link>
+        ) : null}
+        {effectiveMasterPanelHref && !pathname.startsWith('/master') ? (
+          <Link
+            className={styles.masterPanelLink}
+            href={effectiveMasterPanelHref}
+            prefetch={false}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+          >
+            <span aria-hidden="true">✦</span>
+            Master Panel
+          </Link>
+        ) : null}
+        <form action="/auth/signout" method="post">
+          <button type="submit" role="menuitem">
+            Sign out
+          </button>
+        </form>
+      </div>
     </div>
   )
 }

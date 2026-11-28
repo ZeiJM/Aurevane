@@ -589,7 +589,6 @@
 
 .layout .arsenal {
   background: transparent;
-  padding: 0;
   gap: 0.7rem;
 }
 .arsenal .panel[data-arsenal-panel] {

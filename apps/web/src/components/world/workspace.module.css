@@ -1810,3 +1810,9 @@
     background: #754b51;
   }
 }
+
+.chatLoading {
+  margin: 0.7rem 0.9rem;
+  color: var(--av-mist-muted);
+  font-size: 0.82rem;
+}

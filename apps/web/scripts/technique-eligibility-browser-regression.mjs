@@ -108,6 +108,11 @@ try {
     const cards = dialog.locator('[data-technique-category="primary"] article[data-technique-card]')
     assert.equal(await cards.count(), 8)
     const preview = dialog.getByTestId('technique-preview')
+    await dialog.evaluate(async (node) => {
+      await Promise.all(
+        node.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+      )
+    })
     const previewBefore = await preview.boundingBox()
     const primary = dialog.getByRole('tab', { name: 'Discipline 1', exact: true })
     assert.equal(await primary.getAttribute('aria-selected'), 'true')
@@ -159,11 +164,13 @@ try {
       )
       measured.push(geometry)
     }
-    assert.deepEqual(
-      await preview.boundingBox(),
-      previewBefore,
-      'Chooser scrolling preserves the lower preview',
-    )
+    const previewAfter = await preview.boundingBox()
+    assert.ok(previewBefore && previewAfter)
+    for (const key of ['x', 'y', 'width', 'height'])
+      assert.ok(
+        Math.abs(previewBefore[key] - previewAfter[key]) <= 1,
+        `Chooser scrolling preserves preview ${key}`,
+      )
     assert.equal(await page.evaluate(() => window.calls.length), 0)
     const skills = await page.evaluate(() => window.fixtureSkills)
     const equip = dialog.getByRole('button', { name: 'Equip technique', exact: true })

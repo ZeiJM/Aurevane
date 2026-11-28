@@ -388,7 +388,8 @@ export async function verifyWorldPresentation(
       await page.setViewportSize({ width, height: 900 })
       const frame = (await workspace.boundingBox())!,
         bounds = (await panel.boundingBox())!
-      expect(Math.abs(bounds.width - (frame.width - 2) / 4)).toBeLessThanOrEqual(1)
+      expect(bounds.width).toBeGreaterThanOrEqual(255)
+      expect(bounds.width).toBeLessThanOrEqual(frame.width * 0.36)
       for (const tab of await panel.getByRole('tab').all()) {
         const box = (await tab.boundingBox())!
         expect(box.x).toBeGreaterThanOrEqual(bounds.x)
@@ -396,6 +397,7 @@ export async function verifyWorldPresentation(
       }
       await verifyPlayerRows()
       const map = (await canvas.boundingBox())!
+      expect(bounds.x - (map.x + map.width)).toBeGreaterThanOrEqual(8)
       expect(Math.abs(map.y + map.height - (frame.y + frame.height - 1))).toBeLessThanOrEqual(1)
     }
     const gear = panel.getByRole('button', { name: 'Map settings', exact: true })

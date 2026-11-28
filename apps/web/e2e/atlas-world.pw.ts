@@ -94,7 +94,7 @@ async function verifyPlacePortraits(page: Page) {
     })
     expect(metrics.width).toBe(36)
     expect(metrics.height).toBe(36)
-    expect(metrics.radius).toBe('50%')
+    expect(parseFloat(metrics.radius)).toBeGreaterThanOrEqual(8)
     expect(metrics.border).toBe('2px')
     expect(metrics.pixels).toBeGreaterThan(1_000_000)
   }

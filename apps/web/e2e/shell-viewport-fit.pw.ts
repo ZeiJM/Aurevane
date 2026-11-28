@@ -4,7 +4,7 @@ import { authoredAppearance } from '../src/appearance/appearance-authored-catalo
 import { saveFixtureAppearance } from './appearance-test-helpers'
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
 
-test('ordinary desktop shell fits its identity and every navigation control without rail scroll', async ({
+test('desktop masthead fits the portrait and every navigation control in one row', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop-chromium', 'Viewport matrix runs once on Chromium.')
@@ -25,7 +25,7 @@ test('ordinary desktop shell fits its identity and every navigation control with
 
   const imageUrl = await saveFixtureAppearance(page, userId, authoredAppearance('elf-f-0004', 2)!)
   await page.goto('/game/character')
-  const railImage = page.locator('[data-av-game-rail] [data-character-portrait-frame] img')
+  const railImage = page.locator('[data-av-site-header] [data-portrait-trigger] img')
   await expect(railImage).toHaveAttribute('src', imageUrl)
   await expect(railImage).toHaveAttribute('loading', 'eager')
   await expect(railImage).toHaveAttribute('fetchpriority', 'high')
@@ -36,9 +36,9 @@ test('ordinary desktop shell fits its identity and every navigation control with
   await page.evaluate((expectedImageUrl) => {
     const failures: string[] = []
     const observer = new MutationObserver(() => {
-      const rail = document.querySelector('[data-av-game-rail]')
-      const image = rail?.querySelector('[data-character-portrait-frame] img')
-      if (!image || rail?.querySelector('[data-portrait-pending]'))
+      const header = document.querySelector('[data-av-site-header]')
+      const image = header?.querySelector('[data-portrait-trigger] img')
+      if (!image || header?.querySelector('[data-portrait-pending]'))
         failures.push('missing portrait')
       else if (image.getAttribute('src') !== expectedImageUrl) failures.push('replaced portrait')
     })
@@ -84,16 +84,15 @@ test('ordinary desktop shell fits its identity and every navigation control with
     { width: 1366, height: 576 },
   ]) {
     await page.setViewportSize(viewport)
-    await expect(
-      page.locator('[data-av-game-rail]').getByTestId('character-rail-profile'),
-    ).toBeVisible()
+    await expect(railImage).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     const metrics = await page.locator('[data-av-game-rail]').evaluate((rail) => {
       const box = rail.getBoundingClientRect()
-      const portrait = rail.querySelector('[data-character-portrait-frame] img')!
-      const portraitFrame = rail.querySelector('[data-character-portrait-frame]')!
+      const masthead = rail.closest('[data-av-site-header]')!
+      const portrait = masthead.querySelector('[data-portrait-trigger] img')!
+      const portraitFrame = portrait.parentElement!
       const frameStyle = getComputedStyle(portraitFrame)
-      const header = rail.parentElement!.querySelector('header')!.getBoundingClientRect()
+      const header = masthead.getBoundingClientRect()
       const main = document.getElementById('game-main')!
       return {
         portrait: {
@@ -101,16 +100,27 @@ test('ordinary desktop shell fits its identity and every navigation control with
           height: portrait.getBoundingClientRect().height,
           frameWidth: portraitFrame.getBoundingClientRect().width,
           frameHeight: portraitFrame.getBoundingClientRect().height,
-          borderX: parseFloat(frameStyle.borderLeftWidth) + parseFloat(frameStyle.borderRightWidth),
-          borderY: parseFloat(frameStyle.borderTopWidth) + parseFloat(frameStyle.borderBottomWidth),
+          borderX:
+            parseFloat(frameStyle.borderLeftWidth) +
+            parseFloat(frameStyle.borderRightWidth) +
+            parseFloat(frameStyle.paddingLeft) +
+            parseFloat(frameStyle.paddingRight),
+          borderY:
+            parseFloat(frameStyle.borderTopWidth) +
+            parseFloat(frameStyle.borderBottomWidth) +
+            parseFloat(frameStyle.paddingTop) +
+            parseFloat(frameStyle.paddingBottom),
         },
         railOverflow: rail.scrollHeight - rail.clientHeight,
         mainOverflow: main.scrollHeight - main.clientHeight,
         documentOverflow: document.documentElement.scrollHeight - window.innerHeight,
         documentWidthOverflow: document.documentElement.scrollWidth - window.innerWidth,
         railHeight: box.height,
-        railSpan: Math.abs(main.getBoundingClientRect().width - box.width),
-        headerGap: box.top - header.bottom,
+        navContained:
+          box.top >= header.top &&
+          box.bottom <= header.bottom &&
+          box.right < portraitFrame.getBoundingClientRect().left,
+        mainFollowsHeader: Math.abs(main.getBoundingClientRect().top - header.bottom),
         unreachable: Array.from(rail.querySelectorAll('a, button'))
           .filter((control) => {
             const rect = control.getBoundingClientRect()
@@ -148,11 +158,8 @@ test('ordinary desktop shell fits its identity and every navigation control with
       `${label}: horizontal document scroll`,
     ).toBeLessThanOrEqual(1)
     expect(metrics.railHeight, `${label}: compact horizontal navigation`).toBeLessThan(90)
-    expect(metrics.railSpan, `${label}: full-width navigation`).toBeLessThanOrEqual(1)
-    expect(
-      Math.abs(metrics.headerGap),
-      `${label}: navigation follows masthead`,
-    ).toBeLessThanOrEqual(1)
+    expect(metrics.navContained, `${label}: navigation and portrait share one row`).toBe(true)
+    expect(metrics.mainFollowsHeader, `${label}: main follows the masthead`).toBeLessThanOrEqual(1)
     expect(metrics.unreachable, `${label}: clipped navigation`).toEqual([])
     expect(metrics.overflowingLabels, `${label}: navigation text outside its control`).toEqual([])
     expect(metrics.portrait.frameWidth, `${label}: inline portrait frame size`).toBeCloseTo(44, 0)
@@ -189,9 +196,8 @@ test('ordinary desktop shell fits its identity and every navigation control with
     for (const label of ['Haven', 'Profile', 'Arsenal', 'World', 'Arena', 'Training']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeInViewport()
     }
-    await expect(
-      page.locator('[data-av-game-rail]').getByTestId('character-rail-profile'),
-    ).toBeHidden()
+    await expect(railImage).toBeInViewport()
+    await expect(page.getByTestId('character-rail-profile')).toBeHidden()
     await info.attach(`shell-mobile-${width}`, {
       body: await page.screenshot(),
       contentType: 'image/png',
