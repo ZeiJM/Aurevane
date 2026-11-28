@@ -17,7 +17,15 @@
   --map-control: #47657499;
   --map-control-edge: #a8c6cd57;
   --map-accent: #9be3d5;
-  --map-panel: #243e4b;
+  --console-surface: #d6e5e1;
+  --console-raised: #e1ede8;
+  --console-feed: #c8dcd9;
+  --console-ink: #193537;
+  --console-muted: #435d60;
+  --console-line: #345b5c36;
+  --console-control: #f1faf4ab;
+  --console-active: #216056;
+  --console-hover: #386e6225;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   position: relative;
@@ -174,6 +182,12 @@
   position: relative;
   overflow: hidden;
 }
+.body[data-world-details-size='compact'] {
+  grid-template-rows: auto minmax(0, min(8.25rem, 31%)) minmax(0, 1fr);
+}
+.body[data-world-details-size='expanded'] {
+  grid-template-rows: auto minmax(0, 0.98fr) minmax(0, 1.02fr);
+}
 .stageArea {
   grid-area: map;
   position: relative;
@@ -196,18 +210,24 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--map-panel);
-  border-inline-start: 1px solid var(--map-line);
+  --map-muted: var(--console-muted);
+  --map-line: var(--console-line);
+  --map-control: var(--console-control);
+  --map-control-edge: #365f5b40;
+  color: var(--console-ink);
+  color-scheme: light;
+  background: var(--console-surface);
+  border-inline-start: 1px solid var(--console-line);
   z-index: 3;
 }
 .tabs {
   grid-area: tabs;
   display: flex;
-  gap: 0.27rem;
-  padding: 0.32rem 0.4rem;
-  border-inline-start: 1px solid var(--map-line);
-  border-bottom: 1px solid var(--map-line);
-  background: #2c4652;
+  gap: 0.26rem;
+  padding: 0.35rem 0.45rem;
+  border-inline-start: 1px solid var(--console-line);
+  border-bottom: 1px solid var(--console-line);
+  background: var(--console-raised);
 }
 .tabs button {
   position: relative;
@@ -219,23 +239,30 @@
   justify-content: center;
   gap: 0.28rem;
   padding: 0.3rem 0.25rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  background: #a4c7ce12;
-  color: #e1edee;
+  border: 1px solid #426d6140;
+  border-radius: 0.55rem;
+  background: var(--console-control);
+  color: var(--console-ink);
   font: 650 0.75rem / 1.1 var(--av-font-body, system-ui, sans-serif);
   white-space: nowrap;
 }
-.tabs button[aria-selected='true'] {
-  border-color: #a3dcd97d;
-  color: #e2fbf5;
-  background: #81c4bb3d;
+.workspace .tabs button:hover:not(:disabled, [aria-selected='true']) {
+  background: #a4cbb9b8;
+  border-color: #416a6280;
+}
+.workspace .tabs button[aria-selected='true'] {
+  border-color: #2a665a;
+  background: linear-gradient(135deg, #38796a, var(--console-active));
+  color: #f1fff7;
+  box-shadow:
+    inset 0 1px #effff529,
+    0 1px 3px #32565140;
 }
 .tabs svg {
   width: 0.96rem;
   height: 0.96rem;
   flex: none;
-  color: #acd9d4;
+  color: inherit;
 }
 .tabs i {
   display: grid;
@@ -245,9 +272,22 @@
   padding: 0.04rem 0.18rem;
   place-items: center;
   border-radius: 0.6rem;
-  background: #a1d1d62e;
-  color: #e1f1f1;
+  background: #346a5b26;
+  color: #214e43;
   font: 650 0.62rem / 1 var(--av-font-body, system-ui, sans-serif);
+}
+.tabs button[aria-selected='true'] i {
+  background: #d0f7e033;
+  color: #f4fff8;
+}
+.sidebar button:focus-visible,
+.sidebar select:focus-visible {
+  outline-color: #215e54;
+  outline-offset: -2px;
+}
+.sidebar button:hover:not(:disabled, [aria-selected='true']) {
+  background: var(--console-hover);
+  border-color: #3b76685c;
 }
 .panelScroll {
   overflow-y: auto;
@@ -255,7 +295,7 @@
   min-height: 0;
   flex: 1;
   scrollbar-width: thin;
-  scrollbar-color: #718e9b transparent;
+  scrollbar-color: #779c93 transparent;
 }
 .position {
   padding: 24px 22px 20px;
@@ -264,7 +304,7 @@
 .position h2 {
   font: 500 21px/1.2 var(--av-font-heading, Georgia);
   margin: 8px 0 9px;
-  color: #eed6a0;
+  color: var(--console-ink);
 }
 .position p {
   font-size: 10px;
@@ -299,7 +339,7 @@
 .landmarks h2,
 .panel h2 {
   margin: 0 0 0.45rem;
-  color: #f1f8f8;
+  color: var(--console-ink);
   font: 650 0.875rem / 1.3 var(--av-font-body, system-ui, sans-serif);
 }
 .emptyPeople {
@@ -354,7 +394,7 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  color: #f1f8f8;
+  color: var(--console-ink);
   font: 650 0.84rem / 1.25 var(--av-font-body, system-ui, sans-serif);
   overflow-wrap: anywhere;
 }
@@ -366,8 +406,8 @@
   margin-top: 2px;
 }
 .selected {
-  background: #c5a05c10;
-  outline: 1px solid #a1844b88;
+  background: #8dc9ad38;
+  outline: 1px solid #3b765b85;
   outline-offset: 3px;
 }
 .rowActions {
@@ -382,13 +422,14 @@
   min-height: 29px;
   padding: 4px 10px;
   font-size: 10px;
-  background: #082832;
-  border-color: #967840;
+  border-color: #426d6152;
+  background: var(--console-control);
+  color: var(--console-ink);
 }
 .rowActions button:disabled {
-  background: #183038;
-  color: #87928f;
-  border-color: #65736e;
+  background: #c1d1ca;
+  color: #526462;
+  border-color: #48656155;
   opacity: 1;
 }
 .rowActions button[data-world-primary-action='attack']:not(:disabled) {
@@ -424,17 +465,18 @@
   justify-content: flex-start;
   margin-bottom: 0.3rem;
   padding: 0.22rem 0.45rem;
-  border: 1px solid #adcdd52d;
-  background: #90b6c21a;
+  border: 1px solid #4a6c5d39;
+  background: var(--console-control);
   min-height: 2.6rem;
   font-size: 0.81rem;
   text-align: left;
 }
-.landmarks > button > span {
-  color: #929d83;
-}
-.landmarks > button > span:last-child {
-  margin-left: auto;
+.landmarks > button > svg:last-child {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  margin-inline-start: auto;
+  color: #2a6758;
 }
 .landmarks > button > div {
   min-width: 0;
@@ -444,7 +486,7 @@
   padding: 0.22rem 0.5rem;
   min-height: 2.7rem;
   border-top: 1px solid var(--map-line);
-  background: #2a4552;
+  background: var(--console-raised);
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -472,8 +514,9 @@
   height: 1rem;
 }
 .panelFoot .locationLabels[aria-pressed='true'] {
-  color: var(--map-accent);
-  border-color: #95d7ce7d;
+  color: #234e44;
+  border-color: #42766a80;
+  background: #9dd2b952;
 }
 .currentCoordinates {
   margin: 0 auto 0 0;
@@ -486,7 +529,7 @@
   overflow-wrap: anywhere;
 }
 .currentCoordinates > span:first-child {
-  color: var(--map-gold);
+  color: var(--console-muted);
   font-size: 10px;
   letter-spacing: 0.3px;
 }
@@ -511,10 +554,10 @@
   background: currentColor;
 }
 .zoneStatus[data-world-zone='safe'] {
-  color: #9bceaa;
+  color: #285d3f;
 }
 .zoneStatus[data-world-zone='pvp'] {
-  color: #f09c9c;
+  color: #8e3541;
 }
 .panelFoot small {
   font: 9px var(--av-font-body, Georgia);
@@ -553,13 +596,13 @@
 }
 .missionFilters button {
   flex: 1;
-  color: #d7e6e8;
+  color: var(--console-ink);
   font-size: 0.8rem;
 }
 .missionFilters button[aria-selected='true'] {
-  color: #e2fbf5;
-  border-color: #a3dcd97d;
-  background: #81c4bb3d;
+  color: #f1fff7;
+  border-color: #2a665a;
+  background: var(--console-active);
 }
 .panel {
   padding: 0 0 0.48rem;
@@ -578,13 +621,13 @@
 .quest {
   margin-bottom: 0.36rem;
   padding: 0.44rem 0.5rem;
-  border: 1px solid #a8c8d232;
-  border-radius: 0.5rem;
-  background: #91b8c319;
+  border: 1px solid #476c5c35;
+  border-radius: 0.58rem;
+  background: var(--console-control);
 }
 .quest h3 {
   margin: 0 0 0.25rem;
-  color: #f2f9f8;
+  color: var(--console-ink);
   font: 650 0.86rem / 1.3 var(--av-font-body, system-ui, sans-serif);
 }
 .quest p {
@@ -596,14 +639,36 @@
 .primary {
   font-size: 0.75rem !important;
 }
+.quest .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+}
+.quest .primary svg {
+  width: 1rem;
+  height: 1rem;
+}
+.sidebar .quest .primary:enabled {
+  border-color: #2a665a;
+  background: var(--console-active);
+  color: #f1fff7;
+}
+.sidebar .quest .primary:enabled:hover {
+  background: #367469;
+}
 .settings {
+  --map-muted: var(--console-muted);
+  --map-control: var(--console-control);
+  --map-control-edge: #365f5b40;
   position: absolute;
   right: calc(max(16rem, 27%) + 0.6rem);
   bottom: 0.65rem;
   width: min(18rem, calc(100% - 1.1rem));
   padding: 0.72rem;
-  background: #2b4656;
-  border: 1px solid #a4c7cea3;
+  color: var(--console-ink);
+  color-scheme: light;
+  background: var(--console-raised);
+  border: 1px solid #53766c6b;
   border-radius: 0.72rem;
   box-shadow: 0 0.6rem 1.8rem #112934a0;
   z-index: 9;
@@ -648,7 +713,7 @@
 .zoomSetting input {
   min-width: 0;
   width: 100%;
-  accent-color: var(--map-gold);
+  accent-color: var(--console-active);
 }
 .zoomSetting output {
   min-width: 34px;
@@ -664,8 +729,8 @@
   min-height: 40px;
 }
 .settings h3 {
-  font: 18px Georgia;
-  margin: 0 0 16px;
+  margin: 0 0 0.75rem;
+  font: 650 1rem / 1.25 var(--av-font-body, system-ui, sans-serif);
 }
 .settings label {
   font-size: 12px;
@@ -680,8 +745,9 @@
   min-height: 40px;
   max-width: 100%;
   padding: 0 6px;
-  border: 1px solid #7c8e84;
-  background: #17333a;
+  border: 1px solid var(--map-control-edge);
+  border-radius: 0.45rem;
+  background: var(--console-control);
   color: inherit;
 }
 .settings p {
@@ -925,12 +991,12 @@
 .destination {
   padding: 8px 14px 12px;
   border-bottom: 1px solid var(--map-line);
-  background: #c5a05c0a;
+  background: #a9cbb84f;
 }
 .destination h2 {
-  font: 500 20px/1.4 var(--av-font-heading, Georgia);
-  color: #efd49c;
-  margin: 8px 0 16px;
+  font: 650 0.95rem / 1.3 var(--av-font-body, system-ui, sans-serif);
+  color: var(--console-ink);
+  margin: 0.25rem 0 0.6rem;
 }
 .destination button {
   font-size: 12px;
@@ -1260,9 +1326,9 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-top: 1px solid #a0bbc76a;
-  border-inline-start: 1px solid var(--map-line);
-  background: #1e3543;
+  border-top: 1px solid #4b79705e;
+  border-inline-start: 1px solid var(--console-line);
+  background: var(--console-feed);
 }
 .chatHost[hidden] {
   display: none;
@@ -1299,13 +1365,14 @@
     gap: 0.18rem;
     min-height: 3rem;
     padding: 0.16rem 0.22rem;
-    border: 1px solid #b5d5d77a;
-    border-radius: 0.65rem;
-    background: rgb(36 65 82 / 80%);
-    color: #f1f9f8;
+    border: 1px solid #edf9eebb;
+    border-radius: 0.72rem;
+    background: rgb(222 241 232 / 80%);
+    color: #153a31;
     font-size: 0.73rem !important;
-    text-shadow: 0 1px 2px #142e39;
-    box-shadow: 0 0.18rem 0.4rem #10233156;
+    box-shadow:
+      inset 0 1px #ffffff77,
+      0 0.18rem 0.46rem #0a2a255c;
   }
   .tabs svg {
     width: 1.08rem;
@@ -1317,9 +1384,10 @@
   }
 
   .workspace .tabs button[aria-selected='true'] {
-    border-color: #b4ebe4b0;
-    background: rgb(62 106 115 / 88%);
-    box-shadow: inset 0 -2px #a0ded775;
+    border-color: #b6e9cba0;
+    background: rgb(27 97 82 / 92%);
+    color: #f1fff7;
+    box-shadow: inset 0 -2px #99deb377;
   }
 
   .sidebar,
@@ -1329,8 +1397,8 @@
     inset: auto 0.4rem 3.85rem;
     width: auto;
     height: min(35rem, calc(100% - 4.35rem));
-    border: 1px solid #99c5c894;
-    border-radius: 0.85rem;
+    border: 1px solid #f0faedba;
+    border-radius: 0.9rem;
     box-shadow: 0 -0.55rem 1.7rem #0c22237a;
   }
 
@@ -1375,17 +1443,15 @@
 .conditions {
   margin: 0;
   padding: 0.29rem 0.56rem;
-  color: #d6e7e9;
-  font: 560 0.72rem / 1.3 var(--av-font-body, system-ui, sans-serif);
-  border-bottom: 1px solid var(--map-line);
+  color: var(--console-muted);
+  background: #b9d5c86b;
+  font: 600 0.72rem / 1.3 var(--av-font-body, system-ui, sans-serif);
+  border-bottom: 1px solid var(--console-line);
 }
 /* World Atlas: an uncluttered cosmic stage with the tools inside the actual
    details panel. No decorative longitude grid or circular measuring ring. */
 .workspace[data-world-view='globe'] .body {
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 30%);
-}
-.workspace[data-world-view='globe'] .sidebar {
-  background: #273e51;
 }
 .globeScene {
   background:
@@ -1405,12 +1471,12 @@
   display: grid;
   gap: 8px;
   padding: 12px 14px;
-  border-bottom: 1px solid #ad946b3b;
-  color: #e2e8e5;
+  border-bottom: 1px solid var(--console-line);
+  color: var(--console-ink);
 }
 .atlasTools h2 {
   margin: 0;
-  color: #f1f8f8;
+  color: var(--console-ink);
   font: 650 0.95rem / 1.25 var(--av-font-body, system-ui, sans-serif);
 }
 .atlasTools select,
@@ -1418,19 +1484,19 @@
   min-width: 0;
   min-height: 44px;
   width: 100%;
-  color: #f3e8d2;
-  border: 1px solid #a7977166;
-  background: #122d3b;
+  color: var(--console-ink);
+  border: 1px solid #385e555c;
+  background: var(--console-control);
   border-radius: 5px;
   padding: 0 9px;
   font: inherit;
   font-size: 14px;
 }
 .atlasTools input[data-sector-valid='true'] {
-  color: #91e5ad;
+  color: #245c41;
 }
 .atlasTools input[data-sector-valid='false'] {
-  color: #ffa6a1;
+  color: #873c44;
 }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .atlasTools {
@@ -1507,7 +1573,7 @@
   font:
     12px/1.5 system-ui,
     sans-serif;
-  color: #e6ded0;
+  color: var(--console-muted);
 }
 .destinationActions > .primary {
   margin: 0;
@@ -1525,12 +1591,12 @@
 }
 
 .workspace .destinationActions > .reviewTravel {
-  background: #142e63;
-  border-color: #597ac2;
-  color: #f1f5ff;
+  background: var(--console-active);
+  border-color: #2a665a;
+  color: #f1fff7;
 }
 .workspace .destinationActions > .reviewTravel:hover:not(:disabled) {
-  background: #204380;
+  background: #367469;
 }
 .workspace .destinationActions > .cancelTravel {
   background: #742e38;

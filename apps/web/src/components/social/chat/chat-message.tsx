@@ -166,20 +166,25 @@ export function ChatLine({
     <div
       className={styles.row}
       data-chat-message-id={message.id}
+      data-chat-own={(docked && message.senderName === selfName) || undefined}
       data-grouped={grouped || undefined}
       data-mention={mentioned || undefined}
     >
       {grouped ? (
         <span className={styles.avatarSpacer} />
       ) : (
-        <span className={styles.avatar} style={{ color: nameColor(name) }} aria-hidden="true">
+        <span
+          className={styles.avatar}
+          style={docked ? undefined : { color: nameColor(name) }}
+          aria-hidden="true"
+        >
           {name.charAt(0).toUpperCase()}
         </span>
       )}
       <div className={styles.content}>
         {grouped ? null : (
           <div className={styles.meta}>
-            <span className={styles.name} style={{ color: nameColor(name) }}>
+            <span className={styles.name} style={docked ? undefined : { color: nameColor(name) }}>
               {name}
             </span>
             <span className={styles.time}>{time(message.createdAt)}</span>

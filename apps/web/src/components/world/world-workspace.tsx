@@ -683,6 +683,12 @@ export function WorldWorkspace({
     })
   const nearbyNpcs = mapView.npcs ?? []
   const nearbyCount = nearby.length + nearbyNpcs.length
+  const detailsSize =
+    mode === 'global' || tab === 'missions'
+      ? 'expanded'
+      : tab === 'nearby' && nearbyCount === 0
+        ? 'compact'
+        : undefined
   const destination = view.atlas?.find((cell) => cell.id === destinationId && cell.charted)
   const favoriteKey = 'aurevane.worldFavorite.' + view.characterId
   const readWorldFavorite = useCallback(() => {
@@ -842,7 +848,11 @@ export function WorldWorkspace({
           <InterfaceIcon name={drawer ? 'close' : 'details'} />
         </button>
       </header>
-      <div className={styles.body} data-world-drawer={drawer ?? undefined}>
+      <div
+        className={styles.body}
+        data-world-drawer={drawer ?? undefined}
+        data-world-details-size={detailsSize}
+      >
         <div
           className={styles.tabs}
           role="tablist"
@@ -1084,7 +1094,7 @@ export function WorldWorkspace({
                         {p.name}
                         <small>{sector.name}</small>
                       </div>
-                      <span>↗</span>
+                      <InterfaceIcon name="open" />
                     </button>
                   ))}
               </div>
