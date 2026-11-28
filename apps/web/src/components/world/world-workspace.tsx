@@ -780,7 +780,14 @@ export function WorldWorkspace({
     [motion, send],
   )
   const time = worldTimeLabel(view.environment.minuteOfDay)
+  const dayPhase = worldDayPhase(view.environment.minuteOfDay)
   const weatherLabel = regionalWeatherLabel(view.environment.weather, local.regionId)
+  const headerLight =
+    dayPhase === 'Night' || dayPhase === 'Dusk'
+      ? 'twilight'
+      : weatherLabel.toLowerCase() === 'clear'
+        ? 'day'
+        : 'weather'
   const currentPositionFacts = (
     <p
       className={styles.currentCoordinates}
@@ -803,6 +810,13 @@ export function WorldWorkspace({
       data-av-surface="moonstone"
     >
       <header className={styles.header} data-world-map-header>
+        <span
+          key={`${mode}:${local.regionId}:${headerLight}`}
+          className={styles.headerScenery}
+          data-world-scene={mode === 'global' ? 'atlas' : local.regionId}
+          data-world-light={headerLight}
+          aria-hidden="true"
+        />
         <div>
           <button
             className={styles.location}
@@ -817,8 +831,11 @@ export function WorldWorkspace({
             <span className={styles.locationIcon}>
               <InterfaceIcon name={mode === 'local' ? 'places' : 'atlas'} />
             </span>
-            <span className={styles.locationName}>
-              {mode === 'local' ? localName : WORLD_LAND_NAME}
+            <span className={styles.locationCopy}>
+              <strong className={styles.locationName}>
+                {mode === 'local' ? localName : WORLD_LAND_NAME}
+              </strong>
+              <small>{positionLabel(currentSector, approvedPosition)}</small>
             </span>
             <span className={styles.mapSwitch} data-world-map-switch aria-hidden="true">
               <InterfaceIcon name={mode === 'local' ? 'atlas' : 'swap'} />
@@ -995,7 +1012,7 @@ export function WorldWorkspace({
         >
           {mode === 'local' ? (
             <p className={styles.conditions} aria-label="World conditions">
-              {time} · {worldDayPhase(view.environment.minuteOfDay)} · {weatherLabel}
+              {time} · {dayPhase} · {weatherLabel}
               {view.environment.frozen ? ' · Frozen' : ''}
             </p>
           ) : null}

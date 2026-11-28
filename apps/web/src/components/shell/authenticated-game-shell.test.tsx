@@ -50,17 +50,11 @@ describe('portrait loading in the authenticated shell', () => {
       .mockResolvedValue(null as never)
   })
 
-  it('waits for both identity reads before exposing the shell on navigation or refresh', async () => {
+  it('waits for the shared identity read and reuses its portrait on navigation or refresh', async () => {
     const imageUrl = 'https://portraits.example/zei.gif'
-    let resolveDisplay!: (value: { imageUrl: string }) => void
     let resolveIdentity!: (
       value: Awaited<ReturnType<typeof loadCharacterIdentityRailContext>>,
     ) => void
-    vi.mocked(loadCharacterProfileDisplay).mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveDisplay = resolve
-      }),
-    )
     vi.mocked(loadCharacterIdentityRailContext).mockReturnValueOnce(
       new Promise((resolve) => {
         resolveIdentity = resolve
@@ -72,13 +66,10 @@ describe('portrait loading in the authenticated shell', () => {
       return shell
     })
     await vi.waitFor(() => {
-      expect(loadCharacterProfileDisplay).toHaveBeenCalledWith('user-1', 'character-1')
       expect(loadCharacterIdentityRailContext).toHaveBeenCalled()
     })
     expect(settled).toBe(false)
-    resolveDisplay({ imageUrl })
-    await Promise.resolve()
-    expect(settled).toBe(false)
+    expect(loadCharacterProfileDisplay).not.toHaveBeenCalled()
     resolveIdentity({ imageUrl } as Awaited<ReturnType<typeof loadCharacterIdentityRailContext>>)
     const shell = await pendingShell
     expect(shell.props.character).toMatchObject({ id: 'character-1', name: 'Zei' })

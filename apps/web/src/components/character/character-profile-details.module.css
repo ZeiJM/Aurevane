@@ -826,3 +826,182 @@
   font-size: 0.9375rem;
   line-height: 1.5;
 }
+
+.details {
+  color: var(--av-mist-ink);
+}
+.details .identityFacts,
+.details .identityFact,
+.details .section,
+.details .statGroup {
+  border-color: var(--av-mist-line);
+  background: transparent;
+  box-shadow: none;
+}
+.details .section {
+  padding: 0.55rem 0.18rem;
+}
+.details .factCopy :is(small, strong),
+.details .sectionHeader :is(h2, p),
+.details .statGroup button :is(span, strong) {
+  color: var(--av-mist-ink);
+}
+.details .sectionHeader h2 {
+  font: 730 1.1rem / 1.18 var(--av-font-body);
+  letter-spacing: -0.025em;
+}
+.details .sectionTitleLine > i {
+  background: var(--av-mist-line);
+}
+.details .attributeOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.attributeChart {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--av-mist-muted);
+  font-size: 0.72rem;
+}
+.attributeChart svg {
+  display: block;
+  width: min(100%, 14rem);
+  height: auto;
+  max-height: 11.5rem;
+  overflow: visible;
+}
+.attributeChart :is(polygon, line) {
+  fill: none;
+  stroke: #a5a7bf;
+  stroke-width: 0.8;
+}
+.attributeChart .chartValues {
+  fill: #a49acc70;
+  stroke: #6d5b9a;
+  stroke-width: 1.7;
+}
+.attributeChart circle {
+  fill: var(--av-iris);
+}
+.attributeChart text {
+  fill: var(--av-mist-ink);
+  font: 700 9px var(--av-font-body);
+}
+.details .attributeList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.12rem;
+}
+.details .attributeList button[data-attribute] {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  grid-template-areas: 'glyph name score';
+  gap: 0.32rem;
+  align-items: center;
+  min-height: 1.95rem;
+  min-width: 0;
+  padding: 0.25rem 0.32rem;
+  border: 0;
+  border-bottom: 1px solid var(--av-mist-line);
+  border-radius: 0.37rem;
+  background: transparent;
+  color: var(--av-mist-ink);
+  box-shadow: none;
+}
+.details .attributeList button[data-attribute]:hover {
+  background: var(--av-iris-quiet);
+}
+.details .attributeList button::after {
+  display: none;
+}
+.details .attributeList button > em {
+  display: none;
+}
+.details .attributeList .attributeGlyph {
+  grid-area: glyph;
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--av-iris);
+}
+.details .attributeList .attributeIcon {
+  width: 1rem;
+  height: 1rem;
+}
+.details .attributeList .attributeName {
+  grid-area: name;
+  color: var(--av-mist-ink);
+  font: 610 clamp(0.67rem, 1vw, 0.84rem) / 1.1 var(--av-font-body);
+  overflow-wrap: anywhere;
+}
+.details .attributeList button > strong {
+  grid-area: score;
+  color: var(--av-mist-ink);
+  font: 730 0.85rem / 1 var(--av-font-body);
+}
+.details .statGroups {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.55rem;
+}
+.details .statGroup button {
+  min-height: 1.85rem;
+  padding: 0.16rem 0.25rem;
+  border-radius: 0.35rem;
+  border-color: var(--av-mist-line);
+  background: transparent;
+}
+.details .statGroup button:hover {
+  background: var(--av-iris-quiet);
+}
+@media (max-width: 760px) {
+  .details .attributeList button[data-attribute],
+  .details .statGroup button {
+    min-height: 2.15rem;
+  }
+}
+
+.details[data-profile-has-tendencies='true'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+}
+.details[data-profile-has-tendencies='true'] > :is(.section, .identityFacts, .buildTendencies) {
+  grid-column: auto;
+  grid-row: auto;
+}
+.details > .buildTendencies {
+  align-self: start;
+  min-width: 0;
+}
+.details > .buildTendencies summary {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.52rem;
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+.details > .buildTendencies summary::before {
+  content: '›';
+}
+.details > .buildTendencies[open] summary::before {
+  transform: rotate(90deg);
+}
+.details [data-profile-reset-control] :global(button) {
+  border-radius: 0.52rem;
+  border-color: #bab2d2;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}

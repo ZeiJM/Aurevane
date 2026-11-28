@@ -60,6 +60,14 @@ export function AuthenticatedShellPresentation({
           brandHref="/game/haven"
           brandLabel="AUREVANE Haven"
           navigationLabel="Reference"
+          primaryNavigation={
+            layout === 'standard' ? (
+              <GameRail
+                activeSessionHref={activeSessionHref}
+                activeSessionLabel={activeSessionLabel}
+              />
+            ) : undefined
+          }
           utilityClassName={styles.mastheadUtility}
           utility={
             <>
@@ -80,6 +88,13 @@ export function AuthenticatedShellPresentation({
                 activeSessionHref={activeSessionHref}
                 activeSessionLabel={activeSessionLabel}
                 characterName={character?.name ?? null}
+                characterLevel={character?.level}
+                characterSummary={
+                  layout === 'standard' && railIdentity ? (
+                    <div className={styles.railCharacter}>{railIdentity}</div>
+                  ) : null
+                }
+                triggerPortrait={characterPortrait}
                 masterPanelHref={masterPanelHref}
                 characterPortrait={
                   character ? (
@@ -105,24 +120,6 @@ export function AuthenticatedShellPresentation({
             </>
           }
         />
-
-        {layout !== 'battlefield' ? (
-          <GameRail
-            activeSessionHref={activeSessionHref}
-            activeSessionLabel={activeSessionLabel}
-            characterIdentity={
-              railIdentity ??
-              (character ? (
-                <div className="av-rail-identity">
-                  {characterPortrait}
-                  <strong>{character.name}</strong>
-                  {character.level ? <small>Level {character.level}</small> : null}
-                  <span>Your journey continues</span>
-                </div>
-              ) : null)
-            }
-          />
-        ) : null}
 
         <main className={styles.main} id="game-main" tabIndex={-1}>
           {children}

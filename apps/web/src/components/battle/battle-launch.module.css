@@ -2360,3 +2360,105 @@
     padding: 0.35rem;
   }
 }
+
+.page[data-hall-concept] {
+  background: var(--av-mist-background);
+  border-color: var(--av-mist-line);
+  border-radius: 1rem;
+}
+.page .heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(4.6rem, 11vh, 7.7rem);
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.85rem;
+  background: var(--av-mist-raised);
+}
+.page .heroMedia {
+  object-position: center 42%;
+}
+.page .heroWash {
+  background: var(--av-scenic-wash);
+}
+.page .headingCopy {
+  padding: 0.28rem 0.5rem;
+  text-shadow: none;
+}
+.page .headingCopy :is(h1, small, .eyebrow, .pageIcon) {
+  color: var(--av-mist-ink);
+  font-family: var(--av-font-body);
+}
+.page .headingCopy h1 {
+  font-weight: 735;
+  letter-spacing: -0.04em;
+}
+.page .categoryGrid {
+  gap: 0.36rem;
+}
+.page .categoryGrid button {
+  border-color: var(--av-mist-line);
+  border-radius: 0.62rem;
+  background: var(--av-mist-paper);
+  color: var(--av-iris);
+}
+.page .categoryGrid button[data-active] {
+  border-color: #9e93be;
+  background: var(--av-iris);
+  color: #f8f5ff;
+}
+.page .workspace[data-hall-workspace] {
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.86rem;
+  background: var(--av-mist-paper);
+  color: var(--av-mist-ink);
+  box-shadow: var(--av-mist-shadow);
+}
+.page .modePicker > button {
+  border-radius: 0.62rem;
+}
+@media (min-width: 1024px) {
+  .page[data-hall-concept] {
+    grid-template-columns: clamp(9rem, 14%, 12rem) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .page .heading {
+    grid-column: 1 / -1;
+  }
+  .page .categoryGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-self: start;
+    width: 100%;
+  }
+  .page .workspaceGrid {
+    align-self: stretch;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page .heroMedia {
+    animation: av-art-appear 350ms ease-out both;
+  }
+}
+
+@media (max-width: 760px) {
+  .page .heading {
+    min-height: 4.3rem;
+    padding: 0.42rem;
+  }
+  .page .headingCopy {
+    padding: 0.12rem 0.32rem;
+  }
+  .page .headingCopy h1 {
+    margin-block: 0.08rem;
+    font-size: clamp(1.3rem, 5.4vw, 1.68rem);
+  }
+  .page .headingCopy small {
+    line-height: 1.2;
+    font-size: 0.72rem;
+  }
+  .page .headingCopy .eyebrow {
+    display: none;
+  }
+}

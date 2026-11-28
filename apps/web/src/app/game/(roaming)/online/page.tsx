@@ -33,7 +33,7 @@ export default async function OnlineUsersPage() {
     <section
       className={styles.page}
       data-character-directory
-      data-av-surface="ink"
+      data-av-surface="moonstone"
       data-online-concept="true"
       data-directory-stage="true"
     >

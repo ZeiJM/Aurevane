@@ -235,7 +235,7 @@
 .copiedMenu img {
   width: 3rem;
   height: 3rem;
-  object-fit: cover;
+  object-fit: contain;
   border: 1px solid #a48750;
   box-shadow: inset 0 0 0 1px #e7ce9555;
 }

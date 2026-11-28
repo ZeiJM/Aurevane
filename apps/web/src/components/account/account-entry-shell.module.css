@@ -1,96 +1,82 @@
 .shell[data-approved-entry] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  width: 100%;
-  min-width: 0;
   min-height: 100dvh;
-  background: #e9d8bc;
+  background: var(--av-mist);
 }
-
 .masthead {
   position: relative;
   z-index: 700;
 }
-
 .shell[data-approved-entry] .main {
-  display: grid;
-  grid-template-columns: minmax(0, 1.62fr) minmax(22rem, 1fr);
-  align-items: stretch;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-}
-
-.hero {
   position: relative;
-  display: grid;
-  align-items: end;
   isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 29rem) minmax(0, 1fr);
+  align-items: center;
   min-width: 0;
-  min-height: clamp(30rem, 71vh, 55rem);
-  overflow: hidden;
-  background: #4f7473;
+  padding: clamp(1rem, 3.5vw, 4rem) min(9vw, 8.7rem);
+  background: #dfe0f0;
 }
-
-.scene {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 60% center;
-}
-
-.hero::after {
+.hero {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(0deg, #142d2cea, #142d2c3d 40%, transparent 62%);
-  content: '';
+  background:
+    linear-gradient(90deg, #c8cce5cb, #dad9ed59 55%, transparent 76%),
+    var(--av-mist-flats) 67% center / cover no-repeat;
 }
-
-.heroContent {
-  padding: clamp(1.65rem, 5vw, 5rem);
-  color: #fff3db;
+.main:has(:is([data-account-mode='recover'], [data-testid='password-reset-panel'])) .hero {
+  background-image:
+    linear-gradient(90deg, #c8cce5da, #dad9ed55 56%, transparent 76%), var(--av-aether-pasture);
 }
-
-.heroContent h1 {
-  margin: 0 0 0.35rem;
-  font: 740 clamp(3.35rem, 7.2vw, 7rem) / 0.99 var(--av-font-body, system-ui, sans-serif);
-  letter-spacing: -0.055em;
+.scenicName {
+  position: absolute;
+  inset: auto clamp(1rem, 4vw, 4rem) clamp(1rem, 4vw, 4rem) auto;
+  padding: 0.48rem 0.75rem;
+  border-radius: 0.6rem;
+  background: #424461da;
+  color: #f8f6ff;
+  font-size: 0.91rem;
+  font-weight: 680;
 }
-
-.heroContent p {
-  margin: 0.8rem 0 0;
-  font: 530 clamp(0.9rem, 1.2vw, 1.18rem) / 1.45 var(--av-font-body, system-ui, sans-serif);
+.scenicName small {
+  display: block;
 }
-
+.recoveryName,
+.main:has([data-account-mode='recover']) .entryName {
+  display: none;
+}
+.main:has([data-account-mode='recover']) .recoveryName {
+  display: inline;
+}
 .shell[data-approved-entry] .entryCard[data-account-concept] {
   display: grid;
-  align-content: center;
+  gap: 0.55rem;
   min-width: 0;
-  min-height: 0;
-  padding: clamp(1.2rem, 4vw, 4rem) !important;
-  border: 0 !important;
-  border-radius: 0;
-  background: radial-gradient(ellipse at 100% 0%, #f6e5cc, transparent 68%), #e9d8bc !important;
-  box-shadow: none;
+  padding: clamp(1.2rem, 3vw, 2.4rem) !important;
+  border: 1px solid #e9e8f6 !important;
+  border-radius: 1.35rem;
+  background: #efedf8f3 !important;
+  color: var(--av-mist-ink);
+  box-shadow: 0 14px 48px #48527329;
 }
-
-.entryCard > * {
-  width: min(100%, 29rem);
-  justify-self: center;
-}
-
-.entryCard h2 {
-  margin: 0 0 clamp(0.85rem, 2.5vh, 1.55rem);
-  color: #32281f;
-  font: 720 clamp(1.5rem, 2.25vw, 2.35rem) / 1.15 var(--av-font-body, system-ui, sans-serif);
-  letter-spacing: -0.036em;
+.entryCard h1 {
+  margin: 0 0 0.12rem;
+  color: var(--av-mist-ink);
+  font: 735 clamp(1.6rem, 3vw, 2.4rem) / 1.1 var(--av-font-body);
+  letter-spacing: -0.042em;
   text-wrap: balance;
 }
-
+.authSymbol {
+  display: grid;
+  width: 2.45rem;
+  height: 2.45rem;
+  place-items: center;
+  border-radius: 0.72rem;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
 .accessPanel {
   display: grid;
   min-width: 0;
@@ -102,9 +88,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.22rem;
   padding: 0.24rem;
-  border: 1px solid #a9876173;
+  border: 1px solid #c6c8da;
   border-radius: 0.72rem;
-  background: #d9c3a1;
+  background: #dedfec;
 }
 
 .modeSwitch button {
@@ -113,19 +99,19 @@
   border: 0;
   border-radius: 0.49rem;
   background: transparent;
-  color: #4e3e30;
+  color: #505471;
   cursor: pointer;
   font: 670 0.91rem / 1.2 var(--av-font-body, system-ui, sans-serif);
 }
 
 .modeSwitch button:hover {
-  background: #efdfc6;
+  background: #e8e5f2;
 }
 
 .modeSwitch .modeActive,
 .modeSwitch .modeActive:hover {
-  background: #425646;
-  color: #fff7e7;
+  background: #f7f6fc;
+  color: #4c4378;
 }
 
 .form {
@@ -140,7 +126,7 @@
 }
 
 .form label > span {
-  color: #3f3024;
+  color: #41485e;
   font: 680 0.86rem / 1.3 var(--av-font-body, system-ui, sans-serif);
 }
 
@@ -149,15 +135,15 @@
   min-width: 0;
   min-height: 2.85rem;
   padding: 0.52rem 0.65rem;
-  border: 1px solid #a4896b;
+  border: 1px solid #bfc3d6;
   border-radius: 0.58rem;
-  background: #faf0df;
-  color: #34291e;
+  background: #f7f6fb;
+  color: #373c55;
   font-size: 1rem;
 }
 
 .form input::placeholder {
-  color: #6f5a48;
+  color: #616883;
 }
 
 .shell .submit,
@@ -165,11 +151,11 @@
   width: 100%;
   min-height: 2.95rem;
   padding-inline: 0.75rem;
-  border: 1px solid #334f3b;
+  border: 1px solid #514c7c;
   border-radius: 0.62rem;
-  background: linear-gradient(120deg, #526850, #344d3c);
-  box-shadow: 0 0.15rem 0.45rem #39432c35;
-  color: #fff8e7;
+  background: var(--av-iris);
+  box-shadow: 0 0.15rem 0.45rem #514c7c30;
+  color: #fcfaff;
   font: 720 0.95rem / 1.2 var(--av-font-body, system-ui, sans-serif);
 }
 
@@ -183,7 +169,7 @@
   padding: 0.2rem 0;
   border: 0;
   background: transparent;
-  color: #315442;
+  color: #514c7c;
   cursor: pointer;
   font: 650 0.86rem / 1.3 var(--av-font-body, system-ui, sans-serif);
   text-decoration: underline;
@@ -191,18 +177,18 @@
 }
 
 .shell :is(button, a, input):focus-visible {
-  outline: 2px solid #3a664f;
+  outline: 2px solid #7665a4;
   outline-offset: 3px;
 }
 
 .masthead :is(button, a):focus-visible {
-  outline-color: #f4c895;
+  outline-color: #7665a4;
 }
 
 .recoveryIntro p,
 .formMessage {
   margin: 0;
-  color: #4e3d31;
+  color: #525c73;
   font-size: 0.875rem;
   line-height: 1.45;
 }
@@ -218,10 +204,10 @@
 
 .environmentNotice {
   padding: 0.9rem;
-  border: 1px solid #aa8b66;
+  border: 1px solid #c8ccda;
   border-radius: 0.66rem;
-  background: #e4ccb0;
-  color: #403225;
+  background: #e9eaf3;
+  color: #30374d;
 }
 
 .environmentNotice p {
@@ -230,50 +216,36 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .scene {
-    animation: settle-in 650ms ease-out both;
-  }
-
-  @keyframes settle-in {
-    from {
-      opacity: 0.72;
-      transform: scale(1.018);
-    }
+  .hero {
+    animation: av-art-appear 420ms ease-out both;
   }
 }
-
 @media (max-width: 760px) {
   .shell[data-approved-entry] .main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .hero {
-    min-height: clamp(10rem, 28dvh, 15.25rem);
-  }
-
-  .scene {
-    object-position: 64% 51%;
-  }
-
-  .heroContent {
-    padding: 1rem 1.15rem;
-  }
-
-  .heroContent h1 {
-    font-size: clamp(2.3rem, 10vw, 3.15rem);
-  }
-
-  .heroContent p {
-    margin-top: 0.38rem;
-    font-size: 0.84rem;
-  }
-
-  .shell[data-approved-entry] .entryCard[data-account-concept] {
     align-content: start;
-    padding: 1.2rem 1.05rem 1.6rem !important;
+    justify-items: center;
+    padding: clamp(10.5rem, 24dvh, 14rem) 0.78rem 1rem;
   }
-
+  .hero {
+    background:
+      linear-gradient(0deg, #dce1ee 12%, #dce1ee65 57%, #dce1ee0a 91%),
+      var(--av-mist-flats) 67% top / auto clamp(19rem, 48dvh, 26rem) no-repeat;
+  }
+  .main:has(:is([data-account-mode='recover'], [data-testid='password-reset-panel'])) .hero {
+    background-image:
+      linear-gradient(0deg, #dce1ee 12%, #dce1ee65 57%, #dce1ee0a 91%), var(--av-aether-pasture);
+  }
+  .scenicName {
+    inset: 0.65rem auto auto 0.65rem;
+  }
+  .shell[data-approved-entry] .entryCard[data-account-concept] {
+    width: min(100%, 28rem);
+    padding: 1.05rem !important;
+  }
+  .authSymbol {
+    display: none;
+  }
   .textAction {
     min-height: 2.75rem;
   }

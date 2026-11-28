@@ -586,3 +586,115 @@
     margin-right: 0.42rem;
   }
 }
+
+.layout .arsenal {
+  background: transparent;
+  padding: 0;
+  gap: 0.7rem;
+}
+.arsenal .panel[data-arsenal-panel] {
+  border-color: var(--av-mist-line);
+  border-radius: 0.9rem;
+  background: var(--av-mist-paper);
+  color: var(--av-mist-ink);
+  box-shadow: var(--av-mist-shadow);
+}
+.arsenal .panel .sectionHeading {
+  border-color: var(--av-mist-line);
+}
+.arsenal .panel .sectionHeading h2,
+.arsenal .panel .disciplineCard strong {
+  color: var(--av-mist-ink);
+  font-family: var(--av-font-body);
+}
+.arsenal :is(.disciplineSigil, .overviewTechniqueArt, .attunementArt) {
+  border-radius: 0.55rem;
+  border-color: #bdb4d3;
+  background: #e3dff0;
+}
+.arsenal :is(.disciplineSigil, .overviewTechniqueArt, .attunementArt) img {
+  object-fit: contain;
+}
+.arsenal :global([data-testid='primary-build-panel'] > button),
+.arsenal :global([data-testid='skill-build-panel'] > button) {
+  border-radius: 0.62rem;
+  border-color: var(--av-iris);
+  background: var(--av-iris);
+  color: #faf7ff;
+}
+.techniqueReader {
+  min-width: 0;
+}
+.techniqueReader .techniqueSlots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.techniqueReader .overviewTechnique,
+.techniqueReader .emptyTechniqueSlot {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  padding: 0.25rem;
+  border: 1px solid #c8c4d9;
+  border-radius: 0.62rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.techniqueReader .overviewTechnique[aria-pressed='true'] {
+  border-color: #9084b6;
+  background: var(--av-iris-quiet);
+}
+.techniqueReader .overviewTechniqueArt {
+  width: min(100%, var(--av-cockpit-art-size));
+  height: auto;
+  aspect-ratio: 1;
+}
+.techniqueReader .emptyTechniqueSlot > span {
+  align-self: center;
+}
+.techniqueReader .techniqueReport {
+  margin-block-start: 0.48rem;
+  min-width: 0;
+  padding: 0.72rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.72rem;
+  color: var(--av-mist-ink);
+  background: var(--av-mist-raised);
+  overflow-wrap: anywhere;
+}
+.techniqueReport > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.techniqueReport > header h3 {
+  margin: 0;
+  font: 730 1rem var(--av-font-body);
+}
+.techniqueReport > header button {
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+.techniqueReport > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 13rem;
+  object-fit: contain;
+  background: #dedceb;
+  border-radius: 0.55rem;
+}

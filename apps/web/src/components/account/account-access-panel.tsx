@@ -1,5 +1,7 @@
 'use client'
 
+import { InterfaceIcon } from '@/components/interface-icon'
+
 import { GameButton } from '@aurevane/ui'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useId, useState } from 'react'
@@ -161,6 +163,7 @@ export function AccountAccessPanel({
   if (!authConfig) {
     return (
       <div className={styles.environmentNotice} role="status" data-testid="account-unavailable">
+        <h1>Sign in to Aurevane</h1>
         <strong>Account services are not enabled in this environment yet.</strong>
         <p>
           The public shell is available for review. Sign-in and account creation appear only where a
@@ -172,7 +175,17 @@ export function AccountAccessPanel({
   }
 
   return (
-    <div className={styles.accessPanel}>
+    <div className={styles.accessPanel} data-account-mode={mode}>
+      <span className={styles.authSymbol}>
+        <InterfaceIcon name={mode === 'recover' ? 'mail' : mode === 'signup' ? 'user' : 'key'} />
+      </span>
+      <h1>
+        {mode === 'recover'
+          ? 'Recover your account'
+          : mode === 'signup'
+            ? 'Create your account'
+            : 'Sign in to Aurevane'}
+      </h1>
       {mode === 'recover' ? (
         <div className={styles.recoveryIntro}>
           <p>Enter your account email to request a password reset link.</p>
@@ -252,6 +265,7 @@ export function AccountAccessPanel({
         ) : null}
 
         <GameButton className={styles.submit} type="submit" disabled={busy} aria-busy={busy}>
+          <InterfaceIcon name="arrow" />
           {busy
             ? 'Please wait…'
             : mode === 'recover'

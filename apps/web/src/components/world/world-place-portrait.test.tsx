@@ -61,7 +61,7 @@ describe('Places nearby representative portraits', () => {
       expect(markup).not.toContain('◇')
       expect(markup).toContain('A long place name')
       expect(markup).toContain('Verdant Expanse')
-      expect(markup).toContain('↗')
+      expect(markup).toContain('M7 17 17 7M7 7h10v10')
       expect(markup).not.toContain('disabled=""')
     },
   )

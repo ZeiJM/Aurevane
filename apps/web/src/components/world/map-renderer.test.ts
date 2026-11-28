@@ -616,10 +616,10 @@ describe('native map input and bounded lifecycle', () => {
       )
       const labelColours = Object.fromEntries(s.texts.map(({ text, colour }) => [text, colour]))
       expect(labelColours).toMatchObject({
-        Wayfarer: '#ffdb86',
+        Wayfarer: '#f9f4ff',
         'Orchard visitor': '#a5efe2',
         Ferryman: '#ffc2a6',
-        [FERRY_TERMINAL_NAMES.uncharted]: '#dbc8ff',
+        [FERRY_TERMINAL_NAMES.uncharted]: '#373451',
       })
       const destination = { sectorId, x: x + 3, y }
       expect(
@@ -731,7 +731,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.rectangles.some(({ colour }) => colour === '#233d3c')).toBe(false)
       const sampledMaterial = s.draws.find(
         ({ src, args }) =>
-          src.endsWith('regional-ground-v02.webp') && args[6] === 17 && args[7] === 17,
+          src.endsWith('verdant-meadow-v01.webp') && args[6] === 17 && args[7] === 17,
       )
       expect(sampledMaterial).toBeDefined()
       s.event('pointerdown', 563.2, 384.48)
@@ -751,7 +751,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.update({ ...view, sectors: [], scenery: [] })
       s.frame(90)
       const groundSheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('regional-ground-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('verdant-meadow-v01.webp'),
       )!
       expect(
         s.draws.some(({ image }) =>
@@ -6914,7 +6914,7 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
             (source as HTMLImageElement).src?.endsWith('water-materials-v01.webp'),
           ) &&
           sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('regional-ground-v02.webp'),
+            (source as HTMLImageElement).src?.endsWith('verdant-meadow-v01.webp'),
           ),
       )
       expect(grounds.length).toBeGreaterThan(0)

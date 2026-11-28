@@ -880,3 +880,26 @@
     grid-area: 3 / 1;
   }
 }
+
+.columns > .panel,
+.dialog.dialog {
+  border-color: var(--av-mist-line);
+  border-radius: 1rem;
+  background: var(--av-mist-paper);
+  color: var(--av-mist-ink);
+}
+.columns > .panel .panelHeading :is(h3, strong),
+.dialog.dialog :is(h2, h3, h4, p, legend) {
+  color: var(--av-mist-ink);
+  font-family: var(--av-font-body);
+}
+.columns .controls :is(input, select),
+.dialog.dialog button {
+  border-color: var(--av-mist-line);
+  border-radius: 0.55rem;
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
+}
+.columns :is(.equipmentSlot, .inventoryCell > button) {
+  border-radius: 0.58rem;
+}

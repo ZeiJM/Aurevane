@@ -7,14 +7,15 @@ test('account entry is responsive, focusable, stable, and media-safe', async ({ 
   await page.goto('/')
 
   await expect(page.getByTestId('account-shell')).toBeVisible()
-  const title = page.getByRole('heading', { level: 1, name: 'AUREVANE' })
+  const title = page.getByRole('heading', { level: 1, name: 'Sign in to Aurevane' })
   await expect(title).toBeVisible()
-  const hero = page.locator('[aria-labelledby="aurevane-title"]')
-  await expect(hero).toBeVisible()
-  const artwork = page.locator('[data-approved-entry="gateway"] main > [aria-hidden="true"] img')
-  await expect(artwork).toHaveAttribute('src', /entry%2Fgateway-v01|entry\/gateway-v01/)
+  const artwork = page.locator('[data-account-scenery]')
+  await expect(artwork).toBeVisible()
   const artworkWidth = await artwork.evaluate(async (element) => {
-    const image = element as HTMLImageElement
+    const imageUrl = /url\("([^"]+)"\)/.exec(getComputedStyle(element).backgroundImage)?.[1]
+    if (!imageUrl?.endsWith('mist-flats-v01.webp')) return 0
+    const image = new Image()
+    image.src = imageUrl
     await image.decode()
     return image.naturalWidth
   })

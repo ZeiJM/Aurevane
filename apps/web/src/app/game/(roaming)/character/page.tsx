@@ -230,6 +230,7 @@ export default async function CharacterProfilePage() {
         }}
         personalTitle={personalTitle}
         imageUrl={imageUrl}
+        equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
         equipmentBonuses={
           equipmentResult.status === 'fulfilled' &&
           equipmentResult.value &&

@@ -55,84 +55,6 @@
   background: linear-gradient(155deg, #2c424c, #1b2e38 72%);
 }
 
-.railAetherField {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.railAetherWisp {
-  position: absolute;
-  inset: -20% -50%;
-  opacity: 0.2;
-  background: linear-gradient(
-    106deg,
-    transparent 37%,
-    #5cbab516 44%,
-    #69c7c549 49%,
-    #488d9820 53%,
-    transparent 62%
-  );
-  filter: blur(10px);
-  animation: railWispFlow 32s ease-in-out infinite alternate;
-}
-
-.railAetherWisp:nth-child(2) {
-  inset: -35% -90%;
-  opacity: 0.12;
-  animation-duration: 43s;
-  animation-delay: -19s;
-  animation-direction: alternate-reverse;
-}
-
-.railAetherRunes {
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke: #72c7c0;
-  stroke-width: 0.65;
-  opacity: 0.26;
-}
-
-.railAetherRunes > * {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: railRuneDrift 11s ease-in-out infinite alternate;
-}
-
-.railAetherRunes > :nth-child(2n) {
-  animation-duration: 15s;
-  animation-delay: -7s;
-  animation-direction: alternate-reverse;
-}
-
-.railAetherRunes > :nth-child(3n) {
-  animation-duration: 18s;
-  animation-delay: -4s;
-}
-
-@keyframes railRuneDrift {
-  from {
-    opacity: 0.55;
-    transform: translate(-3px, -5px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(3px, 6px);
-  }
-}
-
-@keyframes railWispFlow {
-  from {
-    transform: translate3d(-12%, 18%, 0) rotate(-9deg);
-  }
-  to {
-    transform: translate3d(12%, -18%, 0) rotate(9deg);
-  }
-}
-
 .railCharacter,
 .railNavigation,
 .railUtilities,
@@ -927,4 +849,93 @@
     min-height: calc(100dvh - 12rem);
     padding: 0.25rem;
   }
+}
+
+.worldFrame .shell[data-av-layout='standard'] {
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--av-mist);
+}
+.worldFrame .shell .masthead[data-av-header-mode] {
+  height: auto;
+  min-height: var(--av-masthead-height) !important;
+}
+.worldFrame .shell .main {
+  background: var(--av-mist-background);
+}
+.masthead .rail {
+  grid-column: 2;
+  grid-row: 1;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.masthead .railNavigation {
+  grid-column: auto;
+  margin-inline: auto;
+}
+.masthead .railLink {
+  color: var(--av-mist-muted);
+  border-radius: 0.7rem;
+}
+.masthead .railLink svg,
+.masthead .railLink[aria-current='page'] {
+  color: var(--av-iris);
+}
+.masthead .railLink:is(:hover:not(:disabled), [aria-current='page']) {
+  border-color: #d6d1e6;
+  background: var(--av-iris-quiet);
+}
+.masthead .railLink[aria-current='page']::after {
+  background: #8f82b8;
+}
+.masthead .railSession {
+  display: none;
+}
+.activeBattleLink {
+  color: var(--av-iris);
+  border-color: var(--av-mist-line);
+  background: #e8e3f1;
+}
+.screenPortrait {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 2px;
+  border: 1px solid #9489b7;
+  border-radius: 0.72rem 0.72rem 0.72rem 0.28rem;
+  background: linear-gradient(145deg, #f5e4db, #a19cc6);
+  box-shadow: 0 2px 6px #53557531;
+}
+.screenPortraitImage {
+  object-fit: contain;
+  object-position: center;
+  border-radius: 0.55rem 0.55rem 0.55rem 0.18rem;
+}
+@media (min-width: 761px) {
+  .masthead .rail {
+    min-width: 0;
+  }
+}
+@media (max-width: 760px) {
+  .masthead .rail {
+    display: grid;
+    padding: 0.22rem max(0.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      max(0.25rem, env(safe-area-inset-left));
+    border-top: 1px solid var(--av-mist-line);
+    background: #efedf7fa;
+    box-shadow: 0 -0.35rem 1.2rem #4f476b22;
+  }
+  .masthead .railSession {
+    display: flex;
+    color: var(--av-iris);
+    border-color: var(--av-mist-line);
+    border-radius: 0.6rem;
+  }
+}
+
+.mastheadUtility .railCharacter {
+  display: block;
+  width: 100%;
+  padding: 0.42rem;
 }

@@ -21,15 +21,13 @@ import { LoadoutHeader } from '@/components/character/loadout-header'
 import { SUPERNATURAL_ART } from '@/media/supernatural-art'
 
 import { skillPreviewEffects } from './skill-effect-preview'
-import { skillDisplayName } from './skill-detail-presentation'
 import { ResonanceParameters } from './resonance-parameters'
 import { SkillParameters } from './skill-parameters'
 import { EffectTagLabel } from './compact-skill-effect-summary'
 import styles from './character-arsenal-shell.module.css'
 import type { CharacterItemsView } from '@/server/character/character-items-service'
 import { itemSupportOptions } from './item-support-options'
-
-const OVERVIEW_TECHNIQUE_SLOTS = 4
+import { NexusTechniqueReader } from './nexus-technique-reader'
 
 export function EssenceHoverPreview({ essence }: { essence: EssenceDefinition }) {
   const skill = essenceCombatSkill(essence)
@@ -99,87 +97,6 @@ function ResonanceHoverPreview({
         <ResonanceParameters definition={resonance} knownSkills={knownSkills} />
       </aside>
     </BattleInfoPopover>
-  )
-}
-
-function TechniqueLane({
-  kind,
-  discipline,
-  skills,
-  locked = false,
-}: {
-  kind: 'primary' | 'secondary'
-  discipline: { id: string; name: string } | null
-  skills: readonly MatureSkillDefinition[]
-  locked?: boolean
-}) {
-  return (
-    <section
-      className={styles.techniqueLane}
-      data-nexus-technique-lane="true"
-      data-locked={locked ? 'true' : 'false'}
-      aria-label={locked ? 'Locked Secondary Techniques' : `${discipline?.name ?? kind} Techniques`}
-    >
-      <header className={styles.techniqueLaneIdentity}>
-        <div>
-          <strong>{locked ? 'Locked' : discipline?.name}</strong>
-          {locked ? <small>Choose a second discipline.</small> : null}
-        </div>
-      </header>
-
-      <div className={styles.techniqueSlots}>
-        {Array.from({ length: OVERVIEW_TECHNIQUE_SLOTS }, (_, index) => {
-          const skill = skills[index]
-          if (locked) {
-            return (
-              <div
-                className={styles.lockedTechniqueSlot}
-                key={`locked-${kind}-${index}`}
-                data-arsenal-technique-row="true"
-                data-arsenal-media="true"
-                data-equipped="false"
-                aria-hidden="true"
-              >
-                <span>▣</span>
-              </div>
-            )
-          }
-          if (!skill) {
-            return (
-              <div
-                className={styles.emptyTechniqueSlot}
-                key={`empty-${kind}-${index}`}
-                data-arsenal-technique-row="true"
-                data-empty-technique-slot="true"
-                data-equipped="false"
-                aria-hidden="true"
-              >
-                <span>+</span>
-              </div>
-            )
-          }
-          return (
-            <article
-              className={styles.overviewTechnique}
-              key={skill.id}
-              data-arsenal-technique-row="true"
-              data-equipped="true"
-            >
-              <span className={styles.overviewTechniqueArt} data-arsenal-media="true">
-                <Image
-                  src={battleSkillArtwork(skill.id, contentArtworkKey(skill.media))}
-                  width={160}
-                  height={160}
-                  unoptimized
-                  alt=""
-                />
-              </span>
-              <strong>{skillDisplayName(skill)}</strong>
-            </article>
-          )
-        })}
-      </div>
-    </section>
   )
 }
 
@@ -333,13 +250,9 @@ export function CharacterArsenalShell({
                   </h2>
                 </div>
               </header>
-              <TechniqueLane
-                kind="primary"
-                discipline={{
-                  id: disciplineBuild.current.definition.id,
-                  name: `Discipline Skills — ${equipped.length} / ${disciplineBuild.disciplineSkills.capacity}`,
-                }}
+              <NexusTechniqueReader
                 skills={equipped.map((entry) => entry.definition)}
+                capacity={disciplineBuild.disciplineSkills.capacity}
               />
             </div>
 

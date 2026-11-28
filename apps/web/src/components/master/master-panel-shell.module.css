@@ -276,3 +276,47 @@
   gap: 0.5rem;
   margin-top: 0.8rem;
 }
+
+.workspace[data-master-composition] {
+  --av-border: var(--av-mist-line);
+  --av-border-strong: #aca7c3;
+  --av-teal-bright: var(--av-iris);
+  --av-brass-200: #655880;
+  --av-brass-300: #655880;
+  --master-stone: var(--av-mist-background);
+  --master-inset: #dedfec;
+  background: var(--av-mist-background);
+  border-color: var(--av-mist-line);
+  box-shadow: var(--av-mist-shadow);
+}
+.workspace .heading {
+  min-height: clamp(4.6rem, 11vh, 7rem);
+  padding: 0.65rem 0.95rem;
+  color: var(--av-mist-ink);
+  background:
+    var(--av-scenic-wash),
+    var(--av-whisper-coast) 59% 51% / cover;
+}
+.workspace .role,
+.workspace .workspaceLabel {
+  color: var(--av-mist-muted);
+}
+.workspace .role {
+  background: var(--av-mist-paper);
+  border-color: var(--av-mist-line);
+}
+.workspace .navigation {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-paper);
+}
+.workspace .navigation a > svg {
+  color: var(--av-iris);
+}
+.workspace .navigation a[aria-current] {
+  border-color: #c8c1e0;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+.workspace .navigation a[aria-current] > svg {
+  color: var(--av-iris);
+}

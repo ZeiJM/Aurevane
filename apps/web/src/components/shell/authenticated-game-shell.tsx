@@ -149,20 +149,19 @@ export async function AuthenticatedShellFrame({
       ? 'Return to Spectated Battle'
       : null
 
-  // Resolve both cosmetic reads before publishing a new shell. Streaming an empty
-  // portrait boundary briefly replaced the existing custom avatar on navigation/refresh.
-  const [display, identity] =
-    activeCharacter && activeUserId
-      ? await Promise.all([
-          loadCharacterProfileDisplay(activeUserId, activeCharacter.id).catch(() => null),
-          layout !== 'battlefield'
-            ? loadCharacterIdentityRailContext({ userId: activeUserId }, activeCharacter).catch(
-                () => null,
-              )
-            : Promise.resolve(null),
-        ])
-      : [null, null]
-  const imageUrl = display ? display.imageUrl : (identity?.imageUrl ?? null)
+  // The standard identity already includes the selected portrait. The more
+  // compact battlefield frame needs only the appearance read.
+  const identity =
+    activeCharacter && activeUserId && layout === 'standard'
+      ? await loadCharacterIdentityRailContext({ userId: activeUserId }, activeCharacter).catch(
+          () => null,
+        )
+      : null
+  const display =
+    !identity && activeCharacter && activeUserId
+      ? await loadCharacterProfileDisplay(activeUserId, activeCharacter.id).catch(() => null)
+      : null
+  const imageUrl = identity?.imageUrl ?? display?.imageUrl ?? null
 
   return (
     <AuthenticatedShellPresentation

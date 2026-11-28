@@ -29,8 +29,7 @@ function NavigationIcon({ name }: { name: (typeof gameNavigation)[number]['icon'
         </>
       ) : name === 'nexus' ? (
         <>
-          <circle cx="12" cy="12" r="2.6" />
-          <path d="M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3.5 3.5m7 7L19 19M19 5l-3.5 3.5m-7 7L5 19" />
+          <path d="M12 2c.7 5.4 3.2 7.9 8 10-4.8 2.1-7.3 4.6-8 10-.7-5.4-3.2-7.9-8-10 4.8-2.1 7.3-4.6 8-10Z" />
         </>
       ) : name === 'battle' ? (
         <>
@@ -43,8 +42,7 @@ function NavigationIcon({ name }: { name: (typeof gameNavigation)[number]['icon'
         </>
       ) : name === 'training' ? (
         <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 6v6l4 2M8 2h8" />
+          <path d="M5 3h14M5 21h14M7 3v4c0 2.5 3 3 5 5-2 2-5 2.5-5 5v4m10-18v4c0 2.5-3 3-5 5 2 2 5 2.5 5 5v4M9 18l3-2 3 2" />
         </>
       ) : (
         <>
@@ -95,12 +93,7 @@ export function GameRail({
   useEffect(() => cancelDwell, [])
 
   return (
-    <aside
-      className={styles.rail}
-      data-av-game-rail
-      data-av-primary-dock="true"
-      data-av-surface="ink"
-    >
+    <aside className={styles.rail} data-av-game-rail data-av-primary-dock="true">
       {characterIdentity ? <div className={styles.railCharacter}>{characterIdentity}</div> : null}
       <nav className={styles.railNavigation} aria-label="Primary game navigation">
         {gameNavigation.map((item) => {

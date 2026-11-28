@@ -1086,3 +1086,31 @@
     min-height: 2.75rem;
   }
 }
+
+.panel[data-chat-layout='docked'] {
+  --chat-ink: #443743;
+  --chat-muted: #6a5664;
+  --chat-raised: #ece1e5;
+  --chat-divider: #b08a8c46;
+  --chat-control: #f6ebed;
+  --chat-control-hover: #eddbde;
+  --chat-control-edge: #b390966e;
+  background: #f2edf0;
+}
+[data-chat-layout='docked'] .bar {
+  background:
+    linear-gradient(90deg, #4b343ddf 30%, #5a36444d 75%),
+    #5b373a url('/media/art/adventure/tavern-hearth-v01.webp') right center / cover no-repeat;
+}
+[data-chat-layout='docked'] .composer {
+  background: #fcf6f8;
+}
+[data-chat-layout='docked'] .send:not(:disabled) {
+  border-color: var(--av-iris);
+  background: var(--av-iris);
+  color: #fff5fc;
+  box-shadow: none;
+}
+[data-chat-layout='docked'] .send:not(:disabled):hover {
+  background: #65588a;
+}

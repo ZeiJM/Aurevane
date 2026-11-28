@@ -32,7 +32,7 @@ describe('shared active battle frame', () => {
       expect(markup).toContain('Skip to battlefield')
       expect(markup).toContain('aria-label="Reference"')
       expect(markup).toContain('data-av-site-header="true"')
-      expect(markup).toContain('class="brand"')
+      expect(markup).toContain('data-av-brand-mark')
       expect(markup).toContain(
         spectating ? 'Return to Spectated Battle' : 'Return to Active Battle',
       )

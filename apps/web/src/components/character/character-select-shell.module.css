@@ -762,3 +762,40 @@
 .creationHeading span {
   color: #e5cea5;
 }
+
+.shell[data-character-select-page] .world::after {
+  background: linear-gradient(180deg, #d7d9ec16, #e0e3f0ba 63%, #e4e7ee);
+}
+.shell[data-character-select-page] .hero {
+  color: var(--av-mist-ink);
+  text-shadow: none;
+}
+.shell[data-character-select-page] .hero h1 {
+  color: var(--av-mist-ink);
+  font-family: var(--av-font-body);
+  font-weight: 735;
+}
+.shell[data-character-select-page] .slot {
+  background: #eeedf7f5;
+  border-color: var(--av-mist-line);
+  border-radius: 0.9rem;
+  color: var(--av-mist-ink);
+}
+.shell[data-character-select-page] .slot :is(h2, p, .slotNumber) {
+  color: var(--av-mist-ink);
+  font-family: var(--av-font-body);
+}
+.shell[data-character-select-page] .slot[data-selected] {
+  border-color: #a699c8;
+  box-shadow:
+    0 0 0 2px #c5bce15c,
+    var(--av-mist-shadow);
+}
+.shell[data-character-select-page] .portrait {
+  border-color: #a999c2;
+  border-radius: 0.65rem 0.65rem 0.65rem 0.24rem;
+  background: #5c5574;
+}
+.shell[data-character-select-page] .portrait > :global(img) {
+  object-fit: contain;
+}

@@ -54,3 +54,14 @@
     font-size: 0.85rem;
   }
 }
+
+:global([data-loadout-header]) :is(a, a[aria-current]) {
+  border-radius: 0.58rem;
+  border-color: var(--av-mist-line);
+  background: #eeedf6e8;
+  color: var(--av-iris);
+}
+:global([data-loadout-header]) a[aria-current] {
+  background: var(--av-iris);
+  color: #faf6ff;
+}

@@ -12,6 +12,9 @@ interface AccountMenuProps {
   activeSessionHref?: Route | null
   activeSessionLabel?: string | null
   characterName?: string | null
+  characterLevel?: number
+  characterSummary?: ReactNode
+  triggerPortrait?: ReactNode
   masterPanelHref?: Route | null
   characterPortrait?: ReactNode
   /** Online Users link; shown under the character greeting. */
@@ -22,6 +25,9 @@ export function AccountMenu({
   activeSessionHref = null,
   activeSessionLabel = null,
   characterName = null,
+  characterLevel,
+  characterSummary,
+  triggerPortrait,
   masterPanelHref = null,
   characterPortrait = null,
   presence = null,
@@ -83,9 +89,22 @@ export function AccountMenu({
         className={styles.trigger}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-label="Account"
+        data-portrait-trigger={Boolean(triggerPortrait) || undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <InterfaceIcon name="user" /> Account
+        {triggerPortrait ?? <InterfaceIcon name="user" />}
+        {characterName && triggerPortrait ? (
+          <>
+            <span className={styles.triggerIdentity}>
+              <strong>{characterName}</strong>
+              {characterLevel !== undefined ? <small>Level {characterLevel}</small> : null}
+            </span>
+            <InterfaceIcon name="chevron" />
+          </>
+        ) : (
+          'Account'
+        )}
       </button>
       {open ? (
         <div className={styles.menu} role="menu" aria-label="Account menu">
@@ -99,6 +118,7 @@ export function AccountMenu({
               {characterPortrait}
             </div>
           ) : null}
+          {characterSummary}
           {pathname !== '/game/settings/audio' ? (
             <Link
               href="/game/settings/audio"

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 import { SiteHeader } from '@/components/shell/site-header'
 import { AudioSettingsMenu } from '@/components/audio/audio-settings-menu'
-import { AurevaneImage } from '@/components/media/aurevane-image'
+import { InterfaceIcon } from '@/components/interface-icon'
 import type { BrowserSupabaseConfig } from '@/lib/supabase/client'
 
 import { AccountAccessPanel } from './account-access-panel'
@@ -21,7 +21,7 @@ export function AccountEntryShell({
   authConfig,
   sessionNotice,
   initialRecovery,
-  heading = 'Your Aurevane account',
+  heading = 'Sign in to Aurevane',
   children,
 }: AccountEntryShellProps) {
   return (
@@ -38,18 +38,13 @@ export function AccountEntryShell({
       />
 
       <main className={styles.main} id="account-main">
-        <section className={styles.hero} aria-labelledby="aurevane-title">
-          <AurevaneImage
-            className={styles.scene}
-            assetId="environment.adventure.spellwater-flats"
-            sizes="(max-width: 760px) 100vw, 65vw"
-            loading="eager"
-          />
-          <div className={styles.heroContent}>
-            <h1 id="aurevane-title">Aurevane</h1>
-            <p>A persistent online tactical fantasy RPG.</p>
+        <div className={styles.hero} data-account-scenery aria-hidden="true">
+          <div className={styles.scenicName}>
+            <small>Aurevane</small>
+            <span className={styles.entryName}>Spellwater Flats</span>
+            <span className={styles.recoveryName}>Whisper Coast</span>
           </div>
-        </section>
+        </div>
 
         <Surface
           className={styles.entryCard}
@@ -57,8 +52,15 @@ export function AccountEntryShell({
           data-av-surface="moonstone"
           data-account-concept="true"
         >
-          <h2>{heading}</h2>
-          {children ?? (
+          {children ? (
+            <>
+              <span className={styles.authSymbol}>
+                <InterfaceIcon name="key" />
+              </span>
+              <h1>{heading}</h1>
+              {children}
+            </>
+          ) : (
             <AccountAccessPanel
               authConfig={authConfig}
               initialMessage={sessionNotice}

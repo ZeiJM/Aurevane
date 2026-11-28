@@ -50,10 +50,10 @@ describe('geographic sector display aliases', () => {
       row: 28,
     })
   })
-  it('shows actual sector-local positions rather than global east/north coordinates', () => {
+  it('shows the player’s offset in continuous atlas coordinates', () => {
     const sector = publicSector(58, 28)
-    expect(positionLabel(sector, { x: 6, y: 4 })).toBe('Sector 817 · X:6 · Y:4')
-    expect(positionLabel(sector, { x: 7, y: 3 })).toBe('Sector 817 · X:7 · Y:3')
+    expect(positionLabel(sector, { x: 6, y: 4 })).toBe('Sector 817 · X:760 · Y:256')
+    expect(positionLabel(sector, { x: 7, y: 3 })).toBe('Sector 817 · X:761 · Y:255')
   })
   it('numbers the new private Void grid locally while masking X/Y regardless of charted metadata', () => {
     const sector = {
