@@ -156,6 +156,12 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
           fit.mainOverflow,
           `Profile main scrolling at ${width}×${height}`,
         ).toBeLessThanOrEqual(1)
+      if (!mobile) {
+        const equipment = page.getByRole('complementary', { name: 'Equipped Items' })
+        await expect(
+          equipment.getByRole('link', { name: 'Open Items', exact: true }),
+        ).toBeInViewport({ ratio: 1 })
+      }
       expect(fit.statCount).toBe(19)
       expect(fit.textOverflow, `Profile broken or clipped words at ${width}×${height}`).toEqual([])
       expect(fit.graphOverlap, `Profile overlapping graph labels at ${width}×${height}`).toEqual([])

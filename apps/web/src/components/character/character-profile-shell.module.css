@@ -217,9 +217,23 @@
   .profile {
     padding: 0.4rem 0.7rem;
   }
+  .pageHeading {
+    gap: 0.4rem;
+  }
   .portrait {
-    max-height: max(10rem, calc(100dvh - var(--av-masthead-height) - 9rem));
+    height: clamp(11rem, 45dvh, 20rem);
     grid-template-rows: minmax(0, 1fr);
+  }
+  .identity h1 {
+    font-size: clamp(1.35rem, 1.85vw, 1.8rem);
+  }
+  .resources,
+  .gear {
+    padding: 0.75rem;
+  }
+  .gearSlots a > span {
+    width: min(100%, 2.75rem);
+    justify-self: center;
   }
 }
 @media (max-width: 760px) {

@@ -1044,6 +1044,9 @@
   .details[data-profile-has-tendencies='true'] > .section {
     padding-block: 0;
   }
+  .details .sectionTitleLine {
+    flex-basis: 0;
+  }
   .details .attributeList {
     gap: 0;
   }
