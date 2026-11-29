@@ -126,9 +126,9 @@ function PvpSpectatorExperienceContent({
 
   const battle = spectator.battle
   const scenery = battlefieldSceneryId(
-    battle.battleSessionId,
-    battle.snapshot.battlefieldScenery,
-    battle.snapshot.worldBattleOrigin,
+    initialSpectator.battle.battleSessionId,
+    initialSpectator.battle.snapshot.battlefieldScenery,
+    initialSpectator.battle.snapshot.worldBattleOrigin,
   )
   const appearanceCues = useBattleAppearanceCues(battle.battleSessionId, battle.battleVersion)
   const battlefieldWalks = useBattlefieldWalks(battle)
