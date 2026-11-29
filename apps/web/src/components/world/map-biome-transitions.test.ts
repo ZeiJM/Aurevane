@@ -67,7 +67,17 @@ describe('known public biome boundary transitions', () => {
 
   it('retains every unchanged biome raster while the public viewport advances', () => {
     const view = (sectorId: string, x: number) =>
-      projectWorld({ ...newWorldState(), position: { sectorId, x, y: 4 } }, [], 1000)
+      projectWorld(
+        { ...newWorldState(), position: { sectorId, x, y: 4 } },
+        [],
+        1000,
+        undefined,
+        undefined,
+        {
+          width: 2560,
+          height: 1440,
+        },
+      )
     const before = worldRenderTerrain(view('atlas:58:28', 12))
     const after = worldRenderTerrain(view('atlas:59:28', 3), before)
     expect(before.length).toBeGreaterThanOrEqual(49)

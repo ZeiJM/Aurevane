@@ -75,7 +75,7 @@ import {
 } from '@/world/topology'
 import { mapPoint, type MapPoint, WorldMotion } from './world-motion'
 import { WorldPlayerMotion } from './map-player-motion'
-import { clampWorldZoom } from './world-zoom'
+import { clampWorldZoom, WORLD_MIN_ZOOM } from './world-zoom'
 import { samePosition } from '@/world/travel'
 import { isLocalVoidWalk, isVoidRealmSectorId } from '@/world/void-realms'
 import { retainWorldSceneReferences } from '@/world/presence'
@@ -383,7 +383,7 @@ interface Scenery {
   y: number
   width: number
   height: number
-  image: HTMLImageElement
+  image: MapSceneryArt
   index: number
   columns: number
   rows: number
@@ -415,8 +415,29 @@ interface SceneryBatch {
   left: number
   top: number
 }
+const PHONE_TILE_SIZE = 48
 const STATIONARY_SCENERY_PIXEL_LIMIT = 800_000
 const BIOME_RASTER_PIXEL_LIMIT = 4_000_000
+const decodedScenerySheets = new Set([
+  'nature',
+  'living-trees',
+  'props',
+  'mountains',
+  'mountains-hd',
+  'remote-colosseum',
+  ...colosseumDetailArt.map(({ sheet }) => sheet),
+])
+type DecodedSceneryArt = {
+  bitmap: ImageBitmap
+  src: string
+  complete: true
+  width: number
+  height: number
+  naturalWidth: number
+  naturalHeight: number
+}
+type MapSceneryArt = HTMLImageElement | DecodedSceneryArt
+const scenerySource = (image: MapSceneryArt) => ('bitmap' in image ? image.bitmap : image)
 
 function usesCompactScenery(item: Scenery) {
   return !item.underpass && !item.mirror && !item.waterfall && !item.oceanFeature
@@ -695,7 +716,7 @@ function indexBridgeWater(
 }
 function sprite(
   context: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: MapSceneryArt,
   index: number,
   columns: number,
   rows: number,
@@ -708,7 +729,7 @@ function sprite(
   const sw = image.width / columns,
     sh = image.height / rows
   context.drawImage(
-    image,
+    scenerySource(image),
     source ? source[0] * image.width : (index % columns) * sw,
     source ? source[1] * image.height : Math.floor(index / columns) * sh,
     source ? source[2] * image.width : sw,
@@ -820,35 +841,57 @@ export function createMapRenderer(
     dirty = true,
     wasMoving = false,
     wasRemoteMoving = false,
-    pendingOverviewGround = false,
+    pendingGroundRefinement = false,
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
   const heldKeys = new Map<string, MapDirection>()
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
-  let heldDestination: WorldPosition | null = null
   let heldReleaseOrigin: WorldPosition | null = null
   let heldFirstDestination: WorldPosition | null = null
+  let requestedKeyDestination: WorldPosition | null = null
+  let heldPreviewDestination: WorldPosition | null = null
   let initialKeyStep = false
+  let paintedHeldStep: {
+    direction: MapDirection
+    landing: WorldPosition
+    point: MapPoint
+  } | null = null
   function releaseHeldKeys(finishStep = true) {
     const direction = heldDirection
-    const destination = heldDestination
+    const destination = heldPreviewDestination
     const origin = heldReleaseOrigin
     const first = heldFirstDestination
-    heldDestination = null
+    const paintedStep = paintedHeldStep
+    paintedHeldStep = null
     heldReleaseOrigin = null
     heldFirstDestination = null
+    requestedKeyDestination = null
+    heldPreviewDestination = null
     heldKeys.clear()
     heldDirection = null
     if (keyTimer !== null) clearTimeout(keyTimer)
     keyTimer = null
     if (finishStep && direction && destination && !view.movementBlocked && !view.battleSessionId) {
-      const landing = motion.nextLanding(performance.now())
+      const now = performance.now()
+      const landing = motion.nextLanding(now)
       // The movement receipt can arrive after an immediate keyup. In that gap
       // WorldMotion still reports the old origin, which must not overwrite the
       // already-approved route. Finish its first legal step instead.
-      const released =
+      let released =
         first && (initialKeyStep || (origin && samePosition(landing, origin))) ? first : landing
+      // Key-up can run after the motion clock passes a tile edge while the
+      // last painted sprite still approaches it. Finish that visible edge.
+      if (!initialKeyStep && paintedStep?.direction === direction) {
+        const target = mapPoint(released, view.sectors, paintedStep.point)
+        const offset = walkOffset[direction]
+        const distance =
+          (target.x - paintedStep.point.x) * offset.x + (target.y - paintedStep.point.y) * offset.y
+        if (distance > 1 + 1e-7) {
+          released = paintedStep.landing
+          motion.finishPaintedLanding(released, view.sectors, now)
+        }
+      }
       if (!samePosition(released, destination)) {
         select(released, direction)
         requestDraw()
@@ -898,6 +941,9 @@ export function createMapRenderer(
   >()
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
+  const decodedScenery = new Map<string, DecodedSceneryArt>()
+  const decodeRequests = new AbortController()
+  const sceneryArt = (key: string) => decodedScenery.get(key) ?? images.get(key)
   const cache = new Map<
     string,
     {
@@ -1115,7 +1161,7 @@ export function createMapRenderer(
     const image = new Image()
     if (name === 'terrain' || name === 'regional-ground' || name === 'water-materials')
       image.fetchPriority = 'high'
-    image.onload = () => {
+    const ready = () => {
       if (name === 'nature') wildlifeParts.clear()
       if (
         [
@@ -1145,8 +1191,40 @@ export function createMapRenderer(
       }
       requestDraw()
     }
-    image.src = worldMapArtSource(`${name}-${version}.${format}`)
+    image.onload = ready
     images.set(key, image)
+    const url = worldMapArtSource(`${name}-${version}.${format}`)
+    if (!decodedScenerySheets.has(name) || typeof createImageBitmap !== 'function') {
+      image.src = url
+      return
+    }
+    // These exact sheets triggered synchronous WebP decoding during movement
+    // and canvas commits. Decode their compressed bytes before painting them.
+    void fetch(url, { cache: 'force-cache', signal: decodeRequests.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('World scenery could not be loaded.')
+        return response.blob()
+      })
+      .then((blob) => createImageBitmap(blob))
+      .then((bitmap) => {
+        if (disposed) {
+          bitmap.close()
+          return
+        }
+        decodedScenery.set(key, {
+          bitmap,
+          src: url,
+          complete: true,
+          width: bitmap.width,
+          height: bitmap.height,
+          naturalWidth: bitmap.width,
+          naturalHeight: bitmap.height,
+        })
+        ready()
+      })
+      .catch(() => {
+        if (!disposed) image.src = url
+      })
   }
   for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)
   load('beauties', 'v03')
@@ -1329,7 +1407,7 @@ export function createMapRenderer(
   const tileSize = () =>
     view.position.sectorId.startsWith('ferry:')
       ? Math.min(51, width / 19, height / 16) * zoom
-      : (width < 600 ? 48 : 64) * zoom
+      : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
   const resize = () => {
     weatherVeil.clear()
     lighting.clear()
@@ -2146,20 +2224,20 @@ export function createMapRenderer(
     return left < width && left + w! * item.width > 0 && top < height && top + h! * item.height > 0
   }
   function paintColosseumDetails(item: Scenery, x: number, y: number) {
-    if (item.image !== images.get('remote-colosseum')) return
+    if (item.image !== sceneryArt('remote-colosseum')) return
     for (const detail of colosseumDetailArt) {
       if (
         item.width * ratio <= detail.minProjectedMacroWidth ||
         !colosseumDetailVisible(item, detail.target)
       )
         continue
-      const image = images.get(detail.sheet)
+      const image = sceneryArt(detail.sheet)
       if (!image?.complete || !image.naturalWidth) continue
       const [dx, dy, w, h] = detail.target
       ctx.save()
       ctx.globalAlpha = Math.min(1, (item.width * ratio - detail.minProjectedMacroWidth) / 768)
       ctx.drawImage(
-        image,
+        scenerySource(image),
         x + dx * item.width,
         y + dy * item.height,
         w * item.width,
@@ -2327,12 +2405,27 @@ export function createMapRenderer(
     let phaseAt = start
     last = now
     lastPaintRaf = rafAt
+    const follow = 1 - Math.exp(-delta / (sample.moving ? 90 : 60))
     camera = {
-      x: camera.x + (sample.point.x - camera.x) * (1 - Math.exp(-delta / 90)),
-      y: camera.y + (sample.point.y - camera.y) * (1 - Math.exp(-delta / 90)),
+      x: camera.x + (sample.point.x - camera.x) * follow,
+      y: camera.y + (sample.point.y - camera.y) * follow,
     }
-    if (Math.hypot(sample.point.x - camera.x, sample.point.y - camera.y) < 0.001)
+    const cameraDx = sample.point.x - camera.x
+    const cameraDy = sample.point.y - camera.y
+    // Once the traveller stops, finish camera easing at the visibility limit
+    // of the native-density layer instead of painting a subpixel tail.
+    const projectedDy = cameraDy * deckRowScale()
+    if (
+      Math.hypot(cameraDx, cameraDy) < 0.001 ||
+      (!sample.moving &&
+        Math.hypot((cameraDx - projectedDy) * MAP_X, (cameraDx + projectedDy) * MAP_Y) *
+          tile *
+          identityRatio <=
+          0.5)
+    )
       camera = sample.point
+    const cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
+    const movementActive = cameraMoving || remoteMoving
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
@@ -2458,7 +2551,9 @@ export function createMapRenderer(
         Math.min(Math.ceil(rasterTile * requestedScale), Math.floor(rasterTile * budgetScale)),
       ) / rasterTile
     visibleGroundIds = new Set(visible.map((sector) => sector.id))
-    fitCachedGround()
+    // Reuse the sharper existing rasters while the camera moves. Resampling
+    // them to fit a new viewport density can wait for the settled frame.
+    if (!cameraMoving) fitCachedGround()
     const backingPixels = canvas.width * canvas.height
     const cacheStationaryGround =
       !ferryFrame &&
@@ -2485,10 +2580,16 @@ export function createMapRenderer(
         p.y < height + bleed
       )
     }
-    // At continental zoom a terrain receipt can supply dozens of sectors in one
-    // tick. Paint the public chart immediately, then refine nearest ground first.
+    const refiningGround = pendingGroundRefinement && !cameraMoving
+    // Newly visible ground can require an entire sector raster. Keep available
+    // detail during movement and use the existing public chart for cold sectors.
+    // Once the camera settles, restore the same detailed ground nearest first.
     const pendingDetail = new Map<string, WorldAtlasCell>()
-    if (current?.charted && width >= 600 && tile < 32 && visible.length >= 16) {
+    let groundRefinedThisFrame = false
+    if (
+      current?.charted &&
+      (cameraMoving || refiningGround || (width >= 600 && tile < 32 && visible.length >= 16))
+    ) {
       const waiting: { id: string; chart: WorldAtlasCell; distance: number }[] = []
       for (const sector of visible) {
         if (!sector.charted || cache.get(sector.id)?.key === groundKey(sector)) continue
@@ -2499,12 +2600,13 @@ export function createMapRenderer(
         const dy = p.y + ((GRID_WIDTH + GRID_HEIGHT) * tile * MAP_Y) / 2 - height / 2
         waiting.push({ id: sector.id, chart, distance: dx * dx + dy * dy })
       }
-      waiting.sort((a, b) => a.distance - b.distance)
-      for (const { id, chart } of waiting.slice(1)) pendingDetail.set(id, chart)
+      if (!cameraMoving) {
+        waiting.sort((a, b) => a.distance - b.distance)
+        groundRefinedThisFrame = waiting.length > 0
+      }
+      for (const { id, chart } of waiting.slice(cameraMoving ? 0 : 1)) pendingDetail.set(id, chart)
     }
-    pendingOverviewGround = pendingDetail.size > 0
-    const movementActive =
-      sample.moving || remoteMoving || sample.point.x !== camera.x || sample.point.y !== camera.y
+    pendingGroundRefinement = pendingDetail.size > 0 || groundRefinedThisFrame
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     if (ferryFrame && current) {
       const origin = sectorOrigin(current)
@@ -2624,9 +2726,10 @@ export function createMapRenderer(
     } else {
       ctx.imageSmoothingQuality = movementActive || quality === 'low' ? 'medium' : 'high'
     }
-    const projection = cacheStationaryGround
-      ? stationaryGroundLayer(visible, ambient, movementActive)
-      : null
+    const projection =
+      cacheStationaryGround && !groundRefinedThisFrame
+        ? stationaryGroundLayer(visible, ambient, movementActive)
+        : null
     if (timing) {
       timing.projectedGroundSectors = projection?.layer ? projection.end - projection.start : 0
       timing.projectedGroundPixels = projection?.layer
@@ -2737,17 +2840,17 @@ export function createMapRenderer(
       mountains.some((feature) => !feature.pass && feature.heightTiles * tile * ratio > 384)
     if (highResMountains && images.has('mountains') && !images.has('mountains-hd'))
       load('mountains-hd', 'v01')
-    const hdMountains = images.get('mountains-hd')
+    const hdMountains = sceneryArt('mountains-hd')
     const mountainSheet =
       highResMountains && hdMountains?.complete && hdMountains.naturalWidth
         ? hdMountains
-        : images.get('mountains')
-    const nature = images.get('nature'),
-      livingTrees = images.get('living-trees'),
+        : sceneryArt('mountains')
+    const nature = sceneryArt('nature'),
+      livingTrees = sceneryArt('living-trees'),
       forestTrees = images.get('forest-variety'),
       asterwakeWoodland = images.get('asterwake-woodland'),
       buildings = images.get('buildings'),
-      props = images.get('props'),
+      props = sceneryArt('props'),
       biomes = images.get('biomes'),
       beauties = images.get('beauties'),
       winterArt = images.get(WINTER_ART),
@@ -2786,7 +2889,7 @@ export function createMapRenderer(
         }
       }
       for (const discovery of [...grandDiscoveries, ...oceanDiscoveries]) {
-        const image = images.get(discovery.sheet)
+        const image = sceneryArt(discovery.sheet)
         if (!image?.complete || !image.naturalWidth) continue
         addScenery({
           x: wrappedMapX(discovery.worldx, camera.x),
@@ -3249,7 +3352,7 @@ export function createMapRenderer(
       }
       if (!cachedScenery)
         for (const prop of dressing.get(sector) ?? []) {
-          const image = images.get(prop.sheet)
+          const image = sceneryArt(prop.sheet)
           if (!image?.complete || !image.naturalWidth) continue
           const verge = prop.sheet === 'wild-verges'
           const townLight =
@@ -3734,7 +3837,7 @@ export function createMapRenderer(
       npc = false,
     ) => {
       if (
-        (tile < (npc ? 22 : self ? 32 : 42) && !ferryFrame) ||
+        (tile < (npc ? 22 : self ? PHONE_TILE_SIZE * WORLD_MIN_ZOOM : 42) && !ferryFrame) ||
         (!self && requestedActors >= MAX_EMBODIED_ACTORS - 1)
       )
         return null
@@ -4111,7 +4214,7 @@ export function createMapRenderer(
         const p = screen(object.point)
         drawWildlife(
           ctx,
-          nature!,
+          scenerySource(nature!),
           object.animal,
           object.pose,
           p.x,
@@ -4830,6 +4933,10 @@ export function createMapRenderer(
     canvas.dataset.cameraY = String(camera.y + pan.y)
     canvas.dataset.travellerX = String(selfPoint.x)
     canvas.dataset.travellerY = String(selfPoint.y)
+    paintedHeldStep =
+      heldDirection && sample.moving
+        ? { direction: heldDirection, landing: motion.nextLanding(now), point: selfPoint }
+        : null
     canvas.dataset.tileSize = String(tile)
     canvas.dataset.embodiedActors = String(embodiedActors)
     canvas.dataset.frameNow = String(now)
@@ -5037,17 +5144,17 @@ export function createMapRenderer(
     }
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
-      settling = sample.point.x !== camera.x || sample.point.y !== camera.y,
+      cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
       interval =
-        sample.moving || remoteMoving || settling
-          ? 1000 / 60
+        cameraMoving || remoteMoving
+          ? 1000 / (quality === 'balanced' && cameraMoving ? 40 : 60)
           : animate && !reduced
             ? 1000 / mapQualityBudgets[quality].idleFps
             : 250
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       dirty ||
-      pendingOverviewGround ||
+      (pendingGroundRefinement && !cameraMoving) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
       rafAt - lastPaintRaf >= interval - 1
@@ -5063,7 +5170,7 @@ export function createMapRenderer(
       sample.point.x !== camera.x ||
       sample.point.y !== camera.y ||
       rasterZoomAt !== null ||
-      pendingOverviewGround ||
+      pendingGroundRefinement ||
       (animate && !reduced)
     )
       frame = requestAnimationFrame(loop)
@@ -5117,6 +5224,7 @@ export function createMapRenderer(
     changeZoom(zoom * Math.exp(-event.deltaY * (event.ctrlKey ? 0.006 : 0.0015)))
   }
   const down = (event: PointerEvent) => {
+    if (event.button !== 0) return
     canvas.setPointerCapture(event.pointerId)
     if (event.pointerType === 'touch') {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -5202,6 +5310,7 @@ export function createMapRenderer(
       drag = null
       return
     }
+    if (event.button !== 0) return
     const start = drag
     drag = null
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 7) return
@@ -5235,7 +5344,6 @@ export function createMapRenderer(
     d: 'east',
   }
   function walkHeldKey(initial = false) {
-    initialKeyStep = initial
     keyTimer = null
     const direction = [...heldKeys.values()].at(-1)
     if (!direction || disposed || paused || document.visibilityState !== 'visible') return
@@ -5304,20 +5412,34 @@ export function createMapRenderer(
         (exit) => samePosition(exit.from, sample.position) && samePosition(exit.to, first),
       )
       cadence = Math.max(STEP_MS, crossing?.durationMs ?? sector?.stepMs ?? STEP_MS)
+      const requested = initial ? first : position
+      const sendKeyWalk =
+        initial ||
+        heldDirection !== direction ||
+        !requestedKeyDestination ||
+        !samePosition(requestedKeyDestination, requested) ||
+        (!sample.moving && !samePosition(sample.position, requested))
+      if (sendKeyWalk) {
+        initialKeyStep = initial
+        heldReleaseOrigin = motion.nextLanding(now)
+        heldFirstDestination = first
+        requestedKeyDestination = requested
+        heldPreviewDestination = position
+      }
       heldDirection = direction
-      heldDestination = position
-      heldReleaseOrigin = motion.nextLanding(now)
-      heldFirstDestination = first
       // The release write can queue behind a delayed receipt. A tap must never
       // authorize three steps while it waits. Keep lookahead for interpolation
       // and extend the server route only after a held-key interval elapses.
-      if (initial && !samePosition(first, position)) select(first, direction, position)
-      else if (initial) select(position, direction)
-      else select(position, direction, undefined, true)
-      requestDraw()
+      if (sendKeyWalk) {
+        if (initial && !samePosition(first, position)) select(first, direction, position)
+        else if (initial) select(position, direction)
+        else select(position, direction, undefined, true)
+        requestDraw()
+      }
     } else if (heldDirection !== direction) {
       // A blocked turn must also cancel the previous click or held heading.
-      heldDestination = null
+      requestedKeyDestination = null
+      heldPreviewDestination = null
       heldDirection = direction
       onStop()
     }
@@ -5347,16 +5469,21 @@ export function createMapRenderer(
     if (!Object.hasOwn(keyDirections, name) || !direction) return
     event.preventDefault()
     if (event.repeat || heldKeys.has(name)) return
+    const previous = [...heldKeys.values()].at(-1)
     heldKeys.set(name, direction)
+    if (previous === direction) return
+    paintedHeldStep = null
     if (keyTimer !== null) clearTimeout(keyTimer)
     walkHeldKey(true)
   }
   const keyUp = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase()
-    const wasActive = [...heldKeys.keys()].at(-1) === key
-    if (!heldKeys.delete(key) || !wasActive) return
-    if (!heldKeys.size) releaseHeldKeys()
-    else {
+    const previous = [...heldKeys.values()].at(-1)
+    if (!heldKeys.delete(key)) return
+    const direction = [...heldKeys.values()].at(-1)
+    if (!direction) releaseHeldKeys()
+    else if (direction !== previous) {
+      paintedHeldStep = null
       if (keyTimer !== null) clearTimeout(keyTimer)
       walkHeldKey(true)
     }
@@ -5400,14 +5527,13 @@ export function createMapRenderer(
   }
   const windowBlur = () => releaseHeldKeys()
   document.addEventListener('keydown', documentKey)
-  document.addEventListener('keyup', keyUp)
+  document.addEventListener('keyup', keyUp, true)
   document.addEventListener('focusin', focusChanged)
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointermove', move)
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('pointercancel', cancel)
   canvas.addEventListener('keydown', key)
-  canvas.addEventListener('keyup', keyUp)
   canvas.addEventListener('blur', blur)
   window.addEventListener('blur', windowBlur)
   canvas.addEventListener('wheel', wheel, { passive: false })
@@ -5529,6 +5655,9 @@ export function createMapRenderer(
       // before teardown. No timer or later disposal submits additional input.
       releaseHeldKeys()
       disposed = true
+      decodeRequests.abort()
+      for (const { bitmap } of decodedScenery.values()) bitmap.close()
+      decodedScenery.clear()
       remoteMotion.dispose()
       compactPortraits.clear()
       actorFrames.clear()
@@ -5540,7 +5669,7 @@ export function createMapRenderer(
       observer.disconnect()
       document.removeEventListener('visibilitychange', visibility)
       document.removeEventListener('keydown', documentKey)
-      document.removeEventListener('keyup', keyUp)
+      document.removeEventListener('keyup', keyUp, true)
       document.removeEventListener('focusin', focusChanged)
       clearCache()
       for (const image of images.values()) image.onload = null
@@ -5551,7 +5680,6 @@ export function createMapRenderer(
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancel)
       canvas.removeEventListener('keydown', key)
-      canvas.removeEventListener('keyup', keyUp)
       canvas.removeEventListener('blur', blur)
       window.removeEventListener('blur', windowBlur)
       canvas.removeEventListener('wheel', wheel)

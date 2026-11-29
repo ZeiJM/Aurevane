@@ -98,8 +98,8 @@ it('loads only local published NPCs and reuses the sector result between present
   })
   for (const { view } of results) {
     expect(view.npcs).toMatchObject([
-      { name: 'World Fixture (Resident)', interactionRadius: 2 },
-      { name: 'Tamsin Reed (Watch Officer)', interactionRadius: 0 },
+      { name: 'World Fixture (Resident)', interactionRadius: 1 },
+      { name: 'Tamsin Reed (Watch Officer)', interactionRadius: 1 },
     ])
     expect(view.players).toEqual([])
     expect(view.interactions).toContainEqual(

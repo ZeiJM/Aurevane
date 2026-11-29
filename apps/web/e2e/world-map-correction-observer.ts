@@ -25,6 +25,38 @@ export function installCorrectionObserver() {
     fallbackPaints: 0,
   }
   ;(window as unknown as { __mapCorrection: CorrectionObservation }).__mapCorrection = evidence
+  // Some scenery is decoded from response bytes and painted as ImageBitmap.
+  // Record provenance without counting a fetch or decode as a painted asset.
+  const worldAsset = (url: string) => url.includes('/media/art/world/runtime/')
+  const blobSources = new WeakMap<Blob, string>()
+  const bitmapSources = new WeakMap<ImageBitmap, string>()
+  Response.prototype.blob = new Proxy(Response.prototype.blob, {
+    apply(target, response: Response, args) {
+      const result = Reflect.apply(target, response, args) as Promise<Blob>
+      if (worldAsset(response.url)) {
+        void result.then(
+          (blob) => blobSources.set(blob, response.url),
+          () => {},
+        )
+      }
+      return result
+    },
+  })
+  if (typeof window.createImageBitmap === 'function') {
+    window.createImageBitmap = new Proxy(window.createImageBitmap, {
+      apply(target, receiver, args) {
+        const result = Reflect.apply(target, receiver, args) as Promise<ImageBitmap>
+        const input = args[0]
+        const source = input instanceof Blob ? blobSources.get(input) : undefined
+        if (source)
+          void result.then(
+            (bitmap) => bitmapSources.set(bitmap, source),
+            () => {},
+          )
+        return result
+      },
+    })
+  }
   const wrapped = new WeakSet<object>()
   const original = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = function (
@@ -73,22 +105,28 @@ export function installCorrectionObserver() {
     })
     paint.drawImage = new Proxy(paint.drawImage, {
       apply(target, receiver, values) {
-        const image = values[0] as HTMLImageElement
-        const source = typeof image?.src === 'string' ? image.src : ''
-        if (source.includes('/media/art/world/runtime/') && image.naturalWidth > 0) {
+        const result = Reflect.apply(target, receiver, values)
+        const image = values[0]
+        const htmlImage = image instanceof HTMLImageElement ? image : undefined
+        const bitmap =
+          typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap ? image : undefined
+        const source = htmlImage?.src ?? (bitmap && bitmapSources.get(bitmap))
+        const width = htmlImage?.naturalWidth ?? bitmap?.width ?? 0
+        const height = htmlImage?.naturalHeight ?? bitmap?.height ?? 0
+        if (source && worldAsset(source) && width > 0 && height > 0) {
           const name = source.split('/').at(-1)!
           const previous = evidence.assets[name]
           evidence.assets[name] = {
             draws: (previous?.draws ?? 0) + 1,
-            width: image.naturalWidth,
-            height: image.naturalHeight,
+            width,
+            height,
           }
         }
         if (identity && Math.abs(paint.globalAlpha - 0.85) < 0.001) {
           evidence.ghostPaints++
           if (paint.strokeStyle === '#ead399') evidence.selfGhostPaints++
         } else if (identity && paint.filter.includes('grayscale')) evidence.ghostPaints++
-        return Reflect.apply(target, receiver, values)
+        return result
       },
     })
     paint.stroke = new Proxy(paint.stroke, {
