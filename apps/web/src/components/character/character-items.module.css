@@ -942,7 +942,7 @@
 }
 .page .equipment {
   --equipment-icon-size: clamp(1.65rem, 4vw, 2.5rem);
-  grid-template-columns: minmax(0, 1fr) minmax(3.5rem, 0.67fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 0.8fr) minmax(0, 1fr);
   grid-template-rows: repeat(4, minmax(3.2rem, auto));
   align-content: center;
   gap: 0.35rem;
