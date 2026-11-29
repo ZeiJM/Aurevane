@@ -234,3 +234,13 @@
 )::before {
   width: 88%;
 }
+
+@media (max-width: 820px), (max-width: 980px) and (max-height: 500px) and (pointer: coarse) {
+  :global(section#battlefield div:has(> [data-battle-terrace])) {
+    background-size: 111% 116%;
+  }
+
+  :global(section#battlefield div > [data-battle-terrace]) {
+    left: 50%;
+  }
+}

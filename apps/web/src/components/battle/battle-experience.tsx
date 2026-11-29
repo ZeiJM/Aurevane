@@ -3552,8 +3552,7 @@ function BattleExperienceContent({
                           walk={battlefieldWalks.get(placement.combatantId)}
                           appearance={{
                             imageUrl:
-                              (desktopLayout ? participant.battlefieldImageUrl : undefined) ??
-                              participant.profileImageUrl,
+                              participant.battlefieldImageUrl ?? participant.profileImageUrl,
                             portraitAssetId: participant.portraitAssetId,
                             facing: placement.facing,
                             defeated: combatant?.hp === 0,

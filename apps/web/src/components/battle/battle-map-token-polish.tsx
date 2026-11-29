@@ -1,6 +1,7 @@
 'use client'
 
 import { useLayoutEffect } from 'react'
+import { BATTLE_MOBILE_LAYOUT_QUERY } from './battle-responsive-layout'
 import {
   battlefieldTerraceBillboard,
   battlefieldTerraceLift,
@@ -10,7 +11,6 @@ import {
 } from './battlefield-terrace'
 
 const DESKTOP_PVP_TOKEN_QUERY = '(min-width: 821px)'
-const COMPACT_TOUCH_QUERY = '(max-width: 980px) and (max-height: 500px) and (pointer: coarse)'
 const ROOMY_BATTLE_QUERY = '(min-width: 1101px)'
 const CHRONICLE_GUTTER_PROPERTY = '--battle-chronicle-gutter-transfer'
 const PLAYER_TOKEN_SHADOW = '0 0.45rem 1rem rgba(0, 0, 0, 0.35)'
@@ -99,7 +99,7 @@ function syncBoardScale(): { width: number; height: number } | null {
 
   // Fit the authoritative map dimensions into the space left by the cockpit and history. A
   // width-only board can have its lower rows clipped when the available viewport height shrinks.
-  // This bundle is shared with spectators, so every desktop map uses the same sizing boundary.
+  // This sizing boundary is shared by playable and spectator battlefields.
   const viewport = board.parentElement
   const stage = board.closest('#battlefield')?.parentElement
   const sharedStage = stage?.matches(
@@ -110,7 +110,23 @@ function syncBoardScale(): { width: number; height: number } | null {
   if (!window.matchMedia(ROOMY_BATTLE_QUERY).matches) {
     sharedStage?.style.removeProperty(CHRONICLE_GUTTER_PROPERTY)
   }
-  if (window.matchMedia(DESKTOP_PVP_TOKEN_QUERY).matches && viewport) {
+  if (!viewport) return { width, height }
+  const desktop = window.matchMedia(DESKTOP_PVP_TOKEN_QUERY).matches
+  const compact = window.matchMedia(BATTLE_MOBILE_LAYOUT_QUERY).matches
+  if (compact && viewport.clientWidth && viewport.clientHeight) {
+    const terrace = fitBattlefieldTerrace(
+      width,
+      height,
+      viewport.clientWidth,
+      viewport.clientHeight,
+      true,
+    )
+    if (terrace) {
+      applyBattlefieldFit(board, terrace, terrace)
+      return { width, height }
+    }
+  }
+  if (desktop) {
     const style = getComputedStyle(viewport)
     const horizontalPadding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
     let availableWidth = viewport.clientWidth - horizontalPadding
@@ -136,19 +152,12 @@ function syncBoardScale(): { width: number; height: number } | null {
         availableWidth = viewport.clientWidth - horizontalPadding
       }
     }
-    const terrace = window.matchMedia(COMPACT_TOUCH_QUERY).matches
+    const terrace = compact
       ? null
       : fitBattlefieldTerrace(width, height, viewport.clientWidth, viewport.clientHeight)
-    board.toggleAttribute('data-battle-terrace', terrace !== null)
-    if (terrace) board.style.setProperty('--battle-terrace-projection', terrace.projection)
-    else board.style.removeProperty('--battle-terrace-projection')
     const fitted =
       terrace ?? fitBattleArenaBoard(width, height, availableWidth, availableHeight, gap)
-    board.style.setProperty('box-sizing', 'border-box', 'important')
-    board.style.setProperty('width', `${fitted.width}px`, 'important')
-    board.style.setProperty('max-width', '100%', 'important')
-    board.style.setProperty('height', `${fitted.height}px`, 'important')
-    board.style.setProperty('max-height', '100%', 'important')
+    applyBattlefieldFit(board, fitted, terrace)
   } else if (width === 13 && height === 9) {
     board.removeAttribute('data-battle-terrace')
     board.style.removeProperty('--battle-terrace-projection')
@@ -168,6 +177,21 @@ function syncBoardScale(): { width: number; height: number } | null {
   }
 
   return { width, height }
+}
+
+function applyBattlefieldFit(
+  board: HTMLElement,
+  fitted: { width: number; height: number },
+  terrace: { projection: string } | null,
+) {
+  board.toggleAttribute('data-battle-terrace', terrace !== null)
+  if (terrace) board.style.setProperty('--battle-terrace-projection', terrace.projection)
+  else board.style.removeProperty('--battle-terrace-projection')
+  board.style.setProperty('box-sizing', 'border-box', 'important')
+  board.style.setProperty('width', `${fitted.width}px`, 'important')
+  board.style.setProperty('max-width', '100%', 'important')
+  board.style.setProperty('height', `${fitted.height}px`, 'important')
+  board.style.setProperty('max-height', '100%', 'important')
 }
 
 function activeCommandSlug(): string | null {

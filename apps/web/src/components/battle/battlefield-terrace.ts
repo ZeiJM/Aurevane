@@ -5,12 +5,19 @@ export function fitBattlefieldTerrace(
   rows: number,
   viewportWidth: number,
   viewportHeight: number,
+  compact = false,
 ) {
   // The footprint is registered to the clear stone deck in the terrace painting.
-  const width = viewportWidth * 0.86
+  const width = viewportWidth * (compact ? 0.94 : 0.86)
   const height = viewportHeight * 0.7
   const depth = TERRACE_DEPTH
-  if (rows < 7 || width / (columns * (1 + depth)) < 32 || height / (rows * (1 + depth)) < 24)
+  const minimumWidth = compact ? 16 : 32
+  const minimumHeight = compact ? 18 : 24
+  if (
+    rows < 7 ||
+    width / (columns * (1 + depth)) < minimumWidth ||
+    height / (rows * (1 + depth)) < minimumHeight
+  )
     return null
 
   // A projective transform keeps the near edge full width and the far edge narrower.

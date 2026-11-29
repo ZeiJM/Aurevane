@@ -85,7 +85,7 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         const main = document.querySelector<HTMLElement>('#game-main')!
         const mainBounds = main.getBoundingClientRect()
         const controls = sheet.querySelectorAll<HTMLElement>(
-          '[data-attribute], [data-profile-stat-group] button, [data-profile-reset-control] button, [data-testid="profile-build-tendencies"]',
+          '[data-attribute], [data-profile-stat-group] button, [data-profile-reset-control] button, details:has([data-testid="profile-build-tendencies"]) > summary',
         )
         return {
           overflow: sheet.scrollHeight - sheet.clientHeight,
@@ -129,8 +129,8 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
               ? [texts[0].textContent]
               : []
           }),
-          graphTop: sheet
-            .querySelector('[data-testid="profile-build-tendencies"]')!
+          graphControlTop: sheet
+            .querySelector('details:has([data-testid="profile-build-tendencies"]) > summary')!
             .getBoundingClientRect().top,
           metadataBottom: sheet.querySelector('[data-profile-facts]')!.getBoundingClientRect()
             .bottom,
@@ -244,19 +244,20 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
           await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         ).toBeLessThanOrEqual(1)
       }
-      if (!mobile) {
-        expect(
-          fit.graphTop,
-          `Graph begins below metadata at ${width}×${height}`,
-        ).toBeGreaterThanOrEqual(fit.metadataBottom - 1)
-        expect(fit.graphTop - fit.metadataBottom).toBeLessThanOrEqual(12)
-      }
+      expect(
+        fit.graphControlTop,
+        `Build Tendencies follows the character metadata at ${width}×${height}`,
+      ).toBeGreaterThanOrEqual(fit.metadataBottom - 1)
     }
     await page.setViewportSize({ width: mobile ? 390 : 1366, height: mobile ? 844 : 900 })
   }
   await expect(
     page.getByRole('button', { name: 'About Build Tendencies', exact: true }),
   ).toHaveCount(0)
+  const tendencies = page.getByTestId('profile-build-tendencies')
+  await expect(tendencies).toBeHidden()
+  await shell.locator('details > summary').getByText('Build tendencies', { exact: true }).click()
+  await expect(tendencies).toBeVisible()
   for (const label of ['Damage', 'Precision', 'Defense', 'Mobility', 'Arcane', 'Tenacity']) {
     const axis = page.getByRole('button', { name: `About ${label} tendency`, exact: true })
     await axis.locator('text').first().click()
@@ -301,8 +302,8 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
   expect(await rail.boundingBox()).toEqual(railBefore)
   if (!mobile) {
     const main = (await shell.locator('#game-main').boundingBox())!
-    expect(railBefore!.width).toBeCloseTo(main.width, 0)
-    expect(railBefore!.y + railBefore!.height).toBeCloseTo(main.y, 0)
+    expect(headerBefore!.width).toBeCloseTo(main.width, 0)
+    expect(headerBefore!.y + headerBefore!.height).toBeCloseTo(main.y, 0)
   }
   await page.getByRole('button', { name: 'Reset Stats' }).click()
   const reset = page.getByRole('dialog', { name: 'Redistribute Attributes' })

@@ -141,28 +141,30 @@ try {
         recruitCount,
       )
     }
-    const geometry = await board.evaluate((element) => {
-      const tiles = [...element.querySelectorAll('button[data-battle-tile]')]
-      const field = element.parentElement
-      const bounds = element.getBoundingClientRect()
-      const firstRow = tiles[0].getBoundingClientRect()
-      const lastRow = tiles[tiles.length - 9].getBoundingClientRect()
-      return {
-        renderedTiles: tiles.length,
-        widthRatio: bounds.width / field.clientWidth,
-        backWidth: firstRow.width,
-        frontWidth: lastRow.width,
-        background: getComputedStyle(field).backgroundImage,
-        allCentersTargetTheirTile: tiles.every((cell) => {
-          const rect = cell.getBoundingClientRect()
-          return (
-            document
-              .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-              ?.closest('button[data-battle-tile]') === cell
-          )
-        }),
-      }
-    })
+    const measureTerrace = () =>
+      board.evaluate((element) => {
+        const tiles = [...element.querySelectorAll('button[data-battle-tile]')]
+        const field = element.parentElement
+        const bounds = element.getBoundingClientRect()
+        const firstRow = tiles[0].getBoundingClientRect()
+        const lastRow = tiles[tiles.length - 9].getBoundingClientRect()
+        return {
+          renderedTiles: tiles.length,
+          widthRatio: bounds.width / field.clientWidth,
+          backWidth: firstRow.width,
+          frontWidth: lastRow.width,
+          background: getComputedStyle(field).backgroundImage,
+          allCentersTargetTheirTile: tiles.every((cell) => {
+            const rect = cell.getBoundingClientRect()
+            return (
+              document
+                .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+                ?.closest('button[data-battle-tile]') === cell
+            )
+          }),
+        }
+      })
+    const geometry = await measureTerrace()
     assert.equal(geometry.renderedTiles, 63)
     assert.ok(
       Math.abs(geometry.widthRatio - 0.86) < 0.01,
@@ -251,23 +253,21 @@ try {
       assert.equal((await commits(page)).length, 0)
     }
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.waitForFunction(() => !document.querySelector('[data-battle-terrace]'))
-    assert.equal(await page.locator('#battlefield button[data-battle-tile]').count(), 63)
+    await board.waitFor({ state: 'visible' })
+    const mobileGeometry = await measureTerrace()
+    assert.equal(mobileGeometry.renderedTiles, 63)
+    assert.match(mobileGeometry.background, /arcane-lake-terrace-v01\.webp/)
+    assert.equal(mobileGeometry.allCentersTargetTheirTile, true)
+    assert.ok(
+      await board.locator('[data-terrace-relief="rise"]').count(),
+      'Mobile preserves projected relief',
+    )
     await page.screenshot({ path: resolve(output, `terrace-${mode}-mobile.png`) })
     if (mode === 'pve') {
-      const portraits = recruits.locator(
-        ':scope > .character-portrait-media, :scope > [class*="unitPortraitFallback"]',
-      )
-      await portraits.last().waitFor({ timeout: 5000 })
-      assert.equal(await portraits.count(), await recruits.count())
-      assert.equal(await recruits.locator(':scope > [data-battle-appearance-pose]').count(), 0)
-      assert.ok(
-        (
-          await portraits.evaluateAll((nodes) =>
-            nodes.map((node) => getComputedStyle(node).borderRadius),
-          )
-        ).every((radius) => radius === '50%'),
-      )
+      const poses = recruits.locator(':scope > [data-battle-appearance-pose]')
+      assert.ok(await recruits.count())
+      await poses.last().waitFor({ timeout: 5000 })
+      assert.equal(await poses.count(), await recruits.count())
     }
     cases++
     await page.close()
