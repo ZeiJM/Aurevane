@@ -55,7 +55,7 @@
   min-height: 0;
   min-width: 0;
   align-self: center;
-  background: var(--av-mist-paper);
+  background: linear-gradient(135deg, var(--av-mist-paper), var(--av-mist-raised));
   border: 1px solid var(--av-mist-line);
   border-radius: 0.62rem;
   padding: 1rem;
