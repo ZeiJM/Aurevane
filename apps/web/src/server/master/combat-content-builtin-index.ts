@@ -1,4 +1,5 @@
 import { builtInRuntimeItemDefinitions } from '@aurevane/game-core/content/starter-items'
+import { starlessEyeItems } from '@aurevane/game-core/content/starless-crown'
 import { defaultCombatTagDefinitions } from '@aurevane/game-core/combat/combat-tag-wording'
 import 'server-only'
 import type { CombatContentDefinition, CombatContentKind } from '@aurevane/db/combat-content'
@@ -99,12 +100,14 @@ export function exactBuiltinCombatContentDefinition(
   key: string,
   version: number,
 ): CombatContentDefinition | null {
-  if (kind === 'item')
-    return (
-      (builtInRuntimeItemDefinitions().find(
-        (item) => item.id === key && item.contentVersion === version,
-      ) as unknown as CombatContentDefinition) ?? null
+  if (kind === 'item') {
+    const current = builtInRuntimeItemDefinitions().find(
+      (item) => item.id === key && item.contentVersion === version,
     )
+    const definition =
+      current ?? (version === 1 ? starlessEyeItems(1).find((item) => item.id === key) : null)
+    return (definition as unknown as CombatContentDefinition) ?? null
+  }
   const current = builtinCombatContentDefinition(kind, key)
   if (!current) return null
   let definition: unknown = current.contentVersion === version ? current : null

@@ -145,16 +145,31 @@ export function starlessEyeId(itemId: string): StarlessEyeId | null {
   return Object.hasOwn(STARLESS_CROWN, eye) ? (eye as StarlessEyeId) : null
 }
 
-export function starlessEyeItems(): RuntimeItemDefinition[] {
+const starlessRelicNames: Record<StarlessEyeId, string> = {
+  azhrael: 'Azhrael’s Hushed Seal',
+  morvaelis: 'Morvaelis’s Soul Knot',
+  nytharoth: 'Nytharoth’s Abyssal Shard',
+  serakiel: 'Serakiel’s Omen Mirror',
+  vaelthos: 'Vaelthos’s Borrowed Hourglass',
+  vorathiel: 'Vorathiel’s Echo Fang',
+  xaeroth: 'Xaeroth’s Horizon Prism',
+  ythara: 'Ythara’s Unborn Mirror',
+}
+
+export function starlessEyeItems(contentVersion: 1 | 2 = 2): RuntimeItemDefinition[] {
   return STARLESS_EYE_IDS.map((id, sortOrder) => {
     const eye = STARLESS_CROWN[id]
     const itemId = itemPrefix + id
+    const technique = `${eye.technique} · ${eye.cost} AP. ${eye.description}`
     return {
       schemaVersion: 2,
       id: itemId,
-      contentVersion: 1,
-      name: eye.name,
-      description: `${eye.title}. ${eye.technique} · ${eye.cost} AP. ${eye.description} Equipping this Eye replaces Inspect.`,
+      contentVersion,
+      name: contentVersion === 1 ? eye.name : starlessRelicNames[id],
+      description:
+        contentVersion === 1
+          ? `${eye.title}. ${technique} Equipping this Eye replaces Inspect.`
+          : `Grants the Eye of ${eye.name}, ${eye.title}. ${technique} Equipping this relic replaces Inspect.`,
       enabled: true,
       sortOrder: 500 + sortOrder,
       media: { artworkId: `item.${itemId}.art.v1` },
