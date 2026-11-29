@@ -9,9 +9,9 @@
   min-width: 0;
   min-height: 0;
   padding: clamp(1rem, 2vw, 2rem);
-  border: 1px solid #8d7a5e;
-  border-radius: 0.72rem;
-  background: #283b3a;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 1rem;
+  background: var(--av-mist-background);
 }
 .art {
   position: absolute;
@@ -27,13 +27,13 @@
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(90deg, #17212148, #16202110 50%, #20251d55);
+  border-radius: inherit;
+  background: var(--av-scenic-wash);
 }
 .heading {
   align-self: start;
-  color: #f1e7d7;
+  color: var(--av-mist-ink);
   padding: 1rem;
-  text-shadow: 0 2px 5px #14201f;
 }
 .heading h1 {
   margin: 0 0 0.55rem;
@@ -45,22 +45,27 @@
   font: 470 0.92rem / 1.45 var(--av-font-body);
 }
 .workspace {
-  --av-text: #343c33;
-  --av-text-muted: #596154;
-  --av-text-dim: #686956;
-  --av-border: #a49170;
-  --av-border-strong: #8e7858;
-  --av-surface-quiet: #d0c2a8;
-  --av-parchment-100: #efe7d4;
+  --av-text: var(--av-mist-ink);
+  --av-text-muted: var(--av-mist-muted);
+  --av-text-dim: var(--av-mist-muted);
+  --av-border: var(--av-mist-line);
+  --av-border-strong: var(--av-iris-edge);
+  --av-surface-quiet: var(--av-mist-raised);
+  --av-parchment-100: var(--av-mist-paper);
   min-height: 0;
   min-width: 0;
   align-self: center;
-  background: linear-gradient(135deg, #efdfc8, #dfcaaa);
-  border: 1px solid #978264;
+  background: var(--av-mist-paper);
+  border: 1px solid var(--av-mist-line);
   border-radius: 0.62rem;
   padding: 1rem;
-  color: #343c33;
-  box-shadow: 0 0.5rem 1.5rem #14232250;
+  color: var(--av-mist-ink);
+  box-shadow: var(--av-mist-shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .art {
+    animation: av-art-appear 340ms ease-out both;
+  }
 }
 @media (max-width: 1000px) {
   .scene {

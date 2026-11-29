@@ -28,9 +28,9 @@
 }
 
 .resetButton {
-  border: 1px solid var(--av-teal);
-  color: var(--av-on-primary);
-  background: var(--av-teal);
+  border: 1px solid var(--av-iris-edge);
+  color: var(--av-iris-on);
+  background: var(--av-iris);
   box-shadow: none;
 }
 

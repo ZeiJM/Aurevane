@@ -1,7 +1,5 @@
 .dialogue {
-  --dialogue-gold: #edcc8d;
-  --dialogue-ink: #f9efd9;
-  --dialogue-line: #ba9a64;
+  --dialogue-ink: var(--av-mist-ink);
   position: fixed;
   inset: auto 0 max(1.5rem, env(safe-area-inset-bottom)) 0;
   box-sizing: border-box;
@@ -11,17 +9,14 @@
   margin: 0 auto;
   padding: clamp(0.9rem, 2vw, 1.25rem);
   overflow: hidden;
-  border: 1px solid var(--dialogue-line);
-  border-radius: 0.9rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 1.15rem;
   background:
-    radial-gradient(ellipse at 14% 10%, #344c4a 0%, transparent 48%),
-    linear-gradient(142deg, #172b34, #0c1824 72%);
+    linear-gradient(100deg, #edebf6f7 45%, #ebecf5d6 72%, #d9d8edea),
+    var(--av-mist-flats) right 42% / cover;
   color: var(--dialogue-ink);
-  box-shadow:
-    0 18px 56px #040d19d9,
-    inset 0 0 0 3px #bf9c5929,
-    inset 0 0 0 4px #bf9c5914;
-  font-family: var(--av-font-body, Georgia);
+  box-shadow: 0 16px 45px #2221385c;
+  font-family: var(--av-font-body, system-ui);
 }
 .dialogue[open] {
   display: grid;
@@ -33,26 +28,26 @@
   row-gap: 0.65rem;
 }
 .dialogue::backdrop {
-  background: linear-gradient(0deg, #07111c69, #07111c0f 55%);
+  background: linear-gradient(0deg, #30294059, #3029401a 70%);
 }
 .dialogue button {
   min-height: 44px;
   padding: 0.5rem 0.85rem;
-  border: 1px solid #708887;
-  border-radius: 0.45rem;
-  background: linear-gradient(155deg, #29454a, #182d38);
-  color: inherit;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.64rem;
+  background: #f3f1f8ed;
+  color: var(--av-iris);
   cursor: pointer;
   font: inherit;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .dialogue button:hover:not(:disabled) {
-  border-color: #f2d698;
-  filter: brightness(1.12);
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris-quiet);
 }
 .dialogue button:focus-visible {
-  outline: 2px solid #a7e2e1;
+  outline: 2px solid var(--av-focus, #7665a4);
   outline-offset: 2px;
 }
 .dialogue button:disabled {
@@ -67,23 +62,23 @@
   aspect-ratio: 3 / 4;
   width: 100%;
   overflow: hidden;
-  border: 1px solid #d2ad72;
-  border-radius: 0.7rem 0.7rem 0.42rem 0.42rem;
-  background: radial-gradient(ellipse at 50% 28%, #62756d, #213741 62%, #152533 85%);
+  border: 1px solid var(--av-iris-edge);
+  border-radius: 0.83rem;
+  background: radial-gradient(ellipse at 50% 24%, #e6deef, #c5c3df 85%);
   box-shadow:
-    0 6px 18px #07111a86,
-    0 0 0 3px #d7b97b1f;
+    0 6px 16px #514c7c2e,
+    inset 0 0 0 3px #efeaf6b0;
 }
 .portrait img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 30%;
+  object-fit: contain;
+  object-position: center;
 }
 .portrait svg {
   width: 40%;
   max-height: 65%;
-  stroke: #dcbe86;
+  stroke: var(--av-iris);
   stroke-width: 1.6;
 }
 .header {
@@ -100,9 +95,9 @@
 }
 .header h2 {
   color: var(--dialogue-ink);
-  font: 500 clamp(1.25rem, 3.5vw, 1.9rem) / 1.15 var(--av-font-heading, Georgia);
+  font: 720 clamp(1.25rem, 3.5vw, 1.9rem) / 1.15 var(--av-font-body, system-ui);
+  letter-spacing: -0.035em;
   overflow-wrap: anywhere;
-  text-shadow: 0 2px 9px #070e18a6;
 }
 .dialogue .header button {
   width: 44px;
@@ -110,13 +105,13 @@
   flex-shrink: 0;
   padding: 0;
   font-size: 1.4rem;
-  border-color: #d57970;
-  background: linear-gradient(155deg, #a83d3a, #792524);
-  color: #fff0e6;
+  border-color: var(--av-mist-line);
+  background: #f4eff6dc;
+  color: var(--av-copper);
 }
 .dialogue .header button:hover:not(:disabled) {
-  border-color: #efaaa0;
-  background: linear-gradient(155deg, #a83d3a, #792524);
+  border-color: #b58f8e;
+  background: #e9dce4;
 }
 .reading {
   grid-area: reading;
@@ -131,19 +126,19 @@
 .speech,
 .context {
   padding: 0.7rem 0.85rem;
-  border-radius: 0.45rem;
+  border-radius: 0.7rem;
 }
 .speech {
-  border: 1px solid #d4ab655c;
-  border-inline-start: 3px solid #cea96d;
-  background: linear-gradient(110deg, #f4e7cd, #e5d5b8);
-  color: #17252e;
+  border: 1px solid var(--av-mist-line);
+  border-inline-start: 3px solid var(--av-iris-edge);
+  background: #f3f1f9f2;
+  color: var(--dialogue-ink);
   font-size: clamp(0.98rem, 2vw, 1.075rem);
 }
 .context {
-  border: 1px solid #4e6a70;
-  background: #1c3540;
-  color: #dee9e6;
+  border: 1px solid var(--av-mist-line);
+  background: #e3e0f0ea;
+  color: var(--dialogue-ink);
 }
 .context div {
   display: flex;
@@ -158,12 +153,12 @@
   font-size: 1rem;
 }
 .context span {
-  color: #f1d497;
+  color: var(--av-copper);
   font-size: 0.82rem;
   font-weight: 600;
 }
 .context p {
-  color: #cfddda;
+  color: var(--av-mist-muted);
   font-size: 0.93rem;
 }
 .history {
@@ -174,7 +169,7 @@
 }
 .history strong {
   display: block;
-  color: var(--dialogue-gold);
+  color: var(--av-iris);
 }
 .topics {
   display: grid;
@@ -186,6 +181,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+  max-height: min(38dvh, 14rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .branchReplies {
   display: grid;
@@ -194,23 +192,35 @@
   gap: 0.45rem;
 }
 .branchReplies button {
-  border-color: #d4ab65a8;
-  color: #f8e0b0;
+  border-color: var(--av-iris-edge);
+  color: var(--av-iris);
   font-weight: 600;
   text-align: start;
 }
 .responses .primary {
-  border-color: #dfbc77;
-  background: #dfbc77;
-  color: #152b31;
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
   font-weight: 700;
 }
+.responses .primary:hover:not(:disabled) {
+  background: var(--av-iris-hover);
+}
 .error {
-  color: #ffd0bb;
+  color: #81434c;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .dialogue[open] {
+    animation: dialogue-in 180ms ease-out both;
+  }
   .portrait img {
     animation: portrait-in 160ms ease-out;
+  }
+}
+@keyframes dialogue-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(0.3rem);
   }
 }
 @keyframes portrait-in {
@@ -225,7 +235,7 @@
   .dialogue {
     inset: auto 0 0 0;
     width: 100%;
-    max-height: 78dvh;
+    max-height: min(82dvh, 34rem);
     padding: 0.8rem max(0.8rem, env(safe-area-inset-right))
       max(0.85rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
     border-radius: 1rem 1rem 0 0;
@@ -234,7 +244,7 @@
     grid-template:
       'portrait header' auto
       'reading reading' minmax(0, 1fr)
-      'replies replies' auto / 3.25rem minmax(0, 1fr);
+      'replies replies' auto / clamp(3rem, 13vw, 4rem) minmax(0, 1fr);
     column-gap: 0.65rem;
   }
   .portrait {

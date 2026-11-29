@@ -2104,6 +2104,7 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
   await talk.click()
   const dialogue = page.getByRole('dialog', { name: 'Krane (Ferryman)' })
   await expect(dialogue.locator('img')).toHaveAttribute('src', /appearance.*neutral\.svg$/)
+  await expect(dialogue.locator('img')).toHaveCSS('object-fit', 'contain')
   await expect
     .poll(() => dialogue.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0)

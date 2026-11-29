@@ -28,7 +28,7 @@ import {
   subscribeMapQuality,
   type MapQuality,
 } from './map-quality'
-import { canAutoPath, remainingTravelMs, worldSyncDelayMs } from '@/world/travel'
+import { canAutoPath, remainingTravelMs, samePosition, worldSyncDelayMs } from '@/world/travel'
 import type { WorldAttackReceipt } from '@/world/attack-receipt'
 import type { WorldMovementReceipt } from '@/world/movement-receipt'
 import { WorldNearbyPlayer } from './world-nearby-player'
@@ -44,6 +44,7 @@ import type {
   WorldIntent,
   WorldInteraction,
   WorldInteractionActionId,
+  WorldNpcPresentation,
   WorldPosition,
   WorldView,
 } from '@/world/types'
@@ -150,6 +151,12 @@ const subscribeWorldDrawerLayout = (changed: () => void) => {
   return () => query.removeEventListener('change', changed)
 }
 
+function npcInteractionPosition(npc: WorldNpcPresentation, view: WorldView): WorldPosition {
+  if (npc.id !== FERRY_CONVERSATION_ID || view.ferry?.passage) return npc.position
+  const dock = view.sectors.find(({ id }) => id === npc.position.sectorId)?.ferryDock
+  return dock ? { sectorId: npc.position.sectorId, x: dock.x, y: dock.y } : npc.position
+}
+
 export function WorldWorkspace({
   initialView,
   character,
@@ -182,7 +189,6 @@ export function WorldWorkspace({
   const openingConversation = useRef(false)
   const [active, setActive] = useState<WorldIntent | null>(null),
     [selectedPlayer, setSelectedPlayer] = useState<string | null>(null),
-    [approachingPlayer, setApproachingPlayer] = useState<string | null>(null),
     [settings, setSettings] = useState(false),
     [visiblePlayerIds, setVisiblePlayerIds] = useState<string[] | null>(null),
     [destinationId, setDestinationId] = useState<string | null>(null),
@@ -273,7 +279,8 @@ export function WorldWorkspace({
       if (arrivalTimer !== null) clearTimeout(arrivalTimer)
       if (!mounted) return
       const now = performance.now()
-      setApprovedPosition(motion.approvedPosition(now))
+      const position = motion.approvedPosition(now)
+      setApprovedPosition((previous) => (samePosition(previous, position) ? previous : position))
       const delay = motion.nextApprovedTransitionDelay(now)
       if (delay !== null) arrivalTimer = window.setTimeout(scheduleArrival, Math.max(1, delay))
     }
@@ -368,10 +375,7 @@ export function WorldWorkspace({
         live.update(next, localViewActive.current && document.visibilityState === 'visible')
       },
       error: (text) => {
-        if (mounted) {
-          setMessage(text)
-          setApproachingPlayer(null)
-        }
+        if (mounted) setMessage(text)
       },
       busy: (intent) => {
         if (mounted) setActive(intent?.kind === 'tick' ? null : intent)
@@ -509,19 +513,6 @@ export function WorldWorkspace({
     supplyViewport()
     return () => observer.disconnect()
   }, [zoom, mode, sceneCovered])
-  useEffect(() => {
-    if (!approachingPlayer || controller.current?.pending) return
-    const target = view.players.find((player) => player.characterId === approachingPlayer)
-    const inRange =
-      target &&
-      target.position.sectorId === approvedPosition.sectorId &&
-      Math.abs(target.position.x - approvedPosition.x) +
-        Math.abs(target.position.y - approvedPosition.y) <=
-        1
-    const now = view.serverNow + Math.max(0, Date.now() - acceptedAt.current)
-    if (!inRange && (!view.route.length || remainingTravelMs(view, now) <= 0))
-      setApproachingPlayer(null)
-  }, [approachingPlayer, approvedPosition, view, active])
   const send = useCallback(
     (
       intent: WorldIntent,
@@ -586,7 +577,6 @@ export function WorldWorkspace({
         instance.attackPending
       )
         return
-      setApproachingPlayer(null)
       send(
         direction ? { kind: 'walk', destination, direction } : { kind: 'walk', destination },
         undefined,
@@ -596,35 +586,47 @@ export function WorldWorkspace({
     },
     [send],
   )
-  const stopMoving = () => {
-    setApproachingPlayer(null)
-    send({ kind: 'stop' })
-  }
-  const openConversation = async (topic: WorldInteraction, opener: HTMLElement) => {
+  const stopMoving = () => send({ kind: 'stop' })
+  const openConversation = async (speakerId: string, opener: HTMLElement, topicId?: string) => {
     const instance = controller.current
     if (!instance || instance.attackPending || openingConversation.current) return
     openingConversation.current = true
     setMessage('')
-    setApproachingPlayer(null)
     try {
+      const ferryman = speakerId === FERRY_CONVERSATION_ID
+      const findTopic = (current: WorldView) =>
+        ferryman
+          ? ferrymanTopic(current.ferry, current.serverNow)
+          : current.interactions.find((entry) =>
+              topicId ? entry.id === topicId : dialogueSpeakerId(entry) === speakerId,
+            )
+      if (instance.view.route.length && !instance.pending) await instance.send({ kind: 'tick' })
       if (instance.view.route.length || instance.movementPending) {
         motion.stop(performance.now())
         if (!(await instance.send({ kind: 'stop' })).applied) return
-        // A compact movement receipt can omit authored topics from the owned scene.
-        if (!instance.view.interactions.some((entry) => entry.id === topic.id))
-          await instance.refresh()
       }
+      // The nearby action follows the approved arrival without waiting for scene hydration.
+      // Load the authoritative topic only when the player opens the conversation.
+      if (!findTopic(instance.view)) await instance.refresh(true)
       const current = instance.view
-      const ferryman = topic.id === FERRY_CONVERSATION_ID
       if (
+        controller.current !== instance ||
         current.battleSessionId ||
         (current.movementBlocked && !(ferryman && current.ferry?.passage))
       )
         return
-      const localTopic = ferryman
-        ? ferrymanTopic(current.ferry, current.serverNow)
-        : current.interactions.find((entry) => entry.id === topic.id)
-      if (!localTopic || current.route.length) {
+      const localTopic = findTopic(current)
+      const speaker = (ferryman ? worldViewWithFerryman(current) : current).npcs?.find(
+        ({ id }) => id === speakerId,
+      )
+      const inRange =
+        speaker &&
+        worldInteractionRange(
+          current.position,
+          npcInteractionPosition(speaker, current),
+          speaker.interactionRadius ?? 1,
+        )
+      if (!localTopic || current.route.length || (speaker ? !inRange : !topicId)) {
         setMessage('This speaker is no longer within reach.')
         return
       }
@@ -665,7 +667,8 @@ export function WorldWorkspace({
     active?.kind === 'board-ferry' ||
     active?.kind === 'leave-ferry'
   const currentMessage = message || (ferry?.passage ? null : view.movementBlocked)
-  const currentSector = view.sectors.find((s) => s.id === approvedPosition.sectorId)
+  const sectorsById = useMemo(() => new Map(view.sectors.map((s) => [s.id, s])), [view.sectors])
+  const currentSector = sectorsById.get(approvedPosition.sectorId)
   const local = currentSector ?? view.sectors[0]!
   const currentCell = currentSector?.cells.find(
     (cell) => cell.x === approvedPosition.x && cell.y === approvedPosition.y,
@@ -681,17 +684,18 @@ export function WorldWorkspace({
         : local.name
   const actionBusy = Boolean(active && ['attack', 'interact', 'cross'].includes(active.kind)),
     disabled = actionBusy || Boolean(view.movementBlocked)
-  const visibleIds = visiblePlayerIds && new Set(visiblePlayerIds)
-  const nearby = view.players
-    .filter((player) => !visibleIds || visibleIds.has(player.characterId))
-    .sort((a, b) => {
-      const origin = mapPoint(view.position, view.sectors),
-        aa = mapPoint(a.position, view.sectors),
-        bb = mapPoint(b.position, view.sectors)
-      return (
-        Math.hypot(aa.x - origin.x, aa.y - origin.y) - Math.hypot(bb.x - origin.x, bb.y - origin.y)
-      )
-    })
+  const nearby = useMemo(() => {
+    const visibleIds = visiblePlayerIds && new Set(visiblePlayerIds)
+    const origin = mapPoint(approvedPosition, view.sectors)
+    return view.players
+      .filter((player) => !visibleIds || visibleIds.has(player.characterId))
+      .map((player) => {
+        const point = mapPoint(player.position, view.sectors, origin)
+        return { player, distance: (point.x - origin.x) ** 2 + (point.y - origin.y) ** 2 }
+      })
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ player }) => player)
+  }, [approvedPosition, view.players, view.sectors, visiblePlayerIds])
   const nearbyNpcs = mapView.npcs ?? []
   const nearbyCount = nearby.length + nearbyNpcs.length
   const detailsSize =
@@ -776,12 +780,10 @@ export function WorldWorkspace({
       const from = motion.sample(performance.now()).position
       const target = worldApproachRoute(current, from, position, radius)
       if (!target) {
-        setApproachingPlayer(null)
         setMessage('There is no known route into interaction range.')
         return
       }
       if (!target.route.length) {
-        setApproachingPlayer(null)
         if (current.route.length || instance.movementPending) send({ kind: 'stop' })
         void instance.hydrate({ movement: true })
         return
@@ -980,7 +982,7 @@ export function WorldWorkspace({
               onWalk={walk}
               onStop={stopMoving}
               onFerryman={(opener) => {
-                if (ferryman) void openConversation(ferryman, opener)
+                if (ferryman) void openConversation(FERRY_CONVERSATION_ID, opener)
               }}
               onPlayer={(id) => {
                 setSelectedPlayer(id)
@@ -1011,7 +1013,7 @@ export function WorldWorkspace({
               serverNow={view.serverNow}
               disabled={Boolean(active || (!ferry.passage && view.movementBlocked))}
               onTalk={(event) => {
-                if (ferryman) void openConversation(ferryman, event.currentTarget)
+                if (ferryman) void openConversation(FERRY_CONVERSATION_ID, event.currentTarget)
               }}
             />
           ) : null}
@@ -1100,7 +1102,9 @@ export function WorldWorkspace({
                   disabled={disabled}
                   send={send}
                   stopMoving={stopMoving}
-                  openConversation={(topic, opener) => void openConversation(topic, opener)}
+                  openConversation={(topic, opener) =>
+                    void openConversation(dialogueSpeakerId(topic), opener, topic.id)
+                  }
                 />
               </div>
             ) : mode === 'local' && tab === 'places' ? (
@@ -1181,28 +1185,16 @@ export function WorldWorkspace({
                       <p className={styles.emptyPeople}>No characters nearby.</p>
                     ) : null}
                     {nearbyNpcs.map((npc) => {
-                      const isFerryman = npc.id === FERRY_CONVERSATION_ID
-                      const dock =
-                        isFerryman && !ferry?.passage
-                          ? view.sectors.find(({ id }) => id === npc.position.sectorId)?.ferryDock
-                          : undefined
-                      const target = dock
-                        ? { sectorId: npc.position.sectorId, x: dock.x, y: dock.y }
-                        : npc.position
+                      const target = npcInteractionPosition(npc, view)
                       const reach = npc.interactionRadius ?? 1
                       const ready = worldInteractionRange(approvedPosition, target, reach)
-                      const topic = ready
-                        ? isFerryman
-                          ? ferryman
-                          : view.interactions.find((entry) => dialogueSpeakerId(entry) === npc.id)
-                        : undefined
                       return (
                         <WorldNearbyNpc
                           key={npc.id}
                           npc={npc}
                           disabled={disabled}
                           onTalk={
-                            topic ? (opener) => void openConversation(topic, opener) : undefined
+                            ready ? (opener) => void openConversation(npc.id, opener) : undefined
                           }
                           onApproach={() => approach(target, reach)}
                         />
@@ -1210,8 +1202,8 @@ export function WorldWorkspace({
                     })}
                     {nearby.length
                       ? nearby.map((player) => {
-                          const targetCell = view.sectors
-                            .find((s) => s.id === player.position.sectorId)
+                          const targetCell = sectorsById
+                            .get(player.position.sectorId)
                             ?.cells.find(
                               (c) => c.x === player.position.x && c.y === player.position.y,
                             )
@@ -1227,15 +1219,11 @@ export function WorldWorkspace({
                               }}
                               ownerPosition={approvedPosition}
                               disabled={disabled}
-                              approaching={approachingPlayer === player.characterId}
                               attacking={
                                 active?.kind === 'attack' && active.targetId === player.characterId
                               }
                               selected={selectedPlayer === player.characterId}
-                              onApproach={() => {
-                                setApproachingPlayer(player.characterId)
-                                approach(player.position)
-                              }}
+                              onApproach={() => approach(player.position)}
                               onAttack={() =>
                                 send({ kind: 'attack', targetId: player.characterId })
                               }

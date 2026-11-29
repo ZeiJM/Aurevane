@@ -532,9 +532,9 @@
   height: 1rem;
 }
 .panelFoot .locationLabels[aria-pressed='true'] {
-  color: #284f6e;
-  border-color: #567c9c7d;
-  background: #a9c2db73;
+  color: var(--av-iris);
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris-quiet);
 }
 .currentCoordinates {
   margin: 0 auto 0 0;
@@ -618,8 +618,8 @@
   font-size: 0.8rem;
 }
 .missionFilters button[aria-selected='true'] {
-  color: #f5f9ff;
-  border-color: #304f69;
+  color: var(--av-iris-on);
+  border-color: var(--av-iris-edge);
   background: var(--console-active);
 }
 .panel {
@@ -916,7 +916,7 @@
   display: block;
   width: 100%;
   aspect-ratio: 1;
-  background-image: url('/media/art/world/runtime/atlas-markers-v01.webp');
+  background-image: url('/media/art/world/runtime/anime/atlas-markers-v01.webp');
   background-size: 400% 300%;
   background-repeat: no-repeat;
   pointer-events: none;
@@ -1004,8 +1004,8 @@
 .workspace button.globeTerminal:hover,
 .workspace button.globeTerminal:focus-visible,
 .workspace button.globeTerminal[aria-pressed='true'] {
-  border-color: #fae1a6;
-  background: #245060;
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris);
 }
 .destination {
   padding: 8px 14px 12px;
@@ -1641,8 +1641,8 @@
 
 .workspace .destinationActions > .reviewTravel {
   background: var(--console-active);
-  border-color: #304f69;
-  color: #f5f9ff;
+  border-color: var(--av-iris-edge);
+  color: var(--av-iris-on);
 }
 .workspace .destinationActions > .reviewTravel:hover:not(:disabled) {
   background: #3c6484;

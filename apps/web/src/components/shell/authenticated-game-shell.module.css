@@ -368,9 +368,9 @@
 .characterState button {
   min-height: 2.75rem;
   padding: 0.6rem 0.8rem;
-  border: 1px solid var(--av-border-strong);
-  background: var(--av-teal);
-  color: var(--av-on-primary);
+  border: 1px solid var(--av-iris-edge);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
   cursor: pointer;
 }
 

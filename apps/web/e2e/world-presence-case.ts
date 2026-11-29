@@ -918,6 +918,11 @@ export async function verifyWorldInstantActions(
       ).toBeLessThan(after.x)
       await expect.poll(() => compact).toBeGreaterThan(0)
       await helpers.capture(page, info, 'instant-approach-protected-attack')
+      const retreat = { sectorId: 'verdant-expanse', x: 5, y: 4 }
+      await helpers.stageWalk(page, retreat)
+      await expect(primary).toHaveText('Approach')
+      await expect(primary).toBeEnabled()
+      await expect.poll(async () => (await helpers.world(page)).position).toEqual(retreat)
     } finally {
       // Removing a handler releases its in-flight routes. Fulfill held reads first,
       // while subsequent GETs pass through, and retain failures instead of hiding them.

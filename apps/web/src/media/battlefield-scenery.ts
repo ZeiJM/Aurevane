@@ -5,10 +5,11 @@ const scenes = {
   'spellwater-flats': '/media/art/battle/spellwater-flats-arena-v01.webp',
   'frostmere-shelf': '/media/art/battle/frostmere-shelf-arena-v01.webp',
   'emberreach-shelf': '/media/art/battle/emberreach-shelf-arena-v01.webp',
-  'hollow-coast': '/media/art/world/coastal-road-panorama-v01.webp',
-  'glasswind-flats': '/media/art/world/southern-caravan-road-panorama-v02.webp',
-  'starfall-pass': '/media/art/world/highland-road-panorama-v01.webp',
-  'umbral-march': '/media/art/world/eastern-march-road-panorama-v01.webp',
+  'hollow-coast': '/media/art/battle/hollow-coast-estuary-arena-v01.webp',
+  'glasswind-flats': '/media/art/battle/glasswind-dunes-arena-v01.webp',
+  'starfall-pass': '/media/art/battle/starfall-heath-arena-v01.webp',
+  'umbral-march': '/media/art/battle/umbral-shale-arena-v01.webp',
+  asterwake: '/media/art/battle/asterwake-goldshore-arena-v01.webp',
 } as const
 
 export type BattlefieldSceneryId = keyof typeof scenes
@@ -22,7 +23,7 @@ const worldScenes: Readonly<Record<string, BattlefieldSceneryId>> = {
   'glasswind-desert': 'glasswind-flats',
   'starfall-highlands': 'starfall-pass',
   'umbral-march': 'umbral-march',
-  asterwake: 'hollow-coast',
+  asterwake: 'asterwake',
 }
 
 const hallScenes = [

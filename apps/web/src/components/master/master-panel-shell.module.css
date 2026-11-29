@@ -131,7 +131,7 @@
   border-radius: 0.53rem;
 }
 .workspace :is(button, a, input, select, textarea, summary):focus-visible {
-  outline: 3px solid #237569;
+  outline: 3px solid var(--av-focus, #7665a4);
   outline-offset: 2px;
 }
 .workspace[data-master-composition='combat-timing'] .content {
