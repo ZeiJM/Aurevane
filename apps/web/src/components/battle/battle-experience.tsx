@@ -1214,9 +1214,10 @@ function BattleExperienceContent({
 
   useEffect(() => {
     return registerInspectCloseHandler(() => {
-      if (modeRef.current !== 'inspect') return
-      clearPlanning()
-      setNotice('Inspection closed. Choose your action.')
+      if (modeRef.current === 'inspect') {
+        clearPlanning()
+        setNotice('Inspection closed. Choose your action.')
+      }
       restoreBattleKeyboardFocus()
     })
   }, [clearPlanning, registerInspectCloseHandler])
