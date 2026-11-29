@@ -20,7 +20,6 @@ import { createPortal } from 'react-dom'
 
 import { InterfaceIcon } from '@/components/interface-icon'
 
-import { CharacterBuildTendencies } from './character-build-tendencies'
 import { equippedStatValue, type EquipmentStatBonus } from '@/lib/items/equipment-stat-presentation'
 import styles from './character-profile-details.module.css'
 
@@ -32,7 +31,6 @@ interface CharacterProfileDetailsProps {
   attributes: CharacterAttributes
   derived: DerivedStatSnapshot
   attributeResetControl?: ReactNode
-  showBuildTendencies?: boolean
 }
 
 export interface ProfileDetailContent {
@@ -174,7 +172,6 @@ export function CharacterProfileDetails({
   attributes,
   derived,
   attributeResetControl,
-  showBuildTendencies = false,
   equipmentBonuses,
 }: CharacterProfileDetailsProps) {
   const [detail, setDetail] = useState<Detail>(null)
@@ -249,7 +246,7 @@ export function CharacterProfileDetails({
   }, [detail])
 
   return (
-    <div className={styles.details} data-profile-has-tendencies={showBuildTendencies}>
+    <div className={styles.details}>
       <div
         className={styles.identityFacts}
         data-profile-facts
@@ -470,13 +467,6 @@ export function CharacterProfileDetails({
           </p>
         ) : null}
       </section>
-
-      {showBuildTendencies ? (
-        <details className={styles.buildTendencies}>
-          <summary>Build tendencies</summary>
-          <CharacterBuildTendencies attributes={attributes} onAxisSelect={openDetail} />
-        </details>
-      ) : null}
 
       {detail
         ? createPortal(

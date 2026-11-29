@@ -4,7 +4,12 @@ import { unprojectGlobePoint, type GlobeLocation } from '@/world/globe-math'
 import { createSphericalRenderer } from './spherical-renderer'
 import styles from './world.module.css'
 import type { WorldAtlasCell } from '@/world/types'
-import { globeAtlasDetailPixels, readGlobePainting, type GlobePainting } from './globe-atlas'
+import {
+  globeAtlasDetailPixels,
+  loadGlobeImage,
+  readGlobePainting,
+  type GlobePainting,
+} from './globe-atlas'
 import { globeFallbackPixels } from './globe-fallback'
 import { clampWorldZoom, WORLD_MAX_ZOOM } from './world-zoom'
 
@@ -76,11 +81,14 @@ export function SphericalView({
   const [painting, setPainting] = useState<GlobePainting | undefined>(undefined)
   useEffect(() => {
     if (!failed || !hasAtlas) return
-    const image = new Image()
-    image.onload = () => setPainting(readGlobePainting(image))
-    image.src = src
+    let cancelled = false
+    void loadGlobeImage(src)
+      .then((image) => {
+        if (!cancelled) setPainting(readGlobePainting(image))
+      })
+      .catch(() => {})
     return () => {
-      image.onload = null
+      cancelled = true
     }
   }, [failed, src, hasAtlas])
   const detail = useMemo(
@@ -118,7 +126,7 @@ export function SphericalView({
       clearTimeout(refine)
       // A cheap moving preview prevents a large software sphere from blocking
       // every drag frame. Refine the final camera after input has settled.
-      render(320)
+      render(240)
       refine = setTimeout(() => render(settled), 120)
     }
     draw()

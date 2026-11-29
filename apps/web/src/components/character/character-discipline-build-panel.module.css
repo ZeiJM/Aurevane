@@ -106,6 +106,103 @@
   mask-image: linear-gradient(transparent 8%, #000 65%);
 }
 
+.root .trigger {
+  border: 1px solid #c6bfd8;
+  border-radius: 0.65rem;
+  color: #494271;
+  background: #ebe8f5;
+  box-shadow: none;
+}
+
+.root .trigger:is(:hover, :focus-visible) {
+  border-color: #7e72ab;
+  background: #dfdaee;
+}
+
+.root .triggerSigil {
+  color: #65578f;
+}
+
+.backdrop .dialog {
+  border-color: #c9c4db;
+  color: #2c2b41;
+  background: linear-gradient(165deg, #faf9ff, #ece9f3);
+}
+.dialog .header {
+  border-color: #d6d0e3;
+  background: linear-gradient(115deg, #f9f7ff, #e8e3f2);
+  padding-inline: max(0.6rem, env(safe-area-inset-left));
+}
+.dialog
+  :is(
+    .header h2,
+    .sectionTitle h3,
+    .roster h3,
+    .cardCopy strong,
+    .previewCard > header > span,
+    .impactPanel > header > span
+  ) {
+  color: #302b47;
+}
+.dialog .close,
+.dialog .clearSecondary {
+  border: 1px solid #cac3d9;
+  border-radius: 0.55rem;
+  background: #f6f3fb;
+  color: #504673;
+}
+.dialog :is(.roster, .previewCard, .impactPanel) {
+  border: 1px solid #d3cce2;
+  border-radius: 0.65rem;
+  background: #f5f2fa;
+}
+.dialog .roster {
+  scrollbar-width: thin;
+  scrollbar-color: #867da3 #ede9f5;
+}
+.dialog .disciplineCard {
+  border: 1px solid #d3cce2;
+  border-radius: 0.55rem;
+  background: #fdfbff;
+  justify-items: start;
+}
+.dialog .disciplineCard:is(:hover, [data-selected='true']) {
+  border-color: #8e80b5;
+  background: #e8e1f4;
+  box-shadow: inset 3px 0 #7f70a9;
+}
+.dialog .currentDiscipline {
+  border-color: #787093;
+  border-radius: 0.65rem;
+  background:
+    linear-gradient(110deg, #353048ed, #48415fdf),
+    var(--av-expedition-expanse) center / cover;
+}
+.dialog .currentDiscipline[data-active='true'] {
+  border-color: #a89bce;
+  background:
+    linear-gradient(110deg, #443763ed, #564777df),
+    var(--av-expedition-expanse) center / cover;
+  box-shadow: inset 3px 0 #c1b5e3;
+}
+.dialog .currentDiscipline > div > span,
+.dialog .currentDiscipline small {
+  color: #e2d8fa;
+}
+.dialog .currentDiscipline[data-active='true'] small,
+.dialog .focusBadge,
+.dialog .previewCard > header > b {
+  border-color: #ccc1e1;
+  background: #e9e2f4;
+  color: #4c4168;
+}
+@media (max-width: 760px), (max-width: 980px) and (max-height: 480px) and (pointer: coarse) {
+  .dialog .comparisonGrid {
+    border-color: #d3cce2;
+    background: #e9e4f1;
+  }
+}
+
 .header {
   display: flex;
   align-items: center;

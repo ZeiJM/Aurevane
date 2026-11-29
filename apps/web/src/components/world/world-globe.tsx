@@ -13,7 +13,7 @@ import { globeSectorCenter, globeSectorCoordinate, projectGlobePoint } from '@/w
 import { ASTERWAKE_GOLDEN_TREE, ASTERWAKE_NAME } from '@/world/asterwake'
 import type { WorldPosition, WorldView } from '@/world/types'
 import { SphericalView } from './spherical-view'
-import { projectGlobeTowns } from './globe-atlas'
+import { loadGlobeImage, projectGlobeTowns } from './globe-atlas'
 import { UNCHARTED_VEIL_FOCUS } from './globe-veil'
 import {
   globeFerryPosition,
@@ -53,6 +53,10 @@ const cellLocation = ({ column, row }: { column: number; row: number }, x: numbe
 })
 
 export const GLOBE_FOCUS_EVENT = 'aurevane-world-globe-focus'
+const worldGlobeArtwork = worldMapArtSource('globe-materials-v02.webp')
+export const warmWorldGlobeArtwork = () => {
+  void loadGlobeImage(worldGlobeArtwork).catch(() => {})
+}
 export function WorldGlobe({
   view,
   selected,
@@ -175,7 +179,7 @@ export function WorldGlobe({
     <div className={styles.globeScene} role="region" aria-label="World Atlas">
       <div className={styles.globeFrame}>
         <SphericalView
-          src={worldMapArtSource('globe-materials-v02.webp')}
+          src={worldGlobeArtwork}
           camera={camera}
           zoom={zoom}
           maxZoom={GLOBE_MAX_ZOOM}
@@ -200,6 +204,7 @@ export function WorldGlobe({
               className={styles.globeTown}
               data-globe-town
               data-globe-marker
+              data-atlas-label-edge={left < 18 ? 'start' : left > 82 ? 'end' : undefined}
               aria-label={`Select ${sector.name} town`}
               aria-pressed={selected === sector.id}
               onClick={() => selectSector(sector.id)}

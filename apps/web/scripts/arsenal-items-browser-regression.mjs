@@ -46,6 +46,7 @@ await fs.writeFile(
       'profile-ui-readability-pass',
       'sitewide-layout-v2',
       'approved-adventure',
+      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)
@@ -461,6 +462,18 @@ try {
     }
     await shellPage.getByRole('button', { name: 'Gear', exact: true }).click()
     await expect(shellPage.locator('[aria-label="Gear inventory slots"]')).toBeVisible()
+    const controls = await shellPage
+      .locator('[data-filterable="true"] :is(input, select)')
+      .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().toJSON()))
+    assert.equal(controls.length, 3)
+    assert.ok(
+      controls.every(
+        (field, index) =>
+          field.height >= 44 &&
+          Math.abs(field.y - controls[0].y) <= 1 &&
+          (!index || field.left >= controls[index - 1].right - 1),
+      ),
+    )
     const tabFit = await shellPage
       .locator('[aria-label="Item classes"] button')
       .evaluateAll((buttons) =>
@@ -495,24 +508,16 @@ try {
           .querySelector('[class*="positionName"]')
           .getBoundingClientRect()
         const name = button.querySelector('strong').getBoundingClientRect()
-        const helper = button.querySelector('small')?.getBoundingClientRect()
         const image = button.querySelector('img,[class*="emptyIcon"]').getBoundingClientRect()
         return {
           left: box.left,
           right: box.right,
           top: box.top,
           bottom: box.bottom,
-          cellBottom: button.parentElement.getBoundingClientRect().bottom,
           labelTop: label.top,
           labelBottom: label.bottom,
           nameTop: name.top,
           nameBottom: name.bottom,
-          helper: helper && {
-            top: helper.top,
-            bottom: helper.bottom,
-            left: helper.left,
-            right: helper.right,
-          },
           imageLeft: image.left,
           imageRight: image.right,
           nameLeft: name.left,
@@ -520,7 +525,6 @@ try {
           imageBottom: image.bottom,
           imageWidth: image.width,
           imageHeight: image.height,
-          centered: Math.abs((image.left + image.right) / 2 - (box.left + box.right) / 2),
         }
       }),
     }))
@@ -536,36 +540,18 @@ try {
       JSON.stringify({ viewport, equipmentFit }),
     )
     for (const slot of equipmentFit.slots) {
-      const helper = slot.helper
       assert.ok(
-        !helper ||
-          (helper.top >= slot.top &&
-            helper.bottom <= slot.bottom &&
-            helper.left >= slot.left &&
-            helper.right <= slot.right),
-        JSON.stringify({ viewport, slot }),
-      )
-      assert.ok(
-        slot.nameTop >= slot.top &&
-          slot.nameBottom <= slot.bottom &&
+        slot.labelTop >= slot.top &&
+          slot.labelBottom <= slot.nameTop + 1 &&
+          slot.nameBottom <= slot.bottom + 1 &&
           slot.top >= Math.max(equipmentFit.gridTop, equipmentFit.budgetBottom) - 1 &&
-          slot.labelTop >= slot.bottom &&
-          slot.labelBottom <= slot.cellBottom &&
-          slot.labelBottom <= Math.min(equipmentFit.gridBottom, equipmentFit.attackTop) + 1 &&
-          (viewport.width >= 981
-            ? viewport.height <= 760 && !(viewport.width <= 1100 && viewport.height <= 650)
-              ? slot.imageTop >= slot.top &&
-                slot.imageBottom <= slot.bottom &&
-                slot.nameLeft >= slot.imageRight + 2 &&
-                (!helper || slot.nameBottom <= helper.top + 1)
-              : slot.imageTop >= slot.top &&
-                slot.imageBottom <= slot.nameTop + 1 &&
-                (!helper || helper.bottom <= slot.nameTop + 1) &&
-                slot.centered <= 1
-            : slot.nameBottom <= (helper?.top ?? slot.imageTop) + 1 &&
-              (!helper || helper.bottom <= slot.imageTop + 1) &&
-              slot.imageBottom <= slot.labelTop + 1 &&
-              slot.centered <= 1),
+          slot.imageTop >= slot.top &&
+          slot.imageBottom <= slot.bottom &&
+          slot.imageLeft >= slot.left &&
+          slot.nameLeft >= slot.imageRight + 2 &&
+          Math.abs(slot.imageWidth - slot.imageHeight) <= 1 &&
+          slot.imageWidth >= 24 &&
+          slot.imageWidth <= 40.5,
         JSON.stringify({ viewport, slot }),
       )
       assert.ok(slot.left >= 0 && slot.right <= viewport.width, JSON.stringify({ viewport, slot }))
@@ -576,13 +562,6 @@ try {
         const box = image.getBoundingClientRect()
         return { width: box.width, height: box.height }
       })
-    for (const slot of equipmentFit.slots) {
-      assert.ok(
-        Math.abs(slot.imageWidth - imageGeometry.width) <= 1 &&
-          Math.abs(slot.imageHeight - imageGeometry.height) <= 1,
-        JSON.stringify({ viewport, slot, imageGeometry }),
-      )
-    }
     const referenceSize =
       viewport.width <= 820
         ? Math.min(52, Math.max(24, Math.min(viewport.width * 0.11, viewport.height * 0.07)))

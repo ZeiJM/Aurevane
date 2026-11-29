@@ -33,7 +33,7 @@ export function ProfileStickySummary({
   }, [])
 
   return (
-    <div ref={summary} className={className}>
+    <div ref={summary} className={className} data-profile-summary>
       {children}
     </div>
   )

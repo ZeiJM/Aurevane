@@ -944,7 +944,7 @@
 }
 .details .attributeList button > strong {
   grid-area: score;
-  color: var(--av-mist-ink);
+  color: #fbf8ff;
   font: 730 0.85rem / 1 var(--av-font-body);
 }
 .details .statGroups {

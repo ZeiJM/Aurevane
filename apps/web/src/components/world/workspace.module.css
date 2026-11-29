@@ -900,9 +900,16 @@
 .globeTown > span {
   position: absolute;
   bottom: calc(100% + 4px);
+  width: max-content;
   padding: 2px 5px;
   background: #071c24ca;
   border-radius: 3px;
+}
+.globeTown[data-atlas-label-edge='start'] > span {
+  left: 0;
+}
+.globeTown[data-atlas-label-edge='end'] > span {
+  right: 0;
 }
 .workspace .globeTown[aria-pressed='true'] {
   color: #ffe2a1;
@@ -1716,6 +1723,11 @@
   color: var(--av-mist-ink);
 }
 .header .location {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  width: min(100%, max-content);
+  grid-auto-rows: auto;
+  row-gap: 0.12rem;
   font-size: clamp(1rem, 2.1vw, 1.85rem);
   font-weight: 730;
   letter-spacing: -0.035em;
@@ -1724,14 +1736,27 @@
   display: grid;
   min-width: 0;
 }
-.locationCopy small {
-  overflow: hidden;
+.header .locationName {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.headerCoordinates {
+  grid-column: 2 / -1;
   color: var(--av-mist-muted);
   font-size: 0.69rem;
   font-weight: 550;
   letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.header .dayPhase {
+  font: inherit;
+  color: var(--av-mist-muted);
+}
+.workspace .header button.location:is(:hover, :focus-visible) {
+  background: transparent;
 }
 .header .locationIcon,
 .header .mapSwitch,
@@ -1797,7 +1822,40 @@
     padding: 0.25rem 0.42rem;
   }
   .workspace .header .location {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+    overflow: visible;
     gap: 0.32rem;
+    font-size: clamp(0.8rem, 3vw, 1rem);
+    line-height: 1.13;
+  }
+  .headerCoordinates {
+    grid-column: 1 / -1;
+    font-size: 0.65rem;
+    line-height: 1.2;
+  }
+  .header .environment {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.12rem;
+  }
+  .header .environment > span + span {
+    border: 0;
+    padding-inline-start: 0;
+  }
+  .workspace[data-world-view='globe'] .tabs {
+    right: auto;
+    width: min(14rem, calc(100% - 0.9rem));
+  }
+  .globeTown > span,
+  .globeVeilLabel {
+    max-width: 6.5rem;
+    font: 650 clamp(0.56rem, 2.5vw, 0.72rem)/1.12 var(--av-font-body);
+    letter-spacing: 0;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
   .header .locationIcon {
     display: none;
@@ -1816,6 +1874,68 @@
   margin: 0.7rem 0.9rem;
   color: var(--av-mist-muted);
   font-size: 0.82rem;
+}
+.workspace .quickInteract {
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: 0.65rem;
+  inset-block-end: 0.65rem;
+  display: inline-flex;
+  align-items: stretch;
+  max-width: min(18rem, calc(100% - 1.3rem));
+  border: 1px solid #e5dff7aa;
+  border-radius: 0.7rem;
+  background: #302846d6;
+  box-shadow: 0 3px 14px #14102255;
+}
+.workspace .quickInteract button {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.35rem 0.65rem;
+  border: 0;
+  border-radius: 0.65rem;
+  color: #fbf8ff;
+  background: transparent;
+  text-align: start;
+  touch-action: pan-y;
+}
+.workspace .quickInteract button:hover {
+  background: #484065ee;
+}
+.quickInteract strong,
+.quickInteract small {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.quickInteract small {
+  color: #e7dff9;
+}
+.workspace .quickInteract .quickCycle {
+  flex: 0 0 44px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 0.2rem;
+  border-radius: 0 0.65rem 0.65rem 0;
+  border-inline-start: 1px solid #e5dff755;
+}
+.quickCycle > span {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.quickInteract svg {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .workspace .quickInteract {
+    inset-block-end: 4.5rem;
+  }
 }
 
 /* The detail sheet grows with its contents. Keep short Atlas and Nearby

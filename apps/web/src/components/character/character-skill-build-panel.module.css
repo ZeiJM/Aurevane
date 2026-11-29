@@ -1672,6 +1672,59 @@
   background: var(--av-mist-raised, #e9eaf3);
   border-color: var(--av-mist-line, #c8ccda);
 }
+.dialog .header {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-raised);
+}
+.dialog :is(.header h2, .techniqueGroup h3) {
+  color: var(--av-mist-ink);
+}
+.dialog :is(.close, .mobileTechniqueTabs button) {
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.55rem;
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
+}
+.dialog .mobileTechniqueTabs button[aria-selected='true'] {
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+}
+.dialog .mobileTechniqueTabs button:focus-visible {
+  outline-color: var(--av-iris);
+}
+.dialog :is(.skill, .lockedSkill) {
+  border-color: var(--av-mist-line);
+  border-radius: 0.55rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.dialog :is(.skill > label, .skill > label > strong, .lockedSkill > strong) {
+  color: var(--av-mist-ink);
+}
+.dialog .skill:has(input:checked) {
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris-quiet);
+}
+.dialog .lockedSkill {
+  background: var(--av-mist-paper);
+}
+.dialog .detailRail {
+  border-color: #514c72;
+  border-radius: 0.65rem;
+  background: linear-gradient(145deg, #34334d, #26263a);
+  color: #f2eef9;
+}
+.dialog .characteristics {
+  border-color: #aa9dc34d;
+  background: #1e1e32a6;
+}
+.dialog .detailRail .equipAction {
+  border-color: var(--av-iris-edge);
+  border-radius: 0.55rem;
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+}
 @media (max-width: 820px), (max-width: 980px) and (max-height: 500px) and (pointer: coarse) {
   .dialog {
     box-sizing: border-box;

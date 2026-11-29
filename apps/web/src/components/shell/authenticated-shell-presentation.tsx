@@ -19,7 +19,7 @@ export interface AuthenticatedShellPresentationProps extends GameRailProps {
   layout?: 'standard' | 'battlefield'
   character?: { id: string; name: string; level?: number } | null
   characterPortrait?: ReactNode
-  railIdentity?: ReactNode
+  characterResources?: { maxHp: number; maxMp: number } | null
   activeBattleHref?: Route | null
   activeSpectatingHref?: Route | null
   masterPanelHref?: Route | null
@@ -31,14 +31,13 @@ export function AuthenticatedShellPresentation({
   layout = 'standard',
   character,
   characterPortrait,
-  railIdentity,
+  characterResources,
   activeBattleHref = null,
   activeSpectatingHref = null,
   activeSessionHref = activeBattleHref ?? activeSpectatingHref,
   activeSessionLabel = null,
   masterPanelHref = null,
 }: AuthenticatedShellPresentationProps) {
-  const hasCharacterSummary = layout === 'standard' && Boolean(railIdentity)
   return (
     <div className={styles.worldFrame}>
       <div
@@ -90,11 +89,7 @@ export function AuthenticatedShellPresentation({
                 activeSessionLabel={activeSessionLabel}
                 characterName={character?.name ?? null}
                 characterLevel={character?.level}
-                characterSummary={
-                  hasCharacterSummary ? (
-                    <div className={styles.railCharacter}>{railIdentity}</div>
-                  ) : null
-                }
+                characterResources={layout === 'standard' ? characterResources : null}
                 triggerPortrait={characterPortrait}
                 masterPanelHref={masterPanelHref}
                 characterPortrait={

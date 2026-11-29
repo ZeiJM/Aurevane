@@ -48,6 +48,7 @@ await fs.writeFile(
       'sitewide-layout-v2',
       'approved-adventure',
       'approved-mist',
+      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)

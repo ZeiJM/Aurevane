@@ -2,7 +2,7 @@ import type { Route } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
-import { InterfaceIcon } from '../interface-icon'
+import { ReferenceMenu } from './reference-menu'
 
 import styles from '../public-information/public-header-rail.module.css'
 
@@ -70,15 +70,7 @@ export function SiteHeader({
       </Link>
       {primaryNavigation ?? referenceLinks}
       <div className={[styles.utility, utilityClassName].filter(Boolean).join(' ')}>
-        {primaryNavigation ? (
-          <details className={styles.reference}>
-            <summary aria-label="Reference">
-              <InterfaceIcon name="book" />
-              <span>Reference</span>
-            </summary>
-            {referenceLinks}
-          </details>
-        ) : null}
+        {primaryNavigation ? <ReferenceMenu>{referenceLinks}</ReferenceMenu> : null}
         {utility}
       </div>
     </header>

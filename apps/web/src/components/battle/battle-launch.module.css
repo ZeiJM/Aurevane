@@ -400,7 +400,7 @@
 }
 
 :is(.page, .pvpDialog) :is(button, select, input):focus-visible {
-  outline: 2px solid #3c9a93;
+  outline: 2px solid var(--av-iris);
   outline-offset: -3px;
 }
 
@@ -2430,6 +2430,54 @@
 }
 .page .modePicker > button {
   border-radius: 0.62rem;
+}
+.page .modePicker > button:not([data-selected]) {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.page .modeIcon {
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+.page .modePicker > button[data-selected] .modeIcon {
+  background: var(--av-iris-hover);
+  color: var(--av-iris-on);
+}
+:is(.page, .pvpDialog) :is(.primaryAction, .pvpChoice[data-choice='create']) {
+  border-color: var(--av-iris-edge);
+  border-radius: 0.62rem;
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+  box-shadow: none;
+}
+:is(.page, .pvpDialog) :is(.primaryAction, .pvpChoice[data-choice='create']):hover:not(:disabled) {
+  background: var(--av-iris-hover);
+}
+.page .pvpChoice[data-choice='create'] > span {
+  color: var(--av-iris-on);
+}
+.page :is(.pvpChoice:not([data-choice='create']), .note, .readOnlyNote) {
+  border-color: var(--av-mist-line);
+  border-radius: 0.62rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.page :is(.note, .readOnlyNote) > span {
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+:is(.page, .pvpDialog) :is(input, select, .secondaryAction, .joinCard) {
+  border-color: var(--av-mist-line);
+  border-radius: 0.55rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.pvpDialog [data-pvp-setting-options] button:not([data-selected]) {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
 }
 .page .workspaceHeading {
   padding-inline: 0.55rem;
