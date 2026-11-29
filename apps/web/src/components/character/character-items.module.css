@@ -1050,6 +1050,11 @@
     grid-area: auto;
   }
 }
+@media (min-width: 981px) and (max-width: 1100px) and (min-height: 651px) {
+  .page .equipment .equipmentSlot .equipmentCopy > strong {
+    font-size: 0.7rem;
+  }
+}
 @media (min-width: 981px) and (max-width: 1100px) and (max-height: 650px) {
   .page .equipment {
     --equipment-icon-size: 2rem;
