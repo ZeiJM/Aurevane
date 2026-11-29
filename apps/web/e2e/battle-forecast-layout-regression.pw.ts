@@ -614,6 +614,7 @@ async function exerciseForecast(
         expectStable(await capture(page, testInfo, `${kind}-${label}`), baseline)
       await page.locator('button[data-battle-command="inspect"]').click()
       await check('inspect-armed')
+      await page.getByRole('button', { name: 'Cancel Action', exact: true }).click()
       await page
         .locator('#battlefield button[aria-label*="occupied by"]:not(:has(> [data-active="true"]))')
         .click()
@@ -630,7 +631,6 @@ async function exerciseForecast(
       await expect(page.getByRole('dialog')).toBeVisible()
       await check('inspect-self-details')
       await page.keyboard.press('Escape')
-      await page.locator('button[data-battle-command="inspect"]').click()
       await page
         .locator('#battlefield button[aria-label^="Tile "]:not([aria-label*="occupied by"])')
         .first()

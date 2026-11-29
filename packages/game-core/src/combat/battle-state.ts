@@ -37,6 +37,7 @@ export interface BattleTurnState {
   combatantId: string
   initiativeIndex: number
   movementBonusAtTurnStart?: number
+  movementPenaltyAtTurnStart?: number
   movementMaximum: number
   movementRemaining: number
   movementSpent: number
@@ -993,13 +994,22 @@ function collectCurrentTurnIssues(issues: BattleInvariantIssue[], state: BattleS
       turn.movementBonusAtTurnStart,
       'currentTurn.movementBonusAtTurnStart',
     )
+  if (turn.movementPenaltyAtTurnStart !== undefined)
+    collectNonNegativeIntegerIssue(
+      issues,
+      turn.movementPenaltyAtTurnStart,
+      'currentTurn.movementPenaltyAtTurnStart',
+    )
   if (
     turn.movementMaximum !==
-    combatant.baseMovementBudget + (turn.movementBonusAtTurnStart ?? 0)
+    combatant.baseMovementBudget +
+      (turn.movementBonusAtTurnStart ?? 0) -
+      (turn.movementPenaltyAtTurnStart ?? 0)
   ) {
     issues.push({
       field: 'currentTurn.movementMaximum',
-      message: 'Turn Movement Budget must equal the baseline plus its captured own-turn bonus.',
+      message:
+        'Turn Movement Budget must equal the baseline adjusted by its captured own-turn modifiers.',
     })
   }
 

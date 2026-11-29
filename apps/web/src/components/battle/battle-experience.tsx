@@ -12,6 +12,7 @@ import { useSelectedBattleItem } from './use-selected-battle-item'
 
 import { BattleSummonPortrait } from './battle-summon-portrait'
 
+import { STARLESS_AP_COMMAND } from '@aurevane/game-core/content/starless-crown'
 import { BattleCockpitInfoProvider, BattlePreviewInfoMenu } from './battle-cockpit-info'
 
 import { BATTLE_MOBILE_LAYOUT_QUERY, useDesktopBattleLayout } from './battle-responsive-layout'
@@ -77,6 +78,7 @@ import {
   battleModifierActionMode,
 } from './battle-modifier-picker-model'
 import {
+  battleActionSelectionIsCurrent,
   battleManualModifierReferences,
   resolveBattleModifierDraft,
   type BattleModifierDraft,
@@ -235,7 +237,7 @@ const BATTLE_SKILL_CATEGORIES = {
   },
 } as const
 
-type Mode = 'none' | 'inspect' | 'move' | 'attack' | 'guard' | 'recover' | 'finish'
+type Mode = 'none' | 'inspect' | 'crown' | 'move' | 'attack' | 'guard' | 'recover' | 'finish'
 type Tactical = BattleSessionView['snapshot']['tactical']
 type Combatant = Tactical['battle']['combatants'][number]
 
@@ -574,7 +576,7 @@ function BattleExperienceContent({
   const [commitPending, setCommitPending] = useState(false)
   const [copyNotice, setCopyNotice] = useState(false)
   const [recruitPending, setRecruitPending] = useState(false)
-  const [recruitFailed, setRecruitFailed] = useState(false)
+  const [failedRecruitVersion, setFailedRecruitVersion] = useState<number | null>(null)
   const [surrenderOpen, setSurrenderOpen] = useState(false)
   const [surrenderPending, setSurrenderPending] = useState(false)
 
@@ -647,6 +649,20 @@ function BattleExperienceContent({
   const capabilities = useMemo(() => deriveBattleCapabilities(runtime), [runtime])
   const viewModel = useMemo(() => buildBattleViewModel(battle, runtime), [battle, runtime])
   const localCombatantId = viewModel.localCombatantId
+  const starless = useMemo(
+    () => battle.snapshot.starlessCommands?.find((entry) => entry.combatantId === localCombatantId),
+    [battle.snapshot.starlessCommands, localCombatantId],
+  )
+  const starlessCommand = starless?.command
+  const starlessCost = starlessCommand?.cost
+  const hasStarlessCommand = starlessCommand !== undefined
+  const starlessTarget = starlessCommand?.target
+  const echoKind = starlessCommand?.targetSpec?.kind
+  const echoShape = starlessCommand?.targetSpec?.shape.kind
+  const echoGeometry = starlessCommand?.targetSpec?.geometryVersion
+  const echoHasCategories = starlessCommand?.targetSpec?.categories !== undefined
+  const echoCanTargetGround = Boolean(starlessCommand?.targetSpec?.categories?.includes('ground'))
+  const starlessReading = starless?.readings.find((entry) => entry.targetId === inspectedUnitId)
   const localCombatant = localCombatantId
     ? (battle.snapshot.tactical.battle.combatants.find(
         (combatant) => combatant.id === localCombatantId,
@@ -1059,6 +1075,7 @@ function BattleExperienceContent({
       pluralSelection.current = null
       setPreview(null)
       setSelectedUnitId(null)
+      setInspectedTile(null)
       setTargetAim({ aimSource: 'implicit' })
       setAllyInspection(null)
       setPreviewPending(false)
@@ -1068,9 +1085,10 @@ function BattleExperienceContent({
 
   useEffect(() => {
     return registerInspectCloseHandler(() => {
-      if (modeRef.current !== 'inspect') return
-      clearPlanning()
-      setNotice('Inspection closed. Choose your action.')
+      if (modeRef.current === 'inspect') {
+        clearPlanning()
+        setNotice('Inspection closed. Choose your action.')
+      }
       restoreBattleKeyboardFocus()
     })
   }, [clearPlanning, registerInspectCloseHandler])
@@ -1804,15 +1822,13 @@ function BattleExperienceContent({
           setNotice('Attacks are currently locked.')
           return
         }
-        const draft = modifierDraftRef.current
-        const descriptor = actionDescriptor(intent.actionId, intent.behaviorId, draft)
         if (
-          descriptor.unavailable ||
-          (draft &&
-            (draft.context.actionId !== intent.actionId ||
-              draft.context.behaviorId !== descriptor.behaviorId)) ||
-          JSON.stringify(battleManualModifierReferences(intent.manualModifiers ?? [])) !==
-            JSON.stringify(descriptor.manualModifiers ?? [])
+          !battleActionSelectionIsCurrent(
+            intent,
+            modifierDraftRef.current,
+            actionDescriptor,
+            hasStarlessCommand,
+          )
         ) {
           setNotice('The modifier selection changed. Prepare this action again.')
           return
@@ -1846,7 +1862,14 @@ function BattleExperienceContent({
         if (mounted.current) setExecutionPending(false)
       }
     },
-    [actionCooldownTurns, actionDescriptor, actionAttackBlocked, manualActionTargets, commitValue],
+    [
+      actionCooldownTurns,
+      actionDescriptor,
+      actionAttackBlocked,
+      hasStarlessCommand,
+      manualActionTargets,
+      commitValue,
+    ],
   )
 
   const selection = useMemo(
@@ -2060,6 +2083,30 @@ function BattleExperienceContent({
   const chooseMode = useCallback(
     (nextMode: Mode) => {
       if (executionLock.current || commitLock.current) return
+      if (nextMode === 'inspect' && starlessCost !== undefined) {
+        if (planningDisabled || actionEconomy < starlessCost) return
+        replaceModifierDraft(null)
+        clearPlanning('crown')
+        const modernShape = echoGeometry === 2 || echoGeometry === 3
+        const commit = (kind: 'activate' | 'self') =>
+          void executeIntent({ kind: 'action', actionId: STARLESS_AP_COMMAND, target: { kind } })
+        if (modernShape && (echoShape === 'all' || echoShape === 'circle')) {
+          commit('activate')
+        } else if (echoKind === 'self' && echoShape !== 'line' && !echoHasCategories) {
+          commit('self')
+        } else {
+          setNotice(
+            starlessTarget === 'pair'
+              ? 'Choose two different combatants.'
+              : starlessTarget === 'tile'
+                ? 'Choose an unoccupied tile.'
+                : modernShape && echoShape === 'line'
+                  ? 'Choose a tile in the direction you want to cast.'
+                  : 'Choose a target on the battlefield.',
+          )
+        }
+        return
+      }
       if (planningDisabled && nextMode !== 'inspect') return
       if (nextMode === 'guard' && actionCooldownTurns(supportActionId) > 0) return
       if (nextMode === 'recover' && !effectiveHealActionId) {
@@ -2139,6 +2186,13 @@ function BattleExperienceContent({
       basicMove,
       controlledAvailabilityForAction,
       planningDisabled,
+      actionEconomy,
+      starlessCost,
+      starlessTarget,
+      echoKind,
+      echoShape,
+      echoGeometry,
+      echoHasCategories,
       setSelectedAttackActionId,
       setSelectedDefenseActionId,
       supportActionId,
@@ -2371,8 +2425,9 @@ function BattleExperienceContent({
         }
       }
       if (mode === 'none') {
-        if (placement && placement.combatantId !== localCombatantId)
-          setInspectedUnitId(placement.combatantId)
+        setInspectedTile(placement ? null : position)
+        if (!placement || placement.combatantId !== localCombatantId)
+          setInspectedUnitId(placement?.combatantId ?? null)
         return
       }
       if (mode === 'inspect') {
@@ -2382,6 +2437,44 @@ function BattleExperienceContent({
         return
       }
       if (planningDisabled || executionLock.current) return
+      if (mode === 'crown' && starlessTarget) {
+        const cast = (target: Extract<BattleIntent, { kind: 'action' }>['target']) =>
+          void executeIntent({ kind: 'action', actionId: STARLESS_AP_COMMAND, target })
+        if (echoShape === 'line' && (echoGeometry === 2 || echoGeometry === 3) && localPlacement) {
+          const dx = position.x - localPlacement.position.x
+          const dy = position.y - localPlacement.position.y
+          if (!dx && !dy) return
+          const direction =
+            Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north'
+          cast({ kind: 'direction', direction })
+        } else if (
+          starlessTarget === 'tile' ||
+          echoKind === 'ground-tile' ||
+          echoKind === 'empty-tile' ||
+          (!placement && echoCanTargetGround)
+        ) {
+          cast({ kind: 'tile', position })
+        } else if (placement) {
+          const id = placement.combatantId
+          if (starlessTarget === 'pair') {
+            if (!selectedUnitId || selectedUnitId === id) {
+              setSelectedUnitId(id)
+              setNotice('Choose the second combatant.')
+              return
+            }
+            cast({
+              kind: 'selections',
+              selections: [
+                { kind: 'unit', combatantId: selectedUnitId },
+                { kind: 'unit', combatantId: id },
+              ],
+            })
+          } else {
+            cast(id === localCombatantId ? { kind: 'self' } : { kind: 'unit', combatantId: id })
+          }
+        }
+        return
+      }
       const currentDescriptor = actionDescriptor(currentActionId)
       if (flatMoveMode && currentDescriptor.unavailable) {
         setNotice('Choose which action to use for this ability.')
@@ -2491,6 +2584,12 @@ function BattleExperienceContent({
       reachablePaths,
       requestPreview,
       selection,
+      selectedUnitId,
+      starlessTarget,
+      echoKind,
+      echoShape,
+      echoGeometry,
+      echoCanTargetGround,
       viewModel.participantByCombatant,
     ],
   )
@@ -2743,9 +2842,15 @@ function BattleExperienceContent({
     surrenderOpen,
   ])
 
+  const activeSummonTurn =
+    battle.snapshot.effectState?.summons?.some(
+      (summon) => summon.combatantId === battleState.currentTurn?.combatantId,
+    ) ?? false
+  const aiTurnAvailable = runtime.kind === 'pve' || activeSummonTurn
+  const recruitFailed = failedRecruitVersion === battle.battleVersion
   const runRecruitTurn = useCallback(async () => {
     if (
-      runtime.kind !== 'pve' ||
+      !aiTurnAvailable ||
       recruitLock.current ||
       recruitPending ||
       localTurn ||
@@ -2759,9 +2864,12 @@ function BattleExperienceContent({
     recruitLock.current = true
     recruitAttemptedVersion.current = battle.battleVersion
     setRecruitPending(true)
-    setRecruitFailed(false)
+    setFailedRecruitVersion(null)
     clearPlanning()
-    setNotice('Recruit is acting…')
+    setNotice(activeSummonTurn ? 'Summon is acting…' : 'Recruit is acting…')
+    const failureNotice = activeSummonTurn
+      ? 'The summon turn could not be resolved.'
+      : 'The Recruit turn could not be resolved.'
     const before = battle
 
     try {
@@ -2772,8 +2880,8 @@ function BattleExperienceContent({
       })
       const body = (await response.json()) as { battle?: RecruitTurnView } & ApiErrorBody
       if (!response.ok || !body.battle) {
-        await handleApiFailure(response, body, 'The Recruit turn could not be resolved.')
-        setRecruitFailed(true)
+        await handleApiFailure(response, body, failureNotice)
+        setFailedRecruitVersion(before.battleVersion)
         return
       }
 
@@ -2784,6 +2892,7 @@ function BattleExperienceContent({
         replayed: false,
         invalidation: body.battle.invalidation,
       }
+      if (nextBattle.battleVersion < battleRef.current.battleVersion) return
       battleRef.current = nextBattle
       setBattle(nextBattle)
       const recruitId = before.snapshot.tactical.battle.currentTurn?.combatantId ?? null
@@ -2798,13 +2907,15 @@ function BattleExperienceContent({
         ),
       )
     } catch (error) {
-      setRecruitFailed(true)
-      setNotice(error instanceof Error ? error.message : 'The Recruit turn could not be resolved.')
+      setFailedRecruitVersion(before.battleVersion)
+      setNotice(error instanceof Error ? error.message : failureNotice)
     } finally {
       setRecruitPending(false)
       recruitLock.current = false
     }
   }, [
+    activeSummonTurn,
+    aiTurnAvailable,
     battle,
     battleState.currentTurn,
     battleState.lifecycle,
@@ -2812,14 +2923,13 @@ function BattleExperienceContent({
     handleApiFailure,
     localTurn,
     recruitPending,
-    runtime,
     viewModel,
     setBattle,
   ])
 
   useEffect(() => {
     if (
-      runtime.kind !== 'pve' ||
+      !aiTurnAvailable ||
       localTurn ||
       battleState.lifecycle !== 'active' ||
       !battleState.currentTurn ||
@@ -2838,7 +2948,7 @@ function BattleExperienceContent({
     recruitFailed,
     recruitPending,
     runRecruitTurn,
-    runtime.kind,
+    aiTurnAvailable,
   ])
 
   async function copyBattleKey() {
@@ -2930,7 +3040,7 @@ function BattleExperienceContent({
         ? `Team ${selectedParticipant.teamIndex + 1} · HP ${selectedCombatant.hp}/${selectedCombatant.maxHp} · MP ${selectedCombatant.mp}/${selectedCombatant.maxMp} · Facing ${selectedPlacement.facing} ${facingGlyph(selectedPlacement.facing)}`
         : notice
   const inspectedTerrain =
-    mode === 'inspect' && inspectedTile
+    (mode === 'none' || mode === 'inspect') && inspectedTile
       ? tactical.tiles.find((tile) => positionsEqual(tile.position, inspectedTile))
       : null
   const inspectedOverlay = inspectedTerrain
@@ -2941,9 +3051,12 @@ function BattleExperienceContent({
         `Tile ${inspectedTerrain.position.x + 1}, ${inspectedTerrain.position.y + 1}; ${inspectedTerrain.terrainId}; elevation ${inspectedTerrain.elevation}${inspectedOverlay ? `; ${terrainOverlayDescription(inspectedOverlay)}` : ''}${battleGroundAreaLabel(battle.snapshot.groundAreas, tactical.battle.round, inspectedTerrain.position)}`,
       )
     : null
-  const contextDescription = terrainInspection
-    ? `${terrainInspection.title} · ${terrainInspection.description}${selectedParticipant ? ` · ${characterInspection}` : ''}`
-    : characterInspection
+  const contextDescription =
+    mode === 'crown' && starlessCommand
+      ? `${starlessCommand.description} ${notice}`
+      : terrainInspection
+        ? `${terrainInspection.title} · ${terrainInspection.description}${selectedParticipant ? ` · ${characterInspection}` : ''}`
+        : characterInspection
   const previewTargetPosition =
     pendingIntent?.kind === 'action' && pendingIntent.target.kind === 'tile'
       ? pendingIntent.target.position
@@ -3309,7 +3422,8 @@ function BattleExperienceContent({
                             : 'illegal'
                           : undefined
                   const selected =
-                    (mode === 'inspect' && selectedUnitId === placement?.combatantId) ||
+                    ((mode === 'inspect' || mode === 'crown') &&
+                      selectedUnitId === placement?.combatantId) ||
                     battleTargetDraftIncludesTile(
                       draftTargets,
                       localCombatantId,
@@ -3408,7 +3522,7 @@ function BattleExperienceContent({
                       />
                       {overlay ? (
                         <i data-terrain-overlay-marker="true" aria-hidden="true">
-                          {overlay.kind === 'frozen' ? '❄' : '≋'}
+                          {overlay.kind === 'frozen' ? '❄' : overlay.kind === 'void' ? '◈' : '≋'}
                           {overlay.remainingRoundBoundaries}
                         </i>
                       ) : null}
@@ -3482,7 +3596,11 @@ function BattleExperienceContent({
                 actionKey={`${terrainView || mobileReading ? 'none' : inspectedAbility ? 'passive' : mode}:${inspectedAbility?.id ?? (mode === 'attack' || mode === 'guard' || mode === 'recover' ? meaningActionId : '')}:${infoSelectionVersion}`}
               />
               <strong data-battle-instruction-title="true">
-                {terrainView ? (terrainPreview?.name ?? 'Terrain') : contextTitle}
+                {terrainView
+                  ? (terrainPreview?.name ?? 'Terrain')
+                  : mode === 'crown'
+                    ? starlessCommand?.name
+                    : contextTitle}
               </strong>
               {terrainView ? (
                 <p data-battle-terrain-description="true">
@@ -3506,6 +3624,13 @@ function BattleExperienceContent({
                     )
                   }}
                 />
+              ) : mode === 'none' && starlessReading ? (
+                <details>
+                  <summary>Inspected loadout</summary>
+                  <p>Techniques · {starlessReading.techniques.join(', ') || 'None equipped'}</p>
+                  <p>Items · {starlessReading.items.join(', ') || 'None equipped'}</p>
+                  <p>Appraisal · {starlessReading.appraisalBasisPoints / 100}%</p>
+                </details>
               ) : inspectedAbility ? (
                 <p data-battle-instruction-description="true">{inspectedAbility.caption}</p>
               ) : mode === 'finish' ? (
@@ -3597,11 +3722,13 @@ function BattleExperienceContent({
                     characterStats={characterStats}
                     slot="inspect"
                     hotkey={formatCombatKeybind(bindings.inspect)}
-                    label="Inspect"
-                    cost="Free"
-                    artworkSrc={BATTLE_COMMAND_ARTWORK.inspect}
-                    active={mode === 'inspect'}
-                    disabled={false}
+                    label={starlessCommand?.name ?? 'Inspect'}
+                    cost={starlessCommand ? `${starlessCommand.cost} AP` : 'Free'}
+                    artworkSrc={starlessCommand?.artwork ?? BATTLE_COMMAND_ARTWORK.inspect}
+                    active={mode === 'inspect' || mode === 'crown'}
+                    disabled={Boolean(
+                      starlessCommand && (planningDisabled || actionEconomy < starlessCommand.cost),
+                    )}
                     onActivate={() => chooseMode('inspect')}
                   />
                   <BattleSkillCommand
@@ -3989,17 +4116,17 @@ function BattleExperienceContent({
           </div>
         </footer>
 
-        {recruitFailed ? (
+        {recruitFailed && aiTurnAvailable && !localTurn && battleState.lifecycle === 'active' ? (
           <button
             type="button"
             className={bridgeStyles.retryOpponent}
             onClick={() => {
               recruitAttemptedVersion.current = null
-              setRecruitFailed(false)
+              setFailedRecruitVersion(null)
               void runRecruitTurn()
             }}
           >
-            Retry Recruit turn
+            {activeSummonTurn ? 'Retry summon turn' : 'Retry Recruit turn'}
           </button>
         ) : null}
 

@@ -67,7 +67,10 @@ it('makes genuine sources editable in Master before any inventory is opened', as
     user,
   )
   const list = await store.listRecords({ kind: 'item', limit: 100 })
-  expect(list.records).toHaveLength(48)
+  expect(list.records).toHaveLength(56)
+  expect(list.records.map((record) => record.contentKey)).toEqual(
+    expect.arrayContaining(['starless-eye-vorathiel', 'starless-eye-nytharoth']),
+  )
   expect(list.records.some((record) => record.contentKey === 'item.appearance-token')).toBe(true)
   const record = await store.readRecord('iron-shortsword')
   expect(record).toMatchObject({

@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { STARLESS_AP_COMMAND } from '@aurevane/game-core/content/starless-crown'
 import {
+  battleActionSelectionIsCurrent,
   prepareBattleModifierDraft,
   toggleBattleModifierDraft,
   resolveBattleModifierDraft,
@@ -77,4 +79,35 @@ it('takes an authoritative empty or nonempty prime exclusively, including after 
     stale: false,
     locked: true,
   })
+})
+
+it('submits a captured Inspect or Crown command through the cockpit action check', () => {
+  const command = {
+    kind: 'action' as const,
+    actionId: STARLESS_AP_COMMAND,
+    target: { kind: 'unit' as const, combatantId: 'enemy' },
+  }
+  const resolveDescriptor = vi.fn(() => ({ unavailable: true }))
+  expect(battleActionSelectionIsCurrent(command, draft(), resolveDescriptor, true)).toBe(true)
+  expect(battleActionSelectionIsCurrent(command, null, resolveDescriptor, false)).toBe(false)
+  for (const changes of [
+    { kind: 'ability-prime' as const, behaviorId: 'use' },
+    { behaviorId: 'use' },
+    { movementPath: [{ x: 1, y: 2 }] },
+    { manualModifiers: [{ sourceInstanceId: 'a', behaviorId: 'extra' }] },
+  ]) {
+    expect(
+      battleActionSelectionIsCurrent({ ...command, ...changes }, null, resolveDescriptor, true),
+    ).toBe(false)
+  }
+  expect(resolveDescriptor).not.toHaveBeenCalled()
+  expect(
+    battleActionSelectionIsCurrent(
+      { ...command, actionId: 'strike' },
+      null,
+      resolveDescriptor,
+      true,
+    ),
+  ).toBe(false)
+  expect(resolveDescriptor).toHaveBeenCalledOnce()
 })

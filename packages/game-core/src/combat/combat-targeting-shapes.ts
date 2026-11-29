@@ -154,7 +154,7 @@ export function hasCombatTargetLineOfSight(
       terrain.traversalCost === null ||
       overlays.some(
         (overlay) =>
-          overlay.kind === 'steam' &&
+          (overlay.kind === 'steam' || overlay.kind === 'void') &&
           overlay.position.x === point.x &&
           overlay.position.y === point.y,
       )

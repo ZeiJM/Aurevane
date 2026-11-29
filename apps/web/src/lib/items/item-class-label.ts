@@ -1,5 +1,6 @@
 /** Player-facing labels; persisted Item class identities remain unchanged. */
 export function itemClassLabel(value: string): string {
+  if (value === 'eye') return 'Starless Eye'
   if (value === 'hand-armor') return 'Gloves'
   if (value === 'battle-item') return 'Consumable'
   return value.replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())

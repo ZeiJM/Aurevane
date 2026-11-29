@@ -1,3 +1,4 @@
+import { starlessStatusPresentation } from '@aurevane/game-core/content/starless-crown'
 import type { CombatStatusInstance } from '@aurevane/game-core/combat/actions'
 import { gameplayStatusName } from '../../lib/battle/combat-interaction-presentation'
 import { combatStatusDetails } from '@aurevane/game-core/combat/status-content'
@@ -75,13 +76,18 @@ export function formatIncomingDamageEffect(multiplierBasisPoints: number): strin
 export function statusIsBeneficial(statusId: string, effect?: BattleStatusSummaryInput): boolean {
   const terrain = effect ? terrainBattleEffectPresentation(effect) : null
   if (terrain) return terrain.kind === 'Buff'
+  const crown = starlessStatusPresentation(statusId, effect?.statusVersion)
+  if (crown) return crown.kind === 'Buff'
   return combatStatusDetails(statusId).kind === 'Buff' || statusId.startsWith('buff.')
 }
 
 export function statusLabel(statusId: string, effect?: BattleStatusSummaryInput): string {
   const terrain = effect ? terrainBattleEffectPresentation(effect) : null
   if (terrain) return terrain.label
-  return gameplayStatusName(statusId)
+  return (
+    starlessStatusPresentation(statusId, effect?.statusVersion)?.label ??
+    gameplayStatusName(statusId)
+  )
 }
 
 export function statusDurationLabel(effect: BattleStatusSummaryInput): string {

@@ -460,7 +460,6 @@ async function castOnEmptyGround(
     ]),
   )
   await expectMistField(overlay, 'active', activationRound)
-  await root.getByRole('button', { name: 'Inspect, Free', exact: true }).click()
   await overlay.click()
   const instructionHost = root.locator('[data-battle-preview-strip]')
   await expect(instructionHost).toHaveCount(1)

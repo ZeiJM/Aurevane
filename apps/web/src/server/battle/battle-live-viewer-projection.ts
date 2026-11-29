@@ -1,3 +1,5 @@
+import { starlessStatusPresentation } from '@aurevane/game-core/content/starless-crown'
+import { isCanonicalStarlessPhantom } from '@aurevane/game-core/combat/starless-crown'
 import { combatRangeTarget } from '@aurevane/game-core/combat/combat-range'
 import { combatSealBlocksSkill } from '@aurevane/game-core/combat/combat-seal'
 import { equipmentBehaviorActionId } from '@aurevane/game-core/combat/combat-equipment'
@@ -517,10 +519,73 @@ const STATUS_DEFINITION_BY_KEY = new Map(
   ),
 )
 
+function projectBattleStarlessStatuses(
+  state: Pick<StatDrivenCombatEncounterState, 'starlessCrown' | 'tactical' | 'effectState'>,
+  combatantId: string,
+  friendly: boolean,
+): readonly BattlePresentedStatus[] {
+  const round = state.tactical.battle.round
+  const statuses: BattlePresentedStatus[] = []
+  const base = {
+    statusVersion: 1,
+    stacks: 1,
+    sourceCombatantId: combatantId,
+    remainingOwnerTurnStarts: 0,
+  }
+  for (const effect of state.starlessCrown?.effects ?? []) {
+    if (effect.combatantId !== combatantId || (effect.expiresBeforeRound ?? Infinity) <= round)
+      continue
+    const pending = effect.activatesOnRound !== undefined && effect.activatesOnRound > round
+    if (pending && !friendly) continue
+    statuses.push({
+      ...base,
+      statusId: effect.status,
+      timingState: pending ? 'pending' : 'active',
+      ...(effect.expiresBeforeRound !== undefined
+        ? {
+            durationScope: 'rounds',
+            remainingRoundBoundaries: pending
+              ? effect.remainingTurns
+              : effect.expiresBeforeRound - round,
+          }
+        : { remainingOwnerTurnEnds: effect.remainingTurns }),
+      ...(pending ? { activationRound: effect.activatesOnRound } : {}),
+    })
+  }
+
+  const replica = state.effectState?.summons?.find((summon) => summon.combatantId === combatantId)
+  if (replica && isCanonicalStarlessPhantom(replica))
+    statuses.push({
+      ...base,
+      statusId: 'phantom-body',
+      timingState: 'active',
+      remainingOwnerTurnEnds: replica.profile.lifetimeTurns - replica.turnsCompleted,
+    })
+
+  const bond = state.starlessCrown?.bonds?.find(
+    (row) => row.expiresRound > round && (row.first === combatantId || row.second === combatantId),
+  )
+  if (
+    bond &&
+    state.tactical.battle.combatants.some(
+      (row) => row.id === (bond.first === combatantId ? bond.second : bond.first) && row.hp > 0,
+    )
+  )
+    statuses.push({
+      ...base,
+      statusId: 'soul-binding',
+      timingState: 'active',
+      durationScope: 'rounds',
+      remainingRoundBoundaries: bond.expiresRound - round,
+    })
+  return statuses
+}
+
 export function projectBattleStatusStateForViewer(
   state: Pick<
     StatDrivenCombatEncounterState,
     | 'statusState'
+    | 'starlessCrown'
     | 'effectStackingPolicyVersion'
     | 'statBalancePolicyVersion'
     | 'tactical'
@@ -791,6 +856,13 @@ export function projectBattleStatusStateForViewer(
           })
           .map((status) => presentInteractionPolicy(omitCombatExecutionMetadata(status))),
         ...terrainStatuses,
+        ...(combatant && combatant.hp > 0
+          ? projectBattleStarlessStatuses(
+              state,
+              combatant.id,
+              relationship === 'self' || relationship === 'ally',
+            )
+          : []),
         ...primedStatuses,
         ...reversalStatuses,
         ...pending
@@ -842,6 +914,8 @@ export function projectBattleStatusStateForViewer(
           return true
         const terrainEffect = terrainBattleEffectPresentation(status)
         if (terrainEffect) return terrainEffect.kind !== 'Buff'
+        const crownEffect = starlessStatusPresentation(status.statusId, status.statusVersion)
+        if (crownEffect) return crownEffect.kind === 'Debuff'
         const definition = STATUS_DEFINITION_BY_KEY.get(
           statusDefinitionKey(status.statusId, status.statusVersion),
         )
@@ -950,6 +1024,7 @@ const PRIVATE_BATTLE_STATE_KEYS = [
   'nextSkillPacketCommandId',
   'nextReversalAttackCommandId',
   'capturedAbilitySources',
+  'starlessCrown',
   'abilityRuntime',
   'itemConsumptionState',
   'reversalState',

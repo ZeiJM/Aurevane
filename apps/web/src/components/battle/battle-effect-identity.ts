@@ -1,3 +1,4 @@
+import { starlessStatusPresentation } from '@aurevane/game-core/content/starless-crown'
 import { sealCategoriesForStatus } from '@aurevane/game-core/combat/combat-seal'
 import {
   percentageDotDescription,
@@ -85,6 +86,20 @@ export function battleEffectIdentity(statusId: string) {
 }
 
 export function describeBattleEffect(effect: BattlePresentedStatus) {
+  const crown = starlessStatusPresentation(effect.statusId, effect.statusVersion)
+  if (crown) {
+    const { count, pending, timing, duration } = battleEffectLifetime(effect)
+    return {
+      ...crown,
+      count,
+      counterLabel:
+        count === null ? duration : String(count) + (effect.durationScope === 'rounds' ? 'r' : 't'),
+      timing,
+      timingState: pending ? 'pending' : 'active',
+      duration,
+      explanation: crown.description,
+    }
+  }
   const reversal = reversalBattleEffectPresentation(effect)
   if (reversal) return { ...reversal, explanation: `${reversal.description} ${reversal.duration}.` }
   const primed = primedBattleEffectPresentation(effect)

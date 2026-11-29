@@ -81,7 +81,6 @@ test('keeps compact local and selected PvP cards while inspecting board particip
       await expect(local).toHaveCount(1)
       await expect(selected).toHaveCount(1)
       await expect(local).toContainText(hostIdentity.characterName)
-      await host.locator('[data-battle-command="inspect"]').click()
       await host
         .locator('#battlefield')
         .getByRole('button', { name: new RegExp(`occupied by ${guestIdentity.characterName}`) })

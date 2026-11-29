@@ -16,7 +16,10 @@ export async function expectTerrainKey(page: Page) {
     await expect(workspace).toBeVisible()
     const terrainKey = workspace.getByRole('region', { name: 'Terrain Key', exact: true })
     await expect(terrainKey).toBeVisible()
-    await expect(terrainKey.getByRole('button')).toHaveCount(6)
+    await expect(terrainKey.getByRole('button')).toHaveCount(7)
+    await expect(
+      terrainKey.getByRole('button', { name: 'Void Fracture', exact: true }),
+    ).toBeVisible()
     const neutral = terrainKey.getByRole('button', { name: 'Neutral ground', exact: true })
     await neutral.click()
     await expect(neutral).toHaveAttribute('aria-pressed', 'true')
@@ -78,6 +81,7 @@ export async function expectTerrainKey(page: Page) {
       if (Number(label.match(/; elevation (\d+)/)?.[1] ?? 0) > 0) expected.add('Elevated ground')
       if (tile.dataset.terrainOverlay === 'frozen') expected.add('Frozen Ground')
       if (tile.dataset.terrainOverlay === 'steam') expected.add('Steam')
+      if (tile.dataset.terrainOverlay === 'void') expected.add('Void Fracture')
     }
     const actual = Array.from(document.querySelectorAll('[data-battle-terrain-key="true"] summary'))
       .map((button) => ({
@@ -97,6 +101,7 @@ export async function expectTerrainKey(page: Page) {
       'Blocked terrain',
       'Frozen Ground',
       'Steam',
+      'Void Fracture',
     ].sort(),
   )
   expect(

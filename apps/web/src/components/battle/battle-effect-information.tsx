@@ -1,3 +1,4 @@
+import { starlessStatusPresentation } from '@aurevane/game-core/content/starless-crown'
 import { battleTagDescription } from '@/lib/battle/battle-tag-wording'
 import type { ReactNode, RefObject } from 'react'
 import { PV1F_COMBAT_CONTENT } from '@aurevane/game-core/combat/pv1f-action-economy'
@@ -49,6 +50,7 @@ export function battleEffectInformation(effect: BattlePresentedStatus) {
       (row) => row.id === effect.statusId && row.version === effect.statusVersion,
     ) ||
     (effect.statusVersion === 1 && presentationFamilies.has(effect.statusId)) ||
+    starlessStatusPresentation(effect.statusId, effect.statusVersion) !== undefined ||
     terrainBattleEffectPresentation(effect) !== null ||
     primedBattleEffectPresentation(effect) !== null ||
     reversalBattleEffectPresentation(effect) !== null,

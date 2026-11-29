@@ -14,6 +14,7 @@ export const positionNames: Record<EquipmentPosition, string> = {
   'off-hand': 'Off Hand',
   'consumable-1': 'Consumable 1',
   'consumable-2': 'Consumable 2',
+  eye: 'Starless Eye',
 }
 export type OwnedItem = CharacterItemsView['stacks'][number]
 export function itemPositions(item: ItemPresentation): EquipmentPosition[] {

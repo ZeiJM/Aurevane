@@ -20,6 +20,15 @@ import {
   type PrivateBattleStateKey,
 } from './battle-live-viewer-projection'
 import 'server-only'
+import {
+  executeStarlessCommand,
+  STARLESS_AP_COMMAND,
+} from '@aurevane/game-core/combat/starless-crown'
+import {
+  battleStarlessEye,
+  projectBattlePhantomSkills,
+  projectBattleStarlessCrown,
+} from './battle-starless-crown'
 
 import { createHash, randomInt, randomUUID } from 'node:crypto'
 
@@ -177,6 +186,8 @@ export type BattleSessionProjection = PublicCombat<
     >[]
     equipmentActions?: ReturnType<typeof projectBattleItems>
     basicActions?: ReturnType<typeof projectBattleBasicActions>
+    starlessCommands?: ReturnType<typeof projectBattleStarlessCrown>
+    phantomSkills?: ReturnType<typeof projectBattlePhantomSkills>
     tagPresentations?: ReturnType<typeof projectBattleTagPresentations>
     groundAreas?: readonly PublicCombatGroundArea[]
     statusState: ReturnType<typeof projectBattleStatusStateForViewer>
@@ -529,6 +540,8 @@ export function projectBattleSnapshot(
   viewer: BattleViewerEntitlement,
 ): BattleSessionProjection {
   const battle = state.tactical.battle
+  const starlessCommands = projectBattleStarlessCrown(state, viewer)
+  const phantomSkills = projectBattlePhantomSkills(state, viewer)
   const equipmentActions = projectBattleItems(state, viewer)
   const nativeBasics = projectBattleBasicActions(state, viewer)
   const basicActions =
@@ -545,6 +558,8 @@ export function projectBattleSnapshot(
         ]
   return projectPublicCombat({
     ...omitPendingBattlePayloads(state),
+    ...(starlessCommands ? { starlessCommands } : {}),
+    ...(phantomSkills ? { phantomSkills } : {}),
     statBridge: {
       ...state.statBridge,
       combatants: state.statBridge.combatants.map((row) =>
@@ -689,6 +704,21 @@ async function resolveIntent(
       return preserveBuildAuthority(state, executePv1fMovement(state, intent.path))
     }
     if (intent.kind === 'action') {
+      if (intent.actionId === STARLESS_AP_COMMAND) {
+        const actorId = state.tactical.battle.currentTurn?.combatantId
+        if (
+          state.starlessCrownPolicyVersion !== 1 ||
+          !actorId ||
+          intent.behaviorId !== undefined ||
+          intent.movementPath !== undefined ||
+          intent.manualModifiers !== undefined
+        )
+          throw invalidBattleIntent()
+        return preserveBuildAuthority(
+          state,
+          executeStarlessCommand(state, battleStarlessEye(state, actorId), intent.target),
+        )
+      }
       const resourceIssue = battleActionResourceIssue(state, intent)
       if (resourceIssue) throw invalidBattleIntent(resourceIssue.message)
 
@@ -1000,6 +1030,8 @@ export function createBattleSessionService({
       baseEncounter.abilityCooldownScopeVersion = 1
       baseEncounter.reflectBarrierPolicyVersion = 1
       baseEncounter.supportActionPolicyVersion = 1
+      if (battleHallRecordId === 'recruit-sparring' || battleHallRecordId === 'mastery-trial')
+        baseEncounter.starlessCrownPolicyVersion = 1
       if (baseEncounter.effectTimingPolicy?.tagAuthority === 'global') {
         baseEncounter.modularSkillPolicyVersion = 1
       }

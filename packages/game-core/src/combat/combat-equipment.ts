@@ -96,7 +96,7 @@ export function parseBattleEquipmentCapture(value: unknown): BattleEquipmentCapt
     !Number.isSafeInteger(capture.inventoryRevision) ||
     capture.inventoryRevision < 0 ||
     !Array.isArray(capture.equipment) ||
-    capture.equipment.length > (capture.schemaVersion === 1 ? 6 : 8) ||
+    capture.equipment.length > (capture.schemaVersion === 1 ? 6 : EQUIPMENT_POSITIONS.length) ||
     Object.keys(capture).some(
       (x) =>
         ![
@@ -117,7 +117,8 @@ export function parseBattleEquipmentCapture(value: unknown): BattleEquipmentCapt
     if (
       !unit ||
       !EQUIPMENT_POSITIONS.includes(unit.position) ||
-      (capture.schemaVersion === 1 && unit.position.startsWith('consumable-')) ||
+      (capture.schemaVersion === 1 &&
+        (unit.position === 'eye' || unit.position.startsWith('consumable-'))) ||
       seen.has(unit.position) ||
       typeof unit.ownedStackId !== 'string' ||
       !unit.ownedStackId.trim() ||

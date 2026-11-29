@@ -571,10 +571,17 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   await page.keyboard.press('Escape')
   await expect(dialogue).toHaveCount(0)
   const missionsTab = page.getByRole('tab', { name: /^Missions/ })
+  const showMissions = async () => {
+    if (
+      info.project.name === 'mobile-chromium' &&
+      !(await page.locator('#world-panel').isVisible())
+    )
+      await missionsTab.click()
+  }
   if (info.project.name === 'mobile-chromium') {
     await expect(missionsTab).toBeFocused()
     await expect(page.locator('#world-panel')).toBeHidden()
-    await missionsTab.click()
+    await showMissions()
   } else await expect(talk).toBeFocused()
   expect(
     (await world(page)).objectives.find((objective) => objective.id === 'eastern-watch')?.progress,
@@ -583,6 +590,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   await dialogue.getByRole('button', { name: 'Accept objective' }).click()
   await expect(dialogue.getByText('In progress', { exact: true })).toBeVisible()
   await dialogue.getByRole('button', { name: 'End conversation' }).click()
+  await showMissions()
   await expect(page.getByText('Reach the eastern watchtower across the river.')).toBeVisible()
   let state = await world(page)
   expect(state.objectives.find((objective) => objective.id === 'eastern-watch')).toMatchObject({
@@ -591,6 +599,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   })
 
   await reloadWorld(page)
+  await showMissions()
   await expect(page.getByText('Reach the eastern watchtower across the river.')).toBeVisible()
   await talk.click()
   await expect(dialogue.getByText('In progress', { exact: true })).toBeVisible()
@@ -608,6 +617,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   })
   expect(inspect.ok()).toBe(true)
   await reloadWorld(page)
+  await showMissions()
   await expect(
     page.getByText('Return to the protected settlement and report to the watch officer.'),
   ).toBeVisible()
@@ -620,6 +630,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
 
   place(initial.characterId, 'verdant-expanse', 2, 4, true)
   await reloadWorld(page)
+  await showMissions()
   const reportRequest = page.waitForRequest(
     (request) =>
       new URL(request.url()).pathname === '/api/world' &&
@@ -635,6 +646,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
     .toBeGreaterThan(0)
   await capture(page, info, 'eastern-watch-dialogue-completed')
   await dialogue.getByRole('button', { name: 'End conversation' }).click()
+  await showMissions()
   const reportCommand = (await reportRequest).postDataJSON()
   await page.getByRole('tab', { name: 'Completed', exact: true }).click()
   await expect(page.getByText('The eastern route has been verified.')).toBeVisible()
@@ -652,6 +664,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   expect(replay.ok()).toBe(true)
   expect((await replay.json()).version).toBe(version)
   await reloadWorld(page)
+  await showMissions()
   await talk.click()
   await expect(dialogue.getByRole('button', { name: 'Report back' })).toHaveCount(0)
   await dialogue.getByRole('button', { name: 'End conversation' }).click()
@@ -1941,7 +1954,7 @@ test('alphabetical Key locations select a destination dot without submitting tra
   await page.getByRole('button', { name: /Open world atlas/ }).click()
   const locationPicker = page.getByRole('combobox', { name: 'Key locations' })
   if (!(await locationPicker.isVisible()))
-    await page.getByRole('button', { name: 'Details', exact: true }).click()
+    await page.getByRole('tab', { name: 'World Atlas', exact: true }).click()
   const commands: string[] = []
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/world' && request.method() === 'POST')

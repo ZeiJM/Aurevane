@@ -312,7 +312,7 @@ export function CharacterProfileShell({
             {EQUIPMENT_POSITIONS.map((position) => {
               const stackId = equipment.equipment[position]
               const item = equipment.stacks.find((stack) => stack.id === stackId)?.item
-              const label = position.replaceAll('-', ' ')
+              const label = position === 'eye' ? 'Starless Eye' : position.replaceAll('-', ' ')
               return (
                 <Link
                   key={position}

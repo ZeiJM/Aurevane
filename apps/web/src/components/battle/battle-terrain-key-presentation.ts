@@ -6,7 +6,8 @@ import {
   type CombatTerrainOverlay,
 } from '@aurevane/game-core/combat/terrain-overlays'
 
-export type BattleTerrainKeyKind = 'open' | 'rough' | 'elevated' | 'blocked' | 'frozen' | 'steam'
+export type BattleTerrainKeyKind =
+  'open' | 'rough' | 'elevated' | 'blocked' | 'frozen' | 'steam' | 'void'
 export type BattleTerrainKeySnapshot = {
   frozenGroundPolicyVersion?: 1
   tactical: Pick<TacticalBattleState, 'tiles' | 'terrains'>
@@ -48,6 +49,11 @@ export const BATTLE_TERRAIN_KEY_DETAILS = {
     name: COMBAT_TERRAIN_OVERLAY_DETAILS.frozen.name,
     glyph: '❄',
     description: `${COMBAT_TERRAIN_OVERLAY_DETAILS.frozen.description} Preserves base terrain and expires after ${COMBAT_TERRAIN_OVERLAY_DETAILS.frozen.roundBoundaries} round boundaries.`,
+  },
+  void: {
+    name: COMBAT_TERRAIN_OVERLAY_DETAILS.void.name,
+    glyph: '◈',
+    description: `${COMBAT_TERRAIN_OVERLAY_DETAILS.void.description} Expires after ${COMBAT_TERRAIN_OVERLAY_DETAILS.void.roundBoundaries} round boundaries.`,
   },
   steam: {
     name: COMBAT_TERRAIN_OVERLAY_DETAILS.steam.name,

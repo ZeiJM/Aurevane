@@ -722,7 +722,7 @@ function validControlledModifiers(
 
 /** Canonical area activation and Ground-only selection never identify an explicit unit. */
 
-function needsRecipientRewindCapture(behavior: AbilityBehavior): boolean {
+export function needsRecipientRewindCapture(behavior: AbilityBehavior): boolean {
   return behavior.effects.some(
     (effect) =>
       effect.payload.type === 'return-to-turn-start' &&

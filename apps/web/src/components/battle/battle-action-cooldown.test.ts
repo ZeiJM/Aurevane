@@ -102,6 +102,12 @@ describe('authoritative cockpit cooldowns', () => {
       ),
     ).toBe(0)
   })
+  it('uses the captured extension when Celestial Seal adds an owner turn', () => {
+    const battle = snapshot('basic.guard', 4)
+    battle.snapshot.starlessCrownPolicyVersion = 1
+    expect(battleActionCooldownTurns(battle, runtime, 'actor', PV1F_GUARD_ACTION_ID)).toBe(3)
+  })
+
   it('uses pinned Essence cooldown keys and context duration', () => {
     expect(
       battleActionCooldownTurns(

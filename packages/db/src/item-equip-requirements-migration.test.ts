@@ -4,6 +4,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { beforeAll, afterAll, beforeEach, afterEach, it, expect } from 'vitest'
 import { createCombatContentTestDatabase } from './test-support/combat-content-test-database'
 import { itemFixture } from '../../game-core/src/content/items-test-fixtures'
+import { starlessEyeItems } from '../../game-core/src/content/starless-crown'
 import { starterItemDefinitions } from '../../game-core/src/content/starter-items'
 const user = '00000000-0000-4000-8000-000000008801',
   character = '00000000-0000-4000-8000-000000008811'
@@ -142,5 +143,29 @@ it('strictly rejects malformed requirements but exposes authoritative context on
     level: 1,
     disciplineIds: ['vanguard'],
     baseCoreStats: { might: 12 },
+  })
+})
+
+it('admits a single Starless Eye and freezes its definition in the battle loadout', async () => {
+  const [vorathiel, ythara] = starlessEyeItems()
+  await seed([vorathiel, ythara])
+  await db.query('select public.grant_character_items_v1($1,$2,0,$3,$4::jsonb)', [
+    user,
+    character,
+    'starless-eye-test',
+    JSON.stringify([vorathiel, ythara].map((item) => ({ itemId: item!.id, quantity: 1 }))),
+  ])
+  const stacks = (await read()).stacks
+  const first = stacks.find((stack) => stack.itemId === vorathiel!.id)!
+  const second = stacks.find((stack) => stack.itemId === ythara!.id)!
+  await equip(1, { eye: first.id })
+  await rejects(() => equip(2, { eye: first.id, head: second.id }), 'ITEM_SLOT')
+  expect((await read()).equipment).toEqual({ eye: first.id })
+  const capture = await db.query<{ value: unknown }>(
+    'select public.read_character_battle_equipment_v1($1,$2) value',
+    [user, character],
+  )
+  expect(capture.rows[0]?.value).toMatchObject({
+    equipment: [{ position: 'eye', item: { id: vorathiel!.id, itemClass: 'eye' } }],
   })
 })

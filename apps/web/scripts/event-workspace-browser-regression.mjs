@@ -849,14 +849,13 @@ try {
         const waitForRelease = new Promise((resolve) => {
           release = resolve
         })
-        await page.route(
-          sadPattern,
-          async (route) => {
-            await waitForRelease
-            await route.continue()
-          },
-          { times: 1 },
-        )
+        const holdPortrait = async (route) => {
+          await waitForRelease
+          // Resolve the media redirect before releasing the image to the browser.
+          await route.fulfill({ response: await route.fetch() })
+        }
+        await page.route(sadPattern, holdPortrait)
+        const portraitResponse = page.waitForResponse((response) => sadPattern.test(response.url()))
         try {
           const requested = page.waitForRequest((request) => sadPattern.test(request.url()))
           await wardrobe.getByRole('button', { name: 'Randomize' }).click()
@@ -866,6 +865,8 @@ try {
         } finally {
           release()
         }
+        assert.ok((await portraitResponse).ok(), 'The held portrait resolves to its image')
+        await page.unroute(sadPattern, holdPortrait)
         await expect(rendered).toHaveAttribute('aria-busy', 'false')
         const randomized = await recipeIds()
         assert.equal(randomized.length, 13)

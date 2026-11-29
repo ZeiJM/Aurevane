@@ -33,8 +33,8 @@ describe('footer terrain reader', () => {
 
   it('keeps every terrain explanation inside the same reader with native keyboard disclosures', () => {
     const markup = renderToStaticMarkup(<BattleMapKey snapshot={snapshot} compact />)
-    expect(markup.match(/<details\b/g)).toHaveLength(6)
-    expect(markup.match(/<summary\b/g)).toHaveLength(6)
+    expect(markup.match(/<details\b/g)).toHaveLength(Object.keys(BATTLE_TERRAIN_KEY_DETAILS).length)
+    expect(markup.match(/<summary\b/g)).toHaveLength(Object.keys(BATTLE_TERRAIN_KEY_DETAILS).length)
     expect(markup).not.toContain('data-battle-info-trigger')
     expect(markup).not.toContain('<button')
     expect(markup).toContain('name="battle-terrain-help"')

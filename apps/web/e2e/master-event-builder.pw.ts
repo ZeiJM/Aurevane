@@ -501,6 +501,7 @@ async function completeAuthoredStoryJourney(
     ).toBeVisible()
     expect((await readWorld()).version).toBe(before)
     await dialogue.getByRole('button', { name: 'Not now' }).click()
+    await openMissions()
     await talk()
   }
   await dialogue.getByRole('button', { name: 'Accept quest', exact: true }).click()
@@ -2149,7 +2150,11 @@ test('@npc-dialogue rehearses and publishes branching NPC dialogue, then follows
   await expect(worldDialogue.getByText(tideReport)).toBeVisible()
   await expect(worldDialogue.getByText(watchReport)).toHaveCount(0)
   await worldDialogue.getByRole('button', { name: 'End conversation' }).click()
-  await expect(talk).toBeFocused()
+  if (info.project.name === 'mobile-chromium') {
+    const nearbyTab = page.getByRole('tab', { name: /^Nearby/ })
+    await expect(nearbyTab).toBeFocused()
+    await nearbyTab.click()
+  } else await expect(talk).toBeFocused()
   await talk.click()
   await worldDialogue.getByRole('button', { name: 'Ask about the watch' }).click()
   await worldDialogue.getByRole('button', { name: 'Ask where to look' }).click()

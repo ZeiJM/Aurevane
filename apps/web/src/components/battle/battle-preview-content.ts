@@ -30,7 +30,7 @@ type ActionPreview = Extract<IntentPreview, { kind: 'action' }>
 type ProjectedEffect = ActionPreview['projectedEffects'][number]
 export function battleGroundTargetPresentation(
   tile: { terrainId: string; elevation: number },
-  overlay?: 'frozen' | 'steam' | null,
+  overlay?: 'frozen' | 'steam' | 'void' | null,
 ): { assetId: ImageAssetId; label: string; glyph: string } {
   const terrain = battleTerrainName(tile.terrainId)
   const assetId =
@@ -87,7 +87,8 @@ export function battlePreviewTerrainChips(
     groups.set(key, group)
   }
   const legacy = [...groups.values()].map(({ projection, tiles }): PreviewChip => {
-    const name = COMBAT_TERRAIN_OVERLAY_DETAILS[projection.after as 'frozen' | 'steam'].name
+    const name =
+      COMBAT_TERRAIN_OVERLAY_DETAILS[projection.after as 'frozen' | 'steam' | 'void'].name
     const before = projection.before ? COMBAT_TERRAIN_OVERLAY_DETAILS[projection.before].name : null
     return {
       label: [
@@ -107,7 +108,7 @@ export function battlePreviewTerrainChips(
               projection.frozenGroundPolicyVersion ?? null,
               projection.skillApSurcharge,
             )
-          : COMBAT_TERRAIN_OVERLAY_DETAILS.steam.description,
+          : COMBAT_TERRAIN_OVERLAY_DETAILS[projection.after!].description,
       ].join(' · '),
       tone: 'effect',
       terrain: true,
