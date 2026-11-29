@@ -72,7 +72,7 @@ export const view: CharacterItemsView = {
   stacks: [stack('old', item())],
   notices: [],
 }
-it('renders six categories, forty addressable slots, real art and exactly eight equipment positions', () => {
+it('renders six categories, forty addressable slots, real art and exactly nine equipment positions', () => {
   const html = renderToStaticMarkup(<CharacterItems initialView={view} />)
   for (const name of [
     'Gear',
@@ -89,9 +89,12 @@ it('renders six categories, forty addressable slots, real art and exactly eight 
     'Off Hand',
     'Consumable 1',
     'Consumable 2',
+    'Eye',
   ])
     expect(html).toContain(name)
   expect(html.match(/data-inventory-slot=/g)).toHaveLength(40)
+  expect(html.match(/data-equipment-position=/g)).toHaveLength(9)
+  expect(html).toContain('data-equipment-position="eye"')
   expect(html).toContain('/media/art/items/thumbnails/wayfarer-hood-v01.webp')
   expect(html).toContain('8 / 100 QP')
   expect(html).toContain('Wayfarer Hood, quantity 1, equipped')

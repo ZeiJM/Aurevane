@@ -120,7 +120,7 @@
 }
 .mannequin {
   grid-column: 2;
-  grid-row: 1 / 5;
+  grid-row: 1 / 4;
   display: grid;
   place-items: center;
   position: relative;
@@ -186,7 +186,7 @@
   grid-area: 4 / 3;
 }
 .equipmentCell[data-equipment-position='eye'] {
-  grid-area: 5 / 2;
+  grid-area: 4 / 2;
 }
 .equipmentCell {
   display: grid;
@@ -842,7 +842,10 @@
     gap: 0.27rem;
   }
   .page .mannequin {
-    grid-area: 1 / 3 / 3 / 4;
+    grid-area: 1 / 3;
+  }
+  .page [data-equipment-position='eye'] {
+    grid-area: 2 / 3;
   }
   .page [data-equipment-position='head'] {
     grid-area: 1 / 1;
