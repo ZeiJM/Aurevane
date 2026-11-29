@@ -39,16 +39,16 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
   await expect(page.getByRole('heading', { name: 'Combat Stats', exact: true })).toBeVisible()
   const combatGrid = page.locator('[data-profile-combat-grid]')
   await expect(combatGrid.locator('[data-profile-stat-group]')).toHaveCount(6)
-  if (!mobile) {
-    for (const attribute of ['might', 'finesse', 'vitality', 'agility', 'intellect', 'resolve']) {
-      const core = await page.getByTestId(`profile-attribute-${attribute}`).boundingBox()
-      const combat = await combatGrid
-        .locator(`[data-profile-stat-group="${attribute}"]`)
-        .boundingBox()
-      expect(combat!.y).toBeGreaterThan(core!.y + core!.height)
-      expect(Math.abs(combat!.x - core!.x)).toBeLessThanOrEqual(1)
-      expect(Math.abs(combat!.width - core!.width)).toBeLessThanOrEqual(1)
-    }
+  const chart = await page.locator('[aria-labelledby="attributes-title"] figure').boundingBox()
+  const combat = await combatGrid.boundingBox()
+  expect(chart).not.toBeNull()
+  expect(combat).not.toBeNull()
+  for (const attribute of ['might', 'finesse', 'vitality', 'agility', 'intellect', 'resolve']) {
+    const core = await page.getByTestId(`profile-attribute-${attribute}`).boundingBox()
+    expect(core).not.toBeNull()
+    expect(core!.x).toBeGreaterThanOrEqual(chart!.x + chart!.width - 1)
+    expect(combat!.y).toBeGreaterThan(core!.y + core!.height)
+    await expect(combatGrid.locator(`[data-profile-stat-group="${attribute}"]`)).toBeVisible()
   }
   for (const stat of await combatGrid.getByRole('button').all()) {
     expect(await stat.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(

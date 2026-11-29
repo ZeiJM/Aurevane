@@ -14,8 +14,12 @@ async function settle(page: Page) {
   })
 }
 
-function maxRgbChannel(value: string) {
-  return Math.max(...(value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number))
+function luminance(red: number, green: number, blue: number) {
+  const linear = (channel: number) => {
+    const normalized = channel / 255
+    return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
 }
 
 async function expectDesktopControlsFit(page: Page, info: TestInfo, label: string) {
@@ -98,6 +102,7 @@ async function expectDesktopControlsFit(page: Page, info: TestInfo, label: strin
       background: getComputedStyle(root).backgroundImage,
       outerBackground: getComputedStyle(root.parentElement!).backgroundImage,
       headingColor: getComputedStyle(scene.querySelector('h1')!).color,
+      headingWash: getComputedStyle(scene).backgroundImage.match(/rgba?\(([^)]+)\)/)?.[1],
       gridColumns: getComputedStyle(grid).gridTemplateColumns,
       details,
       rows,
@@ -157,7 +162,12 @@ async function expectDesktopControlsFit(page: Page, info: TestInfo, label: strin
   expect(metrics.surface).toBe('moonstone')
   expect(metrics.background).toContain('linear-gradient')
   expect(metrics.outerBackground).toContain('linear-gradient')
-  expect(maxRgbChannel(metrics.headingColor)).toBeGreaterThan(200)
+  const [red, green, blue] = (metrics.headingColor.match(/[\d.]+/g) ?? []).map(Number)
+  const [washRed, washGreen, washBlue, opacity = 1] = (metrics.headingWash ?? '')
+    .split(',')
+    .map(Number)
+  const wash = luminance(washRed * opacity, washGreen * opacity, washBlue * opacity)
+  expect((wash + 0.05) / (luminance(red, green, blue) + 0.05)).toBeGreaterThanOrEqual(4.5)
 }
 
 test('Controls shows every binding and account action without desktop scrolling through editing and feedback', async ({

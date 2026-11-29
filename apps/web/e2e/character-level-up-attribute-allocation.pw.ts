@@ -176,8 +176,9 @@ test('level-up forces Core Stat allocation until every gained point is committed
   const reset = page.getByRole('dialog', { name: 'Redistribute Attributes', exact: true })
   await expect(reset).toBeVisible()
   await expectAttributeCardsAndPortraitName(reset, characterName)
-  const railPortrait = page.locator('[data-av-game-rail] [data-character-portrait-frame]')
-  const railName = page.locator('[data-av-game-rail] [data-character-identity-copy] > strong')
+  const account = page.locator('[data-av-site-header] [data-portrait-trigger]')
+  const railPortrait = account.locator(':scope > span[title]')
+  const railName = account.locator('strong')
   const resetPortrait = reset.getByTestId('attribute-redistribution-portrait')
   const portraitMetrics = await Promise.all([
     railPortrait.boundingBox(),

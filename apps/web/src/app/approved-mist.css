@@ -20,7 +20,7 @@
 }
 @media (max-width: 760px) {
   :root {
-    --av-masthead-height: 3.875rem;
+    --av-masthead-height: 3rem;
   }
 }
 

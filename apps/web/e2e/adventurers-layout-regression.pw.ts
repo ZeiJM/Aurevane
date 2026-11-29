@@ -87,8 +87,11 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
     const payload = await response.json()
     expect(payload[key].find((row: { name: string }) => row.name === characterName)?.xp).toBe(10)
   }
+  const initialRoster = page.getByRole('region', { name: 'Online character roster' })
   await expect(
-    page.getByRole('button').filter({ has: page.locator('strong', { hasText: characterName }) }),
+    initialRoster
+      .locator('[data-directory-character]')
+      .filter({ has: page.locator('strong', { hasText: characterName }) }),
   ).toContainText('10')
   await expect(page.getByRole('combobox', { name: 'Sort', exact: true })).toHaveValue('recent')
   const hero = page.locator('[data-directory-controls="true"]')
@@ -107,7 +110,6 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
     page.getByText('Select an adventurer to view their public profile.', { exact: true }),
   ).toHaveCount(0)
 
-  const initialRoster = page.getByRole('region', { name: 'Online character roster' })
   const openingRow = initialRoster.locator('[data-directory-character]').first()
   await expect(openingRow).toHaveAttribute('aria-controls', 'directory-character-preview')
   await expect(openingRow).toContainText(/Level.+EXP/)

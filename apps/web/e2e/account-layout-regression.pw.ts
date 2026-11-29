@@ -16,13 +16,12 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await page.goto('/')
 
-    const scene = page.locator('[aria-labelledby="aurevane-title"]')
-    const image = scene.locator('img')
+    const scene = page.locator('[data-account-scenery]')
     const card = page.locator('[data-account-concept="true"]')
     const submit = card.getByRole('button', { name: 'Enter AUREVANE', exact: true })
-    await expect(scene.getByRole('heading', { name: 'Aurevane', exact: true })).toBeVisible()
-    await expect(card.getByRole('heading', { name: 'Your Aurevane account' })).toBeVisible()
-    await expect(image).toHaveAttribute('src', /spellwater-flats-v01/)
+    await expect(scene.getByText('Spellwater Flats', { exact: true })).toBeVisible()
+    await expect(card.getByRole('heading', { name: 'Sign in to Aurevane' })).toBeVisible()
+    await expect(scene).toHaveCSS('background-image', /mist-flats-v01\.webp/)
     for (const label of ['News', 'Manual', 'Rules']) {
       await expect(page.getByRole('link', { name: label, exact: true })).toBeInViewport()
     }
@@ -34,16 +33,19 @@ for (const viewport of [
     const [art, form] = await Promise.all([scene.boundingBox(), card.boundingBox()])
     expect(art).not.toBeNull()
     expect(form).not.toBeNull()
-    if (viewport.width > 760) expect(art!.x + art!.width).toBeLessThanOrEqual(form!.x + 1)
-    else expect(art!.y + art!.height).toBeLessThanOrEqual(form!.y + 1)
+    const location = await scene.getByText('Spellwater Flats', { exact: true }).boundingBox()
+    expect(location).not.toBeNull()
+    expect(art!.width).toBeGreaterThanOrEqual(form!.width)
+    if (viewport.width > 760) expect(location!.x).toBeGreaterThan(form!.x + form!.width)
+    else expect(location!.y + location!.height).toBeLessThan(form!.y)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1)
 
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    expect(await image.evaluate((node) => getComputedStyle(node).animationName)).not.toBe('none')
+    expect(await scene.evaluate((node) => getComputedStyle(node).animationName)).not.toBe('none')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    expect(await image.evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
+    expect(await scene.evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
 
     if (process.env.LAYOUT_REVIEW_OUTPUT) {
       await mkdir(process.env.LAYOUT_REVIEW_OUTPUT, { recursive: true })
@@ -51,5 +53,9 @@ for (const viewport of [
         path: path.join(process.env.LAYOUT_REVIEW_OUTPUT, `account-${viewport.width}.png`),
       })
     }
+    await card.getByRole('button', { name: 'Forgot password?' }).click()
+    await expect(card.getByRole('heading', { name: 'Recover your account' })).toBeVisible()
+    await expect(scene).toHaveCSS('background-image', /aether-pasture-v01\.webp/)
+    await expect(card.getByRole('button', { name: 'Send reset link' })).toBeInViewport({ ratio: 1 })
   })
 }

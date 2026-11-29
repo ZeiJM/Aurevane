@@ -46,7 +46,7 @@
   gap: clamp(1.2rem, 3.5vh, 2.5rem);
   width: min(calc(100% - 2.5rem), 71rem);
   min-width: 0;
-  min-height: calc(100dvh - 4rem);
+  min-height: calc(100dvh - var(--av-masthead-height));
   margin: auto;
   padding: clamp(1rem, 3vh, 2.5rem) 0;
 }
@@ -361,7 +361,7 @@
     );
   }
   .main {
-    height: calc(100dvh - 4rem);
+    height: calc(100dvh - var(--av-masthead-height));
     min-height: 0;
   }
   .slots {
@@ -516,7 +516,6 @@
   }
   .main {
     width: calc(100% - 1.5rem);
-    min-height: calc(100dvh - 4rem);
     gap: 1.5rem;
     padding: 1.5rem 0;
   }
