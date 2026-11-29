@@ -90,10 +90,6 @@ async function expectFinePointerDesktopPresentation(page: Page, root: Locator) {
 }
 
 async function openInspectAndDismiss(page: Page, root: Locator, targetName: string) {
-  const inspect = root.locator(
-    'section[aria-label="Command Deck"] button[data-battle-command="inspect"]',
-  )
-  await inspect.click()
   const target = root.locator(`#battlefield button[aria-label*="occupied by ${targetName}"]`)
   await target.click()
 
@@ -230,10 +226,6 @@ test('keeps HP Recovery selection and single-input execution reliable after Insp
   const root = await enterGuidedBattle(page)
   await expectFinePointerDesktopPresentation(page, root)
 
-  const inspect = root.locator(
-    'section[aria-label="Command Deck"] button[data-battle-command="inspect"]',
-  )
-  await inspect.click()
   const target = root.locator('#battlefield button[aria-label*="occupied by Recruit"]')
   await target.click()
   const selectedName = (await target.getAttribute('aria-label'))!.split('; occupied by ')[1]
