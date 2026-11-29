@@ -4,8 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { selectDiscipline } from './discipline-library-helpers'
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
 
-const rosterListSelector =
-  "[data-character-directory] > section > div:last-child:has(> button):not([role='status'])"
+const rosterListSelector = '[data-character-directory] [data-directory-list]'
 
 const desktopSizes = [
   // CSS viewport for a 1920 × 1080 display at 80% browser zoom.
@@ -435,7 +434,7 @@ test('phone pages and pure/mixed skill controls have balanced readable layouts',
       if (path === '/game/online') {
         await page.getByRole('button', { name: 'Show all characters', exact: true }).click()
         const directory = page.getByRole('region', { name: 'All character directory' })
-        const directoryControls = page.locator('[data-online-users-heading="true"]')
+        const directoryControls = directory.locator('[data-directory-controls]')
         await expect(
           directoryControls.getByRole('combobox', { name: 'Class', exact: true }),
         ).toBeVisible()

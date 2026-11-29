@@ -78,6 +78,7 @@
 }
 .rosterPanel .filters select {
   width: 100%;
+  font-weight: 400;
 }
 .rosterPanel .characterRow[data-directory-character] {
   display: grid;
@@ -110,7 +111,11 @@
   font-family: var(--av-font-body);
 }
 .rosterPanel .characterRow .identity strong {
+  font-size: 0.875rem;
   font-weight: 720;
+}
+.rosterPanel .characterRow .identity small {
+  font-size: 0.75rem;
 }
 .rosterPanel :is(.loading, .error, .empty) {
   color: var(--av-mist-muted);

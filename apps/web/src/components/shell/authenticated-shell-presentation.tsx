@@ -38,6 +38,7 @@ export function AuthenticatedShellPresentation({
   activeSessionLabel = null,
   masterPanelHref = null,
 }: AuthenticatedShellPresentationProps) {
+  const hasCharacterSummary = layout === 'standard' && Boolean(railIdentity)
   return (
     <div className={styles.worldFrame}>
       <div
@@ -90,14 +91,14 @@ export function AuthenticatedShellPresentation({
                 characterName={character?.name ?? null}
                 characterLevel={character?.level}
                 characterSummary={
-                  layout === 'standard' && railIdentity ? (
+                  hasCharacterSummary ? (
                     <div className={styles.railCharacter}>{railIdentity}</div>
                   ) : null
                 }
                 triggerPortrait={characterPortrait}
                 masterPanelHref={masterPanelHref}
                 characterPortrait={
-                  character ? (
+                  character && !hasCharacterSummary ? (
                     <div
                       className={styles.accountCharacter}
                       role="img"
