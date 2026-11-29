@@ -6,6 +6,7 @@ import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/enviro
 import { InterfaceIcon } from '@/components/interface-icon'
 import {
   lazy,
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
@@ -28,7 +29,13 @@ import {
   subscribeMapQuality,
   type MapQuality,
 } from './map-quality'
-import { canAutoPath, remainingTravelMs, samePosition, worldSyncDelayMs } from '@/world/travel'
+import {
+  canAutoPath,
+  remainingTravelMs,
+  samePosition,
+  worldInteractionRange,
+  worldSyncDelayMs,
+} from '@/world/travel'
 import type { WorldAttackReceipt } from '@/world/attack-receipt'
 import type { WorldMovementReceipt } from '@/world/movement-receipt'
 import { WorldNearbyPlayer } from './world-nearby-player'
@@ -54,9 +61,9 @@ import { WorldLivePresence } from './world-live-presence'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   clickWalkPreview,
+  localRoute,
   mapPoint,
   worldApproachRoute,
-  worldInteractionRange,
   WorldMotion,
 } from './world-motion'
 import { UNCHARTED_FERRY_CHART_ID } from './globe-ferry'
@@ -86,6 +93,16 @@ import styles from './workspace.module.css'
 const ChatPanel = lazy(() =>
   import('@/components/social/chat/chat-panel').then(({ ChatPanel }) => ({ default: ChatPanel })),
 )
+// Port dialogue follows the surveyed gameplay dock while the ferryman keeps
+// the map's existing visual placement. Aboard, the deck position is authoritative.
+function conversationPosition(view: WorldView, npc: WorldNpcPresentation): WorldPosition {
+  const dock =
+    npc.id === FERRY_CONVERSATION_ID && !view.ferry?.passage
+      ? view.sectors.find(({ id }) => id === npc.position.sectorId)?.ferryDock
+      : undefined
+  return dock ? { sectorId: npc.position.sectorId, x: dock.x, y: dock.y } : npc.position
+}
+
 const WORLD_FAVORITE_EVENT = 'aurevane-world-favorite'
 const subscribeWorldFavorite = (changed: () => void) => {
   window.addEventListener('storage', changed)
@@ -149,12 +166,6 @@ const subscribeWorldDrawerLayout = (changed: () => void) => {
   const query = window.matchMedia(WORLD_DRAWER_QUERY)
   query.addEventListener('change', changed)
   return () => query.removeEventListener('change', changed)
-}
-
-function npcInteractionPosition(npc: WorldNpcPresentation, view: WorldView): WorldPosition {
-  if (npc.id !== FERRY_CONVERSATION_ID || view.ferry?.passage) return npc.position
-  const dock = view.sectors.find(({ id }) => id === npc.position.sectorId)?.ferryDock
-  return dock ? { sectorId: npc.position.sectorId, x: dock.x, y: dock.y } : npc.position
 }
 
 export function WorldWorkspace({
@@ -300,7 +311,10 @@ export function WorldWorkspace({
       if (reconcile) motion.reconcile(next, performance.now())
       else motion.approveReceipt(next, performance.now())
       scheduleArrival()
-      setView(next)
+      // The controller and motion authority are already current. Keep the
+      // receipt's React presentation interruptible so a sector-transition
+      // commit cannot monopolize the main thread between movement frames.
+      startTransition(() => setView(next))
       live.update(next, localViewActive.current && document.visibilityState === 'visible')
       schedule()
     }
@@ -371,7 +385,10 @@ export function WorldWorkspace({
         motion.updateScene(next.sectors, performance.now())
         scheduleArrival()
         scheduleScene()
-        setView(next)
+        // Scene hydration can replace hundreds of kilobytes of terrain while
+        // held movement is already running. Keep the authority/motion update
+        // immediate, but let React split the presentation render across frames.
+        startTransition(() => setView(next))
         live.update(next, localViewActive.current && document.visibilityState === 'visible')
       },
       error: (text) => {
@@ -474,7 +491,7 @@ export function WorldWorkspace({
             if (instance.view.route.length && !instance.view.movementBlocked) {
               await instance.send({ kind: 'tick' })
               void instance.hydrate({ movement: true })
-            } else await instance.refresh()
+            } else await instance.refresh(false, { quietTimeout: true })
           }
           schedule()
         },
@@ -550,7 +567,21 @@ export function WorldWorkspace({
           continuing,
         )
       } else if (origin && destination) {
-        const route = previewRoute ?? clickWalkPreview(current, origin, destination)
+        let route = previewRoute ?? clickWalkPreview(current, origin, destination)
+        if (intent.kind === 'walk' && !samePosition(origin, destination)) {
+          const landing = motion.nextLanding(now)
+          const { point } = motion.sample(now)
+          const center = mapPoint(origin, current.sectors, point)
+          if (
+            !samePosition(landing, origin) &&
+            Math.hypot(point.x - center.x, point.y - center.y) > 1e-7 &&
+            (!route?.[0] || !samePosition(route[0].position, landing))
+          ) {
+            const edge = localRoute(current, origin, landing)
+            const onward = clickWalkPreview(current, landing, destination)
+            if (edge?.length === 1 && onward) route = [...edge, ...onward]
+          }
+        }
         if (route) motion.plan(route, current.sectors, now, 'destination')
       }
       void instance.send(intent).then((receipt) => {
@@ -619,14 +650,13 @@ export function WorldWorkspace({
       const speaker = (ferryman ? worldViewWithFerryman(current) : current).npcs?.find(
         ({ id }) => id === speakerId,
       )
-      const inRange =
-        speaker &&
-        worldInteractionRange(
-          current.position,
-          npcInteractionPosition(speaker, current),
-          speaker.interactionRadius ?? 1,
-        )
-      if (!localTopic || current.route.length || (speaker ? !inRange : !topicId)) {
+      if (
+        !localTopic ||
+        current.route.length ||
+        (speaker
+          ? !worldInteractionRange(current.position, conversationPosition(current, speaker))
+          : ferryman || !topicId)
+      ) {
         setMessage('This speaker is no longer within reach.')
         return
       }
@@ -661,6 +691,11 @@ export function WorldWorkspace({
   const mapView = useMemo(() => worldViewWithFerryman(view), [view])
   const ferry = view.ferry
   const ferryman = ferrymanTopic(ferry, view.serverNow)
+  const ferrymanInReach = mapView.npcs?.some(
+    (npc) =>
+      npc.id === FERRY_CONVERSATION_ID &&
+      worldInteractionRange(approvedPosition, conversationPosition(view, npc)),
+  )
   const isFerryConversation = conversation?.topic.id === FERRY_CONVERSATION_ID
   const ferryBusy =
     active?.kind === 'buy-ferry-boarding' ||
@@ -772,20 +807,25 @@ export function WorldWorkspace({
   }, [confirmDestinationId])
 
   const approach = useCallback(
-    (position: WorldPosition, radius = 1) => {
+    (position: WorldPosition) => {
       const instance = controller.current
       const current = instance?.view
       if (!current || current.movementBlocked || current.battleSessionId || instance.attackPending)
         return
-      const from = motion.sample(performance.now()).position
-      const target = worldApproachRoute(current, from, position, radius)
+      const now = performance.now()
+      const from = motion.sample(now).position
+      const target = worldApproachRoute(current, from, position)
       if (!target) {
         setMessage('There is no known route into interaction range.')
         return
       }
-      if (!target.route.length) {
-        if (current.route.length || instance.movementPending) send({ kind: 'stop' })
-        void instance.hydrate({ movement: true })
+      if (
+        !target.route.length &&
+        samePosition(motion.approvedPosition(now), target.destination) &&
+        !instance.movementPending
+      ) {
+        if (current.route.length) send({ kind: 'stop' })
+        else void instance.hydrate({ movement: true })
         return
       }
       send({ kind: 'walk', destination: target.destination }, target.route)
@@ -982,7 +1022,7 @@ export function WorldWorkspace({
               onWalk={walk}
               onStop={stopMoving}
               onFerryman={(opener) => {
-                if (ferryman) void openConversation(FERRY_CONVERSATION_ID, opener)
+                if (ferrymanInReach) void openConversation(FERRY_CONVERSATION_ID, opener)
               }}
               onPlayer={(id) => {
                 setSelectedPlayer(id)
@@ -1011,7 +1051,9 @@ export function WorldWorkspace({
               ferry={ferry}
               showPort={mode === 'local'}
               serverNow={view.serverNow}
-              disabled={Boolean(active || (!ferry.passage && view.movementBlocked))}
+              disabled={Boolean(
+                active || !ferrymanInReach || (!ferry.passage && view.movementBlocked),
+              )}
               onTalk={(event) => {
                 if (ferryman) void openConversation(FERRY_CONVERSATION_ID, event.currentTarget)
               }}
@@ -1185,9 +1227,8 @@ export function WorldWorkspace({
                       <p className={styles.emptyPeople}>No characters nearby.</p>
                     ) : null}
                     {nearbyNpcs.map((npc) => {
-                      const target = npcInteractionPosition(npc, view)
-                      const reach = npc.interactionRadius ?? 1
-                      const ready = worldInteractionRange(approvedPosition, target, reach)
+                      const target = conversationPosition(view, npc)
+                      const ready = worldInteractionRange(approvedPosition, target)
                       return (
                         <WorldNearbyNpc
                           key={npc.id}
@@ -1196,7 +1237,7 @@ export function WorldWorkspace({
                           onTalk={
                             ready ? (opener) => void openConversation(npc.id, opener) : undefined
                           }
-                          onApproach={() => approach(target, reach)}
+                          onApproach={() => approach(target)}
                         />
                       )
                     })}

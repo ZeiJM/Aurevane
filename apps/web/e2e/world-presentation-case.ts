@@ -20,6 +20,7 @@ import {
 import { installWorldRenderTiming } from './world-render-diagnostics'
 import { wrappedMapX } from '../src/world/topology'
 import { APPEARANCE_FRAME } from '../src/appearance/appearance-manifest'
+import { writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
 // Atlas fixtures create authored characters. Their feet sit at 113px in a 2× source frame.
@@ -1008,11 +1009,21 @@ export function registerWorldInputCases({
       const firstRequest = nextWalk()
       await clickGround({ ...origin, x: 9 })
       expect((await firstRequest).postDataJSON().intent.destination).toEqual({ ...origin, x: 9 })
-      await page.clock.runFor(75)
       const startPoint = point(origin)
-      await expect
-        .poll(() => canvas.evaluate((el) => Number(el.dataset.travellerX)), { intervals: [10] })
-        .toBeGreaterThan(startPoint.x + 0.25)
+      const firstTurnThreshold = startPoint.x + 0.25
+      let travellerX = startPoint.x
+      // With the clock paused, polling the canvas cannot advance the next
+      // paint. Step through the frame cadence while still in the first tile.
+      for (
+        let elapsed = 0;
+        elapsed < STEP_MS - 16 && travellerX <= firstTurnThreshold;
+        elapsed += 16
+      ) {
+        await page.clock.runFor(16)
+        travellerX = await canvas.evaluate((el) => Number(el.dataset.travellerX))
+      }
+      expect(travellerX).toBeGreaterThan(firstTurnThreshold)
+      expect(travellerX).toBeLessThan(startPoint.x + 1)
       await canvas.evaluate((el) => {
         el.addEventListener(
           'pointerup',
@@ -1498,6 +1509,317 @@ export function registerWorldInputCases({
     })
     await capture(page, info, 'held-walk-key-release')
   })
+
+  for (const hold of [
+    {
+      name: 'east',
+      key: 'd',
+      sectorId: 'atlas:42:31',
+      x: 0,
+      y: 4,
+      axis: 'x',
+      sectorSpan: GRID_WIDTH,
+      minimumTransitions: 20,
+    },
+    {
+      name: 'south',
+      key: 'ArrowDown',
+      sectorId: 'atlas:45:6',
+      x: 0,
+      y: 0,
+      axis: 'y',
+      sectorSpan: GRID_HEIGHT,
+      minimumTransitions: 30,
+    },
+  ] as const) {
+    test(`a one-minute ${hold.name} key hold renders continuously across World sectors`, async ({
+      page,
+    }, info) => {
+      test.skip(
+        process.env.AUREVANE_WORLD_LONG_HOLD !== '1',
+        'Run the release-only full-minute movement gate on its isolated hosted job.',
+      )
+      test.skip(info.project.name !== 'desktop-chromium', 'Exercise real held keyboard input once.')
+      test.setTimeout(150000)
+      await enter(page)
+      const initial = await world(page)
+      place(initial.characterId, hold.sectorId, hold.x, hold.y)
+      await page.reload()
+      const canvas = page.locator('canvas[data-world-stage]')
+      await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
+
+      let delayedResponses = 0,
+        walkConflicts = 0
+      const delayWorldWrites = async (route: import('@playwright/test').Route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        const response = await route.fetch()
+        delayedResponses++
+        if (response.status() === 409) walkConflicts++
+        await new Promise<void>((resolve) => setTimeout(resolve, 90))
+        await route.fulfill({ response })
+      }
+      await page.route('**/api/world', delayWorldWrites)
+      try {
+        await canvas.evaluate((element, scenario) => {
+          interface LongHoldState {
+            active: boolean
+            firstRafAt?: number
+            lastRafAt?: number
+            lastRenderedAt?: number
+            startX?: number
+            startY?: number
+            lastX?: number
+            lastY?: number
+            endX?: number
+            endY?: number
+            release?: { x: number; y: number; cameraX: number; cameraY: number; heldMs: number }
+            firstReleasePaint?: { x: number; y: number }
+            durationMs: number
+            rafFrames: number
+            renderedFrames: number
+            maxRafGapMs: number
+            maxRenderedGapMs: number
+            worstRafAt?: number
+            worstRenderAt?: number
+            browserTasks: {
+              type: string
+              start: number
+              duration: number
+              renderStart?: number
+              blockingDuration?: number
+              scripts?: { functionName: string; start: number; duration: number }[]
+            }[]
+            maxLateralDrift: number
+            reversals: number
+            sectorTransitions: number
+          }
+          const stage = element as HTMLCanvasElement & { __releaseLongHold?: LongHoldState }
+          const state: LongHoldState = {
+            active: true,
+            durationMs: 0,
+            rafFrames: 0,
+            renderedFrames: 0,
+            maxRafGapMs: 0,
+            maxRenderedGapMs: 0,
+            browserTasks: [],
+            maxLateralDrift: 0,
+            reversals: 0,
+            sectorTransitions: 0,
+          }
+          const sectors = new Set<number>()
+          stage.__releaseLongHold = state
+          const observedTypes = ['longtask', 'long-animation-frame'].filter((type) =>
+            PerformanceObserver.supportedEntryTypes.includes(type),
+          )
+          const browserTasks = new PerformanceObserver((records) => {
+            if (!state.active) return
+            for (const entry of records.getEntries()) {
+              const animation =
+                entry.entryType === 'long-animation-frame'
+                  ? (entry as PerformanceEntry & {
+                      renderStart: number
+                      blockingDuration: number
+                      scripts: { sourceFunctionName: string; startTime: number; duration: number }[]
+                    })
+                  : null
+              state.browserTasks.push({
+                type: entry.entryType,
+                start: entry.startTime,
+                duration: entry.duration,
+                renderStart: animation?.renderStart,
+                blockingDuration: animation?.blockingDuration,
+                scripts: animation?.scripts.map((script) => ({
+                  functionName: script.sourceFunctionName,
+                  start: script.startTime,
+                  duration: script.duration,
+                })),
+              })
+              if (state.browserTasks.length > 100) state.browserTasks.shift()
+            }
+          })
+          if (observedTypes.length) browserTasks.observe({ entryTypes: observedTypes })
+          document.addEventListener(
+            'keydown',
+            (event) => {
+              if (event.key === scenario.key && !event.repeat)
+                stage.dataset.longHoldDownAt = String(performance.now())
+            },
+            { capture: true },
+          )
+          document.addEventListener(
+            'keyup',
+            (event) => {
+              if (event.key === scenario.key) {
+                state.release = {
+                  x: Number(stage.dataset.travellerX),
+                  y: Number(stage.dataset.travellerY),
+                  cameraX: Number(stage.dataset.cameraX),
+                  cameraY: Number(stage.dataset.cameraY),
+                  heldMs: performance.now() - Number(stage.dataset.longHoldDownAt),
+                }
+                state.active = false
+                browserTasks.disconnect()
+                const previousPaint = stage.dataset.frameNow
+                const releasePaint = new MutationObserver(() => {
+                  if (stage.dataset.frameNow === previousPaint) return
+                  state.firstReleasePaint = {
+                    x: Number(stage.dataset.travellerX),
+                    y: Number(stage.dataset.travellerY),
+                  }
+                  releasePaint.disconnect()
+                })
+                releasePaint.observe(stage, {
+                  attributes: true,
+                  attributeFilter: ['data-frame-now'],
+                })
+              }
+            },
+            { capture: true },
+          )
+          const sample = (rafAt: number) => {
+            if (!state.active) return
+            const x = Number(stage.dataset.cameraX),
+              y = Number(stage.dataset.cameraY),
+              renderedAt = Number(stage.dataset.frameNow)
+            if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(renderedAt)) {
+              state.rafFrames++
+              if (state.firstRafAt === undefined) {
+                state.firstRafAt = rafAt
+                state.startX = x
+                state.startY = y
+              } else {
+                state.durationMs = rafAt - state.firstRafAt
+                const rafGap = rafAt - state.lastRafAt!
+                if (rafGap > state.maxRafGapMs) {
+                  state.maxRafGapMs = rafGap
+                  state.worstRafAt = rafAt
+                }
+                const forward = scenario.axis === 'x' ? x - state.lastX! : y - state.lastY!
+                if (forward < -0.001) state.reversals++
+              }
+              if (renderedAt !== state.lastRenderedAt) {
+                state.renderedFrames++
+                const renderedGap = renderedAt - (state.lastRenderedAt ?? renderedAt)
+                if (renderedGap > state.maxRenderedGapMs) {
+                  state.maxRenderedGapMs = renderedGap
+                  state.worstRenderAt = renderedAt
+                }
+                state.lastRenderedAt = renderedAt
+              }
+              const lateral = scenario.axis === 'x' ? y - state.startY! : x - state.startX!
+              state.maxLateralDrift = Math.max(state.maxLateralDrift, Math.abs(lateral))
+              sectors.add(Math.floor((scenario.axis === 'x' ? x : y) / scenario.sectorSpan))
+              state.sectorTransitions = Math.max(0, sectors.size - 1)
+              state.lastRafAt = rafAt
+              state.lastX = state.endX = x
+              state.lastY = state.endY = y
+            }
+            requestAnimationFrame(sample)
+          }
+          requestAnimationFrame(sample)
+        }, hold)
+        await canvas.focus()
+        await page.keyboard.down(hold.key)
+        await page.waitForTimeout(60100)
+        await page.keyboard.up(hold.key)
+        const released = await canvas.evaluate((element) => {
+          const stage = element as HTMLCanvasElement & {
+            __releaseLongHold?: {
+              release?: { x: number; y: number; cameraX: number; cameraY: number; heldMs: number }
+            }
+          }
+          const release = stage.__releaseLongHold?.release
+          if (!release) throw new Error('The held movement key did not release.')
+          return release
+        })
+        await expect.poll(async () => (await world(page)).route.length, { timeout: 12000 }).toBe(0)
+        await page.waitForTimeout(STEP_MS + 100)
+        const settled = await canvas.evaluate((element) => ({
+          x: Number(element.dataset.travellerX),
+          y: Number(element.dataset.travellerY),
+          cameraX: Number(element.dataset.cameraX),
+          cameraY: Number(element.dataset.cameraY),
+        }))
+        await page.waitForTimeout(600)
+        const afterSettle = await canvas.evaluate((element) => ({
+          x: Number(element.dataset.travellerX),
+          y: Number(element.dataset.travellerY),
+          cameraX: Number(element.dataset.cameraX),
+          cameraY: Number(element.dataset.cameraY),
+        }))
+        const state = await canvas.evaluate((element) => {
+          const stage = element as HTMLCanvasElement & {
+            __releaseLongHold?: Record<string, unknown> & {
+              firstReleasePaint?: { x: number; y: number }
+            }
+          }
+          return { ...stage.__releaseLongHold }
+        })
+        const forwardProgress =
+            hold.axis === 'x'
+              ? Number(state.endX) - Number(state.startX)
+              : Number(state.endY) - Number(state.startY),
+          // The camera eases behind the player. Measure the one-step release
+          // rule on the rendered sprite and retain the camera's follow separately.
+          releaseSettling = settled[hold.axis] - released[hold.axis],
+          firstReleaseAdvance = (state.firstReleasePaint?.[hold.axis] ?? NaN) - released[hold.axis],
+          postSettleDrift = Math.hypot(afterSettle.x - settled.x, afterSettle.y - settled.y),
+          cameraPostSettleDrift = Math.hypot(
+            afterSettle.cameraX - settled.cameraX,
+            afterSettle.cameraY - settled.cameraY,
+          ),
+          evidence = {
+            scenario: hold.name,
+            heldMs: released.heldMs,
+            forwardProgress,
+            releaseSettling,
+            firstReleaseAdvance,
+            postSettleDrift,
+            cameraPostSettleDrift,
+            releasePosition: released,
+            settledPosition: settled,
+            delayedResponses,
+            walkConflicts,
+            state,
+            final: (await world(page)).position,
+          }
+        const evidenceName = `held-minute-${hold.name}-continuity.json`
+        const evidencePath = info.outputPath(evidenceName)
+        await writeFile(evidencePath, JSON.stringify(evidence, null, 2))
+        await info.attach(evidenceName, {
+          path: evidencePath,
+          contentType: 'application/json',
+        })
+        expect(released.heldMs).toBeGreaterThanOrEqual(60000)
+        expect(forwardProgress).toBeGreaterThan(295)
+        expect(state.sectorTransitions).toBeGreaterThanOrEqual(hold.minimumTransitions)
+        expect(state.reversals).toBe(0)
+        expect(state.maxLateralDrift).toBeLessThan(0.01)
+        expect(state.renderedFrames).toBeGreaterThan(500)
+        expect(state.maxRafGapMs).toBeLessThan(100)
+        expect(state.maxRenderedGapMs).toBeLessThan(100)
+        expect(releaseSettling).toBeGreaterThanOrEqual(-0.001)
+        expect(releaseSettling).toBeLessThanOrEqual(1.000001)
+        expect(firstReleaseAdvance).toBeGreaterThanOrEqual(-0.001)
+        expect(firstReleaseAdvance).toBeLessThanOrEqual(releaseSettling + 0.001)
+        expect(postSettleDrift).toBeLessThan(0.001)
+        expect(cameraPostSettleDrift).toBeLessThan(0.001)
+        expect(delayedResponses).toBeGreaterThan(200)
+        expect(walkConflicts).toBe(0)
+      } finally {
+        await page.keyboard.up(hold.key).catch(() => {})
+        await canvas
+          .evaluate((element) => {
+            const stage = element as HTMLCanvasElement & {
+              __releaseLongHold?: { active: boolean }
+            }
+            if (stage.__releaseLongHold) stage.__releaseLongHold.active = false
+          })
+          .catch(() => {})
+        await page.unroute('**/api/world', delayWorldWrites)
+      }
+    })
+  }
 
   test('two-finger map pinch zooms without walking and respects zoom lock', async ({
     page,

@@ -9,6 +9,77 @@ const deferred = <T = WorldView>() => {
   const promise = new Promise<T>((r) => (resolve = r))
   return { promise, resolve }
 }
+
+it('keeps a ferry reservation pending past the movement deadline and accepts its single receipt', async () => {
+  vi.useFakeTimers()
+  try {
+    const next = { ...view, version: 2 }
+    const command = vi.fn(
+      (_intent, _source, signal: AbortSignal) =>
+        new Promise<WorldView>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(next), 6000)
+          signal.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer)
+              reject(signal.reason)
+            },
+            { once: true },
+          )
+        }),
+    )
+    const controller = new WorldController(view, {
+      command,
+      refresh: async () => view,
+      accept: vi.fn(),
+      error: vi.fn(),
+      busy: vi.fn(),
+    })
+    const booking = controller.send({ kind: 'buy-ferry-boarding', departureAt: 10000 })
+    await vi.advanceTimersByTimeAsync(5001)
+    expect(controller.pending).toBe(true)
+    await vi.advanceTimersByTimeAsync(999)
+    await expect(booking).resolves.toEqual({ applied: true, view: next })
+    expect(command).toHaveBeenCalledOnce()
+    controller.dispose()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('clears a timed-out background read and accepts the next poll without a dialogue error', async () => {
+  vi.useFakeTimers()
+  try {
+    const next = { ...view, version: 2 }
+    const error = vi.fn()
+    const refresh = vi
+      .fn()
+      .mockImplementationOnce(
+        (signal: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          }),
+      )
+      .mockResolvedValueOnce(next)
+    const controller = new WorldController(view, {
+      command: async () => view,
+      refresh,
+      accept: vi.fn(),
+      error,
+      busy: vi.fn(),
+    })
+    const poll = controller.refresh(false, { quietTimeout: true })
+    await vi.advanceTimersByTimeAsync(12000)
+    await poll
+    expect(controller.pending).toBe(false)
+    expect(error).not.toHaveBeenCalled()
+    await controller.refresh(false, { quietTimeout: true })
+    expect(controller.view).toBe(next)
+    controller.dispose()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 it('confirms a hydrated pending route without replaying its approved clock', async () => {
   const initial = {
     version: 1,

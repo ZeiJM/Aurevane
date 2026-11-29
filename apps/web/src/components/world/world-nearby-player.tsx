@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import type { WorldPlayer, WorldPosition } from '@/world/types'
-import { worldInteractionRange } from './world-motion'
+import { worldInteractionRange } from '@/world/travel'
 import styles from './workspace.module.css'
 
 export interface WorldNearbyPlayerProps {

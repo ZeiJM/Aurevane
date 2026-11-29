@@ -1,4 +1,6 @@
 import 'server-only'
+
+import { WORLD_MIN_ZOOM } from '@/components/world/world-zoom'
 import { directionalWalk } from '@/world/directional-walk'
 import { MAP_X, MAP_Y } from '@/components/world/map-projection'
 import { encodeTerrainRows, worldSurfaceRows } from '@/world/terrain'
@@ -20,6 +22,7 @@ import {
 import type {
   TravelStep,
   WorldIntent,
+  WorldCell,
   WorldImpactSite,
   WorldObjective,
   WorldPlayer,
@@ -84,6 +87,8 @@ const atlasSurfaceCache = new WeakMap<
   object,
   { townId?: string; settlementOutskirtsOf?: string; waterTiles?: string }
 >()
+const chartedSectorCells = new WeakMap<WorldSector, WorldCell[]>()
+const chartedScenery = new WeakMap<WorldSector, WorldScenerySector>()
 let provedPublicGrandDiscoveries: readonly GrandDiscoveryId[] | undefined
 function publicGrandDiscoveryProof(): readonly GrandDiscoveryId[] {
   if (provedPublicGrandDiscoveries) return provedPublicGrandDiscoveries
@@ -263,7 +268,13 @@ export function resolveWorldIntent(
       !isKnown(walking, destination)
     )
       invalid('Survey this ground before plotting a route.')
-    const route =
+    const underway =
+      walking.route[0] &&
+      walking.nextStepAt !== null &&
+      walking.nextStepAt - now < walking.route[0].durationMs
+        ? walking.route[0]
+        : undefined
+    let route =
       intent.kind === 'walk' && intent.direction
         ? directionalWalk(
             walking.position,
@@ -271,17 +282,25 @@ export function resolveWorldIntent(
             intent.direction,
             resolveSector,
             (p) => isLocalVoidWalk(walking.position.sectorId, p.sectorId) || isKnown(walking, p),
-            walking.route[0] &&
-              walking.nextStepAt !== null &&
-              walking.nextStepAt - now < walking.route[0].durationMs
-              ? walking.route[0]
-              : undefined,
+            underway,
           )
         : routeTo(walking, destination, intent.kind === 'walk')
     if (!route) invalid('There is no known walkable route to that location.')
+    if (
+      intent.kind === 'walk' &&
+      !intent.direction &&
+      underway &&
+      route!.length &&
+      !samePosition(route![0]!.position, underway.position)
+    ) {
+      // Finish the ongoing edge before turning. Use the original legal path if
+      // the landing would strand this particular destination.
+      const onward = routeTo({ ...walking, position: underway.position }, destination, true)
+      if (onward) route = [underway, ...onward]
+    }
     // Replanning never accelerates movement: a step already under way keeps its schedule,
     // otherwise the first new step waits a full interval.
-    const underWay =
+    const hasScheduledStep =
       walking.route.length > 0 && walking.nextStepAt !== null && walking.nextStepAt > now
     // A step under way keeps its deadline. Every new authoritative step costs its full
     // interval; the immediate client preview does not grant an instant server step.
@@ -291,7 +310,7 @@ export function resolveWorldIntent(
       routeDestination: route!.length > MAX_PERSISTED_ROUTE_STEPS ? destination : null,
       routeObjectiveId: intent.kind === 'autopath' ? intent.objectiveId : null,
       nextStepAt: route!.length
-        ? underWay
+        ? hasScheduledStep
           ? Math.min(walking.nextStepAt!, now + route![0]!.durationMs)
           : now + route![0]!.durationMs
         : null,
@@ -429,12 +448,34 @@ export function projectWorldSector(
   const { rows: _rows, roads, ...publicSector } = sector
   void _rows
   const rows = worldSurfaceRows(sector)
-  const cells: WorldSectorView['cells'] = []
-  const routeCells = new Set(
-    approvedRoute
-      .filter((step) => step.position.sectorId === sector.id)
-      .map(({ position }) => position.y * GRID_WIDTH + position.x),
-  )
+  // Charted cells are public for every character. Only private cells need
+  // per-request disclosure checks. Routes and exits still use live authority.
+  let cells = sector.charted ? chartedSectorCells.get(sector) : undefined
+  if (!cells) {
+    const routeCells = new Set(
+      sector.charted
+        ? []
+        : approvedRoute
+            .filter((step) => step.position.sectorId === sector.id)
+            .map(({ position }) => position.y * GRID_WIDTH + position.x),
+    )
+    cells = []
+    for (let y = 0; y < GRID_HEIGHT; y++)
+      for (let x = 0; x < GRID_WIDTH; x++)
+        if (
+          sector.charted ||
+          routeCells.has(y * GRID_WIDTH + x) ||
+          isKnown(state, { sectorId: sector.id, x, y })
+        )
+          cells.push({
+            x,
+            y,
+            terrain: rows[y]![x]!,
+            walkable: isWalkable(sector, { x, y }),
+            safe: isSafe(sector, { x, y }),
+          })
+    if (sector.charted) chartedSectorCells.set(sector, cells)
+  }
   const routeExits = new Set<WorldSector['roads'][number]>()
   let previous = state.position
   for (const step of approvedRoute) {
@@ -446,16 +487,6 @@ export function projectWorldSector(
     }
     previous = step.position
   }
-  for (let y = 0; y < GRID_HEIGHT; y++)
-    for (let x = 0; x < GRID_WIDTH; x++)
-      if (routeCells.has(y * GRID_WIDTH + x) || isKnown(state, { sectorId: sector.id, x, y }))
-        cells.push({
-          x,
-          y,
-          terrain: rows[y]![x]!,
-          walkable: isWalkable(sector, { x, y }),
-          safe: isSafe(sector, { x, y }),
-        })
   const warpedScenery = isVoidRealmSectorId(sector.id)
     ? voidRealmScenery(sector.id)
     : sector.warpedTheme
@@ -630,7 +661,7 @@ export function projectWorld(
   })
   const sceneWidth = viewport?.width ?? 1296
   const sceneHeight = viewport?.height ?? 944
-  const sceneTile = (sceneWidth < 600 ? 48 : 64) * 0.35
+  const sceneTile = (sceneWidth < 600 ? 48 : 64) * WORLD_MIN_ZOOM
   // An input reversal can precede the next full scene by several movement
   // receipts. Eight tiles of public ground in every direction cover that turn.
   const sceneryHalfWidth = sceneWidth / sceneTile / 2 + 8 * MAP_X
@@ -659,13 +690,19 @@ export function projectWorld(
             )
           })
           .slice(0, 512)
-          .map((sector): WorldScenerySector => [
-            sector.id,
-            encodeTerrainRows(worldSurfaceRows(sector)),
-            sector.landscape ?? null,
-            sector.buildings ?? [],
-            sector.landmarks,
-          ])
+          .map((sector): WorldScenerySector => {
+            const cached = chartedScenery.get(sector)
+            if (cached) return cached
+            const scenery: WorldScenerySector = [
+              sector.id,
+              encodeTerrainRows(worldSurfaceRows(sector)),
+              sector.landscape ?? null,
+              sector.buildings ?? [],
+              sector.landmarks,
+            ]
+            chartedScenery.set(sector, scenery)
+            return scenery
+          })
       : []
 
   const visiblePlayers = projectWorldPlayers(

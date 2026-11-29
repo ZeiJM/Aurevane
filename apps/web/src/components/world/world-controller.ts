@@ -5,6 +5,7 @@ import { mergeWorldMovement, type WorldMovementReceipt } from '@/world/movement-
 import type { WorldIntent, WorldView } from '@/world/types'
 
 export class WorldConflict extends Error {}
+class WorldRequestTimeout extends Error {}
 type Receipt = { applied: boolean; view?: WorldView }
 type Job = {
   intent: WorldIntent
@@ -14,15 +15,18 @@ type Job = {
 }
 const movement = (intent: WorldIntent) => ['walk', 'autopath', 'stop'].includes(intent.kind)
 const WORLD_REQUEST_TIMEOUT_MS = 5000
+const WORLD_READ_TIMEOUT_MS = 12000
+const WORLD_ACTION_TIMEOUT_MS = 15000
 
 async function requestWithDeadline<T>(
   request: (signal: AbortSignal) => Promise<T>,
   cancellation?: AbortSignal,
+  timeout = WORLD_REQUEST_TIMEOUT_MS,
 ): Promise<T> {
   const deadline = new AbortController()
   const timer = setTimeout(
-    () => deadline.abort(new Error('The world connection timed out.')),
-    WORLD_REQUEST_TIMEOUT_MS,
+    () => deadline.abort(new WorldRequestTimeout('The world connection timed out.')),
+    timeout,
   )
   const signal = cancellation ? AbortSignal.any([cancellation, deadline.signal]) : deadline.signal
   try {
@@ -369,7 +373,7 @@ export class WorldController {
       }
     }
   }
-  async refresh(resumeMovement = false) {
+  async refresh(resumeMovement = false, { quietTimeout = false } = {}) {
     if (this.disposed) return
     if (resumeMovement && this.idleRead) {
       const read = this.idleRead
@@ -397,10 +401,16 @@ export class WorldController {
       const view = await requestWithDeadline(
         (signal) => this.transport.refresh(signal),
         read.signal,
+        WORLD_READ_TIMEOUT_MS,
       )
       if (this.idleRead === read && !read.signal.aborted) this.accept(view, true)
     } catch (error) {
-      if (!this.disposed && this.idleRead === read && !read.signal.aborted)
+      if (
+        !this.disposed &&
+        this.idleRead === read &&
+        !read.signal.aborted &&
+        !(quietTimeout && error instanceof WorldRequestTimeout)
+      )
         this.transport.error(
           error instanceof Error ? error.message : 'The world could not be refreshed.',
         )
@@ -423,23 +433,38 @@ export class WorldController {
     this.running = true
     this.currentJob = job
     this.transport.busy(job.intent)
+    const timeout =
+      movement(job.intent) || job.intent.kind === 'tick'
+        ? WORLD_REQUEST_TIMEOUT_MS
+        : WORLD_ACTION_TIMEOUT_MS
     try {
       let receipt: WorldView | WorldAttackReceipt | WorldMovementReceipt,
         source = this.view
       try {
-        receipt = await requestWithDeadline((signal) =>
-          this.transport.command(job.intent, source, signal),
+        receipt = await requestWithDeadline(
+          (signal) => this.transport.command(job.intent, source, signal),
+          undefined,
+          timeout,
         )
       } catch (error) {
         if (!(error instanceof WorldConflict)) throw error
-        this.accept(await requestWithDeadline((signal) => this.transport.refresh(signal)), false)
+        this.accept(
+          await requestWithDeadline(
+            (signal) => this.transport.refresh(signal),
+            undefined,
+            WORLD_READ_TIMEOUT_MS,
+          ),
+          false,
+        )
         if (movement(job.intent) && job.sequence < this.latestMovement) {
           job.resolve({ applied: false })
           return
         }
         source = this.view
-        receipt = await requestWithDeadline((signal) =>
-          this.transport.command(job.intent, source, signal),
+        receipt = await requestWithDeadline(
+          (signal) => this.transport.command(job.intent, source, signal),
+          undefined,
+          timeout,
         )
       }
       let view: WorldView,

@@ -15,7 +15,7 @@ import {
   nextFerryDeparture,
 } from '@/world/ferry'
 import { atlasSectors } from '@/world/atlas'
-import { CHARTED_SECTORS, GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
+import { CHARTED_SECTORS, GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import { GRAND_DISCOVERY_SITES, OFFSHORE_DISCOVERY } from '@/world/discovery-sites'
 import { WORLD_MAP_WIDTH } from '@/world/topology'
 import { WORLD_MIN_ZOOM } from './world-zoom'
@@ -453,6 +453,7 @@ function scene(reduced = false, initial?: WorldView) {
       listeners.get(name)!({
         clientX: x,
         clientY: y,
+        button: 0,
         pointerId: 1,
         ...(timeStamp === undefined ? {} : { timeStamp }),
       } as unknown as Event)
@@ -1501,6 +1502,71 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('defers cold public ground during a desktop walk and restores its detail after stopping', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = projectWorld(newWorldState(), [], 1000)
+    const s = scene(true, view)
+    try {
+      Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.frame(40)
+      const destination = { ...view.position, x: view.position.x + 1 }
+      s.motion.plan([{ position: destination, durationMs: 200 }], view.sectors, 40)
+      s.images[0]!.onload?.()
+      s.frame(80)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
+      const builds: number[] = []
+      for (let at = 120; at < 2400 && s.frames.size; at += 40) {
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(Math.max(...builds)).toBe(1)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('decodes hot scenery before painting and falls back when a sheet fetch fails', async () => {
+    const fetchSheet = vi.fn(async (url: string) =>
+      url.endsWith('props-v02.webp')
+        ? new Response(null, { status: 503 })
+        : new Response(new Blob(['sheet'])),
+    )
+    const bitmaps: { width: number; height: number; close: ReturnType<typeof vi.fn> }[] = []
+    const decode = vi.fn(async () => {
+      const bitmap = { width: 1200, height: 1200, close: vi.fn() }
+      bitmaps.push(bitmap)
+      return bitmap
+    })
+    vi.stubGlobal('fetch', fetchSheet)
+    vi.stubGlobal('createImageBitmap', decode)
+    const s = scene(true)
+    try {
+      await vi.waitFor(() => {
+        expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length - 1)
+        expect(
+          s.images.some((image) => (image as HTMLImageElement).src.endsWith('props-v02.webp')),
+        ).toBe(true)
+      })
+      expect(fetchSheet).toHaveBeenCalledWith(
+        expect.stringMatching(/living-trees-v01\.webp$/),
+        expect.objectContaining({ cache: 'force-cache', signal: expect.any(AbortSignal) }),
+      )
+      expect(
+        s.images.some((image) => (image as HTMLImageElement).src.includes('living-trees')),
+      ).toBe(false)
+      s.renderer.dispose()
+      expect(bitmaps.length).toBeGreaterThan(0)
+      expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
   it('retains visible ground rasters when movement only changes distant supplied neighbours', () => {
     const build = vi.spyOn(biomes, 'buildBiomeTransitions')
     const state = { ...newWorldState(), position: { sectorId: 'atlas:58:28', x: 12, y: 4 } }
@@ -1666,7 +1732,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.advanceTimersByTime(200)
       expect(s.motion.sample(260).point).toEqual(before)
       expect(s.motion.sample(276).moving).toBe(true)
-      s.listeners.get('keyup')!({ key: 'd' } as unknown as Event)
+      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
       const calls = s.select.mock.calls.length
       vi.advanceTimersByTime(1000)
       expect(s.select).toHaveBeenCalledTimes(calls)
@@ -1738,7 +1804,7 @@ describe('native map input and bounded lifecycle', () => {
       const before = s.motion.sample(460).point
       vi.advanceTimersByTime(400)
       expect(s.motion.sample(460).point).toEqual(before)
-      s.listeners.get('keyup')!({ key: 'd' } as unknown as Event)
+      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
       const calls = s.select.mock.calls.length
       vi.advanceTimersByTime(1000)
       expect(s.select).toHaveBeenCalledTimes(calls)
@@ -1771,7 +1837,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.advanceTimersByTime(1)
       expect(s.select).toHaveBeenCalledTimes(2)
       expect(s.motion.sample(stepMs).position).toEqual({ ...view.position, x: view.position.x + 1 })
-      s.listeners.get('keyup')?.({ key: 'd' } as unknown as Event)
+      s.listeners.get('document:keyup')?.({ key: 'd' } as unknown as Event)
       const calls = s.select.mock.calls.length
       vi.advanceTimersByTime(1000)
       expect(s.select).toHaveBeenCalledTimes(calls)
@@ -1855,7 +1921,7 @@ describe('native map input and bounded lifecycle', () => {
         await vi.advanceTimersByTimeAsync(100)
         trail.push(s.motion.sample(performance.now()).point.y)
       }
-      s.listeners.get('keyup')!({ key: 'w' } as unknown as Event)
+      s.listeners.get('document:keyup')!({ key: 'w' } as unknown as Event)
       await vi.advanceTimersByTimeAsync(650)
       expect(failures).toEqual([])
       expect(trail.map((y, index) => (index === 0 ? 0.5 : trail[index - 1]! - y))).toEqual(
@@ -1882,13 +1948,42 @@ describe('native map input and bounded lifecycle', () => {
       s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
       vi.advanceTimersByTime(850)
       expect(selectedAt).toEqual([0, 200, 400, 600, 800])
-      s.listeners.get('keyup')!({ key: 'd' } as unknown as Event)
+      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
       vi.advanceTimersByTime(1000)
       expect(selectedAt).toEqual([0, 200, 400, 600, 800, 850])
       expect(s.motion.sample(1850).position).toEqual({
         ...s.view.position,
         x: s.view.position.x + 5,
       })
+    } finally {
+      s.renderer.dispose()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('finishes the painted step when key-up arrives just after an unpainted tile crossing', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const s = scene()
+    const origin = s.view.position
+    s.select.mockImplementation((destination, _direction, preview = destination) => {
+      const now = performance.now()
+      const route = localRoute(s.view, s.motion.sample(now).position, preview)
+      if (route) s.motion.plan(route, s.view.sectors, now)
+    })
+    try {
+      s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
+      vi.advanceTimersByTime(595)
+      s.frame(595)
+      const start = mapPoint(origin, s.view.sectors)
+      expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 2.975)
+      vi.advanceTimersByTime(20)
+      expect(s.motion.nextLanding(615)).toEqual({ ...origin, x: origin.x + 4 })
+      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
+      expect(s.select).toHaveBeenLastCalledWith({ ...origin, x: origin.x + 3 }, 'east')
+      // A paint before the release receipt must not show the unpainted
+      // fraction of the next tile, then backtrack to the selected landing.
+      s.frame(615)
+      expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 3, 8)
     } finally {
       s.renderer.dispose()
       vi.useRealTimers()
@@ -1914,7 +2009,7 @@ describe('native map input and bounded lifecycle', () => {
         s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
         vi.advanceTimersByTime(stepMs - cost)
         expect(selectedAt).toEqual([0, stepMs])
-        s.listeners.get('keyup')!({ key: 'd' } as unknown as Event)
+        s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
         expect(s.motion.sample(stepMs + cost).moving).toBe(true)
       } finally {
         s.renderer.dispose()
@@ -1938,7 +2033,10 @@ describe('native map input and bounded lifecycle', () => {
         vi.advanceTimersByTime(50)
         if (release === 'hidden') s.visibility('hidden')
         else if (release === 'dispose') s.renderer.dispose()
-        else s.listeners.get(release)?.({ key: 'd' } as unknown as Event)
+        else
+          s.listeners.get(release === 'keyup' ? 'document:keyup' : release)?.({
+            key: 'd',
+          } as unknown as Event)
         const calls = s.select.mock.calls.length
         vi.advanceTimersByTime(1000)
         expect(s.select).toHaveBeenCalledTimes(calls)
@@ -2011,7 +2109,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.advanceTimersByTime(1)
       expect(s.motion.sample(600).position).toEqual(east)
       expect(s.select).toHaveBeenCalledTimes(3)
-      s.listeners.get('keyup')!({ key: 'd' } as unknown as Event)
+      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
       const calls = s.select.mock.calls.length
       vi.advanceTimersByTime(1000)
       expect(s.select).toHaveBeenCalledTimes(calls)
@@ -2041,7 +2139,11 @@ describe('native map input and bounded lifecycle', () => {
       s.motion.planDirectional(destination, direction, view.sectors, performance.now())
     })
     const key = (event: string, key: string, repeat = false) =>
-      s.listeners.get(event)!({ key, repeat, preventDefault() {} } as unknown as Event)
+      s.listeners.get(event === 'keyup' ? 'document:keyup' : event)!({
+        key,
+        repeat,
+        preventDefault() {},
+      } as unknown as Event)
     try {
       key('keydown', 'w')
       key('keydown', 'd')
@@ -2952,7 +3054,7 @@ describe('native map input and bounded lifecycle', () => {
       try {
         const preventDefault = vi.fn()
         s.listeners.get('keydown')!({ key, preventDefault } as unknown as Event)
-        s.listeners.get('keyup')!({ key } as unknown as Event)
+        s.listeners.get('document:keyup')!({ key } as unknown as Event)
         const target = { ...view.position, x: view.position.x + dx, y: view.position.y + dy }
         expect(s.select).toHaveBeenLastCalledWith(
           target,
@@ -2965,6 +3067,29 @@ describe('native map input and bounded lifecycle', () => {
         clock.mockRestore()
         vi.unstubAllGlobals()
       }
+    }
+  })
+  it('keeps the held heading when an equivalent movement key is pressed and released', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const s = scene()
+    const press = (key: string) =>
+      s.listeners.get('keydown')!({ key, preventDefault() {} } as unknown as Event)
+    const release = (key: string) => s.listeners.get('document:keyup')!({ key } as unknown as Event)
+    try {
+      press('d')
+      press('ArrowRight')
+      release('ArrowRight')
+      expect(s.select).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(STEP_MS)
+      expect(s.select).toHaveBeenCalledTimes(2)
+      release('d')
+      const calls = s.select.mock.calls.length
+      vi.advanceTimersByTime(1000)
+      expect(s.select).toHaveBeenCalledTimes(calls)
+    } finally {
+      s.renderer.dispose()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
     }
   })
   it('keeps a tap to one authoritative tile when the release waits two steps for the first receipt', () => {
@@ -2980,7 +3105,7 @@ describe('native map input and bounded lifecycle', () => {
       const started = resolveWorldIntent(state, { kind: 'walk', direction, destination }, 1000)
       expect(started.route.map((step) => step.position)).toEqual([first])
 
-      s.listeners.get('keyup')!({ key: 'ArrowRight' } as unknown as Event)
+      s.listeners.get('document:keyup')!({ key: 'ArrowRight' } as unknown as Event)
       const [released, heading] = s.select.mock.calls.at(-1)!
       expect(released).toEqual(first)
       const stopped = resolveWorldIntent(
@@ -3059,7 +3184,7 @@ describe('native map input and bounded lifecycle', () => {
           ...approved,
           x: approved.x + 3,
         })
-        s.listeners.get('keyup')!({ key: 'ArrowRight' } as unknown as Event)
+        s.listeners.get('document:keyup')!({ key: 'ArrowRight' } as unknown as Event)
         expect(s.select).toHaveBeenLastCalledWith({ ...approved, x: approved.x + 1 }, 'east')
         expect(s.select).not.toHaveBeenCalledWith(approved, 'east')
       } finally {
@@ -3141,6 +3266,7 @@ describe('native map input and bounded lifecycle', () => {
     const touch = (name: string, id: number, x: number) =>
       s.listeners.get(name)!({
         pointerType: 'touch',
+        button: 0,
         pointerId: id,
         clientX: x,
         clientY: 300,
@@ -3208,6 +3334,7 @@ describe('native map input and bounded lifecycle', () => {
         const touch = (name: string, id: number, x: number) =>
           s.listeners.get(name)!({
             pointerType: 'touch',
+            button: 0,
             pointerId: id,
             clientX: x,
             clientY: 300,
@@ -3990,6 +4117,22 @@ describe('native map input and bounded lifecycle', () => {
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('keeps the local character sprite at the widest phone zoom', () => {
+    const s = scene(false, legacyTownView('verdant-expanse', 5, 4))
+    try {
+      Object.assign(s.canvas, { clientWidth: 389, clientHeight: 669 })
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
+      s.resize()
+      s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
+      s.frame(40)
+      const sprite = s.draws.find(({ src }) => src.endsWith('/human-m-0008/variant-1/sprites.webp'))
+      expect(sprite?.args.slice(2, 4)).toEqual([96, 128])
+      expect(s.canvas.dataset.embodiedActors).toBe('1')
+    } finally {
+      s.renderer.dispose()
       vi.unstubAllGlobals()
     }
   })
@@ -4783,9 +4926,16 @@ describe('native map input and bounded lifecycle', () => {
       const expectedScreen = projectMapPoint(point, camera, { x: 0, y: 0 }, tile, 800, 600)
       expect(Math.abs(groundX - expectedScreen.x)).toBeLessThanOrEqual(1 / 3 + 1e-9)
       expect(Math.abs(groundY - expectedScreen.y)).toBeLessThanOrEqual(1 / 3 + 1e-9)
-      for (let now = 217; now <= 1600 && s.frames.size; now += 16) s.frame(now)
+      // The camera should finish with the traveller inside the release settling window.
+      for (let now = 217; now <= 501 && s.frames.size; now += 16) s.frame(now)
       expect(Number(s.canvas.dataset.cameraX)).toBe(point.x)
       expect(Number(s.canvas.dataset.cameraY)).toBe(point.y)
+      // Deferred ground refinement may still need a frame after the camera settles.
+      for (let now = 505; now <= 1600 && s.frames.size; now += 16) {
+        s.frame(now)
+        expect(Number(s.canvas.dataset.cameraX)).toBe(point.x)
+        expect(Number(s.canvas.dataset.cameraY)).toBe(point.y)
+      }
       expect(s.frames.size).toBe(0)
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -6760,6 +6910,7 @@ it('keeps three immutable cloud silhouettes across moving frames and releases th
 })
 
 it('translates a bounded dry terrain composite through short desktop movement without rerasterizing', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const base = projectWorld(newWorldState(), [], 1000)
   const view: WorldView = {
     ...base,
@@ -6805,6 +6956,9 @@ it('translates a bounded dry terrain composite through short desktop movement wi
       .onload!()
     s.draws.length = 0
     s.frame(160)
+    expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
+    expect(s.draws.some(({ image }) => image === initial.image)).toBe(false)
+    for (let at = 200; at < 1600 && s.frames.size; at += 40) s.frame(at)
     expect(
       s.draws.some(
         ({ image, args }) =>
@@ -6813,6 +6967,7 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     ).toBe(true)
   } finally {
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })
