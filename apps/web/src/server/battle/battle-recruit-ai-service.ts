@@ -27,6 +27,7 @@ import {
   executePv1fSummonAbility,
   finishPv1fTurn,
 } from '@aurevane/game-core/combat/pv1f-action-economy'
+import { isCanonicalStarlessPhantom } from '@aurevane/game-core/combat/starless-crown'
 import { chooseSummonAiDecision } from '@aurevane/game-core/combat/summon-ai'
 import {
   validateStatDrivenCombatEncounterState,
@@ -358,14 +359,19 @@ export function createBattleRecruitAiService(
       }
 
       const initialTurn = state.tactical.battle.currentTurn
+      const pvp =
+        initial.battleId.startsWith('battle:pvp:') || state.buildAuthority?.combatContext === 'pvp'
       if (
         state.tactical.battle.lifecycle !== 'active' ||
         !initialTurn ||
-        controlledIds.includes(initialTurn.combatantId)
+        controlledIds.includes(initialTurn.combatantId) ||
+        (pvp && !activeSummonForActor(state, initialTurn.combatantId))
       ) {
         throw new AurevaneError(
           'INVALID_REQUEST',
-          'Recruit AI can run only while an opponent-controlled turn is active.',
+          pvp
+            ? 'PvP automation is limited to active summon turns.'
+            : 'Recruit AI can run only while an opponent-controlled turn is active.',
         )
       }
 
@@ -415,13 +421,21 @@ export function createBattleRecruitAiService(
         const resolver =
           combatContentResolver ??
           (state.buildAuthority ? createServerCombatContentResolver() : undefined)
-        const skillOptions = summon
+        const replicaSources = isCanonicalStarlessPhantom(summon)
+          ? (state.capturedAbilitySources ?? []).filter(
+              (source) => source.ownerCombatantId === turn.combatantId,
+            )
+          : []
+        const authoredSummon = replicaSources.length ? null : summon
+        const skillOptions = authoredSummon
           ? {}
-          : await resolveRecruitSkillOptions(state, turn.combatantId, resolver)
-        const selected = summon
+          : summon
+            ? { committedSkills: [], canonicalSources: replicaSources }
+            : await resolveRecruitSkillOptions(state, turn.combatantId, resolver)
+        const selected = authoredSummon
           ? chooseSummonAiDecision({
               state,
-              summon,
+              summon: authoredSummon,
               tieBreakSeed,
             })
           : chooseBuildAwareRecruitAiDecision({
@@ -436,7 +450,7 @@ export function createBattleRecruitAiService(
           skillOptions,
           tieBreakSeed,
           difficulty,
-          summon,
+          authoredSummon,
         )
         const nextState = preserveFrozenBuildMetadata(state, resolved.state)
         const freeControlled =

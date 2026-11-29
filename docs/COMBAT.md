@@ -503,6 +503,8 @@ Inspect is optional utility. It can reveal contextual information such as tile p
 
 Inspect does not commit battle state and does not spend AP.
 
+Crown-enabled encounter captures use the [Starless Crown](superpowers/specs/2026-11-28-starless-crown.md) action rules for paid Inspect, Appraisal, Anticipation and equipped Eyes.
+
 ### Basic Attack — 30 AP
 
 Basic Attack is the low-complexity default offensive command. It uses the authoritative target, facing, accuracy/evasion, defense and effect pipeline.

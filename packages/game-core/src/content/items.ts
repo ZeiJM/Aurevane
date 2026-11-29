@@ -1,3 +1,4 @@
+import { starlessEyeId } from './starless-crown'
 import {
   parseItemEquipRequirements,
   type ItemEquipRequirements,
@@ -15,7 +16,15 @@ export const ITEM_INVENTORY_CATEGORIES = [
 ] as const
 export type ItemInventoryCategory = (typeof ITEM_INVENTORY_CATEGORIES)[number]
 export type ItemClass =
-  'armor' | 'hand-armor' | 'weapon' | 'battle-item' | 'material' | 'general' | 'event' | 'companion'
+  | 'armor'
+  | 'hand-armor'
+  | 'weapon'
+  | 'eye'
+  | 'battle-item'
+  | 'material'
+  | 'general'
+  | 'event'
+  | 'companion'
 export type ItemTier = 'D' | 'C' | 'B' | 'A' | 'S'
 export interface ItemArtworkMedia {
   readonly artworkId?: string
@@ -41,7 +50,7 @@ export interface RuntimeItemDefinition {
   readonly tier: ItemTier
   readonly qualityPoints: number
   readonly equipment: {
-    readonly slot: 'head' | 'body' | 'pants' | 'boots' | 'hand'
+    readonly slot: 'head' | 'body' | 'pants' | 'boots' | 'hand' | 'eye'
     readonly hands: 1 | 2
   } | null
   readonly maximumStack: number
@@ -133,6 +142,7 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     armor: 'gear',
     'hand-armor': 'gear',
     weapon: 'gear',
+    eye: 'gear',
     'battle-item': 'battle-items',
     material: 'materials',
     general: 'general',
@@ -147,7 +157,7 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     fail('itemClass', 'Class and inventory category must agree.')
   if (typeof row.tier !== 'string' || !['D', 'C', 'B', 'A', 'S'].includes(row.tier))
     fail('tier', 'Choose D, C, B, A or S.')
-  const equippable = ['armor', 'hand-armor', 'weapon', 'battle-item'].includes(
+  const equippable = ['armor', 'hand-armor', 'weapon', 'eye', 'battle-item'].includes(
     String(row.itemClass),
   )
   integer(row.qualityPoints, equippable ? 1 : 0, equippable ? 100 : 0, 'qualityPoints')
@@ -156,7 +166,10 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     const equipment = record(row.equipment, 'equipment', ['slot', 'hands'])
     if (![1, 2].includes(Number(equipment.hands)) || typeof equipment.hands !== 'number')
       fail('equipment.hands', 'Choose one or two hands.')
-    if (row.itemClass === 'armor') {
+    if (row.itemClass === 'eye') {
+      if (!starlessEyeId(row.id as string) || equipment.slot !== 'eye' || equipment.hands !== 1)
+        fail('equipment', 'Only a Starless Crown Eye can occupy the Eye slot.')
+    } else if (row.itemClass === 'armor') {
       if (
         typeof equipment.slot !== 'string' ||
         !['head', 'body', 'pants', 'boots'].includes(equipment.slot) ||
@@ -181,6 +194,8 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     fail('tags', 'Use at most 32 unique identity tags.')
   for (const tag of row.tags as unknown[]) identity(tag, 'tags')
   const ability = row.ability === null ? null : parseAbilityDefinition(row.ability)
+  if (row.itemClass === 'eye' && (ability !== null || row.actions !== undefined))
+    fail('ability', 'Starless Crown Eyes use their inherent authority.')
   if (!equippable && ability !== null)
     fail('ability', 'Noncombat samples cannot execute abilities.')
   const actions =

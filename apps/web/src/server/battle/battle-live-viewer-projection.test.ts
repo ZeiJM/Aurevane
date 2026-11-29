@@ -2506,3 +2506,103 @@ it('projects current Range Up/Down target reach without mutating frozen definiti
   ).toBe(2)
   expect(JSON.stringify(state.capturedAbilitySources)).toBe(frozen)
 })
+
+it('keeps Inspect findings and stored Technique Echo payloads private', () => {
+  const baseline = encounter()
+  const state = {
+    ...baseline,
+    starlessCrownPolicyVersion: 1 as const,
+    starlessCrown: {
+      inspections: [
+        {
+          observerId: PLAYER,
+          targetId: ENEMY,
+          activatesOnRound: baseline.tactical.battle.round,
+          stacks: 1,
+        },
+        {
+          observerId: PLAYER,
+          targetId: ENEMY,
+          activatesOnRound: baseline.tactical.battle.round + 1,
+          stacks: 2,
+        },
+      ],
+    },
+  }
+  const owner = deriveParticipantBattleViewerEntitlement(state.tactical.battle.combatants, [PLAYER])
+  const opponent = deriveParticipantBattleViewerEntitlement(state.tactical.battle.combatants, [
+    ENEMY,
+  ])
+  const ownView = projectBattleSnapshot(state, owner)
+  expect(ownView).not.toHaveProperty('starlessCrown')
+  expect(ownView.starlessCommands?.[0]).toMatchObject({
+    command: { name: 'Inspect', cost: 30 },
+    readings: [{ targetId: ENEMY, appraisalBasisPoints: 100 }],
+  })
+  expect(projectBattleSnapshot(state, opponent).starlessCommands?.[0]?.readings).toEqual([])
+  expect(
+    projectBattleSnapshot(state, createSpectatorBattleViewerEntitlement()).starlessCommands,
+  ).toBeUndefined()
+})
+
+it('projects Crown clocks without revealing pending Anticipation to opponents or spectators', () => {
+  const baseline = encounter()
+  const round = baseline.tactical.battle.round
+  const state = {
+    ...baseline,
+    statusState: baseline.statusState.map((row) =>
+      row.combatantId === PLAYER ? { ...row, statuses: [] } : row,
+    ),
+    starlessCrownPolicyVersion: 1 as const,
+    starlessCrown: {
+      effects: [
+        {
+          combatantId: PLAYER,
+          status: 'anticipation' as const,
+          remainingTurns: 2,
+          activatesOnRound: round + 1,
+          expiresBeforeRound: round + 3,
+        },
+        { combatantId: ENEMY, status: 'time-debt' as const, remainingTurns: 4 },
+      ],
+    },
+  }
+  const owner = deriveParticipantBattleViewerEntitlement(state.tactical.battle.combatants, [PLAYER])
+  const opponent = deriveParticipantBattleViewerEntitlement(state.tactical.battle.combatants, [
+    ENEMY,
+  ])
+  const spectator = createSpectatorBattleViewerEntitlement()
+  const row = (
+    snapshot: typeof state,
+    viewer: typeof owner,
+    combatantId: string,
+    statusId: string,
+  ) =>
+    projectBattleStatusStateForViewer(snapshot, viewer)
+      .find((item) => item.combatantId === combatantId)
+      ?.statuses.find((status) => status.statusId === statusId)
+
+  expect(row(state, owner, PLAYER, 'anticipation')).toMatchObject({
+    timingState: 'pending',
+    activationRound: round + 1,
+    durationScope: 'rounds',
+    remainingRoundBoundaries: 2,
+  })
+  expect(row(state, owner, ENEMY, 'time-debt')).toMatchObject({
+    timingState: 'active',
+    remainingOwnerTurnEnds: 4,
+  })
+  for (const viewer of [opponent, spectator])
+    expect(row(state, viewer, PLAYER, 'anticipation')).toBeUndefined()
+
+  const atRound = (newRound: number) => ({
+    ...state,
+    tactical: { ...state.tactical, battle: { ...state.tactical.battle, round: newRound } },
+  })
+  expect(row(atRound(round + 2), opponent, PLAYER, 'anticipation')).toMatchObject({
+    timingState: 'active',
+    remainingRoundBoundaries: 1,
+  })
+  expect(row(atRound(round + 3), owner, PLAYER, 'anticipation')).toBeUndefined()
+  expect(projectBattleSnapshot(state, opponent)).not.toHaveProperty('starlessCrown')
+})

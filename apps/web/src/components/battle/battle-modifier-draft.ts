@@ -1,5 +1,10 @@
 import type { ManualCombatModifierSelection } from '@aurevane/game-core/combat/combat-ability-command'
-import type { BattleControlledActionAvailability } from './battle-preview-selection'
+import { STARLESS_AP_COMMAND } from '@aurevane/game-core/content/starless-crown'
+import type { BattleIntent } from '@aurevane/validation/combat/battle-session'
+import type {
+  BattleControlledActionAvailability,
+  BattlePreviewSkill,
+} from './battle-preview-selection'
 
 export interface BattleModifierContext {
   readonly battleSessionId: string
@@ -33,6 +38,36 @@ export function battleManualModifierReferences(
         compare(a.sourceInstanceId, b.sourceInstanceId) || compare(a.behaviorId, b.behaviorId),
     )
 }
+export function battleActionSelectionIsCurrent(
+  intent: Extract<BattleIntent, { kind: 'action' | 'ability-prime' }>,
+  draft: BattleModifierDraft | null,
+  resolveDescriptor: (
+    actionId: string,
+    behaviorId: string | undefined,
+    draft: BattleModifierDraft | null,
+  ) => Pick<BattlePreviewSkill, 'unavailable' | 'behaviorId' | 'manualModifiers'>,
+  hasStarlessCommand: boolean,
+): boolean {
+  if (intent.actionId === STARLESS_AP_COMMAND) {
+    return (
+      hasStarlessCommand &&
+      intent.kind === 'action' &&
+      intent.behaviorId === undefined &&
+      intent.movementPath === undefined &&
+      intent.manualModifiers === undefined
+    )
+  }
+  const descriptor = resolveDescriptor(intent.actionId, intent.behaviorId, draft)
+  return (
+    !descriptor.unavailable &&
+    (!draft ||
+      (draft.context.actionId === intent.actionId &&
+        draft.context.behaviorId === descriptor.behaviorId)) &&
+    JSON.stringify(battleManualModifierReferences(intent.manualModifiers ?? [])) ===
+      JSON.stringify(descriptor.manualModifiers ?? [])
+  )
+}
+
 function sameReference(a: ManualCombatModifierSelection, b: ManualCombatModifierSelection) {
   return a.sourceInstanceId === b.sourceInstanceId && a.behaviorId === b.behaviorId
 }

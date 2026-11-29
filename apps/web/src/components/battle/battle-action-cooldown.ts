@@ -3,7 +3,11 @@ import {
   pv1fCooldownForAction,
   pv1fCooldownForMatureSkill,
 } from '@aurevane/game-core/combat/pv1f-action-economy'
-import { readSkillCooldown } from '@aurevane/game-core/combat/skill-cooldowns'
+import {
+  readSkillCooldown,
+  skillCooldownResourceKey,
+  type SkillCooldownDefinition,
+} from '@aurevane/game-core/combat/skill-cooldowns'
 import type { BattleSessionView } from '@/server/battle/battle-session-service'
 import type { BattleRuntime } from './battle-runtime'
 import { battleCapturedActionChoices } from './battle-captured-action-cost'
@@ -18,6 +22,18 @@ export function battleActionCooldownTurns(
 ): number {
   const actor = battle.snapshot.tactical.battle.combatants.find((row) => row.id === actorId)
   if (!actor) return 0
+  const visibleTurns = (definition: SkillCooldownDefinition) => {
+    const clock = readSkillCooldown(actor, definition)
+    const maximum =
+      battle.snapshot.starlessCrownPolicyVersion === 1
+        ? actor.temporaryResources.find(
+            (resource) => resource.key === skillCooldownResourceKey(definition),
+          )?.maximum
+        : undefined
+    // The admission tick is not a full owner turn. The recorded maximum includes extensions.
+    const duration = Math.max(definition.ownerTurns, (maximum ?? 0) - 1)
+    return Math.min(duration, clock.ticksRemaining)
+  }
   const captured = battleCapturedActionChoices(
     battle.snapshot.manualActionTargets ?? [],
     actionId,
@@ -26,16 +42,7 @@ export function battleActionCooldownTurns(
   const chosen = behaviorId ? captured.filter((row) => row.behaviorId === behaviorId) : captured
   if (captured.length && chosen.every((row) => row.cooldown !== undefined)) {
     return chosen.length
-      ? Math.min(
-          ...chosen.map((row) =>
-            row.cooldown
-              ? Math.min(
-                  row.cooldown.ownerTurns,
-                  readSkillCooldown(actor, row.cooldown).ticksRemaining,
-                )
-              : 0,
-          ),
-        )
+      ? Math.min(...chosen.map((row) => (row.cooldown ? visibleTurns(row.cooldown) : 0)))
       : 0
   }
   const basic = findBattleBasicAction(battle.snapshot, actorId, actionId)
@@ -44,14 +51,7 @@ export function battleActionCooldownTurns(
     const choices = chosen ? [chosen] : behaviorId ? [] : basic.behaviors
     return choices.length
       ? Math.min(
-          ...choices.map((behavior) =>
-            behavior.cooldown
-              ? Math.min(
-                  behavior.cooldown.ownerTurns,
-                  readSkillCooldown(actor, behavior.cooldown).ticksRemaining,
-                )
-              : 0,
-          ),
+          ...choices.map((behavior) => (behavior.cooldown ? visibleTurns(behavior.cooldown) : 0)),
         )
       : 0
   }
@@ -78,8 +78,7 @@ export function battleActionCooldownTurns(
         )
       : null)
   if (!definition) return 0
-  const state = readSkillCooldown(actor, definition)
-  return state.active ? Math.min(definition.ownerTurns, state.ticksRemaining) : 0
+  return visibleTurns(definition)
 }
 
 export function battleCooldownLabel(turns: number): string {

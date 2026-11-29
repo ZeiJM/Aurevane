@@ -3,6 +3,7 @@ import {
   COMBAT_TERRAIN_OVERLAY_DETAILS,
   frozenGroundDescription,
   type CombatTerrainOverlay,
+  type CombatTerrainOverlayKind,
   type CombatTerrainProjection,
 } from '@aurevane/game-core/combat/terrain-overlays'
 
@@ -48,12 +49,16 @@ const PUSH_FAILURES: Readonly<Record<string, string>> = {
   'target-defeated': 'target is defeated',
 }
 
+export function isBattleTerrainOverlayKind(value: unknown): value is CombatTerrainOverlayKind {
+  return value === 'frozen' || value === 'steam' || value === 'void'
+}
+
 /** A forecast is a projection, never a fabricated history event. */
 export function combatTerrainProjectionDescription(
   projection: CombatTerrainProjection,
 ): string | null {
   const position = tile(projection.position)
-  if (!position || (projection.after !== 'frozen' && projection.after !== 'steam')) return null
+  if (!position || !isBattleTerrainOverlayKind(projection.after)) return null
   const rounds = projection.remainingRoundBoundaries
   if (!Number.isSafeInteger(rounds) || (rounds as number) < 1 || (rounds as number) > 4) return null
   const details = COMBAT_TERRAIN_OVERLAY_DETAILS[projection.after]
@@ -81,7 +86,7 @@ export function combatTerrainSummaries(
     if (!groups.has(key)) groups.set(key, projection)
   }
   return [...groups.values()].map((projection) => {
-    const after = projection.after as 'frozen' | 'steam'
+    const after = projection.after!
     const details = COMBAT_TERRAIN_OVERLAY_DETAILS[after]
     const before = projection.before ? COMBAT_TERRAIN_OVERLAY_DETAILS[projection.before].name : null
     const rounds = projection.remainingRoundBoundaries
@@ -95,7 +100,9 @@ export function combatTerrainSummaries(
         ? projection.skillApSurcharge !== undefined
           ? `+${projection.skillApSurcharge} Skill AP`
           : `+${COMBAT_TERRAIN_OVERLAY_DETAILS.frozen.additionalApPerTile} AP/tile`
-        : 'Blocks line of sight',
+        : after === 'void'
+          ? 'Blocks movement and line of sight'
+          : 'Blocks line of sight',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -109,14 +116,14 @@ export function combatInteractionDescription(event: object): string | null {
   if (
     data.event === 'terrain_overlay_changed' &&
     position &&
-    (data.after === 'frozen' || data.after === 'steam')
+    isBattleTerrainOverlayKind(data.after)
   ) {
     const rounds = data.remainingRoundBoundaries
     if (!Number.isSafeInteger(rounds) || (rounds as number) < 1 || (rounds as number) > 4)
       return null
     return combatTerrainProjectionDescription({
       position: data.position as CombatTerrainProjection['position'],
-      before: data.before === 'frozen' || data.before === 'steam' ? data.before : null,
+      before: isBattleTerrainOverlayKind(data.before) ? data.before : null,
       after: data.after,
       remainingRoundBoundaries: rounds as number,
       ...(Number.isSafeInteger(data.skillApSurcharge) &&
@@ -130,7 +137,7 @@ export function combatInteractionDescription(event: object): string | null {
   if (
     data.event === 'terrain_overlay_expired' &&
     position &&
-    (data.kind === 'frozen' || data.kind === 'steam')
+    isBattleTerrainOverlayKind(data.kind)
   ) {
     return `${COMBAT_TERRAIN_OVERLAY_DETAILS[data.kind].name} expired at tile ${position}; base terrain remains.`
   }

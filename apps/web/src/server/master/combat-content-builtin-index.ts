@@ -1,4 +1,4 @@
-import { starterItemDefinitions } from '@aurevane/game-core/content/starter-items'
+import { builtInRuntimeItemDefinitions } from '@aurevane/game-core/content/starter-items'
 import { defaultCombatTagDefinitions } from '@aurevane/game-core/combat/combat-tag-wording'
 import 'server-only'
 import type { CombatContentDefinition, CombatContentKind } from '@aurevane/db/combat-content'
@@ -101,7 +101,7 @@ export function exactBuiltinCombatContentDefinition(
 ): CombatContentDefinition | null {
   if (kind === 'item')
     return (
-      (starterItemDefinitions().find(
+      (builtInRuntimeItemDefinitions().find(
         (item) => item.id === key && item.contentVersion === version,
       ) as unknown as CombatContentDefinition) ?? null
     )

@@ -1,3 +1,5 @@
+import { starlessStatusPresentation } from '@aurevane/game-core/content/starless-crown'
+import { projectBattleStarlessStatuses } from './battle-starless-crown'
 import { combatRangeTarget } from '@aurevane/game-core/combat/combat-range'
 import { combatSealBlocksSkill } from '@aurevane/game-core/combat/combat-seal'
 import { equipmentBehaviorActionId } from '@aurevane/game-core/combat/combat-equipment'
@@ -521,6 +523,7 @@ export function projectBattleStatusStateForViewer(
   state: Pick<
     StatDrivenCombatEncounterState,
     | 'statusState'
+    | 'starlessCrown'
     | 'effectStackingPolicyVersion'
     | 'statBalancePolicyVersion'
     | 'tactical'
@@ -791,6 +794,13 @@ export function projectBattleStatusStateForViewer(
           })
           .map((status) => presentInteractionPolicy(omitCombatExecutionMetadata(status))),
         ...terrainStatuses,
+        ...(combatant && combatant.hp > 0
+          ? projectBattleStarlessStatuses(
+              state,
+              combatant.id,
+              relationship === 'self' || relationship === 'ally',
+            )
+          : []),
         ...primedStatuses,
         ...reversalStatuses,
         ...pending
@@ -842,6 +852,8 @@ export function projectBattleStatusStateForViewer(
           return true
         const terrainEffect = terrainBattleEffectPresentation(status)
         if (terrainEffect) return terrainEffect.kind !== 'Buff'
+        const crownEffect = starlessStatusPresentation(status.statusId, status.statusVersion)
+        if (crownEffect) return crownEffect.kind === 'Debuff'
         const definition = STATUS_DEFINITION_BY_KEY.get(
           statusDefinitionKey(status.statusId, status.statusVersion),
         )
@@ -950,6 +962,7 @@ const PRIVATE_BATTLE_STATE_KEYS = [
   'nextSkillPacketCommandId',
   'nextReversalAttackCommandId',
   'capturedAbilitySources',
+  'starlessCrown',
   'abilityRuntime',
   'itemConsumptionState',
   'reversalState',

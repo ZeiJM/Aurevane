@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+import { STARLESS_CROWN } from '@aurevane/game-core/content/starless-crown'
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('./battle-info-popover', () => ({
@@ -150,4 +151,37 @@ it('keeps captured Basic supplemental parameters below the Effects table', () =>
   expect(html).not.toContain('Legacy weapon flavour paragraph')
   expect(html).not.toContain('Legacy compact flavour paragraph')
   expect(html).not.toContain(' → ')
+})
+
+it('renders the equipped Starless Eye in the shared Inspect slot', () => {
+  const { view } = capturedBasicBattle()
+  const artwork = '/media/art/items/starless-eye-vorathiel-anime-v01.webp'
+  const markup = renderToStaticMarkup(
+    <BattleExperience
+      initialBattle={{
+        ...view,
+        snapshot: {
+          ...view.snapshot,
+          starlessCommands: [
+            {
+              combatantId: 'actor',
+              command: {
+                eye: 'vorathiel',
+                name: 'Technique Echo',
+                description: STARLESS_CROWN.vorathiel.description,
+                cost: 50,
+                target: 'enemy',
+                artwork,
+              },
+              readings: [],
+            },
+          ],
+        },
+      }}
+      runtime={runtime}
+    />,
+  )
+  expect(markup).toContain('aria-label="Technique Echo, 50 AP"')
+  expect(markup).toContain(artwork)
+  expect(markup).not.toContain('aria-label="Inspect, Free"')
 })

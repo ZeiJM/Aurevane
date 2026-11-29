@@ -2,7 +2,7 @@ import type { CombatActionEvaluation, CombatEncounterIssue, CombatEncounterState
 import type { GridPosition } from './board'
 import { hasCombatStatus } from './covert-sensory-revealed'
 
-export type CombatTerrainOverlayKind = 'frozen' | 'steam'
+export type CombatTerrainOverlayKind = 'frozen' | 'steam' | 'void'
 export interface CombatTerrainOverlay {
   frozenGroundPolicyVersion?: 1
   /** Absent on historical captures that surcharge walking instead. */
@@ -11,6 +11,7 @@ export interface CombatTerrainOverlay {
   position: GridPosition
   remainingRoundBoundaries: number
   sourceCombatantId: string
+  originalTerrainId?: string
 }
 export interface CombatTerrainProjection {
   frozenGroundPolicyVersion?: 1
@@ -39,6 +40,13 @@ export const COMBAT_TERRAIN_OVERLAY_DETAILS = {
     additionalApPerTile: 10,
     blocksLineOfSight: false,
     roundBoundaries: 2,
+  },
+  void: {
+    name: 'Void Fracture',
+    description: 'Blocks traversal and line of sight through this tile for either team.',
+    additionalApPerTile: 0,
+    blocksLineOfSight: true,
+    roundBoundaries: 3,
   },
   steam: {
     name: 'Steam',
@@ -106,7 +114,7 @@ export function validateTerrainOverlays(
     {
       field: 'terrainOverlays',
       message:
-        'Overlays must occupy distinct board tiles with a known kind, source and one or two remaining round boundaries.',
+        'Overlays must occupy distinct board tiles with a known kind, source and a valid number of round boundaries.',
     },
   ]
   if (
@@ -118,7 +126,9 @@ export function validateTerrainOverlays(
   for (const overlay of state.terrainOverlays) {
     if (
       !overlay ||
-      !['frozen', 'steam'].includes(overlay.kind) ||
+      !['frozen', 'steam', 'void'].includes(overlay.kind) ||
+      (overlay.kind === 'void' &&
+        !state.tactical.terrains.some((terrain) => terrain.id === overlay.originalTerrainId)) ||
       (overlay.frozenGroundPolicyVersion !== undefined &&
         (overlay.frozenGroundPolicyVersion !== 1 || state.frozenGroundPolicyVersion !== 1)) ||
       (overlay.skillApSurcharge !== undefined &&
@@ -132,9 +142,13 @@ export function validateTerrainOverlays(
       !state.tactical.tiles.some(
         (tile) => tile.position.x === overlay.position.x && tile.position.y === overlay.position.y,
       ) ||
-      !(state.elementalDamagePolicyVersion !== undefined ? [1, 2, 3, 4] : [1, 2]).includes(
-        overlay.remainingRoundBoundaries,
-      ) ||
+      !(
+        overlay.kind === 'void'
+          ? [1, 2, 3]
+          : state.elementalDamagePolicyVersion !== undefined
+            ? [1, 2, 3, 4]
+            : [1, 2]
+      ).includes(overlay.remainingRoundBoundaries) ||
       !state.tactical.battle.combatants.some((unit) => unit.id === overlay.sourceCombatantId)
     )
       return invalid
@@ -153,11 +167,20 @@ export function setTerrainOverlay(
   actionId: string,
   skillApSurcharge?: number,
 ): { state: CombatEncounterState; events: readonly CombatTerrainEvent[] } {
-  const before = terrainOverlayAt(state, position)?.kind ?? null
+  const previous = terrainOverlayAt(state, position)
+  if (previous?.kind === 'void') return { state, events: [] }
+  const before = previous?.kind ?? null
+  const sameTile = (tile: { position: GridPosition }) =>
+    tile.position.x === position.x && tile.position.y === position.y
+  const originalTerrainId =
+    kind === 'void' ? state.tactical.tiles.find(sameTile)?.terrainId : undefined
+  if (kind === 'void' && !originalTerrainId)
+    throw new RangeError('Void Fracture requires a valid tile.')
   const overlay: CombatTerrainOverlay = {
     ...(state.frozenGroundPolicyVersion === 1 ? { frozenGroundPolicyVersion: 1 as const } : {}),
     ...(kind === 'frozen' && skillApSurcharge !== undefined ? { skillApSurcharge } : {}),
     position: { ...position },
+    ...(originalTerrainId ? { originalTerrainId } : {}),
     kind,
     sourceCombatantId,
     remainingRoundBoundaries:
@@ -170,6 +193,21 @@ export function setTerrainOverlay(
   return {
     state: {
       ...state,
+      ...(kind === 'void'
+        ? {
+            tactical: {
+              ...state.tactical,
+              terrains: state.tactical.terrains.some((terrain) => terrain.id === 'blocked')
+                ? state.tactical.terrains
+                : [{ id: 'blocked', traversalCost: null }, ...state.tactical.terrains].sort(
+                    (left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+                  ),
+              tiles: state.tactical.tiles.map((tile) =>
+                sameTile(tile) ? { ...tile, terrainId: 'blocked' } : tile,
+              ),
+            },
+          }
+        : {}),
       terrainOverlays: [
         ...(state.terrainOverlays ?? []).filter(
           (row) => row.position.x !== position.x || row.position.y !== position.y,
@@ -200,9 +238,26 @@ export function expireTerrainOverlays(state: CombatEncounterState): {
   events: readonly CombatTerrainEvent[]
 } {
   if (state.terrainOverlays === undefined) return { state, events: [] }
+  const restored = state.terrainOverlays.filter(
+    (row) => row.kind === 'void' && row.remainingRoundBoundaries === 1,
+  )
   return {
     state: {
       ...state,
+      ...(restored.length
+        ? {
+            tactical: {
+              ...state.tactical,
+              tiles: state.tactical.tiles.map((tile) => {
+                const row = restored.find(
+                  (entry) =>
+                    entry.position.x === tile.position.x && entry.position.y === tile.position.y,
+                )
+                return row?.originalTerrainId ? { ...tile, terrainId: row.originalTerrainId } : tile
+              }),
+            },
+          }
+        : {}),
       terrainOverlays: state.terrainOverlays
         .filter((row) => row.remainingRoundBoundaries > 1)
         .map((row) => ({ ...row, remainingRoundBoundaries: row.remainingRoundBoundaries - 1 })),

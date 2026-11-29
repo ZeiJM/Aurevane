@@ -1,3 +1,4 @@
+import { starlessStatus } from './starless-crown-state'
 import { effectiveCombatStatProfile } from './combat-stat-bonuses'
 import { hasConfiguredRevealed } from './combat-status-tuning'
 import { outgoingSuppressionBasisPoints, scaleSuppressedDirectDamage } from './combat-suppress'
@@ -531,26 +532,28 @@ export function forecastStatDrivenAttack(
 
   return {
     evaluation,
-    hitChanceBasisPoints: hasConfiguredRevealed(state, baseline.primaryCombatantId)
-      ? 10000
-      : calculateHitChanceBasisPoints(
-          actor,
-          {
-            evasion:
-              target.evasion + terrainEvasionBonusBasisPoints(state, baseline.primaryCombatantId),
-          },
-          combatAccuracyStatusModifier(
-            state,
-            baseline.actorId,
-            baseline.primaryCombatantId,
-            content,
-          ) +
-            facingHitChanceModifierBasisPoints(
+    hitChanceBasisPoints: starlessStatus(state, baseline.primaryCombatantId, 'anticipation')
+      ? 0
+      : hasConfiguredRevealed(state, baseline.primaryCombatantId)
+        ? 10000
+        : calculateHitChanceBasisPoints(
+            actor,
+            {
+              evasion:
+                target.evasion + terrainEvasionBonusBasisPoints(state, baseline.primaryCombatantId),
+            },
+            combatAccuracyStatusModifier(
               state,
               baseline.actorId,
               baseline.primaryCombatantId,
-            ),
-        ),
+              content,
+            ) +
+              facingHitChanceModifierBasisPoints(
+                state,
+                baseline.actorId,
+                baseline.primaryCombatantId,
+              ),
+          ),
     defenseKind,
     defenseRating,
     mitigatedBaseDamage:
@@ -651,6 +654,8 @@ export function executeStatDrivenAttack(
       nextState,
       forecast.evaluation.actorId,
       burnBacklashCount,
+      undefined,
+      content,
     )
     nextState = reattachStatDrivenCombatBridge(backlash.state, state.statBridge)
     events.push(...backlash.events)

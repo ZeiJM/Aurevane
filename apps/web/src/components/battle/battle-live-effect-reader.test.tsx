@@ -262,3 +262,24 @@ it.each([false, true])(
     expect(visible).not.toContain(current ? '−19%' : '−28%')
   },
 )
+
+it.each([false, true])('reads pending Anticipation on the compact=%s surface', (compact) => {
+  const html = reader(
+    {
+      statusId: 'anticipation',
+      statusVersion: 1,
+      stacks: 1,
+      remainingOwnerTurnStarts: 0,
+      sourceCombatantId: 'actor',
+      timingState: 'pending',
+      activationRound: 3,
+      durationScope: 'rounds',
+      remainingRoundBoundaries: 2,
+    },
+    compact,
+  )
+  expect(html).toContain('Anticipation')
+  expect(html).toContain('round 3')
+  expect(html).toContain('2 round boundaries remaining')
+  expect(html).toContain('cannot be dispelled or copied')
+})

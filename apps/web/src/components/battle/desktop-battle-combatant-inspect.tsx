@@ -547,6 +547,7 @@ export function DesktopBattleCombatantInspect({
                 ) : null}
                 <SummonAbilityList
                   abilities={selected.summon.abilities}
+                  inheritedSkillNames={selected.summon.inheritedSkillNames}
                   policies={selected.summon.policies}
                   airborne={selected.statuses.some((status) => status.statusId === 'airborne')}
                 />

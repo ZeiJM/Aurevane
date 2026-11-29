@@ -122,12 +122,16 @@ export function SummonAbilityReader({
 export function SummonAbilityList({
   abilities,
   airborne = false,
+  inheritedSkillNames = [],
   policies,
 }: {
   abilities: readonly SummonAbilityDefinition[]
+  inheritedSkillNames?: readonly string[]
   airborne?: boolean
   policies: BattleSummonInspectMetadata['policies']
 }) {
+  if (abilities.length === 0 && inheritedSkillNames.length === 0) return <></>
+
   return (
     <SkillEffectTimingProvider
       policy={policies.effectTimingPolicy ?? null}
@@ -147,6 +151,13 @@ export function SummonAbilityList({
       pairedStatusPolicyVersion={policies.pairedStatusPolicyVersion ?? null}
     >
       <div className={styles.list} aria-label="Summon abilities">
+        {inheritedSkillNames.map((name) => (
+          <article className={styles.card} key={name}>
+            <header>
+              <strong>{name}</strong>
+            </header>
+          </article>
+        ))}
         {abilities.map((ability) => (
           <article className={styles.card} key={ability.id} data-summon-ability={ability.id}>
             <header>

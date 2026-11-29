@@ -676,6 +676,7 @@ export async function startPvpLobby(
   encounter.abilityCooldownScopeVersion = 1
   encounter.reflectBarrierPolicyVersion = 1
   encounter.supportActionPolicyVersion = 1
+  encounter.starlessCrownPolicyVersion = 1
   if (encounter.effectTimingPolicy?.tagAuthority === 'global') {
     encounter.modularSkillPolicyVersion = 1
   }

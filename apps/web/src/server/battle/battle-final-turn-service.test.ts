@@ -1,3 +1,8 @@
+import {
+  essenceSnapshotReference,
+  resolveEssenceForBuild,
+} from '@aurevane/game-core/combat/essence'
+import { starlessEyeItems } from '@aurevane/game-core/content/starless-crown'
 import { applyCurrentBurnState } from '@aurevane/game-core/combat/combat-dots'
 import * as turnEconomy from '@aurevane/game-core/combat/pv1f-action-economy'
 import { capturedMatureSkillAbilitySource } from '@aurevane/game-core/combat/combat-action-source'
@@ -15,6 +20,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
+import { createBattleBuildAuthoritySnapshot } from './battle-build-authority'
 import { createBattleFinalTurnService } from './battle-final-turn-service'
 import { createBattleSessionService } from './battle-session-service'
 
@@ -251,7 +257,34 @@ describe('battle final-turn frozen build authority', () => {
       capturedDamage: 23,
       profile: { kind: 'attack-percentage', basisPoints: 2000, decayBasisPointsPerTick: 500 },
     }) as StatDrivenCombatEncounterState
-    const buildAuthority = { schemaVersion: 1, marker: 'frozen-authority' }
+    const eye = starlessEyeItems().find((item) => item.id === 'starless-eye-vaelthos')!
+    const buildAuthority = createBattleBuildAuthoritySnapshot('pve', [
+      {
+        combatantId: actor,
+        characterId: CHARACTER_ID,
+        snapshot: {
+          schemaVersion: 2,
+          buildVersion: 1,
+          primary: { disciplineId: 'vanguard', definitionVersion: 1, profileVersion: 1 },
+          secondary: null,
+          disciplineSkills: [],
+          extensions: {
+            resonance: null,
+            essence: essenceSnapshotReference(resolveEssenceForBuild('vanguard', null)!),
+            supernatural: null,
+            prestige: null,
+            equipmentSkills: [
+              {
+                schemaVersion: 2,
+                inventoryRevision: 1,
+                selectedSupport: { kind: 'basic', actionId: 'basic.recover' },
+                equipment: [{ position: 'eye', item: eye, ownedStackId: 'private-eye-stack' }],
+              },
+            ],
+          },
+        },
+      },
+    ])
     const buildBridge = { schemaVersion: 1, marker: 'frozen-bridge' }
     const state = {
       ...initial,
@@ -304,7 +337,12 @@ describe('battle final-turn frozen build authority', () => {
 
     expect(commits).toHaveLength(1)
     expect(commits[0]?.nextSnapshot).toMatchObject({ buildAuthority, buildBridge })
-    expect(result.snapshot).toMatchObject({ buildAuthority, buildBridge })
+    expect(result.snapshot).toMatchObject({
+      buildBridge,
+      buildAuthority: { combatants: [{ combatantId: actor }] },
+      starlessCommands: [{ combatantId: actor, command: { name: 'Time Debt', eye: 'vaelthos' } }],
+    })
+    expect(JSON.stringify(result.snapshot)).not.toContain('private-eye-stack')
     expect(result.snapshot.statusState.find((row) => row.combatantId === actor)!.statuses).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ statusId: 'burn', remainingOwnerTurnEnds: 2 }),

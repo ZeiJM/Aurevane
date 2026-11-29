@@ -185,6 +185,9 @@
 .equipmentCell[data-equipment-position='consumable-2'] {
   grid-area: 4 / 3;
 }
+.equipmentCell[data-equipment-position='eye'] {
+  grid-area: 5 / 2;
+}
 .equipmentCell {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;

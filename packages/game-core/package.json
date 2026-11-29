@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./content/starless-crown": "./src/content/starless-crown.ts",
+    "./combat/starless-crown": "./src/combat/starless-crown.ts",
     "./combat/combat-item-consumption": "./src/combat/combat-item-consumption.ts",
     "./character/attribute-allocation": "./src/character/attribute-allocation.ts",
     "./character/creation": "./src/character/creation.ts",

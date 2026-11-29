@@ -442,7 +442,7 @@ export function CharacterItems({
                         )}
                       </optgroup>
                       <optgroup label="Type">
-                        {['armor', 'hand-armor', 'weapon'].map((c) => (
+                        {['armor', 'hand-armor', 'weapon', 'eye'].map((c) => (
                           <option key={c} value={c}>
                             {itemClassLabel(c)}
                           </option>

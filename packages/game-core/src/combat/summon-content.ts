@@ -1,3 +1,4 @@
+import { validateCombatAccuracyDefinition } from './combat-skill-accuracy'
 import { validateCombatReversalPayload } from './combat-reversal'
 import { validateCombatCircleRadius } from './combat-targeting-shapes'
 import { CHARACTER_ATTRIBUTE_IDS, type CharacterAttributes } from '../character/creation'
@@ -5,7 +6,12 @@ import { calculateDerivedStats, DERIVED_STAT_RULESET_V5 } from '../character/der
 import { abilityPresentationTextIssues, type AbilityPresentationText } from './battle-narration'
 import { finalizedContentMediaIssues, type FinalizedContentMediaSlots } from './content-media'
 import { battleFlavorTemplateIssues } from './battle-narration'
-import type { CombatEffectDefinition, CombatTargetSpec, CombatUseRequirement } from './actions'
+import type {
+  CombatActionDefinition,
+  CombatEffectDefinition,
+  CombatTargetSpec,
+  CombatUseRequirement,
+} from './actions'
 import {
   validateCombatGroundAreaDefinition,
   type CombatGroundAreaDefinition,
@@ -50,6 +56,8 @@ export interface SummonAbilityDefinition {
   readonly target: CombatTargetSpec
   readonly requirements: readonly CombatUseRequirement[]
   readonly effects: readonly CombatEffectDefinition[]
+  readonly accuracyRule?: CombatActionDefinition['accuracyRule']
+  readonly effectTimingModes?: CombatActionDefinition['effectTimingModes']
   /** Optional captured field configuration; absent historical abilities retain their delivery. */
   readonly groundArea?: CombatGroundAreaDefinition
   readonly ai: {
@@ -175,6 +183,7 @@ function nonNegativeSafeInteger(value: number): boolean {
 function validAbility(ability: SummonAbilityDefinition): boolean {
   try {
     validateCombatGroundAreaDefinition(ability)
+    validateCombatAccuracyDefinition(ability)
   } catch {
     return false
   }
@@ -219,6 +228,12 @@ function validAbility(ability: SummonAbilityDefinition): boolean {
     ability.tags.length > 0 &&
     ability.tags.every((tag) => tag.trim().length > 0) &&
     ability.effects.length > 0 &&
+    (ability.effectTimingModes === undefined ||
+      (Array.isArray(ability.effectTimingModes) &&
+        ability.effectTimingModes.length === ability.effects.length &&
+        ability.effectTimingModes.every(
+          (mode) => mode === 'instant' || mode === 'next-round' || mode === 'delayed',
+        ))) &&
     Number.isFinite(ability.ai.baseUtility) &&
     ability.ai.purposeTags.every((tag) => tag.trim().length > 0)
   )
@@ -267,7 +282,7 @@ export function validateSummonProfileDefinition(
 
   if (
     profile.abilities.length < 1 ||
-    profile.abilities.length > 2 ||
+    profile.abilities.length > (profile.id === 'starless-phantom' ? 128 : 2) ||
     profile.abilities.some(
       (ability) => !validAbility(ability) || finalizedContentMediaIssues(ability.media).length > 0,
     )

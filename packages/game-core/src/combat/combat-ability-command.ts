@@ -1,3 +1,4 @@
+import { captureStarlessEcho, starlessCooldown } from './starless-crown-state'
 import type { DamageUpScope } from './combat-damage-up'
 import { combatItemStock, consumeCombatItemStock } from './combat-item-consumption'
 import { combatSealBlocksSkill } from './combat-seal'
@@ -889,7 +890,8 @@ export function commitCombatAbilityCommand(
             )
               cooldowns.set(participant.cooldown.key, participant)
           for (const participant of cooldowns.values()) {
-            const transition = applySkillCooldown(next, participant.cooldown!, {
+            const cooldown = starlessCooldown(paid, unit.id, participant.cooldown!)
+            const transition = applySkillCooldown(next, cooldown, {
               actionId: participant.abilityId,
               definitionVersion: participant.contentVersion,
             })
@@ -1377,6 +1379,24 @@ export function commitCombatAbilityCommand(
       ...terminal.events,
       ...cleaned.events,
     ],
+  }
+  if (
+    input.state.starlessCrownPolicyVersion === 1 &&
+    input.root.kind === 'canonical' &&
+    input.root.source.sourceKind === 'discipline-skill' &&
+    rootParticipant.behavior?.activation === 'manual' &&
+    !prepared.movement &&
+    !prepared.summon &&
+    !rootParticipant.behavior.effects.some((effect) => effect.timing === 'controlled') &&
+    !combatSourceCommandVisibility(input.state, input.actorId) &&
+    !transition.events.some((event) => event.event === 'combat_action_interrupted')
+  ) {
+    transition.state = captureStarlessEcho(
+      transition.state,
+      input.actorId,
+      prepared.action,
+      prepared.costs,
+    )
   }
   return protectCovertEstablishingAction(input.state, transition, input.actorId, prepared.action.id)
 }

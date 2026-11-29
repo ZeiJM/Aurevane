@@ -1,5 +1,5 @@
 import { seedStarterItemSources } from '../character/starter-item-sources'
-import { starterItemDefinitions } from '@aurevane/game-core/content/starter-items'
+import { builtInRuntimeItemDefinitions } from '@aurevane/game-core/content/starter-items'
 import { parseRuntimeItemDefinition } from '@aurevane/game-core/content/items'
 import {
   combatDamageForAuthoring,
@@ -387,7 +387,7 @@ export class RpcCombatContentAuthoringStore implements CombatContentAuthoringSto
   }
 
   async readRecord(contentKey: string): Promise<CompleteCombatContentRecord | null> {
-    if (starterItemDefinitions().some((item) => item.id === contentKey))
+    if (builtInRuntimeItemDefinitions().some((item) => item.id === contentKey))
       await seedStarterItemSources(this.#rpc)
     const { data, error } = await this.#rpc('read_combat_content_record_v1', {
       p_actor_user_id: this.#actorUserId,

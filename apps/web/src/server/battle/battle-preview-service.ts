@@ -3,6 +3,11 @@ import { combatReversalKnowledgeState } from '@aurevane/game-core/combat/combat-
 import { combatReversalPayload } from '@aurevane/game-core/combat/combat-reversal'
 import { combatEvaluatedActionRecipientIds } from '@aurevane/game-core/combat/combat-effect-recipients'
 import 'server-only'
+import {
+  quoteStarlessCommand,
+  STARLESS_AP_COMMAND,
+} from '@aurevane/game-core/combat/starless-crown'
+import { battleStarlessEye } from './battle-starless-crown'
 import type {
   CombatEffectProjection,
   CombatResolutionEvent,
@@ -279,6 +284,43 @@ async function previewIntent(
         buildAuthority?: BattleBuildAuthoritySnapshot
       }
     ).buildAuthority
+    if (intent.actionId === STARLESS_AP_COMMAND) {
+      if (
+        state.starlessCrownPolicyVersion !== 1 ||
+        !actorId ||
+        intent.behaviorId !== undefined ||
+        intent.movementPath !== undefined ||
+        intent.manualModifiers !== undefined
+      )
+        throw new AurevaneError('INVALID_REQUEST', 'This battle does not support that command.')
+      const quote = quoteStarlessCommand(
+        state,
+        battleStarlessEye({ ...state, buildAuthority: authority }, actorId),
+        intent.target,
+      )
+      return {
+        kind: 'action',
+        legal: !quote.error,
+        actionId: intent.actionId,
+        actorId,
+        primaryCombatantId: quote.target?.id ?? null,
+        affectedTiles: quote.tile ? [quote.tile.position] : [],
+        affectedCombatantIds: quote.combatants,
+        projectedEffects: [],
+        projectedStatuses: [],
+        actionEconomyCost: quote.command.cost,
+        actionEconomyBefore: quote.before,
+        actionEconomyAfter: quote.error ? quote.before : quote.before - quote.command.cost,
+        mpCost: quote.command.mpCost ?? 0,
+        hpCost: quote.command.hpCost ?? 0,
+        hitChanceBasisPoints: null,
+        defenseKind: null,
+        defenseRating: null,
+        mitigatedBaseDamage: null,
+        issues: quote.error ? [issue('starless-command-unavailable', quote.error)] : [],
+        spendsAction: false,
+      }
+    }
     const build = actorId ? battleBuildAuthorityForCombatant(authority, actorId) : null
     const capturedSource = actorId
       ? capturedBattleActionSource(state, authority, actorId, intent.actionId, intent.behaviorId)

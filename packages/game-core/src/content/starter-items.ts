@@ -1,3 +1,4 @@
+import { starlessEyeItems } from './starless-crown'
 import type { AbilityBehavior, AbilityEffect, AbilityTargeting } from '../combat/combat-definition'
 import type { CombatTagPayload } from '../combat/combat-tag-registry'
 import type { CombatBonusStat } from '../combat/combat-stat-bonus-definition'
@@ -124,7 +125,10 @@ function item(
     enabled: true,
     media: { artworkId: `item.${key}.art.v1` },
     inventoryCategory:
-      itemClass === 'armor' || itemClass === 'hand-armor' || itemClass === 'weapon'
+      itemClass === 'armor' ||
+      itemClass === 'hand-armor' ||
+      itemClass === 'weapon' ||
+      itemClass === 'eye'
         ? 'gear'
         : itemClass === 'battle-item'
           ? 'battle-items'
@@ -739,6 +743,10 @@ export function starterItemDefinitions(): readonly RuntimeItemDefinition[] {
         }
       : {}),
   }))
+}
+
+export function builtInRuntimeItemDefinitions(): readonly RuntimeItemDefinition[] {
+  return [...starterItemDefinitions(), ...starlessEyeItems()]
 }
 
 export const starterItemGrant = {

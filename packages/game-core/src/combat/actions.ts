@@ -1,3 +1,4 @@
+import { starlessSkillTiming } from './starless-crown-state'
 import { effectiveCombatStatProfile } from './combat-stat-bonuses'
 import { prepareCombatRuinCommand } from './combat-ruin'
 import { normalizeCombatGroundContacts, combatGroundSourceAction } from './combat-ground-contact'
@@ -219,6 +220,7 @@ export function evaluateCombatAction(
     executionActorId,
   )
   ;({ state, action } = prepareCombatRuinCommand(state, action, content, true))
+  action = starlessSkillTiming(state, action, executionActorId)
   action = captureAttackTagDamage(state, action, content, false, executionActorId)
   action = normalizeCombatGroundContacts(state, action)
   validateCombatAccuracyDefinition(action)
@@ -343,6 +345,7 @@ export function executeCombatAction(
     executionActorId,
   )
   ;({ state, action } = prepareCombatRuinCommand(state, action, content, true))
+  action = starlessSkillTiming(state, action, executionActorId)
   action = captureAttackTagDamage(state, action, content, false, executionActorId)
   action = normalizeCombatGroundContacts(state, action)
   validateCombatAccuracyDefinition(action)

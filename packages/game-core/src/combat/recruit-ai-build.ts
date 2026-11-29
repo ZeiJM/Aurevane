@@ -16,7 +16,11 @@ import {
   cancelCombatControlledAbility,
   combatManualModifierAvailability,
 } from './combat-behavior-runtime'
-import { isControlledCombatAbility, combatControlledPrime } from './combat-controlled'
+import {
+  isControlledCombatAbility,
+  combatControlledPrime,
+  needsRecipientRewindCapture,
+} from './combat-controlled'
 import { applyAbilityTimingDefaults, type AbilityBehavior } from './combat-definition'
 import { combatEffectTimingMode } from './combat-effect-timing'
 import type { CapturedCombatAbilitySource } from './combat-behavior-capture'
@@ -68,6 +72,7 @@ import {
 
 interface BuildSkillCandidate {
   controlledOperation?: 'prime'
+  primeTarget?: CombatTargetSelection
   actionId: string
   definition?: MatureSkillDefinition
   behaviorId?: string
@@ -153,6 +158,7 @@ export function chooseBuildAwareRecruitAiDecision(input: {
                 kind: 'ability-prime',
                 actionId: selected.actionId,
                 behaviorId: selected.behaviorId!,
+                ...(selected.primeTarget ? { target: copyTarget(selected.primeTarget) } : {}),
                 ...(selected.manualModifiers?.length
                   ? { manualModifiers: selected.manualModifiers.map((row) => ({ ...row })) }
                   : {}),
@@ -708,22 +714,25 @@ function canonicalSkillCandidates(
       return bundles.flatMap((manualModifiers) => {
         if (rangedBudget && rangedBudget.remaining <= 0) return []
         let prepared = initial
-        let controlledOperation: 'prime' | undefined
-        if (
-          isControlledCombatAbility(behavior) &&
-          !combatControlledPrime(initial, source, behavior)
-        ) {
-          try {
-            const primed = primeCombatControlledAbility({
+        const controlledOperation =
+          isControlledCombatAbility(behavior) && !existingPrime ? ('prime' as const) : undefined
+        const primeTargetRequired = !!controlledOperation && needsRecipientRewindCapture(behavior)
+        const prime = (selection?: CombatTargetSelection) =>
+          reattachStatDrivenCombatBridge(
+            primeCombatControlledAbility({
               state: initial,
               actorId,
               sourceInstanceId: source.sourceInstanceId,
               behaviorId: behavior.id,
               manualModifiers,
+              selection,
               content: PV1F_COMBAT_CONTENT,
-            })
-            prepared = reattachStatDrivenCombatBridge(primed.state, initial.statBridge)
-            controlledOperation = 'prime'
+            }).state,
+            initial.statBridge,
+          )
+        if (controlledOperation && !primeTargetRequired) {
+          try {
+            prepared = prime()
           } catch {
             return []
           }
@@ -782,15 +791,16 @@ function canonicalSkillCandidates(
                 ).issues.length
               )
                 return []
+              const commandState = primeTargetRequired ? prime(target) : prepared
               const command = prepareCombatAbilityCommand({
-                state: prepared,
+                state: commandState,
                 actorId,
                 root: { kind: 'canonical', source, behaviorId: behavior.id },
                 selection: target,
                 movementPath,
                 manualModifiers,
                 content: PV1F_COMBAT_CONTENT,
-                context: combatAbilityCommandContext(prepared, source),
+                context: combatAbilityCommandContext(commandState, source),
               })
               if (!command.evaluation.legal) return []
               const utility =
@@ -812,6 +822,7 @@ function canonicalSkillCandidates(
               return [
                 {
                   controlledOperation,
+                  ...(primeTargetRequired ? { primeTarget: target } : {}),
                   manualModifiers,
                   actionId: canonicalSourceActionId(source),
                   behaviorId: behavior.id,

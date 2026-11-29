@@ -37,6 +37,7 @@ import {
 } from '@aurevane/game-core/combat/board'
 import { createBattleRngState } from '@aurevane/game-core/combat/battle-state'
 import { createStandardBattlefieldTiles } from '@aurevane/game-core/combat/standard-battlefield'
+import { executeStarlessCommand } from '@aurevane/game-core/combat/starless-crown'
 import { spawnCombatSummon } from '@aurevane/game-core/combat/combat-summons'
 import { normalizeCombatEffectState } from '@aurevane/game-core/combat/combat-effect-state'
 import type { RecruitAiDecision } from '@aurevane/game-core/combat/recruit-ai'
@@ -72,11 +73,12 @@ import {
 } from './battle-recruit-ai-service'
 import { battleSparringTeamCounts, buildBattleViewModel } from '@/components/battle/battle-runtime'
 import type { ArenaNpc } from '@aurevane/validation/combat/npc-design'
-import { createBattleSessionService } from './battle-session-service'
+import { createBattleSessionService, projectBattleSnapshot } from './battle-session-service'
 import { createBattleAbortService } from './battle-abort-service'
 import { buildBattlePrivacyJournalInput } from './battle-history-privacy'
 import { projectBattleStatusStateForViewer } from './battle-live-viewer-projection'
 import { deriveParticipantBattleViewerEntitlement } from './battle-viewer-entitlement'
+import { readSummonInspectMetadata } from '@/components/battle/battle-summon-inspect'
 import { BattleCombatantEffects } from '@/components/battle/battle-combatant-effects'
 
 const USER_ID = '11111111-1111-4111-8111-111111111111'
@@ -1011,6 +1013,140 @@ describe('P2.6 authoritative Recruit AI turn service', () => {
       (candidate) => candidate.combatantId === active.summonId,
     )
     expect(summon?.turnsCompleted).toBe(1)
+  })
+
+  it('runs a PvP Phantom with the owner’s pinned Skills and never advances a human turn', async () => {
+    const initial = await initialEncounter()
+    const ownerId = 'character:' + CHARACTER_ID
+    const enemy = initial.tactical.battle.combatants.find((row) => row.id !== ownerId)!
+    const strike = resolveMatureSkillVersion('vanguard.forceful-strike', 2)!
+    const ability: AbilityDefinition = {
+      schemaVersion: 1,
+      behaviors: [
+        {
+          id: 'strike',
+          activation: 'manual',
+          mode: 'action',
+          classification: 'attack',
+          attackFamily: 'physical',
+          costs: [{ resource: 'ap', amount: 40 }],
+          cooldown: null,
+          activationLimits: ['once-per-battle'],
+          requirements: null,
+          targeting: {
+            kind: 'unit',
+            teamPolicy: 'enemy',
+            friendlyFire: 'enemies-only',
+            shape: { kind: 'single' },
+            minimumRange: 1,
+            maximumRange: 4,
+            maximumSelections: 1,
+            maximumElevationDifference: null,
+            requiresLineOfSight: false,
+          },
+          accuracy: { kind: 'fixed', chanceBasisPoints: 10000 },
+          effects: [
+            {
+              id: 'hit',
+              timing: 'controlled',
+              payload: { type: 'damage', recipient: 'affected-units', target: 'enemy', amount: 20 },
+            },
+            {
+              id: 'rewind',
+              timing: 'controlled',
+              payload: {
+                type: 'return-to-turn-start',
+                recipient: 'affected-units',
+                target: 'enemy',
+                anchorMode: 'cast-position',
+              },
+            },
+          ],
+        },
+      ],
+    }
+    const source = capturedMatureSkillAbilitySource(initial, { ...strike, ability })!
+    const state = reattachStatDrivenCombatBridge(
+      reconcileCombatAbilitySources(
+        {
+          ...initial,
+          starlessCrownPolicyVersion: 1,
+          tactical: {
+            ...initial.tactical,
+            battle: { ...initial.tactical.battle, battleId: 'battle:pvp:phantom-test' },
+            tiles: initial.tactical.tiles.map((tile) =>
+              tile.position.y === 1 && tile.position.x < 3
+                ? {
+                    ...tile,
+                    elevation: 0,
+                    terrainId: initial.tactical.terrains.find(
+                      (terrain) => terrain.traversalCost === 1,
+                    )!.id,
+                  }
+                : tile,
+            ),
+            placements: initial.tactical.placements.map((row) => ({
+              ...row,
+              position: { x: row.combatantId === ownerId ? 0 : 2, y: 1 },
+            })),
+          },
+        },
+        [source],
+      ),
+      initial.statBridge,
+    )
+    const cast = executeStarlessCommand(state, 'ythara', {
+      kind: 'tile',
+      position: { x: 1, y: 1 },
+    })
+    const replicaId = cast.state.effectState!.summons![0]!.combatantId
+    const enemyTurn = advanceToRecruitTurn(cast.state)
+    expect(enemyTurn.tactical.battle.currentTurn?.combatantId).toBe(enemy.id)
+
+    const blocked = createStatefulRepository(enemyTurn)
+    const command = { userId: USER_ID, battleSessionId: SESSION_ID, expectedBattleVersion: 1 }
+    await expect(
+      createBattleRecruitAiService(blocked.repository).runTurn(command),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
+    expect(blocked.commitBattleIntent).not.toHaveBeenCalled()
+
+    let active = advanceToRecruitTurn(enemyTurn)
+    for (
+      let turn = 0;
+      turn < 2 && active.tactical.battle.currentTurn?.combatantId !== replicaId;
+      turn++
+    ) {
+      active = advanceToRecruitTurn(active)
+    }
+    expect(active.tactical.battle.currentTurn?.combatantId).toBe(replicaId)
+    const fixture = createStatefulRepository(structuredClone(active))
+    const result = await createBattleRecruitAiService(fixture.repository).runTurn(command)
+
+    const prepared = fixture.commits[0]!.nextSnapshot as StatDrivenCombatEncounterState
+    expect(prepared.abilityRuntime?.controlled?.primes[0]).toMatchObject({
+      ownerCombatantId: replicaId,
+      returnAnchors: { [enemy.id]: { x: 2, y: 1 } },
+    })
+    expect(fixture.commits[1]!.events).toContainEqual(
+      expect.objectContaining({ event: 'combat_action_used', actionId: strike.id }),
+    )
+    expect(
+      result.snapshot.effectState?.summons?.find((row) => row.combatantId === replicaId),
+    ).toMatchObject({ turnsCompleted: 1 })
+    expect(result.snapshot.tactical.battle.currentTurn?.combatantId).not.toBe(replicaId)
+    expect(readSummonInspectMetadata(result.snapshot, replicaId)).toMatchObject({
+      abilities: [],
+      inheritedSkillNames: ['Forceful Strike'],
+    })
+
+    const opponentView = projectBattleSnapshot(
+      fixture.currentState(),
+      deriveParticipantBattleViewerEntitlement(active.tactical.battle.combatants, [enemy.id]),
+    )
+    expect(readSummonInspectMetadata(opponentView, replicaId)).not.toHaveProperty(
+      'inheritedSkillNames',
+    )
+    expect(opponentView).not.toHaveProperty('phantomSkills')
   })
 
   it.each([1, 7, 24])(
