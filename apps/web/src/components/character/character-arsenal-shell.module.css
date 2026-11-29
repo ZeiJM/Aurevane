@@ -662,6 +662,14 @@
 .techniqueReader .emptyTechniqueSlot > span {
   align-self: center;
 }
+@media (min-width: 761px) {
+  .techniqueSummary .supportSummary {
+    row-gap: 0.25rem;
+  }
+  .techniqueSummary .supportSummary > header {
+    margin-bottom: calc(0.4rem + 1px);
+  }
+}
 .techniqueReader .techniqueReport {
   margin-block-start: 0.48rem;
   min-width: 0;
