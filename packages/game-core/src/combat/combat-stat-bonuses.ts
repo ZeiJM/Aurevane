@@ -1,3 +1,4 @@
+import { hasStarlessStatSplit } from './starless-crown-state'
 import type { CombatEncounterState } from './actions-legacy'
 import type { StatDrivenCombatProfile } from './stat-driven-combat'
 import { combatAbilitySubject } from './combat-behavior-runtime'
@@ -66,6 +67,21 @@ export function effectiveCombatStatProfile(
       throw new RangeError('Effective stat exceeds safe integer range.')
     effective[field] = field === 'evasion' ? Math.min(10000, value) : value
   }
+  if (hasStarlessStatSplit(state, combatantId)) {
+    for (const key of [
+      'accuracy',
+      'evasion',
+      'armor',
+      'ward',
+      'jump',
+      'physicalPower',
+      'mysticPower',
+      'criticalChance',
+      'statusResistance',
+    ] as const) {
+      if (effective[key] !== undefined) effective[key] = Math.floor(effective[key]! / 2)
+    }
+  }
   return effective
 }
 
@@ -82,9 +98,11 @@ export function captureCombatTurnMovementBonus<T extends CombatEncounterState>(s
       behavior.effects.some((effect) => effect.payload.type === 'stat-bonus'),
     ),
   )
-  if (!bonus && !hasStatSource) return state
   const actor = battle.combatants.find((row) => row.id === turn.combatantId)!
-  const maximum = actor.baseMovementBudget + bonus
+  const split = hasStarlessStatSplit(state, actor.id)
+  if (!bonus && !hasStatSource && !split) return state
+  const fullMovement = actor.baseMovementBudget + bonus
+  const maximum = split ? Math.floor(fullMovement / 2) : fullMovement
   if (!Number.isSafeInteger(maximum))
     throw new RangeError('Movement allowance exceeds safe integer range.')
   return {
@@ -96,6 +114,7 @@ export function captureCombatTurnMovementBonus<T extends CombatEncounterState>(s
         currentTurn: {
           ...turn,
           movementBonusAtTurnStart: bonus,
+          ...(split ? { movementPenaltyAtTurnStart: fullMovement - maximum } : {}),
           movementMaximum: maximum,
           movementRemaining: maximum - turn.movementSpent,
         },

@@ -162,7 +162,7 @@
   }
   .samples {
     min-height: 0;
-    grid-template-rows: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
     gap: 0.15rem;
   }
   .sample {
@@ -238,7 +238,7 @@
 }
 .inline[data-terrain-preview-picker] .samples {
   height: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 0.3rem;
 }

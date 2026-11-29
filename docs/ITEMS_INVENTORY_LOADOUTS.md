@@ -14,6 +14,8 @@ November 3 Quality Point Items — **LIVE for Owner testing**: 47 genuine illust
 
 # AUREVANE — Items, Effect Catalog, Inventory & Loadout System
 
+The [Starless Crown candidate](superpowers/specs/2026-11-28-starless-crown.md) adds a dedicated Eye position and eight illustrated Gear items. The captured Eye supplies the battle command in the Inspect slot.
+
 **Status:** Authoritative item/inventory/loadout specification subordinate to `docs/GAME_MASTER_PLAN.md` and `docs/GAME_MASTER_PLAN_BUILD_SYSTEM_ADDENDUM.md`, complementary to `docs/COMBAT.md`, `docs/PRODUCT_EXPERIENCE_CONTENT_SYSTEM.md`, `docs/MASTER_PANEL.md`, `docs/PLAYER_MANUAL.md`, and `docs/MONETIZATION.md`.
 
 **Initial direction approved:** 2026-08-15.  

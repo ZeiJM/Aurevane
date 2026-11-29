@@ -1,3 +1,4 @@
+import { starlessCooldown } from './starless-crown-state'
 import { prepareSummonReversal } from './combat-reversal-summon'
 import {
   calculatePv1fBasicAttackDamage,
@@ -598,10 +599,14 @@ export function executePv1fAction(
   const cooldownEvents: readonly unknown[] =
     cooldownDefinition && !command
       ? (() => {
-          const started = applySkillCooldown(getCombatant(next, actorId), cooldownDefinition, {
-            actionId: action.id,
-            definitionVersion: action.version,
-          })
+          const started = applySkillCooldown(
+            getCombatant(next, actorId),
+            starlessCooldown(next, actorId, cooldownDefinition),
+            {
+              actionId: action.id,
+              definitionVersion: action.version,
+            },
+          )
           next = withCombatant(next, started.combatant)
           return started.events
         })()
@@ -699,6 +704,8 @@ function summonAbilityDefinition(
       ? { cooldown: { key: ability.id, ownerTurns: ability.cooldownOwnerTurns } }
       : {}),
     effects,
+    ...(ability.accuracyRule ? { accuracyRule: ability.accuracyRule } : {}),
+    ...(ability.effectTimingModes ? { effectTimingModes: ability.effectTimingModes } : {}),
     ...(ability.groundArea ? { groundArea: ability.groundArea } : {}),
   }
 }

@@ -4,6 +4,8 @@ The next **Ferry and Uncharted Lands** update connects the existing ferry to the
 
 ## Historical task and release checkpoints
 
+The Starless Crown is a separate combat and equipment candidate. See the [owner’s approved technique rules and current implementation boundary](docs/superpowers/specs/2026-11-28-starless-crown.md).
+
 The dated statuses below are historical; the verified current release above controls execution.
 
 **November17 World Map request completion — source Pieces1–5, one combined update:** `agent/world-map-request-completion` now contains controls/Travel Points, Uncharted exploration-fog removal, dry fire/ice town surfaces and public built-up outskirts with9–14-district visible extents. Preserve nine-district safe cores, collision/routes/progress and v4 teleport geometry. 1340 World/auth/adjacent tests and optimized Next16.4.5 build pass. Native major-art, naturalness/coast/runtime and final combined gates remain open; see `docs/verification/2026-11-16-world-map-request-completion.md`. Resume at the checked-in lease boundary. Keep the one hourly continuation enabled, older watchers paused and Git deployments disabled. No partial release or PR1040 migration/cron replay.

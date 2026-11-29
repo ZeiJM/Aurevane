@@ -3,6 +3,7 @@ import type { CombatActionDefinition } from '@aurevane/game-core/combat/actions'
 import type { PreparedCombatAbilityCommand } from '@aurevane/game-core/combat/combat-ability-command'
 import type { StatDrivenCombatEncounterState } from '@aurevane/game-core/combat/stat-driven-combat'
 import { pv1fCooldownForAction } from '@aurevane/game-core/combat/pv1f-action-economy'
+import { starlessCooldown } from '@aurevane/game-core/combat/starless-crown'
 import { readSkillCooldown } from '@aurevane/game-core/combat/skill-cooldowns'
 
 export interface BattleCommandQuote {
@@ -52,7 +53,7 @@ export function projectBattleCommandQuote(
               actionId: action.id,
               contentVersion: action.version,
               role: 'root',
-              ownerTurns: cooldown.ownerTurns,
+              ownerTurns: starlessCooldown(state, actorId, cooldown).ownerTurns,
               ticksRemaining: readSkillCooldown(actor, cooldown).ticksRemaining,
             },
           ]
@@ -65,7 +66,7 @@ export function projectBattleCommandQuote(
   >()
   input.quote.participants.forEach((participant, index) => {
     if (!participant.cooldown) return
-    const { key, ownerTurns } = participant.cooldown
+    const { key, ownerTurns } = starlessCooldown(state, actorId, participant.cooldown)
     const clock = clocks.get(key) ?? { ownerTurns: 0 }
     clock.ownerTurns = Math.max(clock.ownerTurns, ownerTurns)
     const source = state.capturedAbilitySources?.find(

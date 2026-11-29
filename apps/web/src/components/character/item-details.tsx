@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { STARLESS_CROWN_LORE } from '@aurevane/game-core/content/starless-crown'
 import { itemEquipRequirementSummaries } from '@aurevane/game-core/character/item-equip-requirements'
 import type { ItemPresentation } from '@/lib/items/item-presentation'
 import { itemClassLabel, itemCategoryLabel } from '@/lib/items/item-class-label'
@@ -35,6 +36,12 @@ export function ItemDetails({
       <div>
         {showName ? <h3>{item.name}</h3> : null}
         {description ? <p>{description}</p> : null}
+        {item.itemClass === 'eye' ? (
+          <details>
+            <summary>The Starless Crown</summary>
+            <p>{STARLESS_CROWN_LORE}</p>
+          </details>
+        ) : null}
         <dl className={styles.facts}>
           <div>
             <dt>Tier</dt>
@@ -61,7 +68,7 @@ export function ItemDetails({
           <div>
             <dt>Type</dt>
             <dd>
-              {['armor', 'hand-armor', 'weapon', 'battle-item'].includes(item.itemClass)
+              {['armor', 'hand-armor', 'weapon', 'eye', 'battle-item'].includes(item.itemClass)
                 ? itemClassLabel(item.itemClass)
                 : 'N/A'}
             </dd>

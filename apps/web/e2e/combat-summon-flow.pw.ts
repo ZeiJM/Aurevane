@@ -319,7 +319,6 @@ test('current Invocation spawns Vesper immediately, joins initiative next round 
     )
       inspectCommands++
   })
-  await root.getByRole('button', { name: /^Inspect,/ }).click()
   await expect(summonTile).not.toHaveAttribute('data-desktop-inspect-combatant')
   await summonTile.click()
 
@@ -382,11 +381,6 @@ test('current Invocation spawns Vesper immediately, joins initiative next round 
   await expect(inspect).toContainText(`Summoner: ${characterName}`)
   await expect(inspect).toContainText(`${remainingTurns}/4 turns`)
   await expect(inspect).toContainText('Moon Bolt')
-  await page.keyboard.press('4')
-  await expect(root.getByRole('button', { name: /^Inspect,/ })).toHaveAttribute(
-    'data-active',
-    'true',
-  )
   await expect(inspect).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(inspect).toHaveCount(0)
@@ -417,7 +411,6 @@ test('current Invocation spawns Vesper immediately, joins initiative next round 
   )
 
   const reloadedRoot = page.locator('main[data-unified-battle="true"]')
-  await reloadedRoot.getByRole('button', { name: /^Inspect,/ }).click()
   await reloadedRoot
     .getByRole('button', {
       name: new RegExp(

@@ -1561,7 +1561,8 @@ async function verifyFinalFacing(page, viewport, mode) {
   const terrain = page.getByRole('button', { name: 'Terrain', exact: true })
   await terrain.click()
   const picker = page.locator('[data-terrain-preview-picker]')
-  assert.equal(await picker.getByRole('button').count(), 6)
+  assert.equal(await picker.getByRole('button').count(), 7)
+  assert.equal(await picker.getByRole('button', { name: 'Void Fracture', exact: true }).count(), 1)
   await picker.getByRole('button', { name: 'Neutral ground', exact: true }).click()
   assert.match(
     await page.locator('[data-battle-terrain-description]').innerText(),

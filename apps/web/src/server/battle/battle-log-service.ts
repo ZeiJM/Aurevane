@@ -1,5 +1,8 @@
 import { battleTagForStatus, type BattleTagWording } from '@/lib/battle/battle-tag-wording'
-import { combatInteractionDescription } from '../../lib/battle/combat-interaction-presentation'
+import {
+  combatInteractionDescription,
+  isBattleTerrainOverlayKind,
+} from '../../lib/battle/combat-interaction-presentation'
 import { battleDamageLabel } from '../../lib/battle/battle-damage-type'
 import { combatStatusDetails, PHASE4_STATUSES } from '@aurevane/game-core/combat/status-content'
 import { combatStatusPresentationTag } from '@aurevane/game-core/combat/gameplay-tags'
@@ -11,6 +14,7 @@ import {
 import { CURRENT_EFFECT_DURATION_MAXIMUM_TURNS } from '@aurevane/game-core/combat/combat-effect-duration'
 import type { CombatTerrainProjection } from '@aurevane/game-core/combat/terrain-overlays'
 import 'server-only'
+import { STARLESS_CROWN, type StarlessEyeId } from '@aurevane/game-core/content/starless-crown'
 
 import type {
   BattleEventCursor,
@@ -136,6 +140,11 @@ function actionLabel(value: unknown): string {
   if (actionId === 'basic.recover') return 'HP Recovery'
   if (actionId === 'basic.recover.mp') return 'MP Recovery'
   if (actionId === 'basic.pilfer') return 'Pilfer'
+  if (actionId === 'basic.inspect') return 'Inspect'
+  if (actionId?.startsWith('starless-crown.')) {
+    const eye = actionId.slice('starless-crown.'.length)
+    if (Object.hasOwn(STARLESS_CROWN, eye)) return STARLESS_CROWN[eye as StarlessEyeId].technique
+  }
   if (actionId === 'basic.fleetstep') return 'Fleetstep'
   if (actionId === 'basic.invocation') return 'Invocation'
   if (!actionId) return 'Action'
@@ -360,12 +369,12 @@ function sanitizePersistedEvent(record: BattleEventRecord): BattleLogEntry | nul
       headline: eventType.includes('displace') ? displacementLabel : 'Terrain',
       tone: eventType === 'displacement_failed' ? 'warning' : 'neutral',
       facts: fact(description, eventType === 'displacement_failed' ? 'warning' : 'neutral'),
-      ...(eventType === 'terrain_overlay_changed'
+      ...(eventType === 'terrain_overlay_changed' && isBattleTerrainOverlayKind(event.after)
         ? {
             terrainChange: {
               position: { ...(event.position as CombatTerrainProjection['position']) },
-              before: event.before === 'frozen' || event.before === 'steam' ? event.before : null,
-              after: event.after as 'frozen' | 'steam',
+              before: isBattleTerrainOverlayKind(event.before) ? event.before : null,
+              after: event.after,
               ...(event.frozenGroundPolicyVersion === 1
                 ? { frozenGroundPolicyVersion: 1 as const }
                 : {}),

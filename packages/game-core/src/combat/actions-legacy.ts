@@ -1,3 +1,12 @@
+import {
+  finishStarlessOwnerTurn,
+  hasStarlessStatSplit,
+  removeStarlessStatus,
+  starlessBoundPartner,
+  starlessCooldown,
+  starlessStatus,
+  type StarlessCombatState,
+} from './starless-crown-state'
 import { combatSealBlocksNativeAction } from './combat-seal'
 import { effectiveCombatStatProfile, combatStatBonus } from './combat-stat-bonuses'
 import { validateSummonPotencyState } from './combat-summon-potency'
@@ -733,6 +742,8 @@ export interface PendingCombatEffect {
 }
 
 export interface CombatEncounterState {
+  starlessCrown?: StarlessCombatState
+  starlessCrownPolicyVersion?: 1
   itemConsumptionState?: CombatItemConsumptionState
   /** Private per-cast Endure damage ledger; never projected to clients. */
   endureState?: CombatEndureState
@@ -1269,10 +1280,13 @@ export function synchronizeCombatInitiative<T extends CombatEncounterState>(stat
         ?.statuses.filter(
           (status) => status.statusId === 'wet' && status.timingState !== 'pending',
         ) ?? []
-    const bonus = combatStatBonus(state, unit.id, 'initiative')
-    if (!wet.length) return bonus ? [{ combatantId: unit.id, amount: bonus }] : []
     const tempo =
       battle.roundInitiativeModifiers?.find((row) => row.combatantId === unit.id)?.amount ?? 0
+    const initiative = combatStatBonus(state, unit.id, 'initiative')
+    const bonus = hasStarlessStatSplit(state, unit.id)
+      ? initiative - Math.ceil((unit.initiative + tempo + initiative) / 2)
+      : initiative
+    if (!wet.length) return bonus ? [{ combatantId: unit.id, amount: bonus }] : []
     if (
       state.elementalDamagePolicyVersion !== 2 &&
       !wet
@@ -1805,6 +1819,7 @@ export function applyCurrentBurnBacklash(
   actorId: string,
   burnCount = currentBurnBacklashApplicationCount(state, actorId),
   percentageBasis?: { hostileDamage: number; basisPoints: number },
+  content?: CombatContentCatalog,
 ): CombatResolutionTransition {
   assertNonNegativeSafeInteger(burnCount, 'Burn backlash application count')
   const actor = getCombatant(state.tactical.battle, actorId)
@@ -1850,16 +1865,17 @@ export function applyCurrentBurnBacklash(
       ? { damageTrigger: 'burn-backlash' as const }
       : {}),
   }
-  if (hpAfter === 0) {
-    const defeated = defeatCurrentCombatant(battleForEffectStacking(state), actorId)
-    return {
-      state: withBattle(state, defeated.state),
-      events: [...barrier.events, damageEvent, ...defeated.events],
-    }
-  }
+  const defeated =
+    hpAfter === 0 ? defeatCurrentCombatant(battleForEffectStacking(state), actorId) : null
+  const after = defeated
+    ? withBattle(state, defeated.state)
+    : withUpdatedCombatant(state, actorId, { ...actor, hp: hpAfter })
+  const shared = content
+    ? settleIndirectSoulBindingDamage(after, barrier, actorId, backlashActionId, content)
+    : { state: after, events: [] }
   return {
-    state: withUpdatedCombatant(state, actorId, { ...actor, hp: hpAfter }),
-    events: [...barrier.events, damageEvent],
+    state: shared.state,
+    events: [...barrier.events, damageEvent, ...(defeated?.events ?? []), ...shared.events],
   }
 }
 
@@ -2033,7 +2049,7 @@ export function executeCombatAction(
   if (action.cooldown) {
     const cooldown = applySkillCooldown(
       getCombatant(nextState.tactical.battle, actorId),
-      action.cooldown,
+      starlessCooldown(nextState, actorId, action.cooldown),
       { actionId: action.id, definitionVersion: action.version },
     )
     nextState = withUpdatedCombatant(nextState, actorId, cooldown.combatant)
@@ -2046,6 +2062,7 @@ export function executeCombatAction(
     actorId,
     action,
     applied.events,
+    content,
     nativeHooks,
   )
   nextState = backlash.state
@@ -2078,6 +2095,7 @@ function resolveCommittedCombatActionBacklash(
   actorId: string,
   action: CombatActionDefinition,
   receipts: readonly CombatResolutionEvent[],
+  content: CombatContentCatalog,
   nativeHooks?: CombatNativeExecutionHooks,
 ): CombatResolutionTransition {
   let nextState = state
@@ -2105,6 +2123,7 @@ function resolveCommittedCombatActionBacklash(
             currentBurnInstance(before, actorId)?.backlashBasisPoints ??
             DEFAULT_BURN_BACKLASH_BASIS_POINTS,
         },
+        content,
       ),
       { actionId: action.id, triggeringCombatantId: actorId, affectedCombatantIds: [actorId] },
     )
@@ -2153,6 +2172,7 @@ export function executeCommittedCombatActorEffects(
     actorId,
     action,
     applied.events,
+    content,
     nativeHooks,
   )
   const reacted = resolveCommittedReactions(
@@ -2942,7 +2962,9 @@ export function endCombatTurn(
   const outgoing = getCombatant(state.tactical.battle, outgoingId)
   let outgoingBarrier =
     state.modularSkillPolicyVersion === 1 ? currentBarrierAmount(state, outgoingId) : 0
+  const linked = starlessBoundPartner(state, outgoingId) !== null
   const hpAfterTickDamage = (hp: number, damage: number) => {
+    if (linked) damage -= Math.floor(damage / 2)
     const absorbed = Math.min(outgoingBarrier, damage)
     outgoingBarrier -= absorbed
     return Math.max(0, hp - (damage - absorbed))
@@ -2960,15 +2982,20 @@ export function endCombatTurn(
     },
     outgoing.hp,
   )
-  const outgoingHpAfterTicks = hpAfterTickDamage(
-    legacyOutgoingHpAfterTicks,
-    currentPoisonEndTurnDamage(state, outgoingId) +
-      advanceCurrentBleedEndTurn(state, outgoingId).stacks.reduce(
-        (sum, row) => sum + currentBleedTickDamage(row),
-        0,
-      ) +
-      advanceCurrentBurnEndTurn(state, outgoingId).damage,
-  )
+  const bleedEndTurn = advanceCurrentBleedEndTurn(state, outgoingId)
+  const burnEndTurn = advanceCurrentBurnEndTurn(state, outgoingId)
+  const outgoingHpAfterTicks = linked
+    ? [
+        ...currentPoisonEndTurnInstances(state, outgoingId).map(currentPoisonTickDamage),
+        ...bleedEndTurn.stacks.map(currentBleedTickDamage),
+        ...burnEndTurn.ticks.map((tick) => tick.damage),
+      ].reduce(hpAfterTickDamage, legacyOutgoingHpAfterTicks)
+    : hpAfterTickDamage(
+        legacyOutgoingHpAfterTicks,
+        currentPoisonEndTurnDamage(state, outgoingId) +
+          bleedEndTurn.stacks.reduce((sum, row) => sum + currentBleedTickDamage(row), 0) +
+          burnEndTurn.damage,
+      )
   let ended = endTurn(
     battleForEffectStacking(state),
     [],
@@ -3003,7 +3030,7 @@ export function endCombatTurn(
   events.push(...reversalExpiry.events)
   const roundBeforeOwnerExpiry = nextState.tactical.battle.round
   const ownerExpiry = expireOwnerTurnEndStatuses(nextState, outgoingId, content, nativeHooks)
-  nextState = ownerExpiry.state
+  nextState = finishStarlessOwnerTurn(ownerExpiry.state, outgoingId, state.tactical.battle.round)
   events.push(...ownerExpiry.events)
   const expirySettledNewRound = nextState.tactical.battle.round !== roundBeforeOwnerExpiry
   const barriers = advanceBarrierLifetimes(nextState, {
@@ -3337,6 +3364,7 @@ export function validateCombatEncounterState(
         !state.pendingEffects.every(
           (row) =>
             row.percentageDotCommandId !== undefined ||
+            (state.starlessCrownPolicyVersion === 1 && row.timingMode === 'delayed') ||
             (row.timingMode !== undefined &&
               row.effectOrigin?.sourceInstanceId &&
               row.effectOrigin.behaviorId &&
@@ -6365,6 +6393,20 @@ function applyEffect(
   percentageDamage?: CapturedPercentageDotDamage,
   options: CombatEffectResolutionOptions = {},
 ): CombatResolutionTransition {
+  if (
+    ['apply-status', 'poison', 'burn', 'bleed'].includes(effect.type) &&
+    starlessStatus(state, recipientId, 'karmic-reversal') &&
+    getCombatant(state.tactical.battle, actorId).hp > 0 &&
+    getCombatant(state.tactical.battle, actorId).teamId !==
+      getCombatant(state.tactical.battle, recipientId).teamId &&
+    (effect.type !== 'apply-status' ||
+      content.statuses.some(
+        (status) => status.id === effect.statusId && status.polarity === 'negative',
+      ))
+  ) {
+    state = removeStarlessStatus(state, recipientId, 'karmic-reversal')
+    ;[actorId, recipientId] = [recipientId, actorId]
+  }
   const { nativeMutationCaptured, ...native } = applyEffectNative(
     state,
     actorId,
@@ -6638,7 +6680,9 @@ function applyEffectNative(
       options.summonDamageCommandId,
     )
     state = capped.state
-    const amount = Number(capped.amount)
+    const partner = starlessBoundPartner(state, recipientId)
+    const shared = partner ? Math.floor(Number(capped.amount) / 2) : 0
+    const amount = Number(capped.amount) - shared
     if (state.elementalDamagePolicyVersion === undefined && stormBonus && amount > 0)
       stormRecipients.add(recipientId)
     const hooks = options.preview ? undefined : options.nativeHooks
@@ -6787,8 +6831,20 @@ function applyEffectNative(
             facts,
           )
         : { state: updated, events: [] }
+    const sharing =
+      partner && shared > 0 && removed.state.tactical.battle.lifecycle === 'active'
+        ? applySoulBindingDamage(
+            removed.state,
+            actorId,
+            partner.id,
+            actionId,
+            shared,
+            content,
+            hooks,
+          )
+        : { state: removed.state, events: [] }
     return {
-      state: removed.state,
+      state: sharing.state,
       events: [
         ...(forcedGroundCritical
           ? [
@@ -6809,6 +6865,7 @@ function applyEffectNative(
         damageReceipt,
         ...removed.events,
         ...(defeatedCurrent?.events ?? []),
+        ...sharing.events,
       ],
       nativeMutationCaptured: true,
     }
@@ -6984,6 +7041,77 @@ function applyEffectNative(
       },
     ],
   }
+}
+
+export function settleIndirectSoulBindingDamage(
+  state: CombatEncounterState,
+  barrier: ReturnType<typeof absorbIndirectDamageWithBarrier> | null,
+  actorId: string,
+  actionId: string,
+  content: CombatContentCatalog,
+  hooks?: CombatNativeExecutionHooks,
+): CombatResolutionTransition {
+  const share = barrier?.sharedDamage
+  return share
+    ? applySoulBindingDamage(state, actorId, share.targetId, actionId, share.amount, content, hooks)
+    : { state, events: [] }
+}
+
+function applySoulBindingDamage(
+  state: CombatEncounterState,
+  actorId: string,
+  targetId: string,
+  actionId: string,
+  amount: number,
+  content: CombatContentCatalog,
+  hooks?: CombatNativeExecutionHooks,
+): CombatResolutionTransition {
+  const target = getCombatant(state.tactical.battle, targetId)
+  if (target.hp <= 0) return { state, events: [] }
+  const barrier = absorbDirectDamageWithBarrier(state, targetId, amount)
+  const hpAfter = Math.max(0, target.hp - barrier.remainingDamage)
+  const damage = {
+    event: 'damage_applied' as const,
+    actionId,
+    sourceCombatantId: actorId,
+    targetCombatantId: targetId,
+    amount: target.hp - hpAfter,
+    hpBefore: target.hp,
+    hpAfter,
+  }
+  const events: CombatResolutionEvent[] =
+    barrier.absorbed > 0
+      ? [
+          {
+            event: 'barrier_absorbed',
+            actionId,
+            sourceCombatantId: actorId,
+            targetCombatantId: targetId,
+            amount: barrier.absorbed,
+            before: barrier.before,
+            after: barrier.after,
+          },
+          damage,
+        ]
+      : [damage]
+  if (hpAfter === 0 && state.tactical.battle.currentTurn?.combatantId === targetId) {
+    const defeated = defeatCombatActionActor(barrier.state, targetId, content, hooks, damage)
+    return { state: defeated.state, events: [...events, ...defeated.events] }
+  }
+  return observeCombatNativeMutation(
+    hooks,
+    state,
+    {
+      state: withUpdatedCombatant(barrier.state, targetId, { ...target, hp: hpAfter }),
+      events,
+    },
+    {
+      actionId,
+      triggeringCombatantId: actorId,
+      affectedCombatantIds: [targetId],
+      barrierAbsorbedDamage: barrier.absorbed,
+    },
+  )
 }
 
 /** The versioned tile-entry gate also runs at delayed activation against live placement. */
@@ -7667,6 +7795,16 @@ function resolveEndOfTurnStatuses(
           prepaid: true,
         },
       ).state
+      const shared = settleIndirectSoulBindingDamage(
+        nextState,
+        barrier,
+        status.sourceCombatantId,
+        `status.${status.statusId}`,
+        content,
+        nativeHooks,
+      )
+      nextState = shared.state
+      events.push(...shared.events)
     }
     if (definition.endOfTurn.type === 'damage' && target.hp > 0) {
       const revealed = removeGameplayTags(
@@ -7782,6 +7920,16 @@ function resolveCurrentEndOfTurnDots(
         prepaid: true,
       },
     ).state
+    const shared = settleIndirectSoulBindingDamage(
+      nextState,
+      barrier,
+      sourceCombatantId,
+      actionId,
+      content,
+      nativeHooks,
+    )
+    nextState = shared.state
+    events.push(...shared.events)
     if (hpAfter < target.hp) {
       const revealed = removeGameplayTags(
         nextState,
@@ -9466,6 +9614,16 @@ function resolvePoisonMovementStep(
           prepaid: true,
         },
       ).state
+      const shared = settleIndirectSoulBindingDamage(
+        nextState,
+        barrier,
+        poison.sourceCombatantId,
+        'status.poison.current.v1',
+        content,
+        nativeHooks,
+      )
+      nextState = shared.state
+      events.push(...shared.events)
       if (hpAfter < target.hp) {
         const revealed = removeGameplayTags(
           nextState,
@@ -9962,9 +10120,17 @@ function releaseExpiredCombatEndure(
         },
       ).state
       if (defeated) receipts.push(...defeated.events)
-      state = changed
-      receipts.push(...barrier.events, receipt)
-      counterReceipts.push(...barrier.events, receipt)
+      const shared = settleIndirectSoulBindingDamage(
+        changed,
+        barrier,
+        combatantId,
+        'status.endure.release',
+        content,
+        nativeHooks,
+      )
+      state = shared.state
+      receipts.push(...barrier.events, receipt, ...shared.events)
+      counterReceipts.push(...barrier.events, receipt, ...shared.events)
       if (receipt.amount > 0) {
         const revealed = removeGameplayTags(
           state,

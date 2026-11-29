@@ -1,3 +1,4 @@
+import { starlessBoundPartner } from './starless-crown-state'
 import { CURRENT_EFFECT_PERCENT_MAXIMUM } from './combat-effect-percentages'
 import { CURRENT_EFFECT_DURATION_MAXIMUM_TURNS } from './combat-effect-duration'
 import { capSummonDamage } from './combat-summon-potency'
@@ -75,6 +76,7 @@ export function absorbIndirectDamageWithBarrier(
 ): CombatBarrierAbsorptionResult & {
   /** Post-mitigation damage before the target's remaining HP limits actual loss. */
   damageBeforeHpLimit: bigint
+  sharedDamage?: { targetId: string; amount: number }
   events: readonly CombatResolutionEvent[]
 } {
   if (typeof requested === 'number' && (!Number.isSafeInteger(requested) || requested < 0))
@@ -91,8 +93,12 @@ export function absorbIndirectDamageWithBarrier(
           capContext?.commandId,
         )
   state = capped.state
-  const damage = BigInt(capped.amount)
-  if (damage < 0n) throw new RangeError('Damage must be non-negative.')
+  const total = BigInt(capped.amount)
+  if (total < 0n) throw new RangeError('Damage must be non-negative.')
+  const partner = starlessBoundPartner(state, targetCombatantId)
+  const share = partner ? total / 2n : 0n
+  const damage = total - share
+  const maximumShare = BigInt(Number.MAX_SAFE_INTEGER)
   const target = getCombatant(state, targetCombatantId)
   const before = currentBarrierAmount(state, targetCombatantId)
   const absorbed =
@@ -104,6 +110,14 @@ export function absorbIndirectDamageWithBarrier(
   return {
     ...result,
     damageBeforeHpLimit: remaining,
+    ...(partner && share > 0n
+      ? {
+          sharedDamage: {
+            targetId: partner.id,
+            amount: Number(share < maximumShare ? share : maximumShare),
+          },
+        }
+      : {}),
     remainingDamage: Number(remaining < BigInt(target.hp) ? remaining : BigInt(target.hp)),
     events:
       absorbed > 0

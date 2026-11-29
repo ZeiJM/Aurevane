@@ -179,7 +179,7 @@ export function BattleActionPreview({
   skill?: BattleSkillForecastPresentation | null
   participants?: readonly BattlePresentationParticipant[]
   targetTile?: { position: { x: number; y: number }; terrainId: string; elevation: number }
-  targetOverlay?: 'frozen' | 'steam' | null
+  targetOverlay?: 'frozen' | 'steam' | 'void' | null
   rangePreviews?: readonly ActionPreview[]
   rangePreviewsPending?: boolean
   rangePreviewActionId?: string | null

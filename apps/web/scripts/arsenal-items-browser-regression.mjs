@@ -406,7 +406,8 @@ try {
       JSON.stringify({ viewport, fit }),
     )
     const equipment = shellPage.getByRole('region', { name: 'Equipment', exact: true })
-    await expect(equipment.getByRole('button')).toHaveCount(8)
+    await expect(equipment.getByRole('button')).toHaveCount(9)
+    await expect(equipment.getByRole('button', { name: /^Starless Eye:/ })).toBeVisible()
     for (const category of ['Gear', 'Consumables']) {
       await shellPage.getByRole('button', { name: category, exact: true }).click()
       await expect(shellPage.locator(`[aria-label="${category} inventory slots"]`)).toBeVisible()
@@ -604,13 +605,12 @@ try {
       JSON.stringify({ viewport, imageGeometry, referenceSize }),
     )
     if (viewport.width >= 981) {
-      await shellPage.getByRole('button', { name: /^Consumable 2:/ }).scrollIntoViewIfNeeded()
-      const lastEquipment = await shellPage
-        .getByRole('button', { name: /^Consumable 2:/ })
-        .boundingBox()
-      assert.ok(
-        lastEquipment.y >= 0 && lastEquipment.y + lastEquipment.height <= viewport.height + 1,
-      )
+      for (const position of ['Consumable 2', 'Starless Eye']) {
+        const slot = equipment.getByRole('button', { name: new RegExp('^' + position + ':') })
+        await slot.scrollIntoViewIfNeeded()
+        const bounds = await slot.boundingBox()
+        assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= viewport.height + 1)
+      }
       await equipment.evaluate((panel) => {
         panel.scrollTop = 0
       })
@@ -706,7 +706,7 @@ try {
     )
     await template.evaluate((image) => image.decode())
     assert.ok(await template.evaluate((image) => image.naturalHeight > 0))
-    await expect(page.locator('[data-equipment-position]')).toHaveCount(8)
+    await expect(page.locator('[data-equipment-position]')).toHaveCount(9)
     await page.screenshot({ path: resolve(output, `arsenal-equipment-${presentation}.png`) })
     await page.close()
   }

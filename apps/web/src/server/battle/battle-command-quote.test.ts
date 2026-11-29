@@ -173,3 +173,24 @@ it('includes authoritative native HP payment in the command quote', () => {
     { resource: 'hp', amount: 2 },
   ])
 })
+
+it('quotes the Celestial Seal extension and records Technique Echo at half the full paid cost', () => {
+  const { state, input } = fixture()
+  const sealed = {
+    ...state,
+    starlessCrownPolicyVersion: 1 as const,
+    starlessCrown: {
+      effects: [{ combatantId: 'actor', status: 'celestial-seal' as const, remainingTurns: 4 }],
+    },
+  }
+  const command = { ...input, state: sealed }
+  const prepared = prepareCombatAbilityCommand(command)
+  const quote = projectBattleCommandQuote(sealed, 'actor', { quote: prepared })
+  expect(quote.commandCooldowns[0]?.ownerTurns).toBe(5)
+
+  const committed = commitCombatAbilityCommand(command)
+  expect(committed.events).toContainEqual(
+    expect.objectContaining({ event: 'skill_cooldown_started', ownerTurns: 5 }),
+  )
+  expect(committed.state.starlessCrown?.latest?.actor).toMatchObject({ ap: 2, mp: 3, hp: 2 })
+})

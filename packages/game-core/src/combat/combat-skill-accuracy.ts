@@ -1,4 +1,5 @@
 import { effectiveCombatStatProfile } from './combat-stat-bonuses'
+import { starlessStatus } from './starless-crown-state'
 import { hasConfiguredRevealed } from './combat-status-tuning'
 import { accuracyActionForRecipient } from './combat-effect-delivery-eligibility'
 import { combatEvaluatedEffectRecipientIds } from './combat-effect-recipients'
@@ -147,6 +148,9 @@ export function forecastCombatSkillAccuracyForTarget(
     throw new TypeError('Combat accuracy requires committed actor and target combatants.')
   }
   if (target.hp <= 0 || target.teamId === actor.teamId) return null
+
+  if (action.nativeBasicAttackCommand && starlessStatus(state, targetCombatantId, 'anticipation'))
+    return { targetCombatantId, hitChanceBasisPoints: 0 }
 
   if (hasConfiguredRevealed(state, targetCombatantId))
     return { targetCombatantId, hitChanceBasisPoints: 10000 }

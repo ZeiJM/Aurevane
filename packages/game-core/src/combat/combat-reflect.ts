@@ -8,7 +8,11 @@ import type {
   CombatResolutionEvent,
   CombatResolutionTransition,
 } from './actions'
-import { defeatCombatActionActor, removeGameplayTags } from './actions-legacy'
+import {
+  defeatCombatActionActor,
+  removeGameplayTags,
+  settleIndirectSoulBindingDamage,
+} from './actions-legacy'
 import { createTacticalBattleState } from './board'
 import { validateCombatStatusDefinition } from './combat-authoring-validation'
 import {
@@ -202,6 +206,16 @@ export function applyCommittedReflect(
           affectedCombatantIds: [attacker.id],
         },
       ).state
+    const shared = settleIndirectSoulBindingDamage(
+      nextState,
+      barrier,
+      defenderId,
+      REFLECT_ACTION_ID,
+      content,
+      nativeHooks,
+    )
+    nextState = shared.state
+    events.push(...shared.events)
     if (nativeHooks) triggerGuard = nativeHooks.getGuard()
     const revealed = observeCombatNativeMutation(
       nativeHooks,

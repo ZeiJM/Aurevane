@@ -18,6 +18,7 @@ export const EQUIPMENT_POSITIONS = [
   'off-hand',
   'consumable-1',
   'consumable-2',
+  'eye',
 ] as const
 export type EquipmentPosition = (typeof EQUIPMENT_POSITIONS)[number]
 export type EquipmentAssignments = Readonly<Partial<Record<EquipmentPosition, string>>>
@@ -27,6 +28,7 @@ export function equipmentPositionsForItem(
   item: Pick<Extract<ItemDefinition, { schemaVersion: 2 }>, 'itemClass' | 'equipment'>,
 ): readonly EquipmentPosition[] {
   if (!item.equipment) return []
+  if (item.itemClass === 'eye') return ['eye']
   if (item.itemClass === 'weapon') return ['main-hand']
   if (item.itemClass === 'hand-armor') return ['off-hand']
   if (item.itemClass === 'battle-item') return ['consumable-1', 'consumable-2']

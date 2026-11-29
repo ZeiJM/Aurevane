@@ -158,6 +158,7 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         ).toBeLessThanOrEqual(1)
       if (!mobile) {
         const equipment = page.getByRole('complementary', { name: 'Equipped Items' })
+        await expect(equipment.getByRole('link', { name: 'Starless Eye: Empty' })).toBeInViewport()
         await expect(
           equipment.getByRole('link', { name: 'Open Items', exact: true }),
         ).toBeInViewport({ ratio: 1 })

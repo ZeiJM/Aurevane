@@ -18,6 +18,7 @@ import styles from './combat-content-editor.module.css'
 const categories = {
   armor: 'gear',
   'hand-armor': 'gear',
+  eye: 'gear',
   weapon: 'gear',
   'battle-item': 'battle-items',
   material: 'materials',
@@ -195,6 +196,15 @@ export function RuntimeItemEditor({
   } catch (cause) {
     issue = cause instanceof Error ? cause.message : 'Complete the Item fields.'
   }
+  if (value.itemClass === 'eye') {
+    return (
+      <fieldset className={styles.typedGroup}>
+        <legend>Starless Eye</legend>
+        <p>{value.description}</p>
+        <p>Position: Starless Eye · {value.qualityPoints} QP</p>
+      </fieldset>
+    )
+  }
   return (
     <>
       <fieldset className={styles.typedGroup}>
@@ -254,7 +264,7 @@ export function RuntimeItemEditor({
             {value.itemClass === 'armor' || value.itemClass === 'hand-armor' ? (
               <AbilitySelect
                 label="Position"
-                value={value.equipment.slot}
+                value={value.equipment.slot === 'eye' ? 'head' : value.equipment.slot}
                 options={['head', 'body', 'pants', 'boots', 'hand'] as const}
                 optionLabels={{
                   head: 'Head',

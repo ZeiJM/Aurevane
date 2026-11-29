@@ -51,6 +51,19 @@ describe('pinned summon ability characteristics', () => {
     expect(JSON.stringify(abilities)).toBe(before)
   })
 
+  it('lists the Phantom’s projected Skills without exposing native ability readers', () => {
+    const markup = renderToStaticMarkup(
+      <SummonAbilityList
+        policies={policies}
+        abilities={[]}
+        inheritedSkillNames={['Forceful Strike', 'Invocation']}
+      />,
+    )
+    expect(markup).toContain('Forceful Strike')
+    expect(markup).toContain('Invocation')
+    expect(markup).not.toContain('data-summon-ability')
+  })
+
   it('keeps the full characteristic sets and explanations inside the reader', () => {
     const markup = renderToStaticMarkup(<Readers policies={policies} abilities={abilities} />)
     for (const label of [

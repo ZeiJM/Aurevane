@@ -1,3 +1,4 @@
+import { starlessStatus } from './starless-crown-state'
 import type {
   CombatEncounterState,
   CombatEffectProjection,
@@ -67,7 +68,12 @@ export function prepareCanonicalSummon(
           summon.input.ownerCombatantId === source.ownerCombatantId &&
           summon.input.sourceSkillId === 'basic.invocation',
       ))
-  const timing = effect.timing ?? combatEffectTimingMode(state.effectTimingPolicy, 'summon')
+  const authoredTiming = effect.timing ?? combatEffectTimingMode(state.effectTimingPolicy, 'summon')
+  const timing =
+    (authoredTiming === 'instant' || authoredTiming === 'next-round') &&
+    starlessStatus(state, source.ownerCombatantId, 'time-debt')
+      ? 'delayed'
+      : authoredTiming
   if (timing !== 'instant' && !state.effectTimingPolicy)
     throw new TypeError('canonical-summon-pinned-timing-policy-required')
   const eligible = evaluateAbilitySelectedRequirements(

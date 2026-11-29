@@ -749,6 +749,16 @@ it('retains committed terrain conversions, expiry and failed displacement as rea
     },
     { event: 'terrain_overlay_expired', position: { x: 1, y: 2 }, kind: 'steam' },
     {
+      event: 'terrain_overlay_changed',
+      actionId: 'starless-crown.nytharoth',
+      sourceCombatantId: 'character:player',
+      position: { x: 2, y: 2 },
+      before: null,
+      after: 'void',
+      remainingRoundBoundaries: 3,
+    },
+    { event: 'terrain_overlay_expired', position: { x: 2, y: 2 }, kind: 'void' },
+    {
       event: 'combatant_displaced',
       actionId: 'ironfist.rising-fist',
       sourceCombatantId: 'character:player',
@@ -774,7 +784,7 @@ it('retains committed terrain conversions, expiry and failed displacement as rea
         createdAt: '2026-09-12T00:00:00.000Z',
       })),
   }).getLog(USER_ID, SESSION_ID)
-  expect(log.entries).toHaveLength(5)
+  expect(log.entries).toHaveLength(7)
   expect(log.entries[0]?.terrainChange).toEqual({
     position: { x: 1, y: 2 },
     before: null,
@@ -784,6 +794,8 @@ it('retains committed terrain conversions, expiry and failed displacement as rea
   const text = log.entries.map((entry) => entry.message).join(' ')
   expect(text).toContain('Frozen')
   expect(text).toContain('Steam')
+  expect(text).toContain('Void Fracture at tile 3,3')
+  expect(text).toContain('Void Fracture expired at tile 3,3')
   expect(text).toContain('2 round boundaries')
   expect(text).toContain('expired')
   expect(text).toContain('was not displaced')

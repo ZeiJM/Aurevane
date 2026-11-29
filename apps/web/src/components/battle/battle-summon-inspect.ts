@@ -43,6 +43,7 @@ export interface BattleSummonInspectMetadata {
   readonly lifetimeTurns: number
   readonly remainingTurns: number
   readonly abilities: readonly SummonAbilityDefinition[]
+  readonly inheritedSkillNames?: readonly string[]
 }
 
 export function readSummonInspectMetadata(
@@ -53,6 +54,14 @@ export function readSummonInspectMetadata(
     (candidate) => candidate.combatantId === combatantId,
   )
   if (!summon) return null
+
+  const inheritedSkillNames = snapshot.phantomSkills?.find(
+    (row) => row.combatantId === combatantId,
+  )?.names
+  const showNativeAbilities =
+    summon.profile.id !== 'starless-phantom' ||
+    summon.sourceSkillVersion < 2 ||
+    inheritedSkillNames?.length === 0
 
   return {
     policies: {
@@ -103,6 +112,9 @@ export function readSummonInspectMetadata(
     turnsCompleted: summon.turnsCompleted,
     lifetimeTurns: summon.profile.lifetimeTurns,
     remainingTurns: Math.max(0, summon.profile.lifetimeTurns - summon.turnsCompleted),
-    abilities: summon.profile.abilities.map((ability) => structuredClone(ability)),
+    abilities: showNativeAbilities
+      ? summon.profile.abilities.map((ability) => structuredClone(ability))
+      : [],
+    ...(inheritedSkillNames?.length ? { inheritedSkillNames } : {}),
   }
 }

@@ -3,7 +3,11 @@ import type {
   CombatContentCatalog,
   CombatResolutionTransition,
 } from './actions'
-import { defeatCombatActionActor, removeGameplayTags } from './actions-legacy'
+import {
+  defeatCombatActionActor,
+  removeGameplayTags,
+  settleIndirectSoulBindingDamage,
+} from './actions-legacy'
 import { classifyFacingRelation } from './board'
 import { absorbIndirectDamageWithBarrier, captureDamageOverkill } from './combat-barrier'
 import { clearDefeatedRecovery } from './combat-recovery'
@@ -124,6 +128,14 @@ export function interceptCombatReversal(
         },
       },
     })
+  const shared = settleIndirectSoulBindingDamage(
+    next,
+    barrier,
+    input.recipientId,
+    'combat.reversal.return.v1',
+    input.content,
+  )
+  next = shared.state
   const visible =
     barrier.remainingDamage > 0
       ? removeGameplayTags(
@@ -141,6 +153,7 @@ export function interceptCombatReversal(
       ...ended.events,
       ...barrier.events,
       receipt,
+      ...shared.events,
       ...visible.events,
       ...(defeated?.events ?? []),
     ],

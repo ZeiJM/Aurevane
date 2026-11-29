@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { STARLESS_AP_COMMAND, starlessEyeItems } from '@aurevane/game-core/content/starless-crown'
 import { starterItemDefinitions } from '@aurevane/game-core/content/starter-items'
 import { createGuidedTrainingCompletionService } from './guided-training-completion-service'
 import { presentItem } from '@/lib/items/item-presentation'
@@ -82,6 +83,88 @@ const CHARACTER_ID = '22222222-2222-4222-8222-222222222222'
 const SESSION_ID = '33333333-3333-4333-8333-333333333333'
 const CREATED_AT = '2026-09-04T03:45:00.000Z'
 const PLAYER_ID = `character:${CHARACTER_ID}`
+
+it('pins an equipped Eye in a default PvE encounter and uses it for preview and commit', async () => {
+  const eye = starlessEyeItems().find((item) => item.id === 'starless-eye-nytharoth')!
+  const loadBattleEquipment = vi.fn(async (): Promise<BattleEquipmentCapture> => ({
+    schemaVersion: 2,
+    inventoryRevision: 4,
+    consumptionPolicyVersion: 1,
+    selectedSupport: { kind: 'basic', actionId: 'basic.recover' },
+    equipment: [{ position: 'eye', ownedStackId: 'private-crown-stack', item: eye }],
+  }))
+  const builds = buildRepository(pureSnapshot())
+  builds.repository.loadBattleEquipment = loadBattleEquipment
+  const resolver = createCombatContentResolver({
+    findCurrentSkill: async () => null,
+    findSkillVersion: async () => null,
+  })
+  resolver.resolveCurrentItemDefinition = vi.fn(async () => eye)
+  resolver.resolvePinnedItemDefinition = vi.fn(async () => eye)
+  const battles = battleRepository()
+  const service = createBattleSessionService({
+    characters: characterRepository(),
+    builds: builds.repository,
+    battles: battles.repository,
+    combatContentResolver: resolver,
+  })
+  const entry = {
+    userId: USER_ID,
+    characterId: CHARACTER_ID,
+    idempotencyKey: '88888888-8888-4888-8888-888888888888',
+  }
+  const created = await service.createSession(entry)
+  expect(created.snapshot.starlessCommands?.[0]).toMatchObject({
+    combatantId: PLAYER_ID,
+    command: {
+      eye: 'nytharoth',
+      name: 'Void Fracture',
+      target: 'tile',
+      cost: 50,
+      artwork: expect.stringMatching(/starless-eye-nytharoth/),
+    },
+  })
+  expect(JSON.stringify(created.snapshot)).not.toContain('private-crown-stack')
+
+  const persisted = structuredClone(battles.record!.snapshot) as BattleAuthoritativeEncounterState
+  const tile = persisted.tactical.tiles.find(
+    (row) =>
+      persisted.tactical.terrains.some(
+        (terrain) => terrain.id === row.terrainId && terrain.traversalCost !== null,
+      ) &&
+      !persisted.tactical.placements.some(
+        ({ position }) => position.x === row.position.x && position.y === row.position.y,
+      ),
+  )!
+  const command = {
+    userId: USER_ID,
+    battleSessionId: SESSION_ID,
+    expectedBattleVersion: 1,
+    intent: {
+      kind: 'action' as const,
+      actionId: STARLESS_AP_COMMAND,
+      target: { kind: 'tile' as const, position: tile.position },
+    },
+  }
+  battles.replaceSnapshot(persisted)
+  loadBattleEquipment.mockRejectedValue(new Error('A running battle keeps its equipment capture.'))
+  const preview = await createBattlePreviewService(battles.repository).previewIntent(command)
+  expect(preview.preview).toMatchObject({
+    legal: true,
+    affectedTiles: [tile.position],
+    actionEconomyBefore: 100,
+    actionEconomyAfter: 50,
+  })
+  expect(battles.commitBattleIntent).not.toHaveBeenCalled()
+
+  const committed = await service.submitIntent({ ...command, idempotencyKey: entry.idempotencyKey })
+  expect(committed.snapshot.terrainOverlays).toContainEqual(
+    expect.objectContaining({ kind: 'void', position: tile.position }),
+  )
+  expect(committed.snapshot.starlessCommands?.[0]?.command.name).toBe('Void Fracture')
+  expect(committed.battleVersion).toBe(2)
+  expect(loadBattleEquipment).toHaveBeenCalledOnce()
+})
 
 it('freezes same-Item hand roles through actual service quote, payment, rejection, replay and serialized viewer privacy', async () => {
   const healing = structuredClone(
@@ -1965,6 +2048,9 @@ it.each(['recruit-sparring', 'guided-fundamentals'] as const)(
       battleHallRecordId,
       idempotencyKey: '88888888-8888-4888-8888-888888888888',
     })
+    expect(view.snapshot.starlessCommands?.[0]?.command.name).toBe(
+      battleHallRecordId === 'recruit-sparring' ? 'Inspect' : undefined,
+    )
     const captured = battles.record!.snapshot as BattleAuthoritativeEncounterState
     const basicSources = captured.capturedAbilitySources!.filter((row) => row.basic)
     expect(basicSources.map((row) => row.abilityId)).toEqual([
