@@ -1496,6 +1496,9 @@ async function verifyFinalFacing(page, viewport, mode) {
             top: bounds.top - tile.top,
             right: bounds.right - tile.right,
             bottom: bounds.bottom - tile.bottom,
+            localLeft: arrow.offsetLeft,
+            localTop: arrow.offsetTop,
+            projected: Boolean(arrow.closest('[data-battle-terrace]')),
           }
         }),
       )
@@ -1506,8 +1509,13 @@ async function verifyFinalFacing(page, viewport, mode) {
         `Mobile facing markers retain the approved 8–10px tile-relative size: ${JSON.stringify(arrow)}`,
       )
       assert.ok(
-        arrow.left >= 1 && arrow.left <= 3 && arrow.top >= -1 && arrow.top <= 3,
-        'Facing markers remain at the tile corner',
+        arrow.projected
+          ? arrow.localLeft >= 1 &&
+              arrow.localLeft <= 3 &&
+              arrow.localTop >= 1 &&
+              arrow.localTop <= 3
+          : arrow.left >= 1 && arrow.left <= 3 && arrow.top >= -1 && arrow.top <= 3,
+        `Facing markers remain at the tile corner: ${JSON.stringify(arrow)}`,
       )
       assert.ok(arrow.right <= 1 && arrow.bottom <= 1, 'Facing markers remain inside their tile')
     }

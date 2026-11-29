@@ -1009,6 +1009,45 @@
 .details > .buildTendencies[open] summary::before {
   transform: rotate(90deg);
 }
+
+@media (min-width: 1101px) {
+  .details .attributeList button[data-attribute] {
+    grid-template-rows: none;
+  }
+  .details .statGroups {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .details .statGroup[data-profile-stat-group] button {
+    grid-template-columns: 0.9rem minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .details .statGroup[data-profile-stat-group] button > strong {
+    grid-column: 3;
+  }
+}
+
+@media (min-width: 1101px) and (max-height: 760px) {
+  .details .attributeList button[data-attribute],
+  .details .statGroup[data-profile-stat-group] button {
+    min-height: 1.58rem;
+    padding-block: 0.14rem;
+  }
+  .attributeChart svg {
+    max-height: 9.5rem;
+  }
+}
+
+@media (min-width: 1101px) and (max-height: 680px) {
+  .details .identityFacts {
+    padding-bottom: 0.2rem;
+  }
+  .details[data-profile-has-tendencies='true'] > .section {
+    padding-block: 0;
+  }
+  .details .attributeList {
+    gap: 0;
+  }
+}
 .details [data-profile-reset-control] :global(button) {
   border-radius: 0.52rem;
   border-color: #bab2d2;

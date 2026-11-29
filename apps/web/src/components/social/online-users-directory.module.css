@@ -259,7 +259,8 @@
 }
 
 .rosterPanel .toggleButton {
-  min-width: 10.1rem;
+  flex: 0 0 11.5rem;
+  max-width: 100%;
 }
 @media (min-width: 761px) {
   .directoryGrid .list {

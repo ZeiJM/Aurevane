@@ -650,10 +650,14 @@
   border-color: #9084b6;
   background: var(--av-iris-quiet);
 }
-.techniqueReader .overviewTechniqueArt {
+.techniqueReader :is(.overviewTechniqueArt, .emptyTechniqueSlot) {
   width: min(100%, var(--av-cockpit-art-size));
   height: auto;
   aspect-ratio: 1;
+}
+.techniqueReader .emptyTechniqueSlot {
+  justify-self: center;
+  align-content: center;
 }
 .techniqueReader .emptyTechniqueSlot > span {
   align-self: center;
