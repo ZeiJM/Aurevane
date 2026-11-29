@@ -114,3 +114,9 @@ describe('geographic sector display aliases', () => {
       expect(sectorLabel(sector)).toBe('Sector ?')
   })
 })
+
+it('uses deck coordinates when a moving ferry has no charted sector address', () => {
+  expect(positionLabel(undefined, { sectorId: 'ferry:outbound:1800000000000', x: 6, y: 4 })).toBe(
+    'At sea · Deck X:6 · Y:4',
+  )
+})

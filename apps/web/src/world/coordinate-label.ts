@@ -54,6 +54,7 @@ export function positionLabel(
   position: Pick<WorldPosition, 'x' | 'y'> & Partial<Pick<WorldPosition, 'sectorId'>>,
 ): string {
   const id = position.sectorId ?? sector?.id ?? ''
+  if (id.startsWith('ferry:')) return `At sea · Deck X:${position.x} · Y:${position.y}`
   const masked = sector?.warpedTheme || id.startsWith('void:') || id.startsWith('uncharted-')
   if (masked) return `${sectorLabel(sector)} · X:? · Y:?`
   const origin = sector?.charted ? sectorMapOrigin(sector) : { x: 0, y: 0 }
