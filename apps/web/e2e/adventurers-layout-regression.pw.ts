@@ -271,9 +271,12 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       ).toBeLessThanOrEqual(1)
       await list.getByRole('button').last().click()
+      await expect(page.locator('[data-public-character-profile]')).toHaveCount(0)
       await openProfile.click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.keyboard.press('Escape')
+      await expect(page.locator('[data-public-character-profile]')).toHaveCount(0)
+      await expect(openProfile).toBeFocused()
     }
   }
   expect(pageErrors).toEqual([])

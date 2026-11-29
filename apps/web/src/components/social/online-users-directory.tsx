@@ -227,7 +227,10 @@ export function OnlineUsersDirectory({ characters }: { characters: OnlineCharact
                     aria-pressed={displayCharacter?.characterId === character.characterId}
                     aria-controls="directory-character-preview"
                     key={character.characterId}
-                    onClick={() => setSelected(character)}
+                    onClick={() => {
+                      setOpenProfile(false)
+                      setSelected(character)
+                    }}
                   >
                     <span className={styles.avatarWrap}>
                       <PublicCharacterPortrait character={character} />
