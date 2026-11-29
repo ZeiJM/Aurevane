@@ -89,12 +89,13 @@ it('renders six categories, forty addressable slots, real art and exactly nine e
     'Off Hand',
     'Consumable 1',
     'Consumable 2',
-    'Eye',
+    'Starless Eye',
   ])
     expect(html).toContain(name)
   expect(html.match(/data-inventory-slot=/g)).toHaveLength(40)
   expect(html.match(/data-equipment-position=/g)).toHaveLength(9)
   expect(html).toContain('data-equipment-position="eye"')
+  expect(html).toContain('aria-label="Starless Eye: Empty"')
   expect(html).toContain('/media/art/items/thumbnails/wayfarer-hood-v01.webp')
   expect(html).toContain('8 / 100 QP')
   expect(html).toContain('Wayfarer Hood, quantity 1, equipped')

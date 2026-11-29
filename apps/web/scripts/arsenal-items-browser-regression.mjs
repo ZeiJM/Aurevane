@@ -407,7 +407,7 @@ try {
     )
     const equipment = shellPage.getByRole('region', { name: 'Equipment', exact: true })
     await expect(equipment.getByRole('button')).toHaveCount(9)
-    await expect(equipment.getByRole('button', { name: /^Eye:/ })).toBeVisible()
+    await expect(equipment.getByRole('button', { name: /^Starless Eye:/ })).toBeVisible()
     for (const category of ['Gear', 'Consumables']) {
       await shellPage.getByRole('button', { name: category, exact: true }).click()
       await expect(shellPage.locator(`[aria-label="${category} inventory slots"]`)).toBeVisible()
@@ -605,7 +605,7 @@ try {
       JSON.stringify({ viewport, imageGeometry, referenceSize }),
     )
     if (viewport.width >= 981) {
-      for (const position of ['Consumable 2', 'Eye']) {
+      for (const position of ['Consumable 2', 'Starless Eye']) {
         const slot = equipment.getByRole('button', { name: new RegExp('^' + position + ':') })
         await slot.scrollIntoViewIfNeeded()
         const bounds = await slot.boundingBox()
