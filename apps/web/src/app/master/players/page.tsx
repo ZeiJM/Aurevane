@@ -2,6 +2,11 @@ import { MasterPanelShell } from '@/components/master/master-panel-shell'
 import { PlayersWorkspace } from '@/components/master/players-workspace'
 import { requireMasterPanelPageAccess } from '@/server/master/master-panel-page-access'
 import { createServerMasterPlayersService } from '@/server/master/players-server'
+import {
+  activeTeleportGeometryVersion,
+  mainlandTeleportSectorCount,
+} from '@/server/master/player-teleport'
+import { isolaGeography } from '@/server/world/world-layout'
 export const dynamic = 'force-dynamic'
 export default async function MasterPlayersPage({
   searchParams,
@@ -23,7 +28,17 @@ export default async function MasterPlayersPage({
       title="Players"
       description="Inspect existing gameplay facts, review corrections, and recover stuck encounters."
     >
-      <PlayersWorkspace initialPlayer={player} />
+      <PlayersWorkspace
+        initialPlayer={player}
+        {...(isolaGeography
+          ? {
+              chart: {
+                version: activeTeleportGeometryVersion,
+                sectors: mainlandTeleportSectorCount(),
+              },
+            }
+          : {})}
+      />
     </MasterPanelShell>
   )
 }

@@ -28,6 +28,8 @@ interface Props {
   onActivate?: (location: GlobeLocation) => void
   children?: ReactNode
   atlas?: readonly WorldAtlasCell[]
+  /** Prepainted public geography with contextual labels supplied separately. */
+  bakedAtlas?: boolean
 }
 export function SphericalView({
   src,
@@ -44,6 +46,7 @@ export function SphericalView({
   onActivate,
   children,
   atlas,
+  bakedAtlas = false,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof createSphericalRenderer>>(null)
@@ -91,10 +94,17 @@ export function SphericalView({
       cancelled = true
     }
   }, [failed, src, hasAtlas])
-  const detail = useMemo(
-    () => (failed && atlas ? globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting) : null),
-    [failed, atlas, gridColumns, gridRows, painting],
-  )
+  const detail = useMemo(() => {
+    if (!failed || !atlas) return null
+    if (!bakedAtlas) return globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting)
+    if (!painting) return null
+    const { pixels, width, height } = painting
+    return {
+      pixels: new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
+      width,
+      height,
+    }
+  }, [failed, atlas, bakedAtlas, gridColumns, gridRows, painting])
   useEffect(() => {
     const canvas = fallbackCanvas.current,
       ctx = canvas?.getContext('2d')
@@ -153,10 +163,10 @@ export function SphericalView({
   }, [src, gridColumns, gridRows])
   useEffect(() => {
     renderer.current?.draw({ ...camera, zoom, panorama, grid })
-  }, [camera, zoom, panorama, grid])
+  }, [camera, zoom, panorama, grid, src])
   useEffect(() => {
-    if (atlas) renderer.current?.updateAtlas(atlas)
-  }, [atlas])
+    if (atlas && !bakedAtlas) renderer.current?.updateAtlas(atlas)
+  }, [atlas, bakedAtlas, src])
   useEffect(() => {
     if (failed) renderer.current?.dispose()
   }, [failed])

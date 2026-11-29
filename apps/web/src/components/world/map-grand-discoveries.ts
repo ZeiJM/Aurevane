@@ -1,12 +1,14 @@
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
+import { archipelagoDiscoveries } from '@/world/archipelago-discoveries'
 import { hashString } from '@/world/terrain-gen'
 import {
   GRAND_DISCOVERY_SITES,
   SHADOWS_VIGIL_SCALE,
   type GrandDiscoveryId,
+  type GrandDiscoverySite,
 } from '@/world/discovery-sites'
 import { grandDiscoveryBarrier } from '@/world/discovery-collision'
-import type { WorldAtlasCell, WorldCell, WorldSectorView } from '@/world/types'
+import type { WorldAtlasCell, WorldCell, WorldSectorView, WorldView } from '@/world/types'
 import { ATLAS_ROWS, wrapAtlasColumn, wrappedMapX } from '@/world/topology'
 import { MAP_X, MAP_Y } from './map-projection'
 
@@ -78,7 +80,7 @@ const art = {
 } as const
 
 /** Invert the isometric projection so a painted ground point sits on its actual world location. */
-function discoveryArtAnchor(site: (typeof GRAND_DISCOVERY_SITES)[number]) {
+function discoveryArtAnchor(site: GrandDiscoverySite) {
   const piece = art[site.id]
   const sourceY =
     site.id === 'elemental-valley'
@@ -89,7 +91,7 @@ function discoveryArtAnchor(site: (typeof GRAND_DISCOVERY_SITES)[number]) {
           ? 0.77
           : 0.76
   const groundX = site.left + site.width / 2
-  const groundY = site.top + ('basinY' in site ? site.basinY : site.height / 2)
+  const groundY = site.top + (site.basinY ?? site.height / 2)
   const dx = ((piece.anchorX - 0.5) * piece.widthTiles) / MAP_X
   const dy = ((piece.anchorY - sourceY) * piece.heightTiles) / MAP_Y
   return { worldx: groundX + (dx + dy) / 2, worldy: groundY + (dy - dx) / 2 }
@@ -99,7 +101,10 @@ function discoveryArtAnchor(site: (typeof GRAND_DISCOVERY_SITES)[number]) {
 export function grandDiscoveryPlacements(
   sectors: readonly WorldSectorView[],
   provedPublicSites: readonly GrandDiscoveryId[] = [],
+  geography?: WorldView['geography'],
 ): GrandDiscoveryPlacement[] {
+  const sites =
+    geography === 'isola-archipelago-v1' ? archipelagoDiscoveries : GRAND_DISCOVERY_SITES
   // Only four authored site neighborhoods are indexed, even when a complete atlas is supplied.
   const relevant = sectors.filter(
     (s) =>
@@ -108,7 +113,7 @@ export function grandDiscoveryPlacements(
       !s.warpedTheme &&
       s.atlasColumn !== undefined &&
       s.atlasRow !== undefined &&
-      GRAND_DISCOVERY_SITES.some(
+      sites.some(
         (site) =>
           s.atlasColumn! * GRID_WIDTH < site.left + site.width &&
           s.atlasColumn! * GRID_WIDTH + GRID_WIDTH > site.left &&
@@ -135,9 +140,9 @@ export function grandDiscoveryPlacements(
     }
   const proved = new Set(provedPublicSites)
   const results: GrandDiscoveryPlacement[] = []
-  for (const site of GRAND_DISCOVERY_SITES) {
-    const water = new Set('water' in site ? site.water.map((p) => `${p.x}:${p.y}`) : [])
-    const deepWater = new Set('deepWater' in site ? site.deepWater.map((p) => `${p.x}:${p.y}`) : [])
+  for (const site of sites as readonly GrandDiscoverySite[]) {
+    const water = new Set(site.water?.map((p) => `${p.x}:${p.y}`))
+    const deepWater = new Set(site.deepWater?.map((p) => `${p.x}:${p.y}`))
     if (
       !relevant.some(
         (s) =>

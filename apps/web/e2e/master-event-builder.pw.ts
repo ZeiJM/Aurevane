@@ -551,6 +551,7 @@ async function completeAuthoredStoryJourney(
       ).toBeVisible()
       expect((await readWorld()).position.sectorId).toBe('verdant-expanse')
       await dialogue.getByRole('button', { name: "I'll return later" }).click()
+      await openMissions()
       await talk()
       await dialogue.getByRole('button', { name: 'Travel to the realm', exact: true }).click()
       await expect.poll(async () => (await readWorld()).position.sectorId).toMatch(/^sealed-realm:/)

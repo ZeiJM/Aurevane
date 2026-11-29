@@ -1,0 +1,28 @@
+{
+  "assets": [
+    {
+      "name": "Isola Atlas globe texture",
+      "file": "isola-globe-v01.webp",
+      "dimensions": [3328, 1152],
+      "sha256": "051dc5930f782c303f7a051a2b069522811c3ea66f23f994c1351d2fa5a5218e",
+      "source": {
+        "method": "Baked from the shared Isola terrain mask and painted biome materials",
+        "script": "apps/web/scripts/paint-isola-archipelago.mjs"
+      }
+    },
+    {
+      "name": "Isola Ferry Terminal",
+      "file": "isola-ferry-terminal-v01.webp",
+      "dimensions": [640, 425],
+      "alpha": true,
+      "sha256": "1f09896e1c5afe51c634afcfdd49f10cf1fba84ce212e709338fcdfed5e0d2b9",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-84ceb381-148a-4aa1-a75f-46074d94bd3e.png",
+        "sha256": "45ca6492ea67b10713e1ddb757ac48d1f5c9059cc748b2c7b663d1bed542902a"
+      }
+    }
+  ]
+}

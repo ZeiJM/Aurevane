@@ -1,4 +1,5 @@
 import type { WorldPosition } from './types'
+import { WORLD_MAP_WIDTH } from './topology'
 
 export const FERRY_CIRCUIT_MS = 70 * 60_000
 export const FERRY_BOARDING_MS = 10 * 60_000
@@ -26,10 +27,12 @@ export const FERRYMAN_PORTRAIT = '/media/art/world/runtime/ferryman-portrait-v02
 export const FERRYMAN_SPRITE = '/media/art/world/runtime/ferryman-sprite-v01.webp'
 
 export type FerryPort = 'mainland' | 'uncharted' | 'north-shore' | 'asterwake'
-export type FerryShoreSide = 'south' | 'west' | 'north'
-export type FerryDirection = 'outbound' | 'return' | 'asterwake-outbound' | 'asterwake-return'
+export type FerryShoreSide = 'south' | 'west' | 'north' | 'east'
+export type LegacyFerryDirection = 'outbound' | 'return' | 'asterwake-outbound' | 'asterwake-return'
+export type IsolaFerryDirection = `isola:${string}:${'forward' | 'reverse'}`
+export type FerryDirection = LegacyFerryDirection | IsolaFerryDirection
 
-export const FERRY_DIRECTIONS: Readonly<Record<FerryPort, FerryDirection>> = {
+export const FERRY_DIRECTIONS: Readonly<Record<FerryPort, LegacyFerryDirection>> = {
   mainland: 'outbound',
   uncharted: 'return',
   'north-shore': 'asterwake-outbound',
@@ -49,16 +52,77 @@ export interface FerryTicket {
 }
 
 export type FerryIntent =
-  | { kind: 'buy-ferry-boarding'; departureAt: number }
-  | { kind: 'board-ferry'; departureAt: number }
+  | { kind: 'buy-ferry-boarding'; departureAt: number; serviceId?: string }
+  | { kind: 'board-ferry'; departureAt: number; serviceId?: string }
   | { kind: 'leave-ferry' }
 
 export interface WorldFerryView {
   port: FerryPort | null
   nextDepartureAt: number | null
   fareCrowns: 0
-  passage?: FerryPassage
+  passage?: FerryPassage & { skipper?: string }
   ticket?: Omit<FerryTicket, 'sectorId'> & { canBoard: boolean }
+  isolaServices?: readonly IsolaFerryOption[]
+  isolaTerminal?: { name: string; keeper: string }
+}
+
+export interface IsolaFerryOption {
+  serviceId: string
+  direction: IsolaFerryDirection
+  destination: string
+  skipper: string
+  departureAt: number
+}
+
+/** Public chart presentation. Four base-36 digits per water-only world tile. */
+export interface IsolaFerryLane {
+  id: string
+  skipper: string
+  offset: number
+  tiles: string
+}
+
+export function isolaFerryOffset(index: number, reverse = false) {
+  return (120_000 + index * 420_000 + (reverse ? FERRY_RETURN_OFFSET_MS : 0)) % FERRY_CIRCUIT_MS
+}
+
+export function projectIsolaVessel(lane: IsolaFerryLane, now: number) {
+  const forward = nextFerryDepartureAtOffset(now, lane.offset) - FERRY_CIRCUIT_MS
+  const reverse =
+    nextFerryDepartureAtOffset(now, (lane.offset + FERRY_RETURN_OFFSET_MS) % FERRY_CIRCUIT_MS) -
+    FERRY_CIRCUIT_MS
+  const departureAt = Math.max(forward, reverse)
+  const fraction = (now - departureAt) / FERRY_DURATION_MS
+  if (fraction >= 1) return
+  const segment = (departureAt === forward ? fraction : 1 - fraction) * (lane.tiles.length / 4 - 1)
+  const start = Math.floor(segment)
+  const end = Math.ceil(segment)
+  const a = parseInt(lane.tiles.slice(start * 4, start * 4 + 4), 36)
+  const b = parseInt(lane.tiles.slice(end * 4, end * 4 + 4), 36)
+  const startX = a % WORLD_MAP_WIDTH
+  const rawX = (b % WORLD_MAP_WIDTH) - startX
+  const dx = Math.abs(rawX) > 1 ? rawX - Math.sign(rawX) * WORLD_MAP_WIDTH : rawX
+  const startY = Math.floor(a / WORLD_MAP_WIDTH)
+  const dy = Math.floor(b / WORLD_MAP_WIDTH) - startY
+  const ratio = segment - start
+  const x = ((startX + ratio * dx + WORLD_MAP_WIDTH) % WORLD_MAP_WIDTH) + 0.5
+  const y = startY + ratio * dy + 0.5
+  const direction = departureAt === forward ? 'forward' : 'reverse'
+  return { x, y, trip: `ferry:isola:${lane.id}:${direction}:${departureAt}` }
+}
+
+export function isIsolaServiceId(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 32 && /^[a-z]+(?:-[a-z]+)+$/.test(value)
+}
+
+export function isIsolaFerryDirection(value: string | undefined): value is IsolaFerryDirection {
+  const parts = value?.split(':')
+  return (
+    parts?.length === 3 &&
+    parts[0] === 'isola' &&
+    isIsolaServiceId(parts[1]) &&
+    (parts[2] === 'forward' || parts[2] === 'reverse')
+  )
 }
 
 export function nextFerryDeparture(port: FerryPort, now: number): number {
@@ -71,6 +135,10 @@ export function nextFerryDeparture(port: FerryPort, now: number): number {
       'north-shore': 15 * 60_000,
       asterwake: 15 * 60_000 + FERRY_RETURN_OFFSET_MS,
     }[port]
+  return nextFerryDepartureAtOffset(now, offset)
+}
+
+export function nextFerryDepartureAtOffset(now: number, offset: number) {
   const next = Math.floor((now - offset) / FERRY_CIRCUIT_MS) * FERRY_CIRCUIT_MS + offset
   return next + FERRY_CIRCUIT_MS
 }

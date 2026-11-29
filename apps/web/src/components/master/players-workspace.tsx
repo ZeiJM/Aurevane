@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type {
   MasterPlayerSearchResult,
   MasterPlayerView,
+  MasterTeleportGeometryVersion,
   PlayerCorrection,
   PlayerRecoveryResult,
   PlayerTeleportDestination,
@@ -53,8 +54,10 @@ type Review =
     }
 export function PlayersWorkspace({
   initialPlayer = null,
+  chart,
 }: {
   initialPlayer?: MasterPlayerView | null
+  chart?: { version: MasterTeleportGeometryVersion; sectors: number }
 }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<MasterPlayerSearchResult[] | null>(null)
@@ -398,6 +401,7 @@ export function PlayersWorkspace({
                 teleport={
                   <PlayerTeleportForm
                     validateVoid={validateVoidTeleport}
+                    chart={chart}
                     disabled={
                       busy ||
                       !!review ||

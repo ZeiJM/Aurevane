@@ -2,7 +2,7 @@ import { ASTERWAKE_GOLDEN_TREE } from '@/world/asterwake'
 import { canWalkPublicAtlas, reachableAtlasArrival } from '@/world/atlas-walking'
 import { grandDiscoverySectorName } from '@/world/discovery-sites'
 import { PUBLIC_FERRY_TERMINALS } from '@/world/ferry'
-import type { WorldPosition, WorldView } from '@/world/types'
+import type { WorldAtlasCell, WorldPosition, WorldView } from '@/world/types'
 
 export function worldTravelDestination(sectorId: string): WorldPosition {
   if (sectorId === ASTERWAKE_GOLDEN_TREE.sectorId) return { sectorId, x: 6, y: 6 }
@@ -15,15 +15,21 @@ export function worldTravelDestination(sectorId: string): WorldPosition {
   )
 }
 
-export function worldReachableTravelDestination(from: WorldPosition, sectorId: string) {
-  const preferred = worldTravelDestination(sectorId)
+export function worldReachableTravelDestination(
+  from: WorldPosition,
+  sectorId: string,
+  chart?: readonly WorldAtlasCell[],
+) {
+  const regionalDock = chart?.find(({ id }) => id === sectorId)?.terminal
+  const preferred = regionalDock ? { sectorId, ...regionalDock } : worldTravelDestination(sectorId)
   if (
+    regionalDock ||
     sectorId === ASTERWAKE_GOLDEN_TREE.sectorId ||
     PUBLIC_FERRY_TERMINALS.some(({ dock }) => dock.sectorId === sectorId)
   ) {
-    return canWalkPublicAtlas(from, preferred) ? preferred : null
+    return canWalkPublicAtlas(from, preferred, chart) ? preferred : null
   }
-  return reachableAtlasArrival(from, preferred)
+  return reachableAtlasArrival(from, preferred, chart)
 }
 
 export function worldKeyLocations(
@@ -41,6 +47,7 @@ export function worldKeyLocations(
       (cell) =>
         cell.charted &&
         (cell.townId === cell.id ||
+          cell.terminal ||
           named.has(cell.id) ||
           grandDiscoverySectorName(cell.id) !== undefined),
     )

@@ -1,6 +1,10 @@
 import 'server-only'
 import { AurevaneError } from '@aurevane/game-core/errors'
-import { MASTER_TELEPORT_GEOMETRY_VERSION, type PlayerTeleportDestination } from '@/master/players'
+import {
+  ISOLA_TELEPORT_GEOMETRY_VERSION,
+  MASTER_TELEPORT_GEOMETRY_VERSION,
+  type PlayerTeleportDestination,
+} from '@/master/players'
 import { VOID_REALMS, VOID_REALM_COLUMNS, voidSectorId } from '@/world/void-realms'
 import {
   mainlandSectorAtNumber,
@@ -11,8 +15,21 @@ import {
 import { worldSurfaceRows } from '@/world/terrain'
 import { isSafe } from '@/world/travel'
 import type { WorldSector } from '@/world/types'
+import { isolaAtlas, isolaGeography } from '../world/world-layout'
 
 export { MASTER_TELEPORT_GEOMETRY_VERSION }
+export const activeTeleportGeometryVersion = isolaGeography
+  ? ISOLA_TELEPORT_GEOMETRY_VERSION
+  : MASTER_TELEPORT_GEOMETRY_VERSION
+
+export function mainlandTeleportSectorCount() {
+  return isolaAtlas()?.sectors.length ?? mainlandSectorCount()
+}
+
+export function mainlandTeleportSector(number: number) {
+  const atlas = isolaAtlas()
+  return atlas ? atlas.sectors[number - 1] : mainlandSectorAtNumber(number)
+}
 export interface MasterTeleportGeometry {
   sectorId: string
   realmId: string | null
@@ -43,7 +60,7 @@ export function parseMasterTeleportDestination(value: unknown): PlayerTeleportDe
   )
     invalid()
   if (source.map !== 'mainland' && source.map !== 'currentVoid') invalid()
-  if (source.geometryVersion !== MASTER_TELEPORT_GEOMETRY_VERSION)
+  if (source.geometryVersion !== activeTeleportGeometryVersion)
     throw new AurevaneError(
       'INVALID_REQUEST',
       'Map coordinates changed. Refresh this page and review the teleport destination again.',
@@ -51,7 +68,7 @@ export function parseMasterTeleportDestination(value: unknown): PlayerTeleportDe
 
   const mainland = source.map === 'mainland'
   const minimum = mainland ? 1 : VOID_SECTOR_NUMBER_OFFSET + 1
-  const maximum = mainland ? mainlandSectorCount() : MAX_VOID_SECTOR_NUMBER
+  const maximum = mainland ? mainlandTeleportSectorCount() : MAX_VOID_SECTOR_NUMBER
   if (
     !Number.isSafeInteger(source.sectorNumber) ||
     Number(source.sectorNumber) < minimum ||
@@ -80,7 +97,7 @@ export function masterTeleportGeometry(
   const sectorNumber = teleportStorageNumber(destination)
   const sectors =
     destination.map === 'mainland'
-      ? [mainlandSectorAtNumber(sectorNumber)]
+      ? [mainlandTeleportSector(sectorNumber)]
       : VOID_REALMS.map((realm) =>
           resolve(
             voidSectorId(

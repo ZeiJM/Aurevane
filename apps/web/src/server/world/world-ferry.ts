@@ -3,16 +3,69 @@ import {
   FERRY_MAINLAND_DOCK,
   FERRY_NORTH_DOCK,
   FERRY_ASTERWAKE_DOCK,
+  FERRY_DIRECTIONS,
+  FERRY_TERMINAL_NAMES,
+  isIsolaFerryDirection,
+  isolaFerryOffset,
   nearFerryDock,
   ferryBoardingOpens,
   nextFerryDeparture,
+  nextFerryDepartureAtOffset,
+  type IsolaFerryOption,
+  type IsolaFerryLane,
   type WorldFerryView,
 } from '@/world/ferry'
 import { STEP_MS } from '@/world/catalog'
-import type { WorldSector, WorldState } from '@/world/types'
+import type { WorldPosition, WorldSector, WorldState } from '@/world/types'
+import { archipelagoLocalTile, archipelagoTerminalName } from '@/world/archipelago-atlas'
+import { archipelagoTileIndex } from '@/world/archipelago-geography'
 import { parseVoidSectorId } from '@/world/void-realms'
 import { voidRealmFerryDock } from './void-realms'
 import { WARPED_CONTINENT_LANDING } from './warped-continent'
+import { isolaAtlas } from './world-layout'
+
+let regionalNetwork: ReturnType<typeof buildRegionalNetwork> | undefined
+let chartLanes: readonly IsolaFerryLane[] | undefined
+export function publicIsolaFerryLanes() {
+  const atlas = isolaAtlas()
+  if (!atlas) return
+  return (chartLanes ??= atlas.ferries.crossings.map(({ id, skipper, lane }, index) => ({
+    id,
+    skipper,
+    offset: isolaFerryOffset(index),
+    tiles: lane.map((tile) => archipelagoTileIndex(tile).toString(36).padStart(4, '0')).join(''),
+  })))
+}
+function buildRegionalNetwork() {
+  const atlas = isolaAtlas()
+  const terminals = new Map<string, { name: string; keeper?: string; dock: WorldPosition }>()
+  if (!atlas) return { terminals, crossings: [] }
+  const terminalNames: Readonly<Record<string, string>> = {
+    'gildtide-terminal': FERRY_TERMINAL_NAMES.asterwake,
+    'greywake-terminal': FERRY_TERMINAL_NAMES['north-shore'],
+    'lantern-quay-terminal': FERRY_TERMINAL_NAMES.mainland,
+  }
+  const terminalSectors = new Map(
+    atlas.sectors
+      .filter((sector) => sector.ferryDock)
+      .map((sector) => [`${sector.atlasColumn}:${sector.atlasRow}`, sector]),
+  )
+  for (const [id, terminal] of atlas.ferries.terminals) {
+    if ('dock' in terminal) {
+      terminals.set(id, { name: terminalNames[id]!, dock: terminal.dock })
+      continue
+    }
+    const { column, row } = archipelagoLocalTile(terminal.terminal)
+    const sector = terminalSectors.get(`${column}:${row}`)!
+    const { x, y } = sector.ferryDock!
+    terminals.set(id, {
+      name: archipelagoTerminalName(id),
+      keeper: terminal.keeper,
+      dock: { sectorId: sector.id, x, y },
+    })
+  }
+  return { terminals, crossings: atlas.ferries.crossings }
+}
 
 const shipRows = [
   '~~~~~~~~~~~~~',
@@ -27,7 +80,13 @@ const shipRows = [
 ] as const
 
 export function ferryDeckSector(id: string): WorldSector | null {
-  if (!/^ferry:((?:asterwake-)?(?:outbound|return)):[1-9]\d{9,15}$/.test(id)) return null
+  const trip = /^ferry:(.+):[1-9]\d{9,15}$/.exec(id)?.[1]
+  if (
+    !trip ||
+    (!Object.values(FERRY_DIRECTIONS).some((direction) => direction === trip) &&
+      !(isIsolaFerryDirection(trip) && isolaAtlas()))
+  )
+    return null
   return {
     id,
     name: 'Ferry Deck',
@@ -63,13 +122,17 @@ export function worldFerryDock(sectorId: string) {
 }
 
 export function projectWorldFerry(state: WorldState, now: number): WorldFerryView | undefined {
+  const network = (regionalNetwork ??= buildRegionalNetwork())
   if (state.ferry) {
     const { direction, departureAt, arrivalAt } = state.ferry
+    const skipper = isIsolaFerryDirection(direction)
+      ? network.crossings.find((crossing) => crossing.id === direction.split(':')[1])?.skipper
+      : undefined
     return {
       port: null,
       nextDepartureAt: null,
       fareCrowns: 0,
-      passage: { direction, departureAt, arrivalAt },
+      passage: { direction, departureAt, arrivalAt, ...(skipper ? { skipper } : {}) },
     }
   }
   const dock = state.route.length ? null : worldFerryDock(state.position.sectorId)
@@ -84,21 +147,61 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
             ? 'asterwake'
             : 'uncharted'
   const nextDepartureAt = port ? nextFerryDeparture(port, now) : null
+  const regionalTerminal = state.route.length
+    ? undefined
+    : Array.from(network.terminals).find(([, terminal]) =>
+        nearFerryDock(state.position, terminal.dock),
+      )
+  const services: IsolaFerryOption[] = []
+  if (regionalTerminal) {
+    for (const [index, crossing] of network.crossings.entries()) {
+      const side = crossing.ports.findIndex((terminal) => terminal === regionalTerminal[0])
+      if (side < 0) continue
+      const direction = side === 0 ? 'forward' : 'reverse'
+      const offset = isolaFerryOffset(index, side === 1)
+      services.push({
+        serviceId: crossing.id,
+        direction: `isola:${crossing.id}:${direction}`,
+        destination: network.terminals.get(crossing.ports[1 - side]!)!.name,
+        skipper: crossing.skipper,
+        departureAt: nextFerryDepartureAtOffset(now, offset),
+      })
+    }
+    services.sort((a, b) => a.departureAt - b.departureAt)
+  }
+  const regional = services.length
+    ? {
+        isolaServices: services,
+        ...(regionalTerminal?.[1].keeper
+          ? {
+              isolaTerminal: { name: regionalTerminal[1].name, keeper: regionalTerminal[1].keeper },
+            }
+          : {}),
+      }
+    : {}
   const ticket = state.ferryTicket
   if (ticket && now < ticket.departureAt) {
+    const canBoardHere = isIsolaFerryDirection(ticket.direction)
+      ? state.position.sectorId === ticket.sectorId &&
+        services.some(
+          (service) =>
+            service.direction === ticket.direction && service.departureAt === ticket.departureAt,
+        )
+      : !!port &&
+        FERRY_DIRECTIONS[port] === ticket.direction &&
+        dock?.sectorId === ticket.sectorId &&
+        nextDepartureAt === ticket.departureAt
     return {
       port,
       nextDepartureAt,
       fareCrowns: 0,
+      ...regional,
       ticket: {
         direction: ticket.direction,
         departureAt: ticket.departureAt,
-        canBoard:
-          dock?.sectorId === ticket.sectorId &&
-          nextDepartureAt === ticket.departureAt &&
-          now >= ferryBoardingOpens(ticket.departureAt),
+        canBoard: canBoardHere && now >= ferryBoardingOpens(ticket.departureAt),
       },
     }
   }
-  if (port) return { port, nextDepartureAt, fareCrowns: 0 }
+  if (port || services.length) return { port, nextDepartureAt, fareCrowns: 0, ...regional }
 }

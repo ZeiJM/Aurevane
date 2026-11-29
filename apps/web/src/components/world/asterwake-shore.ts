@@ -11,21 +11,26 @@ function shoreBlend(from: number, to: number, value: number) {
 }
 
 /** Reconstruct a sub-tile shore from the public terrain, including across chunk edges. */
-export function asterwakeShore(column: number, row: number, charted: ChartedCell) {
+export function asterwakeShore(
+  column: number,
+  row: number,
+  charted: ChartedCell,
+  archipelago = false,
+) {
   const stride = GRID_WIDTH + 2
   const mask = new Uint8Array(stride * (GRID_HEIGHT + 2))
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const sector = charted(wrapAtlasColumn(column + dx), row + dy)
-      if (!sector?.charted || sector.regionId !== ASTERWAKE_REGION_ID) continue
+      if (!sector?.charted || (!archipelago && sector.regionId !== ASTERWAKE_REGION_ID)) continue
       const fromX = dx < 0 ? -1 : dx > 0 ? GRID_WIDTH : 0
       const toX = dx === 0 ? GRID_WIDTH - 1 : fromX
       const fromY = dy < 0 ? -1 : dy > 0 ? GRID_HEIGHT : 0
       const toY = dy === 0 ? GRID_HEIGHT - 1 : fromY
+      const ocean = sector.regionId === ASTERWAKE_REGION_ID ? sector.waterTiles : sector.oceanTiles
       for (let y = fromY; y <= toY; y++) {
         for (let x = fromX; x <= toX; x++) {
-          const type =
-            sector.waterTiles?.[(y - dy * GRID_HEIGHT) * GRID_WIDTH + x - dx * GRID_WIDTH]
+          const type = ocean?.[(y - dy * GRID_HEIGHT) * GRID_WIDTH + x - dx * GRID_WIDTH]
           mask[(y + 1) * stride + x + 1] = type === '~' || type === 'w' ? 0 : 1
         }
       }
@@ -56,11 +61,14 @@ export function asterwakeShore(column: number, row: number, charted: ChartedCell
 }
 
 /** Supply a paint-only offshore fringe so sediment can cross a missing ocean sector. */
-export function asterwakeOceanFringes(charted: ReadonlyMap<string, WorldAtlasCell>) {
+export function asterwakeOceanFringes(
+  charted: ReadonlyMap<string, WorldAtlasCell>,
+  archipelago = false,
+) {
   const fringes = new Map<string, WorldAtlasCell>()
   const waterTiles = '~'.repeat(GRID_WIDTH * GRID_HEIGHT)
   for (const island of charted.values()) {
-    if (island.regionId !== ASTERWAKE_REGION_ID) continue
+    if (island.regionId !== ASTERWAKE_REGION_ID && (!archipelago || !island.oceanTiles)) continue
     for (let dy = -1; dy <= 1; dy++) {
       const row = island.row + dy
       if (row < 0 || row >= ATLAS_ROWS) continue
@@ -68,13 +76,14 @@ export function asterwakeOceanFringes(charted: ReadonlyMap<string, WorldAtlasCel
         const column = wrapAtlasColumn(island.column + dx)
         const key = `${column}:${row}`
         if (charted.has(key) || fringes.has(key)) continue
-        if (!asterwakeShore(column, row, (x, y) => charted.get(`${x}:${y}`))) continue
+        if (!asterwakeShore(column, row, (x, y) => charted.get(`${x}:${y}`), archipelago)) continue
         fringes.set(key, {
           ...island,
           id: `asterwake-offshore:${key}`,
           column,
           row,
           waterTiles,
+          ...(archipelago ? { oceanTiles: waterTiles } : {}),
         })
       }
     }

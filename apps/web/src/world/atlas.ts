@@ -816,6 +816,12 @@ export function atlasSectors(): readonly WorldSector[] {
       roads: [],
     })
   }
+  cache = connectAtlasSectors(sectors)
+  return cache
+}
+
+/** Connect only neighboring sector edges with two walkable endpoints. */
+export function connectAtlasSectors(sectors: WorldSector[]) {
   sectors.sort((a, b) => a.atlasRow! - b.atlasRow! || a.atlasColumn! - b.atlasColumn!)
   const byAddress = new Map(sectors.map((s) => [addressKey(s.atlasColumn!, s.atlasRow!), s]))
   // Cross any walkable pair on a shared edge: no invisible gate or decorative-only ground.
@@ -850,6 +856,5 @@ export function atlasSectors(): readonly WorldSector[] {
     }
     sector.roads = roads
   }
-  cache = sectors
-  return cache
+  return sectors
 }

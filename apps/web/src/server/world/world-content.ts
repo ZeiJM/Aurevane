@@ -11,7 +11,7 @@ import { resolveWildSector } from '@/world/wilds'
 import { isWildSectorId } from '@/world/wild-ids'
 import { isCurrentWorldRoute, validCell } from '@/world/travel'
 import { parseVoidSectorId, isVoidRealmSectorId, localVoidSectorIds } from '@/world/void-realms'
-import { atlasSectors } from '@/world/atlas'
+import { worldAtlasSectors } from './world-layout'
 import {
   isWarpedContinentSector,
   resolveWarpedContinentSector,
@@ -84,7 +84,7 @@ function sealedRealmSector(id: string): WorldSector | null {
   }
 }
 
-const atlas = atlasSectors().map((sector) => ({
+const atlas = worldAtlasSectors().map((sector) => ({
   ...sector,
   roads: [
     ...sector.roads,

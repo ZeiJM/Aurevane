@@ -1,4 +1,5 @@
 import { validCell } from './travel'
+import { isIsolaServiceId } from './ferry'
 import type { WorldCommand, WorldIntent, WorldRestorationActionId } from './types'
 const object = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -65,10 +66,15 @@ export function parseWorldCommand(value: unknown): WorldCommand | null {
     if (
       typeof input.departureAt !== 'number' ||
       !Number.isSafeInteger(input.departureAt) ||
-      input.departureAt < 1
+      input.departureAt < 1 ||
+      (input.serviceId !== undefined && !isIsolaServiceId(input.serviceId))
     )
       return null
-    intent = { kind: input.kind, departureAt: input.departureAt }
+    intent = {
+      kind: input.kind,
+      departureAt: input.departureAt,
+      ...(input.serviceId ? { serviceId: input.serviceId } : {}),
+    }
   } else if (input.kind === 'walk' && object(input.destination)) {
     const p = input.destination
     if (

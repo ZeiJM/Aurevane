@@ -603,3 +603,26 @@ it.each([0, 1])(
     expect((await call(x)).rows[0]!.result.position).toEqual({ sectorId, x, y: 0 })
   },
 )
+
+it('keeps Isola mainland chart numbers and shoreline distinct from the published geometry', async () => {
+  await seed()
+  const rows = ['~=...........', ...Array<string>(8).fill('.............')]
+  for (const [version, id] of [
+    ['2026-11-24-v7', sectorId],
+    ['2026-11-29-v8', 'atlas:39:25'],
+  ]) {
+    await db.query('select public.install_master_teleport_geometry_v1($1,$2,$3,null)', [
+      owner,
+      version,
+      [{ ...geometry[0]!, sectorId: id, sectorNumber: 1, rows }],
+    ])
+  }
+  const call = (x: number, actor = owner) =>
+    db.query<{ result: { position: unknown } }>(
+      "select public.teleport_master_player_v8($1,$2,5,$3,'mainland',1,$4,0,'Reviewed chart cutover',true,null) result",
+      [actor, character, request, x],
+    )
+  await denied(() => call(1, other), /PAGE_ACCESS_REQUIRED/)
+  await denied(() => call(0), /DESTINATION_BLOCKED/)
+  expect((await call(1)).rows[0]!.result.position).toEqual({ sectorId: 'atlas:39:25', x: 1, y: 0 })
+})

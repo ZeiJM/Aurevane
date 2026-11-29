@@ -839,15 +839,21 @@ export function WorldWorkspace({
     [view.atlas, view.anchors, favoriteSectorId],
   )
   const typedNumber = readSectorNumber(sectorJump)
-  const typedSectorId = typedNumber === null ? undefined : mainlandSectorIdAtNumber(typedNumber)
+  const regionalChart = view.geography === 'isola-archipelago-v1' ? view.atlas : undefined
+  const typedSectorId =
+    typedNumber === null
+      ? undefined
+      : regionalChart
+        ? regionalChart.find((sector) => sector.sectorNumber === typedNumber)?.id
+        : mainlandSectorIdAtNumber(typedNumber)
   const typedSector =
     typedSectorId && view.atlas?.find((cell) => cell.charted && cell.id === typedSectorId)
   const typedSectorAvailable =
     Boolean(typedSector) &&
     !disabled &&
-    Boolean(worldReachableTravelDestination(approvedPosition, typedSectorId!))
+    Boolean(worldReachableTravelDestination(approvedPosition, typedSectorId!, regionalChart))
   const destinationArrival = destination
-    ? worldReachableTravelDestination(approvedPosition, destination.id)
+    ? worldReachableTravelDestination(approvedPosition, destination.id, regionalChart)
     : null
   const confirmDestination = view.atlas?.find(
     (cell) => cell.id === confirmDestinationId && cell.charted,
@@ -929,8 +935,8 @@ export function WorldWorkspace({
           <button
             ref={locationButton}
             className={styles.location}
-            onPointerEnter={warmWorldGlobeArtwork}
-            onFocus={warmWorldGlobeArtwork}
+            onPointerEnter={() => warmWorldGlobeArtwork(view.geography)}
+            onFocus={() => warmWorldGlobeArtwork(view.geography)}
             title={mode === 'local' ? 'Open world atlas' : 'Return to local map'}
             aria-label={
               mode === 'local'
