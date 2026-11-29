@@ -857,6 +857,21 @@ export async function verifyWorldInstantActions(
     await page.reload()
     const row = page.locator(`[data-world-player="${target.characterId}"]`),
       primary = row.locator('[data-world-primary-action]')
+    // The direct database fixture and the registered live scene settle independently.
+    // Wait for both approved positions before judging the derived action label.
+    await expect
+      .poll(async () => {
+        const scene = await helpers.world(page)
+        return {
+          owner: scene.position,
+          target: scene.players.find(({ characterId }) => characterId === target.characterId)
+            ?.position,
+        }
+      })
+      .toEqual({
+        owner: { sectorId: 'verdant-expanse', x: 5, y: 4 },
+        target: { sectorId: 'verdant-expanse', x: 2, y: 4 },
+      })
     await expect(primary).toHaveText('Approach')
     await expect(page.locator('[data-world-zone]')).toHaveText('Safe Zone')
     const before = (await primary.boundingBox())!

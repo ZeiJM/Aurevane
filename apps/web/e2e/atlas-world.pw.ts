@@ -559,8 +559,8 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   await expect(dialogue.getByRole('button', { name: 'End conversation' })).toBeFocused()
   await expect(dialogue.getByRole('button', { name: 'History' })).toHaveCount(0)
   await expect(dialogue.getByRole('button', { name: 'End conversation' })).toHaveCSS(
-    'background-image',
-    /rgb\(168, 61, 58\)/,
+    'background-color',
+    /rgba?\(244, 239, 246/,
   )
   await page.keyboard.press('Shift+Tab')
   await expect(dialogue.getByRole('button', { name: 'Accept objective' })).toBeFocused()
