@@ -27,14 +27,13 @@ export function OfflineTrainingShell({
       <section className={styles.sheet} data-training-sheet="true">
         <section className={styles.hero} data-training-scene="true">
           <AurevaneImage
-            assetId="environment.passive-training.cloister"
+            assetId="environment.adventure.whisper-coast"
             className={styles.heroMedia}
             sizes="(max-width: 760px) 100vw, 72vw"
           />
           <span className={styles.heroWash} aria-hidden="true" />
           <header className={styles.heroCopy}>
             <h1>Passive Training</h1>
-            <p>Even in silence, you grow.</p>
           </header>
         </section>
 

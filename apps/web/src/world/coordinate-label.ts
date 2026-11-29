@@ -1,4 +1,5 @@
 import { mainlandSectorNumber, VOID_SECTOR_NUMBER_OFFSET } from './sector-index'
+import { sectorMapOrigin } from './topology'
 import type { WorldAtlasCell, WorldPosition, WorldSector } from './types'
 import { parseVoidSectorId, VOID_REALM_COLUMNS, VOID_REALM_ROWS } from './void-realms'
 
@@ -53,6 +54,9 @@ export function positionLabel(
   position: Pick<WorldPosition, 'x' | 'y'> & Partial<Pick<WorldPosition, 'sectorId'>>,
 ): string {
   const id = position.sectorId ?? sector?.id ?? ''
+  if (id.startsWith('ferry:')) return `At sea · Deck X:${position.x} · Y:${position.y}`
   const masked = sector?.warpedTheme || id.startsWith('void:') || id.startsWith('uncharted-')
-  return `${sectorLabel(sector)} · X:${masked ? '?' : position.x} · Y:${masked ? '?' : position.y}`
+  if (masked) return `${sectorLabel(sector)} · X:? · Y:?`
+  const origin = sector?.charted ? sectorMapOrigin(sector) : { x: 0, y: 0 }
+  return `${sectorLabel(sector)} · X:${origin.x + position.x} · Y:${origin.y + position.y}`
 }

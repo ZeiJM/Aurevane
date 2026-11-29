@@ -86,6 +86,7 @@ await fs.writeFile(
       'profile-ui-readability-pass',
       'sitewide-layout-v2',
       'approved-adventure',
+      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)

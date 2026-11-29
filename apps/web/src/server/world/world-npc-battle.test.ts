@@ -86,6 +86,7 @@ it('resolves the ticket opponent in the owned World reader and uses the canonica
     characterId,
     arenaNpcId: npcId,
     worldNpcEncounter: true,
+    battlefieldScenery: 'spellwater-flats',
     idempotencyKey: command.commandId,
   })
 })

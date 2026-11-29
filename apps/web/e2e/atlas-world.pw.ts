@@ -92,9 +92,9 @@ async function verifyPlacePortraits(page: Page) {
         pixels: image.naturalWidth * image.naturalHeight,
       }
     })
-    expect(metrics.width).toBe(36)
-    expect(metrics.height).toBe(36)
-    expect(metrics.radius).toBe('50%')
+    expect(metrics.width).toBeCloseTo(36, 2)
+    expect(metrics.height).toBeCloseTo(36, 2)
+    expect(parseFloat(metrics.radius)).toBeGreaterThanOrEqual(8)
     expect(metrics.border).toBe('2px')
     expect(metrics.pixels).toBeGreaterThan(1_000_000)
   }
@@ -401,7 +401,13 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
     ).toBeVisible()
     expect(railBox.height).toBeLessThan(100)
   } else {
-    const identity = page.getByTestId('authenticated-shell').getByTestId('character-rail-profile')
+    const header = page.locator('[data-av-site-header]')
+    const account = header.getByRole('button', { name: 'Account', exact: true })
+    await expect(account).toContainText(name)
+    await account.click()
+    const identity = header
+      .getByRole('menu', { name: 'Account menu' })
+      .getByTestId('character-rail-profile')
     await expect(identity).toBeVisible()
     const identityBox = (await identity.boundingBox())!
     for (const content of [
@@ -415,14 +421,39 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(identityBox.x + identityBox.width)
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(identityBox.y + identityBox.height)
     }
-    expect(railBox.width).toBe(190)
+    await account.click()
+    const [masthead, main] = await Promise.all([
+      header.boundingBox(),
+      page.locator('#game-main').boundingBox(),
+    ])
+    expect(masthead!.width).toBeCloseTo(main!.width, 0)
+    expect(masthead!.y + masthead!.height).toBeCloseTo(main!.y, 0)
+    expect(railBox.y + railBox.height).toBeLessThanOrEqual(main!.y + 1)
   }
   await expectLocation(page, 'Verdant Expanse')
   await expect(page.locator('canvas[data-world-stage]')).toBeVisible()
   await expect(page.locator('[data-world-workspace] header')).toContainText('UTC')
-  if (info.project.name === 'mobile-chromium')
-    await page.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByRole('tab', { name: /^Nearby/ })).toBeVisible()
+  const chat = page.locator('[data-world-chat]')
+  if (info.project.name === 'mobile-chromium') {
+    const chatAction = page.getByRole('tab', { name: 'Chat', exact: true })
+    const actionBox = (await chatAction.boundingBox())!
+    const dock = (await rail.boundingBox())!
+    expect(actionBox.y).toBeGreaterThan(page.viewportSize()!.height / 2)
+    expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(dock.y)
+    await expect(chat).toBeHidden()
+    await chatAction.click()
+    await expect(chat.getByRole('log')).toBeVisible()
+    await page.getByRole('tab', { name: /^Nearby/ }).click()
+    await expect(chat).toBeHidden()
+    await expect(page.getByRole('tabpanel', { name: /^Nearby/ })).toBeVisible()
+  } else {
+    await expect(chat.getByRole('log')).toBeVisible()
+    await page.getByRole('tab', { name: 'Places', exact: true }).click()
+    await expect(page.getByRole('tabpanel', { name: 'Places', exact: true })).toBeVisible()
+    await expect(chat.getByRole('log')).toBeVisible()
+    await page.getByRole('tab', { name: /^Nearby/ }).click()
+  }
   await expect(page.getByText('Protected settlement', { exact: true })).toHaveCount(0)
   await expect(page.locator('[data-world-workspace] footer')).toHaveCount(0)
   if (info.project.name === 'mobile-chromium')

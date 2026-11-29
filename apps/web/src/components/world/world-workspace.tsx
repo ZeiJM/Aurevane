@@ -3,8 +3,17 @@ import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from 
 import type { MapDirection } from '@/world/wild-ids'
 import { WorldDestinationCard } from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
-import { ChatPanel } from '@/components/social/chat/chat-panel'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import { WORLD_LAND_NAME } from '@/world/atlas'
 import { WORLD_REGIONS } from '@/world/catalog'
@@ -73,6 +82,9 @@ import {
 import { battleSessionHref } from '@/components/battle/battle-return-navigation'
 import styles from './workspace.module.css'
 
+const ChatPanel = lazy(() =>
+  import('@/components/social/chat/chat-panel').then(({ ChatPanel }) => ({ default: ChatPanel })),
+)
 const WORLD_FAVORITE_EVENT = 'aurevane-world-favorite'
 const subscribeWorldFavorite = (changed: () => void) => {
   window.addEventListener('storage', changed)
@@ -105,19 +117,7 @@ function SettingsButton({
       aria-controls="world-settings"
       onClick={onClick}
     >
-      <svg
-        viewBox="0 0 24 24"
-        width="22"
-        height="22"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path d="M10 2h4l.6 3 2.2 1.3 2.8-1 2 3.4-2.2 2v2.6l2.2 2-2 3.4-2.8-1-2.2 1.3-.6 3h-4l-.6-3-2.2-1.3-2.8 1-2-3.4 2.2-2v-2.6l-2.2-2 2-3.4 2.8 1L9.4 5z" />
-        <circle cx="12" cy="12" r="3.2" />
-      </svg>
+      <InterfaceIcon name="settings" />
     </button>
   )
 }
@@ -139,6 +139,17 @@ const subscribeZoomLock = (changed: () => void) => {
     window.removeEventListener('aurevane-zoom-lock', changed)
   }
 }
+type WorldDetailsTab = 'nearby' | 'places' | 'missions'
+type WorldDrawer = 'details' | 'chat'
+
+const WORLD_DRAWER_QUERY = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
+const readWorldDrawerLayout = () => window.matchMedia(WORLD_DRAWER_QUERY).matches
+const subscribeWorldDrawerLayout = (changed: () => void) => {
+  const query = window.matchMedia(WORLD_DRAWER_QUERY)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
 export function WorldWorkspace({
   initialView,
   character,
@@ -149,9 +160,21 @@ export function WorldWorkspace({
   const router = useRouter(),
     [view, setView] = useState(initialView),
     [mode, setMode] = useState<'local' | 'global'>('local')
-  const [tab, setTab] = useState<'nearby' | 'places' | 'missions' | 'chat'>('nearby'),
-    [panelOpen, setPanelOpen] = useState(false),
-    [message, setMessage] = useState('')
+  const [tab, setTab] = useState<WorldDetailsTab>('nearby')
+  const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
+  const [openedChat, setOpenedChat] = useState(false)
+  const [message, setMessage] = useState('')
+  const drawerLayout = useSyncExternalStore(
+    subscribeWorldDrawerLayout,
+    readWorldDrawerLayout,
+    () => true,
+  )
+  const chatVisible = !drawerLayout || drawer === 'chat'
+
+  function selectDetails(next: WorldDetailsTab) {
+    setTab(next)
+    if (drawerLayout) setDrawer('details')
+  }
   const [conversation, setConversation] = useState<{
     topic: WorldInteraction
     opener: HTMLElement
@@ -205,17 +228,31 @@ export function WorldWorkspace({
     [motion],
   )
   useEffect(() => {
-    if (!panelOpen || settings) return
+    if (!drawerLayout || !drawer || settings || conversation) return
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
-      if (target.closest('#world-panel, [aria-controls="world-panel"], [data-world-dialogue]'))
+      if (
+        target.closest(
+          '#world-panel, #world-chat, [data-world-map-actions], [aria-controls="world-panel"], [aria-controls="world-chat"], [data-world-dialogue]',
+        )
+      )
         return
-      setPanelOpen(false)
+      setDrawer(null)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const tabId = drawer === 'chat' ? 'chat-tab' : mode === 'global' ? 'atlas-tab' : `${tab}-tab`
+      setDrawer(null)
+      document.getElementById(tabId)?.focus()
     }
     document.addEventListener('pointerdown', closeOnOutside, true)
-    return () => document.removeEventListener('pointerdown', closeOnOutside, true)
-  }, [panelOpen, settings])
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside, true)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [conversation, drawer, drawerLayout, mode, settings, tab])
   useEffect(() => {
     localViewActive.current = mode === 'local'
     if (controller.current)
@@ -657,6 +694,12 @@ export function WorldWorkspace({
     })
   const nearbyNpcs = mapView.npcs ?? []
   const nearbyCount = nearby.length + nearbyNpcs.length
+  const detailsSize =
+    mode === 'global' || tab === 'missions'
+      ? 'expanded'
+      : tab === 'nearby' && nearbyCount === 0
+        ? 'compact'
+        : undefined
   const destination = view.atlas?.find((cell) => cell.id === destinationId && cell.charted)
   const favoriteKey = 'aurevane.worldFavorite.' + view.characterId
   const readWorldFavorite = useCallback(() => {
@@ -748,7 +791,14 @@ export function WorldWorkspace({
     [motion, send],
   )
   const time = worldTimeLabel(view.environment.minuteOfDay)
+  const dayPhase = worldDayPhase(view.environment.minuteOfDay)
   const weatherLabel = regionalWeatherLabel(view.environment.weather, local.regionId)
+  const headerLight =
+    dayPhase === 'Night' || dayPhase === 'Dusk'
+      ? 'twilight'
+      : weatherLabel.toLowerCase() === 'clear'
+        ? 'day'
+        : 'weather'
   const currentPositionFacts = (
     <p
       className={styles.currentCoordinates}
@@ -770,12 +820,14 @@ export function WorldWorkspace({
       data-world-view={mode === 'local' ? 'sector' : 'globe'}
       data-av-surface="moonstone"
     >
-      <header
-        className={styles.header}
-        style={{
-          backgroundImage: `linear-gradient(90deg, #071c24 30%, #071c2480), url("/media/art/world/${region?.art ?? 'verdant-expanse'}-v02.webp")`,
-        }}
-      >
+      <header className={styles.header} data-world-map-header>
+        <span
+          key={`${mode}:${local.regionId}:${headerLight}`}
+          className={styles.headerScenery}
+          data-world-scene={mode === 'global' ? 'atlas' : local.regionId}
+          data-world-light={headerLight}
+          aria-hidden="true"
+        />
         <div>
           <button
             className={styles.location}
@@ -787,42 +839,129 @@ export function WorldWorkspace({
             }
             onClick={() => setMode(mode === 'local' ? 'global' : 'local')}
           >
-            <span className={styles.locationName}>
-              {mode === 'local' ? localName : WORLD_LAND_NAME}
+            <span className={styles.locationIcon}>
+              <InterfaceIcon name={mode === 'local' ? 'places' : 'atlas'} />
             </span>
-            <svg
-              data-world-map-switch
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M20 7a9 9 0 1 0 1 9M20 3v5h-5" />
-            </svg>
+            <span className={styles.locationCopy}>
+              <strong className={styles.locationName}>
+                {mode === 'local' ? localName : WORLD_LAND_NAME}
+              </strong>
+              <small>{positionLabel(currentSector, approvedPosition)}</small>
+            </span>
+            <span className={styles.mapSwitch} data-world-map-switch aria-hidden="true">
+              <InterfaceIcon name={mode === 'local' ? 'atlas' : 'swap'} />
+              <span>{mode === 'local' ? 'Atlas' : 'Local map'}</span>
+            </span>
           </button>
         </div>
         <div className={styles.environment}>
           <span>
+            <InterfaceIcon name="clock" />
             {time}
             {view.environment.dayLengthMs === WORLD_DAY_REAL_MS ? ' UTC' : ' World'}
           </span>
-          {mode === 'local' ? <span>{weatherLabel}</span> : null}
+          {mode === 'local' ? (
+            <span>
+              <InterfaceIcon name="weather" /> {weatherLabel}
+            </span>
+          ) : null}
         </div>
         <button
           className={styles.panelToggle}
-          aria-controls="world-panel"
-          aria-label={panelOpen ? 'Close details' : 'Details'}
-          aria-expanded={panelOpen}
-          onClick={() => setPanelOpen(!panelOpen)}
+          aria-controls={drawer === 'chat' ? 'world-chat' : 'world-panel'}
+          aria-label={drawer === 'chat' ? 'Close chat' : drawer ? 'Close details' : 'Details'}
+          aria-expanded={Boolean(drawer)}
+          onClick={() => setDrawer(drawer ? null : 'details')}
         >
-          <span aria-hidden="true">☰</span>
+          <InterfaceIcon name={drawer ? 'close' : 'details'} />
         </button>
       </header>
-      <div className={styles.body}>
+      <div
+        className={styles.body}
+        data-world-drawer={drawer ?? undefined}
+        data-world-details-size={detailsSize}
+      >
+        <div
+          className={styles.tabs}
+          role="tablist"
+          aria-label="World details"
+          data-world-map-actions
+        >
+          {mode === 'local' ? (
+            <>
+              <button
+                id="nearby-tab"
+                role="tab"
+                aria-selected={tab === 'nearby' && (!drawerLayout || drawer === 'details')}
+                aria-controls="nearby-content"
+                onClick={() => selectDetails('nearby')}
+              >
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="nearby" />
+                </span>
+                <span>Nearby</span>
+                <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
+              </button>
+              <button
+                id="places-tab"
+                role="tab"
+                aria-selected={tab === 'places' && (!drawerLayout || drawer === 'details')}
+                aria-controls="places-content"
+                onClick={() => selectDetails('places')}
+              >
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="places" />
+                </span>
+                <span>Places</span>
+              </button>
+              <button
+                id="missions-tab"
+                className={styles.missionTab}
+                role="tab"
+                aria-selected={tab === 'missions' && (!drawerLayout || drawer === 'details')}
+                aria-controls="missions-content"
+                onClick={() => selectDetails('missions')}
+              >
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="missions" />
+                </span>
+                <span>Missions</span>
+                {view.objectives.filter((o) => !o.completed).length ? (
+                  <i>{view.objectives.filter((o) => !o.completed).length}</i>
+                ) : null}
+              </button>
+            </>
+          ) : (
+            <button
+              id="atlas-tab"
+              role="tab"
+              aria-selected={!drawerLayout || drawer === 'details'}
+              aria-controls="world-panel"
+              onClick={() => drawerLayout && setDrawer('details')}
+            >
+              <span className={styles.tabIcon}>
+                <InterfaceIcon name="atlas" />
+              </span>
+              <span>World Atlas</span>
+            </button>
+          )}
+          <button
+            id="chat-tab"
+            role="tab"
+            className={styles.mobileChatTab}
+            aria-selected={drawer === 'chat'}
+            aria-controls="world-chat"
+            onClick={() => {
+              setOpenedChat(true)
+              setDrawer('chat')
+            }}
+          >
+            <span className={styles.tabIcon}>
+              <InterfaceIcon name="tavern" />
+            </span>
+            <span>Chat</span>
+          </button>
+        </div>
         <div className={styles.stageArea}>
           {mode === 'local' ? (
             <WorldMap
@@ -846,7 +985,7 @@ export function WorldWorkspace({
               onPlayer={(id) => {
                 setSelectedPlayer(id)
                 setTab('nearby')
-                setPanelOpen(true)
+                setDrawer('details')
               }}
             />
           ) : (
@@ -861,7 +1000,7 @@ export function WorldWorkspace({
               onSelect={(id) => {
                 setConfirmDestinationId(null)
                 setDestinationId(id)
-                if (id) setPanelOpen(true)
+                if (id) setDrawer('details')
               }}
             />
           )}
@@ -879,57 +1018,14 @@ export function WorldWorkspace({
         </div>
         <aside
           id="world-panel"
-          className={`${styles.sidebar} ${panelOpen ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
+          className={`${styles.sidebar} ${drawer === 'details' ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
           aria-label="World details"
         >
           {mode === 'local' ? (
             <p className={styles.conditions} aria-label="World conditions">
-              {time} · {worldDayPhase(view.environment.minuteOfDay)} · {weatherLabel}
+              {time} · {dayPhase} · {weatherLabel}
               {view.environment.frozen ? ' · Frozen' : ''}
             </p>
-          ) : null}
-          {mode === 'local' ? (
-            <div className={styles.tabs} role="tablist" aria-label="World details">
-              <button
-                id="nearby-tab"
-                role="tab"
-                aria-selected={tab === 'nearby'}
-                aria-controls="nearby-content"
-                onClick={() => setTab('nearby')}
-              >
-                Nearby <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
-              </button>
-              <button
-                id="places-tab"
-                role="tab"
-                aria-selected={tab === 'places'}
-                aria-controls="places-content"
-                onClick={() => setTab('places')}
-              >
-                Places
-              </button>
-              <button
-                id="missions-tab"
-                role="tab"
-                aria-selected={tab === 'missions'}
-                aria-controls="missions-content"
-                onClick={() => setTab('missions')}
-              >
-                Missions{' '}
-                {view.objectives.filter((o) => !o.completed).length ? (
-                  <i>{view.objectives.filter((o) => !o.completed).length}</i>
-                ) : null}
-              </button>
-              <button
-                id="chat-tab"
-                role="tab"
-                aria-selected={tab === 'chat'}
-                aria-controls="chat-content"
-                onClick={() => setTab('chat')}
-              >
-                Chat
-              </button>
-            </div>
           ) : null}
           <div className={styles.panelScroll}>
             {mode === 'global' ? (
@@ -997,16 +1093,7 @@ export function WorldWorkspace({
                 </section>
               </>
             ) : null}
-            {mode === 'local' && tab === 'chat' ? (
-              <div
-                id="chat-content"
-                role="tabpanel"
-                aria-labelledby="chat-tab"
-                className={styles.chatHost}
-              >
-                <ChatPanel selfName={character.name} />
-              </div>
-            ) : mode === 'local' && tab === 'missions' ? (
+            {mode === 'local' && tab === 'missions' ? (
               <div id="missions-content" role="tabpanel" aria-labelledby="missions-tab">
                 <WorldMissions
                   view={view}
@@ -1050,7 +1137,7 @@ export function WorldWorkspace({
                         {p.name}
                         <small>{sector.name}</small>
                       </div>
-                      <span>↗</span>
+                      <InterfaceIcon name="open" />
                     </button>
                   ))}
               </div>
@@ -1084,12 +1171,15 @@ export function WorldWorkspace({
                       setConfirmDestinationId(null)
                       setMode('local')
                       setDestinationId(null)
-                      setPanelOpen(false)
+                      setDrawer(null)
                     }}
                   />
                 ) : null}
                 {mode === 'local' ? (
                   <section className={styles.characters}>
+                    {nearbyNpcs.length === 0 && nearby.length === 0 ? (
+                      <p className={styles.emptyPeople}>No characters nearby.</p>
+                    ) : null}
                     {nearbyNpcs.map((npc) => {
                       const isFerryman = npc.id === FERRY_CONVERSATION_ID
                       const dock =
@@ -1169,12 +1259,33 @@ export function WorldWorkspace({
                 title={showLocationLabels ? 'Hide map location labels' : 'Show map location labels'}
                 onClick={() => setShowLocationLabels(!showLocationLabels)}
               >
-                Labels
+                <InterfaceIcon name="label" /> Labels
               </button>
               <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
             </div>
           </div>
         </aside>
+        <section
+          id="world-chat"
+          className={styles.chatHost}
+          data-world-chat
+          role={drawerLayout ? 'tabpanel' : 'region'}
+          aria-labelledby={drawerLayout ? 'chat-tab' : undefined}
+          aria-label={drawerLayout ? undefined : 'World chat'}
+          hidden={!chatVisible}
+        >
+          {(!drawerLayout || openedChat) && (
+            <Suspense
+              fallback={
+                <p className={styles.chatLoading} role="status">
+                  Opening chat…
+                </p>
+              }
+            >
+              <ChatPanel selfName={character.name} active={chatVisible} docked />
+            </Suspense>
+          )}
+        </section>
       </div>
       {currentMessage ? (
         <div className={styles.errorNotice} role="alert">

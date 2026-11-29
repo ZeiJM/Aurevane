@@ -1,0 +1,195 @@
+{
+  "requestId": "ART-UI-EXPEDITION-20261128",
+  "status": "owner-review-candidate",
+  "authorization": "Owner requested open magical spaces and implementation for review.",
+  "assets": [
+    {
+      "brief": "A quiet roadside tavern hearth, illustrated for the World Chat channel header.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-90192de5-02fc-43b7-8fc1-1513af44a517.png",
+        "sha256": "1a1cc3982497fe40286a6d3dddb2d23c852ef24b97076626ea0412f4cc18a8ee",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/tavern-hearth-v01.webp",
+          "width": 960,
+          "height": 320,
+          "bytes": 12506,
+          "sha256": "36df354df1947e9b097eea8b1adfd02722202863aeff82de9d80687e4168cddc"
+        }
+      ]
+    },
+    {
+      "brief": "A fractured stone ring beyond wide tidal flats, with narrow pale-blue magical currents.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-bd461e21-1fbb-4d74-82fe-f72f67042fb8.png",
+        "sha256": "e4712d664f457a74e0852523297f4568578178d65515a88b54e6f2c6b8c15e89",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/arcane-horizon-v01.webp",
+          "width": 1600,
+          "height": 533,
+          "bytes": 141814,
+          "sha256": "95dcc9af8dd69908702ff8445b0ca7bb5a6400adda17560655c3445d581b513b"
+        }
+      ]
+    },
+    {
+      "brief": "An unbuilt highland expanse, windswept trails and a bright basin of aether.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-3b757ee5-d293-47e0-87dc-e8685eb58c97.png",
+        "sha256": "8d3765ab439e198c2d5394212fcfddd3cc90e9dbc0ca9331cb96e11a31fbff95",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/arcane-expanse-v01.webp",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 485322,
+          "sha256": "9159997ec105d20aa297bdb9ad7662cc3c05395dcd7900351c106fd87becf148"
+        }
+      ]
+    },
+    {
+      "brief": "A clear stone playing field at the shore of a magical lake, with the spectacle beyond the play surface.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-34c82e7a-73bb-479b-bf89-236236e376f3.png",
+        "sha256": "2b330d952608adbdd530b341975a43827a1df6e3bf56ed5abdedd681e88936d2",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/arcane-lake-terrace-v01.webp",
+          "width": 1600,
+          "height": 900,
+          "bytes": 186562,
+          "sha256": "481e3b6b0b5bd8a3ec5906c51ac9d371940d2cf638acebea5990091586e3dae7"
+        }
+      ]
+    },
+    {
+      "brief": "Open sunlit floodplains cut by a winding spell-lit river.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-a3bc7f7b-262f-42b8-bc73-dd04a20ffddb.png",
+        "sha256": "559e7eb9e731a8e1d7799c9de6378b5b818e18b934322139c8e3ff2cf416bcf2",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/spellwater-flats-v01.webp",
+          "width": 1600,
+          "height": 800,
+          "bytes": 211178,
+          "sha256": "b7966ced25c7dabbd4ffedc658acc0d6ff55547ae5db5d800322a08eb013b3f0"
+        }
+      ]
+    },
+    {
+      "brief": "A single aether spiral over a windswept coastal grassland.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-becb2ff5-0825-47bd-803f-8ec57549acc9.png",
+        "sha256": "edc434782f07f759bc73caaab8fa5ac06649ef1986c2830b3b1cdd092ea87f8b",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/whisper-coast-v01.webp",
+          "width": 1200,
+          "height": 400,
+          "bytes": 43828,
+          "sha256": "ffab918e0f90127de400200e2cb569982b6fc04d3ff823cf34371ca3dad8ef23"
+        }
+      ]
+    },
+    {
+      "brief": "The pale spellwater flats and a broken ring at dawn for account entry.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-f87a5133-9be8-4a12-8f20-f12ebbc4df85.png",
+        "sha256": "617ec259c243921d252c7f89a79b923a410fbf530765c1fa7935455eef064089",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/mist-flats-v01.webp",
+          "width": 1480,
+          "height": 617,
+          "bytes": 120530,
+          "sha256": "7aa0e0d245cd83f8c70e5466a3ce8d54f753bd4019fe3ae0c014d0d49fbe03ef"
+        }
+      ]
+    },
+    {
+      "brief": "Open aether-lit pasture for recovery, practice, and social surfaces.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-7126e662-8a6b-451d-8597-3fe746b79c9e.png",
+        "sha256": "263c65ef6be56c34145dc7052fe815998c69dde2c18d8a49cc8bff68ab3571fb",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/aether-pasture-v01.webp",
+          "width": 1220,
+          "height": 508,
+          "bytes": 72684,
+          "sha256": "218eff8ba2d7aa6ba5597e4ddba3c708c49ab1435b2fa79c402a753f1b072cbb"
+        }
+      ]
+    },
+    {
+      "brief": "Painted spellwater terrain for the Verdant Expanse scenic header.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-28",
+        "master": "exec-829f68e8-8e5c-4535-9cb9-2b0c0315a9b8.png",
+        "sha256": "c32009ac9633dfc986a51e6fa901132008f6cfdbf6e4dac92d649ce0a6507678",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/adventure/spellwater-terrain-v01.webp",
+          "width": 1050,
+          "height": 700,
+          "bytes": 159052,
+          "sha256": "a18437b24a617d0266caf6c7ab4ed24b2c422296da1f5a9cfa9364b7d70e1f94"
+        },
+        {
+          "path": "/media/art/world/runtime/verdant-meadow-v01.webp",
+          "width": 256,
+          "height": 256,
+          "bytes": 17410,
+          "sha256": "8a23abe9113cbff84fb7995664743cade96e0b8bfb26fe9fc34c522726a7a236",
+          "description": "Texture sampled from the illustrated meadow and blended with the existing Verdant ground tile for seamless transitions."
+        }
+      ]
+    }
+  ]
+}

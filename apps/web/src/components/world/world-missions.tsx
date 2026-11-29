@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
 import { FRONTIER_APPROACH } from '@/world/catalog'
 import { isWorldMentorAction, isWorldRestorationAction } from '@/world/command'
 import { samePosition } from '@/world/travel'
@@ -46,6 +47,11 @@ export function WorldMissions({
           : send({ kind: 'autopath', objectiveId: objective.id })
       }
     >
+      {view.routeObjectiveId === objective.id ? (
+        <InterfaceIcon name="stop" />
+      ) : objective.autoPath && objective.destination ? (
+        <InterfaceIcon name="route" />
+      ) : null}
       {view.routeObjectiveId === objective.id
         ? running
         : objective.autoPath && objective.destination

@@ -392,7 +392,7 @@ export function BattleLaunch({
     >
       <header className={styles.heading} data-hall-scene="true">
         <AurevaneImage
-          assetId="environment.battle-hall.courtyard"
+          assetId="environment.battle.arcane-lake-terrace"
           className={styles.heroMedia}
           sizes="(max-width: 760px) 100vw, 72vw"
         />

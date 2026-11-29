@@ -10,6 +10,7 @@ import { DEFAULT_COMBAT_KEYBINDS } from '@aurevane/validation/player/combat-cont
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
 import { targetForecast } from './refined-battle-helpers'
 import { expectBattleTileIdentity } from './battle-identity-color-helpers'
+import { battlefieldSceneryId, battlefieldSceneryStyle } from '../src/media/battlefield-scenery'
 
 async function saveSupport(page: Page, supportActionId: CurrentSupportActionId) {
   const response = await page.request.get('/api/character/build/support-action')
@@ -93,6 +94,7 @@ async function expectSupportSelectionFill(page: Page, actionId: string) {
       tileBorder: getComputedStyle(node).borderColor,
       tileShadow: getComputedStyle(node).boxShadow,
       texture: getComputedStyle(terrace ? board.parentElement! : node).backgroundImage,
+      scenery: board.closest<HTMLElement>('#battlefield')?.dataset.battlefieldScenery,
       terrace,
     }
   })
@@ -103,9 +105,15 @@ async function expectSupportSelectionFill(page: Page, actionId: string) {
   expect(fill.pointerEvents).toBe('none')
   expect(fill.tileBorder).toBe(isHealing ? 'rgb(102, 218, 143)' : 'rgb(108, 145, 198)')
   expect(fill.tileShadow).toBe('none')
-  expect(fill.texture).toContain(
-    fill.terrace ? 'citadel-terrace-anime-v01.webp' : 'terrace-stone-anime-v01.webp',
-  )
+  if (fill.terrace) {
+    const sessionId = new URL(page.url()).pathname.split('/').at(-1)!
+    const expected = battlefieldSceneryId(sessionId)
+    expect(fill.scenery).toBe(expected)
+    const scenery = Object.values(battlefieldSceneryStyle(expected))[0] as string
+    expect(fill.texture).toContain(scenery.slice(5, -2))
+  } else {
+    expect(fill.texture).toContain('terrace-stone-anime-v01.webp')
+  }
 }
 
 for (const [supportActionId, label, cost] of [

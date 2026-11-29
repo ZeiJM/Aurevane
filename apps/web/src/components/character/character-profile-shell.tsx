@@ -15,10 +15,16 @@ import type { EssenceDefinition } from '@aurevane/game-core/combat/essence'
 import type { MatureSkillDefinition } from '@aurevane/game-core/combat/mature-skills'
 import type { AnyResonanceDefinition } from '@aurevane/game-core/combat/resonance'
 import { Surface } from '@aurevane/ui'
+import { EQUIPMENT_POSITIONS } from '@aurevane/game-core/character/item-inventory'
+import Image from 'next/image'
+import Link from 'next/link'
+import type { CharacterItemsView } from '@/server/character/character-items-service'
+import { equippedStatValue } from '@/lib/items/equipment-stat-presentation'
 
 import { CharacterAttributeAllocationPanel } from '@/components/character/character-attribute-allocation-panel'
-import { CharacterRailSynchronizedLayout } from '@/components/character/character-rail-synchronized-layout'
 import { CharacterProfileDetails } from '@/components/character/character-profile-details'
+import { CharacterPortraitImage } from '@/components/character/character-portrait-image'
+import { ProfileStickySummary } from '@/components/character/profile-sticky-summary'
 import type { EquipmentStatBonus } from '@/lib/items/equipment-stat-presentation'
 import { type SupernaturalChoiceOption } from '@/components/character/character-supernatural-choice-controls'
 import { getStarterPortraitImageAssetId } from '@/media/character'
@@ -54,6 +60,7 @@ interface AttributeAllocationView {
 
 export interface CharacterWorkspaceProps {
   equipmentBonuses?: readonly EquipmentStatBonus[] | null
+  equipment?: Pick<CharacterItemsView, 'equipment' | 'stacks'> | null
   profile: CharacterProfileReadModel
   attributeAllocation: AttributeAllocationView
   disciplineBuild: {
@@ -147,65 +154,126 @@ export function CharacterProfileShell({
   personalTitle = null,
   imageUrl = null,
   equipmentBonuses,
+  equipment,
 }: CharacterWorkspaceProps) {
   const attributePolicy = disciplineAttributePolicyForProfile(disciplineBuild.current.profile)
   const focusAttributes: readonly CharacterAttributeId[] = attributePolicy?.focusAttributes ?? []
   const buildTypeLabel = disciplineBuild.currentSecondary ? 'Resonance Build' : 'Essence Build'
+  const portraitUrl = liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef)
+  const portraitAssetId = getStarterPortraitImageAssetId(profile.identity.portraitRef)
 
+  const { progress, xp } = profile.progression
+  const resources = ['maxHp', 'maxMp'] as const
+  const equipmentHref = '/game/loadout/items'
   return (
-    <CharacterRailSynchronizedLayout
+    <div
       className={styles.layout}
       data-profile-workspace
       data-character-concept="profile"
       data-composition="correction"
     >
-      <header className={styles.pageHeading}>
-        <h1>Profile</h1>
-        <p>Your journey, your choices, your story.</p>
-      </header>
+      <ProfileStickySummary className={styles.summary}>
+        <header className={styles.pageHeading} data-profile-dossier>
+          <div className={styles.portrait}>
+            <CharacterPortraitImage
+              imageUrl={portraitUrl}
+              fallbackAssetId={portraitAssetId}
+              sizes="(max-width: 760px) 120px, (max-height: 640px) 176px, 280px"
+              alt={profile.identity.name + ' portrait'}
+            />
+          </div>
+          <div className={styles.identity}>
+            <h1>{profile.identity.name}</h1>
+            <p>Level {profile.progression.level}</p>
+          </div>
+          <div className={styles.identityTags} aria-label="Disciplines and titles">
+            <div
+              className={styles.identityTag}
+              data-profile-tag="primary"
+              role="group"
+              aria-label="Primary Discipline"
+            >
+              <span aria-hidden="true">✦</span>
+              <strong data-testid="primary-discipline-chip">
+                {disciplineBuild.current.definition.name}
+              </strong>
+            </div>
+            {disciplineBuild.currentSecondary ? (
+              <div
+                className={styles.identityTag}
+                data-profile-tag="secondary"
+                role="group"
+                aria-label="Secondary Discipline"
+              >
+                <span aria-hidden="true">◇</span>
+                <strong data-testid="secondary-discipline-chip">
+                  {disciplineBuild.currentSecondary.name}
+                </strong>
+              </div>
+            ) : null}
+            {personalTitle ? (
+              <div
+                className={styles.identityTag}
+                data-profile-tag="title"
+                role="group"
+                aria-label="Personal title"
+              >
+                <span aria-hidden="true">✧</span>
+                <strong>{personalTitle}</strong>
+              </div>
+            ) : null}
+          </div>
+        </header>
+        <aside className={styles.resources} aria-labelledby="profile-resources-title">
+          <h2 id="profile-resources-title">Resources</h2>
+          {resources.map((id) => {
+            const { stat } = equippedStatValue(
+              disciplineBuild.current.derived.stats[id],
+              equipmentBonuses ?? [],
+            )
+            const label = id === 'maxHp' ? 'HP' : 'MP'
+            return (
+              <div key={id} className={styles.meter} data-profile-resource={label}>
+                <span>
+                  {label}
+                  <strong>
+                    {stat.value.toLocaleString('en')} / {stat.value.toLocaleString('en')}
+                  </strong>
+                </span>
+                <progress aria-label={label} max={Math.max(1, stat.value)} value={stat.value} />
+              </div>
+            )
+          })}
+          <div className={styles.meter}>
+            <span>
+              EXP
+              <strong>
+                {xp.toLocaleString('en')}
+                {progress.nextLevelThreshold
+                  ? ` / ${progress.nextLevelThreshold.toLocaleString('en')}`
+                  : ''}
+              </strong>
+            </span>
+            <progress
+              aria-label="Level progress"
+              max={10000}
+              value={progress.progressBasisPoints}
+            />
+          </div>
+          <div className={styles.profileActions}>
+            <Link href="/game/account/titles" prefetch={false}>
+              Appearance &amp; Title
+            </Link>
+            <a href="#derived-title">Combat stats</a>
+          </div>
+        </aside>
+      </ProfileStickySummary>
       <Surface
         className={styles.profile}
         tone="elevated"
         data-av-surface="moonstone"
         data-profile-sheet="true"
       >
-        <div className={styles.identityTags} aria-label="Disciplines and titles">
-          <div
-            className={styles.identityTag}
-            data-profile-tag="primary"
-            role="group"
-            aria-label="Primary Discipline"
-          >
-            <span aria-hidden="true">✦</span>
-            <strong data-testid="primary-discipline-chip">
-              {disciplineBuild.current.definition.name}
-            </strong>
-          </div>
-          {disciplineBuild.currentSecondary ? (
-            <div
-              className={styles.identityTag}
-              data-profile-tag="secondary"
-              role="group"
-              aria-label="Secondary Discipline"
-            >
-              <span aria-hidden="true">◇</span>
-              <strong data-testid="secondary-discipline-chip">
-                {disciplineBuild.currentSecondary.name}
-              </strong>
-            </div>
-          ) : null}
-          {personalTitle ? (
-            <div
-              className={styles.identityTag}
-              data-profile-tag="title"
-              role="group"
-              aria-label="Personal title"
-            >
-              <span aria-hidden="true">✧</span>
-              <strong>{personalTitle}</strong>
-            </div>
-          ) : null}
-        </div>
         <CharacterProfileDetails
           presentationLabel={profile.identity.presentationLabel}
           buildTypeLabel={buildTypeLabel}
@@ -229,8 +297,8 @@ export function CharacterProfileShell({
               resetLabel="Reset Stats"
               portrait={{
                 name: profile.identity.name,
-                imageUrl: liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef),
-                assetId: getStarterPortraitImageAssetId(profile.identity.portraitRef),
+                imageUrl: portraitUrl,
+                assetId: portraitAssetId,
               }}
               focusAttributes={focusAttributes}
               attributeCaps={attributePolicy?.attributeCaps ?? {}}
@@ -238,6 +306,40 @@ export function CharacterProfileShell({
           }
         />
       </Surface>
-    </CharacterRailSynchronizedLayout>
+      <aside className={styles.gear} aria-labelledby="profile-gear-title">
+        <h2 id="profile-gear-title">Equipped Items</h2>
+        {equipment ? (
+          <div className={styles.gearSlots}>
+            {EQUIPMENT_POSITIONS.map((position) => {
+              const stackId = equipment.equipment[position]
+              const item = equipment.stacks.find((stack) => stack.id === stackId)?.item
+              const label = position.replaceAll('-', ' ')
+              return (
+                <Link
+                  key={position}
+                  href={equipmentHref}
+                  prefetch={false}
+                  aria-label={`${label}: ${item?.name ?? (stackId ? 'Unavailable Item' : 'Empty')}`}
+                >
+                  <span>
+                    {item?.artworkSrc ? (
+                      <Image src={item.artworkSrc} alt="" width={64} height={64} unoptimized />
+                    ) : (
+                      '·'
+                    )}
+                  </span>
+                  <small>{label}</small>
+                </Link>
+              )
+            })}
+          </div>
+        ) : (
+          <p>Open Items to review your equipment.</p>
+        )}
+        <Link className={styles.itemsLink} href={equipmentHref} prefetch={false}>
+          Open Items
+        </Link>
+      </aside>
+    </div>
   )
 }

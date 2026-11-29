@@ -20,19 +20,18 @@ const character = {
   currency: 'private-currency-value',
 }
 
-describe('Adventurers roster composition', () => {
-  it('renders aligned identity rows with real public data, not the old card gallery', () => {
+describe('Adventurers directory composition', () => {
+  it('renders selectable identity rows with public data and a details target', () => {
     const markup = renderToStaticMarkup(
       createElement(OnlineUsersDirectory, { characters: [character] }),
     )
-    expect(markup).toContain('data-directory-table="true"')
+    expect(markup).toContain('data-directory-roster="true"')
     expect(markup).toContain('data-directory-character="true"')
-    expect(markup).toContain('data-av-surface="ink"')
+    expect(markup).toContain('aria-controls="directory-character-preview"')
     expect(markup).toContain('Aster Vale')
     expect(markup).toContain('The Patient Flame')
     expect(markup).toContain('Vanguard | Aetherist')
     expect(markup).toContain('Show all characters')
-    expect(markup).toContain('>EXP</span>')
     expect(markup).toContain('12,345')
     expect(markup).toContain('value="recent" selected=""')
     expect(markup).toContain('Level: highest first')
@@ -41,7 +40,7 @@ describe('Adventurers roster composition', () => {
     expect(markup).not.toContain('Different paths. A shared world.')
     expect(markup).not.toContain(character.email)
     expect(markup).not.toContain(character.currency)
-    expect(markup).not.toContain('data-av-surface="moonstone"')
+    expect(markup).toContain('data-av-surface="moonstone"')
   })
 
   it('keeps the honest online empty state instead of inventing players', () => {
@@ -55,7 +54,7 @@ describe('Adventurers roster composition', () => {
       createElement(OnlineUsersDirectory, { characters: [{ ...character, xp: null }] }),
     )
     expect(markup).toContain('EXP unavailable')
-    expect(markup).toContain('>—</span>')
+    expect(markup).not.toContain('0 EXP')
   })
 })
 

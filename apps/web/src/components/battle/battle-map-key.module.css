@@ -68,20 +68,21 @@
   opacity: 0.5;
 }
 .sample [data-key='rough'] {
-  background-image: url('/media/art/battle/terrace-gravel-anime-v01.webp');
+  background-image: url('/media/art/battle/terrace-scree-slate-v01.webp');
 }
 .sample [data-key='elevated'] {
-  background-image: url('/media/art/battle/terrace-rise-1-anime-v01.webp');
-  color: #fff1c8;
+  background-image: url('/media/art/battle/terrace-summit-slate-v01.webp');
+  color: #e0ecff;
 }
 .sample [data-key='blocked'] {
-  background: #343c38;
+  background-image: url('/media/art/battle/terrace-rubble-slate-v01.webp');
 }
 .sample [data-key='frozen'] {
-  background: linear-gradient(135deg, #4a99b1, #214652);
+  background-image: url('/media/art/battle/terrace-frost-slate-v01.webp');
 }
 .sample [data-key='steam'] {
-  background: linear-gradient(145deg, #627581, #1b2830);
+  background-image: url('/media/art/battle/terrace-mist-slate-v01.webp');
+  background-color: #364458;
 }
 .status {
   grid-column: 2;

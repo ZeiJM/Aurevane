@@ -34,9 +34,10 @@ export function RulesCodex() {
 
         <div className={styles.heroMedia} data-testid="rules-hero-media">
           <AurevaneImage
-            assetId="environment.archive.interior"
+            assetId="environment.adventure.arcane-horizon"
             className={styles.heroImage}
             sizes="(max-width: 768px) 100vw, 48rem"
+            loading="eager"
           />
           <span className={styles.heroVeil} aria-hidden="true" />
           <div className={styles.heroStatement}>

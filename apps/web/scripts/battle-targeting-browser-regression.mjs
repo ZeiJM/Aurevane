@@ -121,8 +121,17 @@ try {
         body: await response.text(),
       })
     })
+    const sceneryImage = page.waitForResponse((response) =>
+      response.url().endsWith('/media/art/battle/frostmere-shelf-arena-v01.webp'),
+    )
     await page.goto(
-      server.resolvedUrls.local[0] + `?mode=${mode}&targeting=single&terrace&terrace-weather`,
+      server.resolvedUrls.local[0] +
+        `?mode=${mode}&targeting=single&terrace&terrace-weather&scenery=frostmere-shelf`,
+    )
+    assert.ok((await sceneryImage).ok())
+    assert.equal(
+      await page.locator('#battlefield').getAttribute('data-battlefield-scenery'),
+      'frostmere-shelf',
     )
     const board = page.locator('#battlefield [data-battle-terrace]')
     await board.waitFor()
@@ -141,35 +150,37 @@ try {
         recruitCount,
       )
     }
-    const geometry = await board.evaluate((element) => {
-      const tiles = [...element.querySelectorAll('button[data-battle-tile]')]
-      const field = element.parentElement
-      const bounds = element.getBoundingClientRect()
-      const firstRow = tiles[0].getBoundingClientRect()
-      const lastRow = tiles[tiles.length - 9].getBoundingClientRect()
-      return {
-        renderedTiles: tiles.length,
-        widthRatio: bounds.width / field.clientWidth,
-        backWidth: firstRow.width,
-        frontWidth: lastRow.width,
-        background: getComputedStyle(field).backgroundImage,
-        allCentersTargetTheirTile: tiles.every((cell) => {
-          const rect = cell.getBoundingClientRect()
-          return (
-            document
-              .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-              ?.closest('button[data-battle-tile]') === cell
-          )
-        }),
-      }
-    })
+    const measureTerrace = () =>
+      board.evaluate((element) => {
+        const tiles = [...element.querySelectorAll('button[data-battle-tile]')]
+        const field = element.parentElement
+        const bounds = element.getBoundingClientRect()
+        const firstRow = tiles[0].getBoundingClientRect()
+        const lastRow = tiles[tiles.length - 9].getBoundingClientRect()
+        return {
+          renderedTiles: tiles.length,
+          widthRatio: bounds.width / field.clientWidth,
+          backWidth: firstRow.width,
+          frontWidth: lastRow.width,
+          background: getComputedStyle(field).backgroundImage,
+          allCentersTargetTheirTile: tiles.every((cell) => {
+            const rect = cell.getBoundingClientRect()
+            return (
+              document
+                .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+                ?.closest('button[data-battle-tile]') === cell
+            )
+          }),
+        }
+      })
+    const geometry = await measureTerrace()
     assert.equal(geometry.renderedTiles, 63)
     assert.ok(
       Math.abs(geometry.widthRatio - 0.86) < 0.01,
       `${mode} terrace should span 86% of the battlefield, got ${geometry.widthRatio}`,
     )
     assert.ok(geometry.frontWidth > geometry.backWidth)
-    assert.match(geometry.background, /citadel-terrace-anime-v01\.webp/)
+    assert.match(geometry.background, /frostmere-shelf-arena-v01\.webp/)
     assert.equal(geometry.allCentersTargetTheirTile, true)
     assert.equal(await board.locator('[data-terrain-elevated="true"]').count(), 6)
     const relief = await board.evaluate((element) => {
@@ -187,32 +198,69 @@ try {
         summit: display('4:3'),
         behind: display('3:3'),
         cliff: display('3:4'),
-        materials: Array.from(
-          element.querySelectorAll('[data-terrace-relief="rise"]'),
-          (node) => getComputedStyle(node).backgroundImage,
-        ),
+        cliffs: Array.from(element.querySelectorAll('button[data-terrace-height]'), (cell) => {
+          const face = cell.querySelector('[data-terrace-cliff]')
+          const top = cell.querySelector('[data-terrace-relief="rise"]')
+          return {
+            faceCount: cell.querySelectorAll('[data-terrace-cliff]').length,
+            material: getComputedStyle(face).backgroundImage,
+            height: face.offsetHeight,
+            elevation: Number(cell.dataset.terraceHeight),
+            faceWidth: face.offsetWidth,
+            tileWidth: cell.clientWidth,
+            topWidth: top.offsetWidth,
+          }
+        }),
       }
     })
     assert.ok(relief.summit.lift > 0 && relief.summit.top < relief.summit.halfHeight)
     assert.ok(relief.cliff.lift > relief.summit.lift)
     assert.ok(relief.behind.covered > 0, 'A visible actor behind a higher summit has a silhouette')
-    assert.equal(new Set(relief.materials).size, 3)
-    const weather = (reduced) =>
-      board.evaluate((_board, expectStill) => {
-        const ice = document.querySelector('[data-terrace-weather="frozen"]')
-        const steam = document.querySelector('[data-terrace-weather="steam"]')
-        const cliff = document.querySelector('[data-terrace-height="3"] [data-terrace-relief]')
-        return [
-          (getComputedStyle(ice, '::after').animationName === 'none') === expectStill,
-          (getComputedStyle(steam).animationName === 'none') === expectStill,
-          getComputedStyle(cliff).animationName === 'none',
-        ]
-      }, reduced)
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    assert.deepEqual(await weather(false), [true, true, true])
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    assert.deepEqual(await weather(true), [true, true, true])
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    for (const cliff of relief.cliffs) {
+      assert.equal(cliff.faceCount, 1)
+      assert.match(cliff.material, /terrace-cliff-slate-v01\.webp/)
+      assert.equal(cliff.faceWidth, cliff.tileWidth)
+      assert.equal(cliff.topWidth, cliff.tileWidth)
+    }
+    const elevations = [1, 2, 3].map(
+      (height) => relief.cliffs.find((cliff) => cliff.elevation === height)?.height ?? 0,
+    )
+    assert.ok(elevations[0] > 0 && elevations[1] > elevations[0] && elevations[2] > elevations[1])
+    const terrainMotion = () =>
+      board.evaluate((element) => {
+        function animates(selector, pseudo) {
+          const layer = element.querySelector(selector)
+          if (!layer) throw new Error(`Missing terrain layer ${selector}`)
+          return getComputedStyle(layer, pseudo).animationName !== 'none'
+        }
+        return {
+          rubble: animates('[data-terrace-relief="blocked"]', '::after'),
+          frost: animates('[data-terrace-weather="frozen"]', '::after'),
+          steam: animates('[data-terrace-weather="steam"]'),
+          elevation: animates('[data-terrace-height="3"] [data-terrace-relief]'),
+          difficult: animates('[data-terrace-relief="rough"]'),
+        }
+      })
+    const checkTerrainMotion = async () => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const expected = {
+        rubble: true,
+        frost: true,
+        steam: true,
+        elevation: false,
+        difficult: false,
+      }
+      assert.deepEqual(await terrainMotion(), expected)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      assert.deepEqual(await terrainMotion(), {
+        ...expected,
+        rubble: false,
+        frost: false,
+        steam: false,
+      })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
+    await checkTerrainMotion()
     if (mode !== 'spectator') {
       await page.locator('[data-command-slot="move"]').click()
       await page.screenshot({ path: resolve(output, `terrace-${mode}-desktop.png`) })
@@ -233,22 +281,22 @@ try {
       assert.equal((await commits(page)).length, 0)
     }
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.waitForFunction(() => !document.querySelector('[data-battle-terrace]'))
-    assert.equal(await page.locator('#battlefield button[data-battle-tile]').count(), 63)
+    await board.waitFor({ state: 'visible' })
+    const mobileGeometry = await measureTerrace()
+    assert.equal(mobileGeometry.renderedTiles, 63)
+    assert.match(mobileGeometry.background, /frostmere-shelf-arena-v01\.webp/)
+    assert.equal(mobileGeometry.allCentersTargetTheirTile, true)
+    assert.ok(
+      await board.locator('[data-terrace-relief="rise"]').count(),
+      'Mobile preserves projected relief',
+    )
+    await checkTerrainMotion()
+    await page.screenshot({ path: resolve(output, `terrace-${mode}-mobile.png`) })
     if (mode === 'pve') {
-      const portraits = recruits.locator(
-        ':scope > .character-portrait-media, :scope > [class*="unitPortraitFallback"]',
-      )
-      await portraits.last().waitFor({ timeout: 5000 })
-      assert.equal(await portraits.count(), await recruits.count())
-      assert.equal(await recruits.locator(':scope > [data-battle-appearance-pose]').count(), 0)
-      assert.ok(
-        (
-          await portraits.evaluateAll((nodes) =>
-            nodes.map((node) => getComputedStyle(node).borderRadius),
-          )
-        ).every((radius) => radius === '50%'),
-      )
+      const poses = recruits.locator(':scope > [data-battle-appearance-pose]')
+      assert.ok(await recruits.count())
+      await poses.last().waitFor({ timeout: 5000 })
+      assert.equal(await poses.count(), await recruits.count())
     }
     cases++
     await page.close()
@@ -307,7 +355,7 @@ try {
           geometry.badge.width >= (mobile ? 8 : Math.min(12, geometry.token.width * 0.3)) &&
             geometry.badge.height >= (mobile ? 8 : Math.min(12, geometry.token.height * 0.3)) &&
             geometry.svg.width >= 6,
-          'Badge and arrow retain the approved responsive readability floor',
+          `Expected readable facing for ${mode} at ${viewport.width}px. Badge ${geometry.badge.width.toFixed(2)} × ${geometry.badge.height.toFixed(2)} with ${geometry.svg.width.toFixed(2)}px arrow.`,
         )
         if (mobile)
           assert.ok(

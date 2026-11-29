@@ -350,19 +350,18 @@ test('Creation exposes four race portraits per gender and preserves the complete
     },
   })
   await page.goto('/game/character')
-  const railIdentity = page
-    .getByTestId('authenticated-shell')
-    .locator('[data-av-game-rail]')
-    .getByTestId('character-rail-profile')
-  const visibleRailIdentities = page.getByTestId('character-rail-profile').filter({ visible: true })
-  const desktopRail = await page.evaluate(() => matchMedia('(min-width: 761px)').matches)
-  await expect(railIdentity).toHaveCount(1)
-  await expect(railIdentity).toContainText(characterName)
-  await expect(visibleRailIdentities).toHaveCount(desktopRail ? 1 : 0)
-  await page.reload()
-  await expect(railIdentity).toHaveCount(1)
-  await expect(railIdentity).toContainText(characterName)
-  await expect(visibleRailIdentities).toHaveCount(desktopRail ? 1 : 0)
+  const account = page.getByRole('button', { name: 'Account', exact: true })
+  for (const reload of [false, true]) {
+    if (reload) await page.reload()
+    await expect(account).toHaveAttribute('data-portrait-trigger', 'true')
+    await account.click()
+    const identity = page
+      .getByRole('menu', { name: 'Account menu' })
+      .getByTestId('character-rail-profile')
+    await expect(identity).toBeVisible()
+    await expect(identity).toContainText(characterName)
+    await page.keyboard.press('Escape')
+  }
   expect(pageErrors).toEqual([])
   if (process.env.LAYOUT_REVIEW_OUTPUT)
     await writeFile(

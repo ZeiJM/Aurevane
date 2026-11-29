@@ -3,7 +3,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: min(100%, 26rem);
   min-width: 0;
-  gap: 1px;
+  gap: 0.22rem;
   text-shadow: none;
 }
 .tabs a {
@@ -12,24 +12,28 @@
   justify-content: center;
   gap: 0.5rem;
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #948165;
-  color: #34392f;
-  background: #d3c5ac;
+  padding: 0.36rem 0.52rem;
+  border: 1px solid #d9bd9366;
+  border-radius: 0.48rem;
+  color: #3d3125;
+  background: #f1dfc9e8;
   text-decoration: none;
 }
-.tabs a > span {
+.tabs a > svg {
+  width: 1.08rem;
+  height: 1.08rem;
+  flex: none;
   color: #9a783e;
 }
 .tabs strong {
-  font: 600 0.9rem/1.15 var(--av-font-display);
+  font: 700 0.87rem / 1.15 var(--av-font-body);
 }
 .tabs a[aria-current='page'] {
   border-color: #799287;
   color: #f3e7cd;
-  background: #345951;
+  background: #384e41;
 }
-.tabs a[aria-current='page'] > span {
+.tabs a[aria-current='page'] > svg {
   color: #dfbf72;
 }
 .tabs a:hover {
@@ -49,4 +53,15 @@
   .tabs strong {
     font-size: 0.85rem;
   }
+}
+
+:global([data-loadout-header]) :is(a, a[aria-current]) {
+  border-radius: 0.58rem;
+  border-color: var(--av-mist-line);
+  background: #eeedf6e8;
+  color: var(--av-iris);
+}
+:global([data-loadout-header]) a[aria-current] {
+  background: var(--av-iris);
+  color: #faf6ff;
 }

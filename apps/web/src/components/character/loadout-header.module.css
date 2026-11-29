@@ -1,11 +1,94 @@
 .heading {
   grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
   min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.15rem 0.35rem;
+  padding: 0.08rem 0.65rem;
+  border: 1px solid #b0c8b73d;
+  border-radius: 0.68rem;
+  background:
+    linear-gradient(90deg, #203a3bee, #263f427a 38%, transparent 65%),
+    var(--av-whisper-coast) 71% 51% / cover,
+    #314c54;
+  color: #fff0d8;
 }
+
 .heading > nav {
   width: 100%;
   max-width: none;
-  height: 2.75rem;
+}
+
+.shortcuts {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .heading {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.28rem 0.45rem;
+  }
+
+  .shortcuts {
+    display: flex;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 0.22rem;
+  }
+
+  .shortcuts a {
+    display: inline-flex;
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 0.26rem;
+    border-radius: 0.42rem;
+    background: #243b3dea;
+    color: #fff1d8;
+    font: 650 0.75rem / 1.2 var(--av-font-body, system-ui, sans-serif);
+    text-decoration: none;
+  }
+
+  .shortcuts a:hover,
+  .shortcuts a:focus-visible {
+    background: #805b39;
+  }
+}
+
+.heading[data-loadout-header] {
+  min-height: 3.4rem;
+  padding: 0.38rem 0.6rem;
+  border-color: var(--av-mist-line);
+  border-radius: 0.85rem;
+  background:
+    var(--av-scenic-wash),
+    var(--av-whisper-coast) 70% 50% / cover;
+  color: var(--av-mist-ink);
+}
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.28rem;
+}
+.shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.55rem;
+  background: #e6e3f0e8;
+  color: var(--av-iris);
+  font: 680 0.75rem/1.1 var(--av-font-body);
+}
+.shortcuts a:is(:hover, :focus-visible) {
+  background: #d8d2e9;
+}
+@media (max-width: 760px) {
+  .shortcuts {
+    justify-content: start;
+  }
 }

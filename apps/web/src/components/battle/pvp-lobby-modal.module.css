@@ -36,7 +36,7 @@
   border: 1px solid #7c7158;
   background:
     linear-gradient(90deg, #081824f5, #102631b3),
-    url('/media/art/concept-ui/battle-hall-v01.webp') center 42% / cover;
+    var(--av-expedition-arena) center 42% / cover;
 }
 .header > div:first-child > span {
   color: #d8c399;

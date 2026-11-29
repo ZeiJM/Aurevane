@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
 
 import {
   chatApi,
@@ -56,15 +57,29 @@ function channelTitle(channel: ChannelId, inbox: ChatInbox | null): string {
   return 'Lobby'
 }
 
+function channelScope(channel: ChannelId, inbox: ChatInbox | null): string | undefined {
+  if (channel === 'world') return 'Public tavern'
+  if (channel === 'village') return 'Village tavern'
+  if (channel.startsWith('whisper:')) return 'Private whisper'
+  if (channel.startsWith('group:')) {
+    const group = inbox?.groups.find((entry) => entry.id === channel.slice(6))
+    if (group) return group.members === 1 ? '1 member' : `${group.members} members`
+  }
+}
+
 const FEED_POLL_MS = 2500
 
 export function ChatPanel({
   selfName,
   lockedChannel,
+  active = true,
+  docked = false,
 }: {
   selfName: string
   /** Lobby chat pins the panel to one channel and hides the switcher. */
   lockedChannel?: ChannelId
+  active?: boolean
+  docked?: boolean
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
   const [channel, setChannel] = useState<ChannelId>(lockedChannel ?? 'world')
@@ -111,13 +126,13 @@ export function ChatPanel({
     setInbox(await chatApi.inbox())
   }, [])
   useEffect(() => {
-    if (lockedChannel) return
+    if (!active || lockedChannel) return
     return startVisibleChatPolling(refreshInbox, 10000)
-  }, [lockedChannel, refreshInbox])
+  }, [active, lockedChannel, refreshInbox])
 
   // Load and poll the active channel.
   useEffect(() => {
-    if (view !== 'chat') return
+    if (!active || view !== 'chat') return
     let cancelled = false
     let acknowledgedId = 0
     lastId.current = 0
@@ -160,35 +175,39 @@ export function ChatPanel({
       cancelled = true
       stopPolling()
     }
-  }, [wireChannel, view])
+  }, [active, wireChannel, view])
 
   // Typing state expires in the database after five seconds; display only active
   // participants in private DM/group channels, never while appearing offline.
   useEffect(() => {
-    if (view !== 'chat' || !(channel.startsWith('whisper:') || channel.startsWith('group:'))) {
+    if (
+      !active ||
+      view !== 'chat' ||
+      !(channel.startsWith('whisper:') || channel.startsWith('group:'))
+    ) {
       return
     }
-    let active = true
+    let cancelled = false
     const poll = async () => {
       try {
         const { typers: current } = await chatApi.typers(wireChannel)
-        if (active) setTypers(current)
+        if (!cancelled) setTypers(current)
       } catch (error) {
-        if (active) setTypers([])
+        if (!cancelled) setTypers([])
         throw error
       }
     }
     const stopPolling = startVisibleChatPolling(poll, 2500)
     return () => {
-      active = false
+      cancelled = true
       stopPolling()
     }
-  }, [wireChannel, channel, view])
+  }, [active, wireChannel, channel, view])
 
   useEffect(() => {
     const feed = feedRef.current
     if (feed && stickToBottom.current) feed.scrollTop = feed.scrollHeight
-  }, [messages, view])
+  }, [active, messages, view])
 
   const visible = useMemo(
     () => (feedOnly ? messages.filter((m) => m.kind !== 'chat') : messages),
@@ -201,7 +220,7 @@ export function ChatPanel({
 
   // @mention autocomplete.
   useEffect(() => {
-    if (!mention || feedOnly) return
+    if (!active || !mention || feedOnly) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       void chatApi
@@ -213,7 +232,7 @@ export function ChatPanel({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [mention, wireChannel, feedOnly])
+  }, [active, mention, wireChannel, feedOnly])
 
   const onDraftChange = (value: string, caret: number) => {
     setDraft(value)
@@ -287,9 +306,12 @@ export function ChatPanel({
 
   const unread = inbox?.unreadTotal ?? 0
   const inviteCount = inbox?.groupInvites.length ?? 0
+  const title =
+    view === 'chat' ? channelTitle(channel, inbox) : view === 'friends' ? 'Friends' : 'Settings'
+  const roomScope = docked && view === 'chat' ? channelScope(channel, inbox) : undefined
 
   return (
-    <div className={styles.panel} data-chat-panel>
+    <div className={styles.panel} data-chat-panel data-chat-layout={docked ? 'docked' : undefined}>
       <div className={styles.bar}>
         {lockedChannel ? (
           <strong className={styles.switcher}>{channelTitle(channel, inbox)}</strong>
@@ -301,12 +323,20 @@ export function ChatPanel({
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {view === 'chat'
-              ? channelTitle(channel, inbox)
-              : view === 'friends'
-                ? 'Friends'
-                : 'Settings'}
-            <span aria-hidden="true">▾</span>
+            {docked ? (
+              <>
+                <span className={styles.roomMark}>
+                  <InterfaceIcon name="tavern" />
+                </span>
+                <span className={styles.channelLabel}>
+                  <span className={styles.channelTitle}>{title}</span>
+                  {roomScope ? <small className={styles.channelScope}>{roomScope}</small> : null}
+                </span>
+              </>
+            ) : (
+              title
+            )}
+            {docked ? <InterfaceIcon name="chevron" /> : <span aria-hidden="true">▾</span>}
             {unread + inviteCount > 0 ? (
               <span className={styles.badge} aria-label={`${unread + inviteCount} unread`}>
                 {unread + inviteCount}
@@ -324,7 +354,7 @@ export function ChatPanel({
               aria-pressed={view === 'friends'}
               onClick={() => setView(view === 'friends' ? 'chat' : 'friends')}
             >
-              👥
+              {docked ? <InterfaceIcon name="nearby" /> : '👥'}
             </button>
             <button
               type="button"
@@ -333,7 +363,7 @@ export function ChatPanel({
               aria-pressed={view === 'settings'}
               onClick={() => setView(view === 'settings' ? 'chat' : 'settings')}
             >
-              ⚙
+              {docked ? <InterfaceIcon name="settings" /> : '⚙'}
             </button>
           </>
         )}
@@ -350,7 +380,7 @@ export function ChatPanel({
             aria-current={channel === 'world'}
             onClick={() => pickChannel('world')}
           >
-            🌍{' '}
+            {docked ? <InterfaceIcon name="tavern" /> : '🌍'}
             <span>
               World<small>Everyone</small>
             </span>
@@ -364,7 +394,7 @@ export function ChatPanel({
             disabled={!inbox?.village.available}
             onClick={() => pickChannel('village')}
           >
-            🏘{' '}
+            {docked ? <InterfaceIcon name="village" /> : '🏘'}
             <span>
               Village
               <small>
@@ -381,7 +411,7 @@ export function ChatPanel({
             disabled
             aria-selected={false}
           >
-            🛡{' '}
+            {docked ? <InterfaceIcon name="shield" /> : '🛡'}
             <span>
               Team<small>Unlocks with teams</small>
             </span>
@@ -394,7 +424,7 @@ export function ChatPanel({
             aria-current={feedOnly}
             onClick={() => pickChannel('feed')}
           >
-            📜{' '}
+            {docked ? <InterfaceIcon name="missions" /> : '📜'}
             <span>
               Game feed only<small>No player chat, just events and story</small>
             </span>
@@ -433,7 +463,7 @@ export function ChatPanel({
               aria-current={channel === `group:${g.id}`}
               onClick={() => pickChannel(`group:${g.id}`)}
             >
-              🫂{' '}
+              {docked ? <InterfaceIcon name="nearby" /> : '🫂'}
               <span>
                 {g.name}
                 <small>{g.members} of 10</small>
@@ -509,7 +539,9 @@ export function ChatPanel({
               <p className={styles.empty}>
                 {feedOnly
                   ? 'Game events and story lines will appear here.'
-                  : 'Nothing here yet. Say hello.'}
+                  : docked
+                    ? 'It’s quiet in here. Say hello.'
+                    : 'Nothing here yet. Say hello.'}
               </p>
             ) : (
               visible.map((message, index) => {
@@ -526,6 +558,7 @@ export function ChatPanel({
                     key={message.id}
                     message={message}
                     grouped={grouped}
+                    docked={docked}
                     selfName={selfName}
                     knownNames={knownNames}
                     showEmbeds={settings?.showEmbeds ?? true}
@@ -664,7 +697,7 @@ export function ChatPanel({
                     aria-pressed={emojiOpen}
                     onClick={() => setEmojiOpen((open) => !open)}
                   >
-                    🙂
+                    {docked ? <InterfaceIcon name="smile" /> : '🙂'}
                   </button>
                   <button
                     type="button"
@@ -673,7 +706,7 @@ export function ChatPanel({
                     disabled={sending || !draft.trim()}
                     onClick={() => void send()}
                   >
-                    ➤
+                    {docked ? <InterfaceIcon name="send" /> : '➤'}
                   </button>
                 </div>
               </>

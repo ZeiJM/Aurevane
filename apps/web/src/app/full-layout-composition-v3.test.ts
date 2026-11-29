@@ -55,7 +55,7 @@ describe('full layout composition v3', () => {
       for (const marker of markers) expect(componentSource).toContain(marker)
       expect(stylesheetSource).toContain('@media (max-width: 760px)')
       if (component.includes('offline-training-shell')) {
-        expect(componentSource).toContain('assetId="environment.passive-training.cloister"')
+        expect(componentSource).toContain('assetId="environment.adventure.whisper-coast"')
         expect(stylesheetSource).toContain('grid-template-rows: auto minmax(0, 1fr)')
         expect(stylesheetSource).toContain('.heroMedia')
         expect(componentSource).toContain('<PracticePlanCard')

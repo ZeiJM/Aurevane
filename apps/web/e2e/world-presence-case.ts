@@ -899,7 +899,7 @@ export async function verifyWorldInstantActions(
       await expect(primary).toHaveText('Attack')
       await expect(primary).toBeDisabled()
       await expect(page.locator('[data-world-zone]')).toHaveText('Safe Zone')
-      await expect(primary).toHaveCSS('background-color', 'rgb(24, 48, 56)')
+      await expect(primary).toHaveCSS('background-color', 'rgb(199, 199, 190)')
       const themedArrow = /url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/
       await expect(primary).toHaveCSS('cursor', themedArrow)
       await expect(row.getByRole('button', { name: 'Talk', exact: true })).toHaveCSS(

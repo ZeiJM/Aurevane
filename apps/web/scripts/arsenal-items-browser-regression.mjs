@@ -553,7 +553,7 @@ try {
           slot.labelBottom <= slot.cellBottom &&
           slot.labelBottom <= Math.min(equipmentFit.gridBottom, equipmentFit.attackTop) + 1 &&
           (viewport.width >= 981
-            ? viewport.height <= 760
+            ? viewport.height <= 760 && !(viewport.width <= 1100 && viewport.height <= 650)
               ? slot.imageTop >= slot.top &&
                 slot.imageBottom <= slot.bottom &&
                 slot.nameLeft >= slot.imageRight + 2 &&

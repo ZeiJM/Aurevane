@@ -31,9 +31,9 @@ test('keeps A1 surfaces readable and within viewport', async ({ page }, testInfo
   await page.goto('/')
   await expect(page.getByTestId('account-shell')).toBeVisible()
   await expectMinimumFontSize(
-    page.locator("[data-testid='account-shell'] .av-kicker").first(),
+    page.getByRole('heading', { name: 'Sign in to Aurevane' }),
     12,
-    'Account Entry kicker',
+    'Account Entry heading',
   )
   await expectInitialViewportFit(page, 'Account Entry')
 
@@ -48,11 +48,14 @@ test('keeps A1 surfaces readable and within viewport', async ({ page }, testInfo
 
   await createAccountAndEnterCharacter({ page, email, password, characterName })
 
+  const account = page.getByRole('button', { name: 'Account', exact: true })
+  await account.click()
   const characterRail = page
     .getByTestId('authenticated-shell')
     .getByTestId('character-rail-profile')
   await expect(characterRail).toHaveCount(1)
   await expect(characterRail).toContainText(characterName)
+  await page.keyboard.press('Escape')
   await expectMinimumFontSize(
     page.locator('[data-profile-fact] small').first(),
     11,

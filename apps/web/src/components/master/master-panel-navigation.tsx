@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { InterfaceIcon } from '@/components/interface-icon'
 import {
   MASTER_PANEL_NAVIGATION,
   normalizeMasterPanelOrder,
@@ -13,16 +14,16 @@ import { OperationalDialog } from './operational-dialog'
 import styles from './master-panel-shell.module.css'
 
 const icons = {
-  combat: '⚔',
-  'combat-timing': '◷',
-  events: '✧',
-  moderation: '⚑',
-  players: '♙',
-  staff: '♜',
-  music: '♫',
-  'world-environment': '☼',
-  activity: '≡',
-  'npc-design': '♟',
+  combat: 'missions',
+  'combat-timing': 'clock',
+  events: 'react',
+  moderation: 'shield',
+  players: 'nearby',
+  staff: 'settings',
+  music: 'music',
+  'world-environment': 'weather',
+  activity: 'activity',
+  'npc-design': 'village',
 } as const
 
 export function MasterPanelNavigation({
@@ -36,15 +37,27 @@ export function MasterPanelNavigation({
   settings?: MasterPanelNavigationSettings
   canArrange: boolean
 }) {
+  const navigation = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const row = navigation.current
+    const active = row?.querySelector('a[aria-current="page"]')
+    if (!row || !active || row.scrollWidth <= row.clientWidth) return
+
+    const bounds = row.getBoundingClientRect()
+    const link = active.getBoundingClientRect()
+    if (link.left < bounds.left) row.scrollLeft += link.left - bounds.left
+    else if (link.right > bounds.right) row.scrollLeft += link.right - bounds.right
+  }, [activeSection, items])
+
   return (
-    <nav className={styles.navigation} aria-label="Master Panel navigation">
+    <nav ref={navigation} className={styles.navigation} aria-label="Master Panel navigation">
       {items.map((item) => (
         <Link
           key={item.id}
           href={item.href}
           aria-current={activeSection === item.id ? 'page' : undefined}
         >
-          <span aria-hidden="true">{icons[item.id]}</span> {item.label}
+          <InterfaceIcon name={icons[item.id]} /> {item.label}
         </Link>
       ))}
       {canArrange && <NavigationOrder initial={settings} />}

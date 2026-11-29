@@ -10,6 +10,7 @@
   min-height: 0;
   padding: clamp(1rem, 2vw, 2rem);
   border: 1px solid #8d7a5e;
+  border-radius: 0.72rem;
   background: #283b3a;
 }
 .art {
@@ -36,11 +37,12 @@
 }
 .heading h1 {
   margin: 0 0 0.55rem;
-  font: 500 clamp(2rem, 3vw, 3.25rem)/1.05 var(--av-font-display);
+  font: 740 clamp(2rem, 3vw, 3.25rem) / 1.08 var(--av-font-body);
+  letter-spacing: -0.032em;
 }
 .heading p {
   margin: 0;
-  font: 400 1rem/1.5 var(--av-font-display);
+  font: 470 0.92rem / 1.45 var(--av-font-body);
 }
 .workspace {
   --av-text: #343c33;
@@ -53,8 +55,9 @@
   min-height: 0;
   min-width: 0;
   align-self: center;
-  background: linear-gradient(135deg, #ded4c0f5, #c1b094f5);
+  background: linear-gradient(135deg, #efdfc8, #dfcaaa);
   border: 1px solid #978264;
+  border-radius: 0.62rem;
   padding: 1rem;
   color: #343c33;
   box-shadow: 0 0.5rem 1.5rem #14232250;

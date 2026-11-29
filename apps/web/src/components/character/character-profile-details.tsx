@@ -18,6 +18,8 @@ import Image from 'next/image'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+import { InterfaceIcon } from '@/components/interface-icon'
+
 import { CharacterBuildTendencies } from './character-build-tendencies'
 import { equippedStatValue, type EquipmentStatBonus } from '@/lib/items/equipment-stat-presentation'
 import styles from './character-profile-details.module.css'
@@ -58,15 +60,6 @@ const attributeDescriptions: Readonly<Record<CharacterAttributeId, string>> = {
   agility: 'Swiftness creates new paths.',
   intellect: 'Knowledge reveals the unseen.',
   resolve: 'A steady heart defies the void.',
-}
-
-const attributeIconSources: Readonly<Record<CharacterAttributeId, string>> = {
-  might: '/media/profile/might.svg',
-  finesse: '/media/profile/finesse.svg',
-  vitality: '/media/profile/vitality.svg',
-  agility: '/media/profile/agility.svg',
-  intellect: '/media/profile/intellect.svg',
-  resolve: '/media/profile/resolve.svg',
 }
 
 const factIconSources = {
@@ -128,6 +121,50 @@ const statGlyphs: Readonly<Record<DerivedStatId, string>> = {
   movement: '⌁',
   jump: '⇈',
   statusResistance: '❄',
+}
+
+function AttributeChart({ attributes }: { attributes: CharacterAttributes }) {
+  const values = CHARACTER_ATTRIBUTE_IDS.map((id) => attributes[id])
+  const scale = Math.max(10, Math.ceil(Math.max(...values) / 10) * 10)
+  const point = (index: number, radius: number) => {
+    const angle = (index * Math.PI) / 3 - Math.PI / 2
+    return [110 + Math.cos(angle) * radius, 96 + Math.sin(angle) * radius] as const
+  }
+  const polygon = (radius: number) =>
+    values.map((_, index) => point(index, radius).join(',')).join(' ')
+
+  return (
+    <figure className={styles.attributeChart} aria-hidden="true">
+      <svg viewBox="0 0 220 192" focusable="false">
+        {[0.25, 0.5, 0.75, 1].map((fraction) => (
+          <polygon key={fraction} points={polygon(65 * fraction)} />
+        ))}
+        {CHARACTER_ATTRIBUTE_IDS.map((id, index) => {
+          const [x, y] = point(index, 65)
+          const [labelX, labelY] = point(index, 82)
+          return (
+            <g key={id}>
+              <line x1={110} y1={96} x2={x} y2={y} />
+              <text x={labelX} y={labelY} dominantBaseline="central" textAnchor="middle">
+                {attributeLabels[id].slice(0, 3).toUpperCase()}
+              </text>
+            </g>
+          )
+        })}
+        <polygon
+          className={styles.chartValues}
+          points={values
+            .map((value, index) => point(index, (65 * value) / scale).join(','))
+            .join(' ')}
+        />
+        {CHARACTER_ATTRIBUTE_IDS.map((id, index) => {
+          const [cx, cy] = point(index, (65 * attributes[id]) / scale)
+          return <circle key={id} cx={cx} cy={cy} r={2.5} />
+        })}
+      </svg>
+      <figcaption>Scale 0–{scale}</figcaption>
+    </figure>
+  )
 }
 
 export function CharacterProfileDetails({
@@ -290,45 +327,41 @@ export function CharacterProfileDetails({
           ) : null}
         </header>
 
-        <div className={styles.attributeList}>
-          {CHARACTER_ATTRIBUTE_IDS.map((attributeId) => {
-            const color = ATTRIBUTE_COLORS[attributeId]
-            const style = {
-              '--attribute-color': color.solid,
-              '--attribute-tint': color.tint,
-              '--attribute-soft': color.soft,
-            } as CSSProperties
-            return (
-              <button
-                key={attributeId}
-                type="button"
-                data-testid={`profile-attribute-${attributeId}`}
-                data-attribute={attributeId}
-                style={style}
-                onClick={(event) =>
-                  openDetail(event.currentTarget, {
-                    eyebrow: 'Core attribute',
-                    title: attributeLabels[attributeId],
-                    body: ATTRIBUTE_PROFILE_HELP[attributeId],
-                  })
-                }
-              >
-                <span className={styles.attributeGlyph} aria-hidden="true">
-                  <Image
-                    className={styles.attributeIcon}
-                    src={attributeIconSources[attributeId]}
-                    width={96}
-                    height={96}
-                    sizes="2.2rem"
-                    alt=""
-                  />
-                </span>
-                <span className={styles.attributeName}>{attributeLabels[attributeId]}</span>
-                <em>{attributeDescriptions[attributeId]}</em>
-                <strong>{attributes[attributeId]}</strong>
-              </button>
-            )
-          })}
+        <div className={styles.attributeOverview}>
+          <AttributeChart attributes={attributes} />
+          <div className={styles.attributeList}>
+            {CHARACTER_ATTRIBUTE_IDS.map((attributeId) => {
+              const color = ATTRIBUTE_COLORS[attributeId]
+              const style = {
+                '--attribute-color': color.solid,
+                '--attribute-tint': color.tint,
+                '--attribute-soft': color.soft,
+              } as CSSProperties
+              return (
+                <button
+                  key={attributeId}
+                  type="button"
+                  data-testid={`profile-attribute-${attributeId}`}
+                  data-attribute={attributeId}
+                  style={style}
+                  onClick={(event) =>
+                    openDetail(event.currentTarget, {
+                      eyebrow: 'Core attribute',
+                      title: attributeLabels[attributeId],
+                      body: ATTRIBUTE_PROFILE_HELP[attributeId],
+                    })
+                  }
+                >
+                  <span className={styles.attributeGlyph} aria-hidden="true">
+                    <InterfaceIcon name={attributeId} className={styles.attributeIcon} />
+                  </span>
+                  <span className={styles.attributeName}>{attributeLabels[attributeId]}</span>
+                  <em>{attributeDescriptions[attributeId]}</em>
+                  <strong>{attributes[attributeId]}</strong>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </section>
 
@@ -439,9 +472,10 @@ export function CharacterProfileDetails({
       </section>
 
       {showBuildTendencies ? (
-        <aside className={styles.buildTendencies} aria-label="Build tendencies">
+        <details className={styles.buildTendencies}>
+          <summary>Build tendencies</summary>
           <CharacterBuildTendencies attributes={attributes} onAxisSelect={openDetail} />
-        </aside>
+        </details>
       ) : null}
 
       {detail

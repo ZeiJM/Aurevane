@@ -141,6 +141,8 @@ async function captureDesktopHallGeometry(
       viewport: { width: innerWidth, height: innerHeight },
       heading: rect(heading),
       modeRail: rect(modeRail),
+      workspace: rect(element),
+      columnGap: parseFloat(getComputedStyle(hall).columnGap),
       body: rect(body),
       scrollbarGutter: body.offsetWidth - body.clientWidth,
       scrolling,
@@ -158,8 +160,6 @@ async function captureDesktopHallGeometry(
                 modes.getBoundingClientRect().bottom,
                 footer.getBoundingClientRect().bottom,
               ),
-              categoryBottom: modeRail.getBoundingClientRect().bottom,
-              categoryGap: parseFloat(getComputedStyle(hall).rowGap),
               rightColumnCenter:
                 (modes.getBoundingClientRect().right +
                   parseFloat(getComputedStyle(body).columnGap) +
@@ -173,9 +173,6 @@ async function captureDesktopHallGeometry(
         note && vista
           ? {
               vista: rect(vista),
-              workspaceTop: workspace.top,
-              categoryBottom: modeRail.getBoundingClientRect().bottom,
-              categoryGap: parseFloat(getComputedStyle(hall).rowGap),
               note: rect(note),
               noteIcon: rect(note.querySelector('span')!),
               noteFontSize: parseFloat(getComputedStyle(note.querySelector('p')!).fontSize),
@@ -211,6 +208,18 @@ async function captureDesktopHallGeometry(
       .toBeGreaterThanOrEqual(44)
     expect.soft(control.contained, `${name}: ${control.label} is fully visible`).toBe(true)
   }
+  expect
+    .soft(
+      Math.abs(metrics.workspace.top - metrics.modeRail.top),
+      `${name}: workspace starts level with the category tabs`,
+    )
+    .toBeLessThanOrEqual(1)
+  expect
+    .soft(
+      metrics.workspace.left - metrics.modeRail.right,
+      `${name}: sidebar and workspace stay separate`,
+    )
+    .toBeGreaterThanOrEqual(metrics.columnGap - 1)
   if (metrics.ai) {
     expect
       .soft(
@@ -218,12 +227,6 @@ async function captureDesktopHallGeometry(
         `${name}: AI parchment ends just below its controls`,
       )
       .toBeLessThanOrEqual(24)
-    expect
-      .soft(
-        Math.abs(metrics.ai.workspaceTop - metrics.ai.categoryBottom - metrics.ai.categoryGap),
-        `${name}: AI workspace starts directly below the category tabs`,
-      )
-      .toBeLessThanOrEqual(1)
     expect
       .soft(
         Math.abs(metrics.ai.arena.top - metrics.ai.modes.top),
@@ -250,16 +253,6 @@ async function captureDesktopHallGeometry(
       .toBeLessThanOrEqual(24)
   }
   if (metrics.spectate) {
-    expect
-      .soft(
-        Math.abs(
-          metrics.spectate.workspaceTop -
-            metrics.spectate.categoryBottom -
-            metrics.spectate.categoryGap,
-        ),
-        `${name}: Spectate workspace follows its tabs`,
-      )
-      .toBeLessThanOrEqual(1)
     expect
       .soft(
         Math.abs(metrics.spectate.noteIcon.center - metrics.spectate.note.center),

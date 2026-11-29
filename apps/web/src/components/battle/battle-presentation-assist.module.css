@@ -75,7 +75,7 @@
   height: 100% !important;
   min-width: 100% !important;
   min-height: 100% !important;
-  object-fit: cover !important;
+  object-fit: contain !important;
   object-position: 50% 50% !important;
   border-radius: 50% !important;
 }

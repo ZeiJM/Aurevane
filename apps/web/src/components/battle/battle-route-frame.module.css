@@ -1,5 +1,5 @@
 .frame {
-  --battle-chrome-height: 4rem;
+  --battle-chrome-height: var(--av-masthead-height, 4rem);
   --battle-viewport-height: calc(100dvh - var(--battle-chrome-height));
   display: grid;
   grid-template-columns: minmax(0, 1fr);

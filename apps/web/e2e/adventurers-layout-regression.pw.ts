@@ -87,11 +87,14 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
     const payload = await response.json()
     expect(payload[key].find((row: { name: string }) => row.name === characterName)?.xp).toBe(10)
   }
+  const initialRoster = page.getByRole('region', { name: 'Online character roster' })
   await expect(
-    page.getByRole('button').filter({ has: page.locator('strong', { hasText: characterName }) }),
+    initialRoster
+      .locator('[data-directory-character]')
+      .filter({ has: page.locator('strong', { hasText: characterName }) }),
   ).toContainText('10')
   await expect(page.getByRole('combobox', { name: 'Sort', exact: true })).toHaveValue('recent')
-  const hero = page.locator('[data-online-users-heading="true"]')
+  const hero = page.locator('[data-directory-controls="true"]')
   const showAllButton = hero.getByRole('button', { name: 'Show all characters', exact: true })
   await expect(showAllButton).toBeVisible()
   const showAllButtonBox = await showAllButton.boundingBox()
@@ -107,40 +110,10 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
     page.getByText('Select an adventurer to view their public profile.', { exact: true }),
   ).toHaveCount(0)
 
-  if (!mobile) {
-    const onlineRoster = page.getByRole('region', { name: 'Online character roster' })
-    const headings = onlineRoster.locator('div[aria-hidden="true"]').filter({
-      hasText: 'CharacterLevelEXPDisciplinePresence',
-    })
-    const firstRow = onlineRoster.locator('[data-directory-character]').first()
-    const headingCells = headings.locator(':scope > span')
-    const rowCells = firstRow.locator(':scope > span')
-    for (const [headingIndex, rowIndex, label] of [
-      [1, 2, 'Level'],
-      [2, 3, 'EXP'],
-      [3, 4, 'Discipline'],
-    ] as const) {
-      const headingBox = await headingCells.nth(headingIndex).boundingBox()
-      const rowBox = await rowCells.nth(rowIndex).boundingBox()
-      expect(headingBox, `${label} heading geometry`).not.toBeNull()
-      expect(rowBox, `${label} value geometry`).not.toBeNull()
-      expect(
-        Math.abs(headingBox!.x - rowBox!.x),
-        `${label} heading aligns with its row values`,
-      ).toBeLessThanOrEqual(1)
-    }
+  const openingRow = initialRoster.locator('[data-directory-character]').first()
+  await expect(openingRow).toHaveAttribute('aria-controls', 'directory-character-preview')
+  await expect(openingRow).toContainText(/Level.+EXP/)
 
-    const presenceHeadingBox = await headingCells.nth(4).boundingBox()
-    const presenceValueBox = await rowCells.nth(5).boundingBox()
-    expect(presenceHeadingBox, 'Presence heading geometry').not.toBeNull()
-    expect(presenceValueBox, 'Presence value geometry').not.toBeNull()
-    expect(
-      Math.abs(presenceHeadingBox!.x - presenceValueBox!.x),
-      'Presence heading stays aligned with its values',
-    ).toBeLessThanOrEqual(1)
-  }
-
-  await capture(page, info, 'online')
   // The initial authenticated roster is real. Only the public directory response is a cosmetic
   // fixture so titles, missing images, stale presence and large rosters are deterministic.
   const fixture = Array.from({ length: 60 }, (_, index) => ({
@@ -214,7 +187,7 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
   })
   expect(
     Math.max(...(metrics.background.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)),
-  ).toBeLessThan(65)
+  ).toBeGreaterThan(190)
   expect(Math.abs(metrics.first.x - metrics.second.x)).toBeLessThan(1)
   expect(metrics.second.y).toBeGreaterThanOrEqual(metrics.first.bottom)
   expect(metrics.documentOverflow).toBeLessThanOrEqual(1)
@@ -241,6 +214,9 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
   }
   const first = list.getByRole('button').first()
   await first.click()
+  const openProfile = page.getByRole('button', { name: 'View Profile', exact: true })
+  await expect(openProfile).toBeVisible()
+  await openProfile.click()
   const dialog = page.getByRole('dialog', { name: 'Adventurer 01', exact: true })
   await expect(dialog).toBeVisible()
   expect(await dialog.evaluate((node) => node.matches('dialog:modal'))).toBe(true)
@@ -261,14 +237,15 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
   await capture(page, info, 'profile')
   await page.mouse.click(2, 2)
   await expect(dialog).toHaveCount(0)
-  await expect(first).toBeFocused()
-  await first.click()
+  await expect(openProfile).toBeFocused()
+  await openProfile.click()
   const escapeDialog = page.getByRole('dialog', { name: 'Adventurer 01', exact: true })
   await expect(escapeDialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(escapeDialog).toHaveCount(0)
-  await expect(first).toBeFocused()
+  await expect(openProfile).toBeFocused()
   await list.getByRole('button').last().click()
+  await openProfile.click()
   const lastDialog = page.getByRole('dialog', { name: 'Adventurer 60', exact: true })
   await expect(lastDialog.getByText('No recorded activity', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -294,8 +271,12 @@ test('Adventurers roster preserves browsing and public-profile privacy in the ne
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       ).toBeLessThanOrEqual(1)
       await list.getByRole('button').last().click()
+      await expect(page.locator('[data-public-character-profile]')).toHaveCount(0)
+      await openProfile.click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.keyboard.press('Escape')
+      await expect(page.locator('[data-public-character-profile]')).toHaveCount(0)
+      await expect(openProfile).toBeFocused()
     }
   }
   expect(pageErrors).toEqual([])

@@ -211,15 +211,17 @@ function bankCurves(
   const salt = ((hashString(`${namespace}:${across}:bank`) % 997) / 997) * Math.PI * 2
   // Broad meanders span roughly seven cells; finer irregularities roughen the
   // shore without resetting its position or tangent at every tile boundary.
-  const broad = vertical || namespace !== 'atlas' ? 0.85 : longitudeFrequency(0.85)
-  const fine = vertical || namespace !== 'atlas' ? 11.1 : longitudeFrequency(11.1)
+  const broad = vertical || namespace !== 'atlas' ? 0.72 : longitudeFrequency(0.72)
+  const fine = vertical || namespace !== 'atlas' ? 8.8 : longitudeFrequency(8.8)
+  const broadAmplitude = shallow ? 0.053 : 0.044
+  const fineAmplitude = shallow ? 0.024 : 0.039
   const inset = (t: number) =>
-    (shallow ? 0.225 : 0.09) +
-    Math.sin((along + t) * broad + salt) * (shallow ? 0.034 : 0.042) +
-    Math.sin((along + t) * fine + across * 0.43 + salt) * (shallow ? 0.018 : 0.036)
+    (shallow ? 0.23 : 0.112) +
+    Math.sin((along + t) * broad + salt) * broadAmplitude +
+    Math.sin((along + t) * fine + across * 0.43 + salt) * fineAmplitude
   const derivative = (t: number) =>
-    Math.cos((along + t) * broad + salt) * broad * (shallow ? 0.034 : 0.042) +
-    Math.cos((along + t) * fine + across * 0.43 + salt) * fine * (shallow ? 0.018 : 0.036)
+    Math.cos((along + t) * broad + salt) * broad * broadAmplitude +
+    Math.cos((along + t) * fine + across * 0.43 + salt) * fine * fineAmplitude
   return [0, 0.25, 0.5, 0.75].map((t) => [
     bankPoint(side, t, inset(t)),
     bankPoint(side, t + 1 / 12, inset(t) + derivative(t) / 12),
@@ -512,8 +514,8 @@ function traceWaterSurface(context: WaterPath, cell: WaterCell, tile: number) {
         ? bank.edge
         : [...bank.edge].reverse().map(([a, b, c, d]): Curve => [d, c, b, a])
       : [flat]
-    const from = bank && banks.has(((side + 3) % 4) as Side) ? 0.42 : 0
-    const to = bank && banks.has(((side + 1) % 4) as Side) ? 0.58 : 1
+    const from = bank && banks.has(((side + 3) % 4) as Side) ? 0.46 : 0
+    const to = bank && banks.has(((side + 1) % 4) as Side) ? 0.54 : 1
     const pieces: Curve[] = []
     for (let i = 0; i < curves.length; i++) {
       const low = Math.max(from, i / curves.length),
@@ -739,6 +741,39 @@ function paintLakeSurface(
   context.restore()
 }
 
+/**
+ * Blend wet sediment into the dry side of a supplied bank. The ground cache
+ * owns this soft transition; the existing moving water still uses its clip.
+ */
+export function paintWaterBankTransition(
+  context: CanvasRenderingContext2D,
+  cell: { x: number; y: number },
+  tile: number,
+  terrainAt: (x: number, y: number) => string | undefined,
+  seed: number,
+) {
+  for (const [side, [dx, dy]] of directions.entries()) {
+    if (!isWaterTerrain(terrainAt(cell.x + dx, cell.y + dy))) continue
+    const edge = side as Side
+    const depth = 0.23 + 0.15 * (1 + Math.sin(seed * 0.14 + side * 2.3))
+    const point = (along: number, inset: number) => {
+      const [x, y] = bankPoint(edge, along, inset)
+      return [(cell.x + x) * tile, (cell.y + y) * tile] as const
+    }
+    const wash = context.createLinearGradient(...point(0.5, 0), ...point(0.5, depth))
+    wash.addColorStop(0, '#536c5a88')
+    wash.addColorStop(0.4, '#5e74614d')
+    wash.addColorStop(1, '#657c6500')
+    context.beginPath()
+    context.moveTo(...point(0, 0))
+    context.lineTo(...point(1, 0))
+    context.bezierCurveTo(...point(0.77, depth), ...point(0.33, depth * 0.7), ...point(0, 0))
+    context.closePath()
+    context.fillStyle = wash
+    context.fill()
+  }
+}
+
 /** Static depth, reflected colour and broken filaments belong in the ground cache. */
 export function paintWaterGround(
   context: CanvasRenderingContext2D,
@@ -801,7 +836,7 @@ export function paintWaterGround(
   for (const bank of cell.banks) {
     const vertical = bank.side === 1 || bank.side === 3
     const start = bankPoint(bank.side, 0.5, 0),
-      end = bankPoint(bank.side, 0.5, 0.27)
+      end = bankPoint(bank.side, 0.5, 0.37)
     const gradient = context.createLinearGradient(
       start[0] * tile,
       start[1] * tile,
@@ -836,9 +871,9 @@ export function paintWaterGround(
     context.strokeStyle = palette
       ? palette.glint
       : vertical
-        ? 'rgba(195,195,130,.48)'
-        : 'rgba(181,199,147,.37)'
-    context.lineWidth = tile * 0.022
+        ? 'rgba(182,201,158,.34)'
+        : 'rgba(177,203,167,.30)'
+    context.lineWidth = tile * 0.017
     context.stroke()
     // A wide transparent rim adds bank depth without a hard straight outline.
     context.strokeStyle = palette ? rgba(palette.deep, 0.24) : 'rgba(12,55,54,.21)'

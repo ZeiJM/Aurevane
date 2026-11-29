@@ -3,7 +3,7 @@ import { ATLAS_COLUMNS } from '@/world/topology'
 import type { WorldCell, WorldSectorView } from '@/world/types'
 import { describe, expect, it, vi } from 'vitest'
 import { buildPublicCoasts } from './map-coast'
-import { buildSettlementGround } from './map-settlement-edge'
+import { buildSettlementGround, clipSettlementPaving } from './map-settlement-edge'
 
 function cell(x: number, y: number, safe: boolean, terrain = '=', walkable = true): WorldCell {
   return { x, y, safe, terrain, walkable }
@@ -123,4 +123,23 @@ describe('settlement ground edges', () => {
     const camp = sector('camp', ground, 2)
     expect(buildSettlementGround([town, landing, ferry, camp]).edges.size).toBe(0)
   })
+})
+
+it('rounds exposed stone paths while keeping their joining tile edges straight', () => {
+  const drawing = {
+    translate: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    bezierCurveTo: vi.fn(),
+    closePath: vi.fn(),
+    clip: vi.fn(),
+  }
+  const context = drawing as unknown as CanvasRenderingContext2D
+  clipSettlementPaving(context, 40, 3, 4, () => true, 0)
+  expect(drawing.clip).not.toHaveBeenCalled()
+  clipSettlementPaving(context, 40, 3, 4, (x, y) => x === 4 && y === 4, 0)
+  expect(drawing.bezierCurveTo.mock.calls.length).toBeGreaterThan(3)
+  expect(drawing.lineTo).toHaveBeenCalledWith(40, 40)
+  expect(drawing.clip).toHaveBeenCalledOnce()
 })

@@ -35,11 +35,9 @@ interface AuthenticatedShellFrameProps {
 function ShellCharacterPortrait({
   character,
   imageUrl,
-  rail = false,
 }: {
   character: PersistedCharacter
   imageUrl: string | null
-  rail?: boolean
 }) {
   return (
     <span className={styles.screenPortrait} title={character.name}>
@@ -47,7 +45,7 @@ function ShellCharacterPortrait({
         imageUrl={liveCharacterAppearanceUrl(imageUrl, character.portraitRef)}
         fallbackAssetId={getStarterPortraitImageAssetId(character.portraitRef)}
         className={styles.screenPortraitImage}
-        sizes={rail ? '(max-height: 620px) 88px, (max-height: 700px) 112px, 165px' : '3.25rem'}
+        sizes="3.25rem"
         alt=""
         priority
       />
@@ -58,19 +56,16 @@ function ShellCharacterPortrait({
 function RailIdentity({
   character,
   identity,
-  imageUrl,
 }: {
   character: PersistedCharacter
   identity: Awaited<ReturnType<typeof loadCharacterIdentityRailContext>> | null
-  imageUrl: string | null
 }) {
   return identity ? (
     <div className="av-rail-full-identity">
-      <CharacterIdentityCard {...identity} compactRail />
+      <CharacterIdentityCard {...identity} compactRail showPortrait={false} />
     </div>
   ) : (
     <div className="av-rail-identity">
-      <ShellCharacterPortrait character={character} imageUrl={imageUrl} rail />
       <strong>{character.name}</strong>
       <small>Level {character.level}</small>
     </div>
@@ -149,20 +144,19 @@ export async function AuthenticatedShellFrame({
       ? 'Return to Spectated Battle'
       : null
 
-  // Resolve both cosmetic reads before publishing a new shell. Streaming an empty
-  // portrait boundary briefly replaced the existing custom avatar on navigation/refresh.
-  const [display, identity] =
-    activeCharacter && activeUserId
-      ? await Promise.all([
-          loadCharacterProfileDisplay(activeUserId, activeCharacter.id).catch(() => null),
-          layout !== 'battlefield'
-            ? loadCharacterIdentityRailContext({ userId: activeUserId }, activeCharacter).catch(
-                () => null,
-              )
-            : Promise.resolve(null),
-        ])
-      : [null, null]
-  const imageUrl = display ? display.imageUrl : (identity?.imageUrl ?? null)
+  // The standard identity already includes the selected portrait. The more
+  // compact battlefield frame needs only the appearance read.
+  const identity =
+    activeCharacter && activeUserId && layout === 'standard'
+      ? await loadCharacterIdentityRailContext({ userId: activeUserId }, activeCharacter).catch(
+          () => null,
+        )
+      : null
+  const display =
+    !identity && activeCharacter && activeUserId
+      ? await loadCharacterProfileDisplay(activeUserId, activeCharacter.id).catch(() => null)
+      : null
+  const imageUrl = identity?.imageUrl ?? display?.imageUrl ?? null
 
   return (
     <AuthenticatedShellPresentation
@@ -182,7 +176,7 @@ export async function AuthenticatedShellFrame({
       }
       railIdentity={
         layout !== 'battlefield' && activeCharacter && activeUserId ? (
-          <RailIdentity character={activeCharacter} identity={identity} imageUrl={imageUrl} />
+          <RailIdentity character={activeCharacter} identity={identity} />
         ) : null
       }
       activeBattleHref={activeBattleHref}

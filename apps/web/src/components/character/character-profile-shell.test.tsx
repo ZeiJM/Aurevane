@@ -1,5 +1,5 @@
 import { buildPrimaryDisciplinePreview } from '@aurevane/game-core/character/discipline-build'
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { starterItemDefinitions } from '@aurevane/game-core/content/starter-items'
@@ -17,10 +17,6 @@ vi.mock('./character-attribute-allocation-panel', () => ({
   CharacterAttributeAllocationPanel: () => null,
 }))
 vi.mock('./character-portrait-image', () => ({ CharacterPortraitImage: () => null }))
-vi.mock('./character-rail-synchronized-layout', () => ({
-  CharacterRailSynchronizedLayout: ({ children }: { children: ReactNode }) =>
-    createElement('div', null, children),
-}))
 
 const attributes = { might: 6, finesse: 6, vitality: 6, agility: 6, intellect: 6, resolve: 6 }
 
@@ -245,7 +241,7 @@ describe('Profile identity labels', () => {
     expect(markup).not.toContain('<small>Primary Discipline</small>')
     expect(markup).not.toContain('<small>Secondary Discipline</small>')
     expect(markup).not.toContain('<small>Personal title</small>')
-    expect(markup).not.toContain('<details')
+    expect(markup).toContain('<summary>Build tendencies</summary>')
     expect(markup).not.toContain('character-portrait-media')
     expect(markup).toContain('>FrostShadow</strong>')
   })
@@ -256,7 +252,7 @@ describe('Profile identity labels', () => {
     expect(markup).not.toContain('secondary-discipline-chip')
     expect(markup).not.toContain('>Personal title</small>')
     expect(markup).not.toContain('FrostShadow')
-    expect(markup).not.toContain('<details')
+    expect(markup).toContain('<summary>Build tendencies</summary>')
     expect(markup).not.toContain('character-portrait-media')
   })
 })

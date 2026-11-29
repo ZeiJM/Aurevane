@@ -18,6 +18,7 @@ import { readCombatEffectTimingPolicy } from '@/server/master/combat-effect-timi
 import type { WorldCommand, WorldPosition } from '@/world/types'
 import { isWalkable } from '@/world/travel'
 import { resolveSector } from './world-content'
+import { worldBattlefieldScenery } from '@/media/battlefield-scenery'
 import { worldRpcError } from './world-repository'
 
 export function startWorldNpcBattle(
@@ -129,6 +130,7 @@ async function startWorldEncounterBattle(
     characterId,
     arenaNpcId: opponent.id,
     worldNpcEncounter: true,
+    battlefieldScenery: worldBattlefieldScenery(sector),
     idempotencyKey: command.commandId,
   })
   return battle.battleSessionId

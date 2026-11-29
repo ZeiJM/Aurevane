@@ -123,6 +123,7 @@ try {
       viewport: { width, height },
       hasTouch: mobile,
       isMobile: mobile,
+      reducedMotion: 'reduce',
     })
     const page = await context.newPage()
     page.on('pageerror', (error) => errors.push(error.message))

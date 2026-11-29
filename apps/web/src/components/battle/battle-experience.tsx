@@ -1,5 +1,8 @@
 'use client'
 
+import { battlefieldSceneryId, battlefieldSceneryStyle } from '@/media/battlefield-scenery'
+import type { BattlefieldSceneryId } from '@/media/battlefield-scenery'
+
 import { BattlefieldWalkingToken } from './battlefield-walking-token'
 import { useBattlefieldWalks } from './battlefield-walks'
 import { useBattleAppearanceCues } from './use-battle-appearance-cues'
@@ -365,6 +368,12 @@ export function BattleExperience(props: {
   runtime: BattleRuntime
 }) {
   useBattleTabCyclePrevention()
+  const { battleSessionId, snapshot } = props.initialBattle
+  const scenery = battlefieldSceneryId(
+    battleSessionId,
+    snapshot.battlefieldScenery,
+    snapshot.worldBattleOrigin,
+  )
   return (
     <SkillEffectTimingProvider
       policy={props.initialBattle.snapshot.effectTimingPolicy ?? null}
@@ -388,7 +397,11 @@ export function BattleExperience(props: {
       }
     >
       <BattleCockpitInfoProvider>
-        <BattleExperienceContent {...props} />
+        <BattleExperienceContent
+          {...props}
+          scenery={scenery}
+          sceneryStyle={battlefieldSceneryStyle(scenery)}
+        />
       </BattleCockpitInfoProvider>
     </SkillEffectTimingProvider>
   )
@@ -397,9 +410,13 @@ export function BattleExperience(props: {
 function BattleExperienceContent({
   initialBattle,
   runtime,
+  scenery,
+  sceneryStyle,
 }: {
   initialBattle: BattleSessionView
   runtime: BattleRuntime
+  scenery: BattlefieldSceneryId
+  sceneryStyle: ReturnType<typeof battlefieldSceneryStyle>
 }) {
   const router = useRouter()
   const lowerPanelRef = useRef<HTMLDivElement>(null)
@@ -3325,6 +3342,8 @@ function BattleExperienceContent({
 
           <section
             id="battlefield"
+            data-battlefield-scenery={scenery}
+            style={sceneryStyle}
             onClickCapture={(event) => {
               if (!mobileReading) return
               event.preventDefault()
@@ -3552,8 +3571,7 @@ function BattleExperienceContent({
                           walk={battlefieldWalks.get(placement.combatantId)}
                           appearance={{
                             imageUrl:
-                              (desktopLayout ? participant.battlefieldImageUrl : undefined) ??
-                              participant.profileImageUrl,
+                              participant.battlefieldImageUrl ?? participant.profileImageUrl,
                             portraitAssetId: participant.portraitAssetId,
                             facing: placement.facing,
                             defeated: combatant?.hp === 0,

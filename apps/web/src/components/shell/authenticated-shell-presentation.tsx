@@ -3,7 +3,6 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { PvpBattleKeyInputAssist } from '@/components/battle/pvp-battle-key-input-assist'
-import { getImageAsset } from '@/media/registry'
 
 import { AccountMenu } from './account-menu'
 import { SiteHeader } from './site-header'
@@ -11,9 +10,6 @@ import { GameRail, type GameRailProps } from './game-rail'
 import { MobileShellInsets } from './mobile-shell-insets'
 import { OnlinePresenceHeartbeat, OnlinePresenceLink } from './online-presence-link'
 import styles from './authenticated-game-shell.module.css'
-
-const worldBackdrop = getImageAsset('ui.foundation.vista')
-const mobileWorldBackdrop = getImageAsset('ui.foundation.vista-mobile')
 
 export interface AuthenticatedShellPresentationProps extends GameRailProps {
   children: ReactNode
@@ -42,20 +38,9 @@ export function AuthenticatedShellPresentation({
   activeSessionLabel = null,
   masterPanelHref = null,
 }: AuthenticatedShellPresentationProps) {
+  const hasCharacterSummary = layout === 'standard' && Boolean(railIdentity)
   return (
     <div className={styles.worldFrame}>
-      <picture className={styles.worldBackdrop}>
-        <source media="(max-width: 760px)" srcSet={mobileWorldBackdrop.src} />
-        {/* Registry-owned compressed artwork uses picture for a deliberate mobile crop. */}
-        <img
-          src={worldBackdrop.src}
-          width={worldBackdrop.width}
-          height={worldBackdrop.height}
-          alt=""
-          decoding="async"
-          fetchPriority="low"
-        />
-      </picture>
       <div
         className={styles.shell}
         data-testid="authenticated-shell"
@@ -76,6 +61,14 @@ export function AuthenticatedShellPresentation({
           brandHref="/game/haven"
           brandLabel="AUREVANE Haven"
           navigationLabel="Reference"
+          primaryNavigation={
+            layout === 'standard' ? (
+              <GameRail
+                activeSessionHref={activeSessionHref}
+                activeSessionLabel={activeSessionLabel}
+              />
+            ) : undefined
+          }
           utilityClassName={styles.mastheadUtility}
           utility={
             <>
@@ -96,6 +89,13 @@ export function AuthenticatedShellPresentation({
                 activeSessionHref={activeSessionHref}
                 activeSessionLabel={activeSessionLabel}
                 characterName={character?.name ?? null}
+                characterLevel={character?.level}
+                characterSummary={
+                  hasCharacterSummary ? (
+                    <div className={styles.railCharacter}>{railIdentity}</div>
+                  ) : null
+                }
+                triggerPortrait={characterPortrait}
                 masterPanelHref={masterPanelHref}
                 characterPortrait={
                   character ? (
@@ -121,24 +121,6 @@ export function AuthenticatedShellPresentation({
             </>
           }
         />
-
-        {layout !== 'battlefield' ? (
-          <GameRail
-            activeSessionHref={activeSessionHref}
-            activeSessionLabel={activeSessionLabel}
-            characterIdentity={
-              railIdentity ??
-              (character ? (
-                <div className="av-rail-identity">
-                  {characterPortrait}
-                  <strong>{character.name}</strong>
-                  {character.level ? <small>Level {character.level}</small> : null}
-                  <span>Your journey continues</span>
-                </div>
-              ) : null)
-            }
-          />
-        ) : null}
 
         <main className={styles.main} id="game-main" tabIndex={-1}>
           {children}

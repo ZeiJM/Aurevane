@@ -190,6 +190,7 @@ try {
             border: getComputedStyle(button).borderColor,
             shadow: getComputedStyle(button).boxShadow,
             texture: getComputedStyle(terrace ? board.parentElement : button).backgroundImage,
+            scenery: button.closest('#battlefield').dataset.battlefieldScenery,
             terrace,
             position: getComputedStyle(button).position,
             pointerEvents: getComputedStyle(button).pointerEvents,
@@ -219,11 +220,15 @@ try {
         assert.equal(paint.fill, recovery ? 'rgba(102, 218, 143, 0.5)' : 'rgba(108, 145, 198, 0.5)')
         assert.equal(paint.border, recovery ? 'rgb(102, 218, 143)' : 'rgb(108, 145, 198)')
         assert.equal(paint.shadow, 'none', 'Legacy highlights must not add a second tint')
-        assert.ok(
-          paint.texture.includes(
-            paint.terrace ? 'citadel-terrace-anime-v01.webp' : 'terrace-stone-anime-v01.webp',
-          ),
-        )
+        const expectedTexture = paint.terrace
+          ? {
+              'arcane-lake': 'arcane-lake-terrace-v01.webp',
+              'spellwater-flats': 'spellwater-flats-arena-v01.webp',
+              'frostmere-shelf': 'frostmere-shelf-arena-v01.webp',
+              'emberreach-shelf': 'emberreach-shelf-arena-v01.webp',
+            }[paint.scenery]
+          : 'terrace-stone-anime-v01.webp'
+        assert.ok(expectedTexture && paint.texture.includes(expectedTexture), JSON.stringify(paint))
         assert.equal(paint.position, 'relative', 'Buff tiles retain normal board layout')
         assert.equal(paint.pointerEvents, 'auto', 'Buff tiles remain available to mouse and touch')
       }

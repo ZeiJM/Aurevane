@@ -198,7 +198,7 @@
       rgba(255, 253, 247, 0.32)
     ),
     linear-gradient(90deg, var(--attribute-tint), var(--attribute-soft)),
-    url('/media/art/concept-ui/world-v01.webp') center 44% / cover;
+    var(--av-expedition-expanse) center 44% / cover;
   box-shadow:
     inset 0 1px rgba(255, 255, 255, 0.74),
     inset 0 0 1.2rem rgba(255, 255, 255, 0.12);
@@ -825,4 +825,235 @@
   color: #2d352d;
   font-size: 0.9375rem;
   line-height: 1.5;
+}
+
+.details {
+  color: var(--av-mist-ink);
+}
+.details .identityFacts,
+.details .identityFact,
+.details .section,
+.details .statGroup {
+  border-color: var(--av-mist-line);
+  background: transparent;
+  box-shadow: none;
+}
+.details .section {
+  padding: 0.55rem 0.18rem;
+}
+.details .factCopy :is(small, strong),
+.details .sectionHeader :is(h2, p),
+.details .statGroup button :is(span, strong) {
+  color: var(--av-mist-ink);
+}
+.details .sectionHeader h2 {
+  font: 730 1.1rem / 1.18 var(--av-font-body);
+  letter-spacing: -0.025em;
+}
+.details .sectionTitleLine > i {
+  background: var(--av-mist-line);
+}
+.details .attributeOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.attributeChart {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--av-mist-muted);
+  font-size: 0.72rem;
+}
+.attributeChart svg {
+  display: block;
+  width: min(100%, 14rem);
+  height: auto;
+  max-height: 11.5rem;
+  overflow: visible;
+}
+.attributeChart :is(polygon, line) {
+  fill: none;
+  stroke: #a5a7bf;
+  stroke-width: 0.8;
+}
+.attributeChart .chartValues {
+  fill: #a49acc70;
+  stroke: #6d5b9a;
+  stroke-width: 1.7;
+}
+.attributeChart circle {
+  fill: var(--av-iris);
+}
+.attributeChart text {
+  fill: var(--av-mist-ink);
+  font: 700 9px var(--av-font-body);
+}
+.details .attributeList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.12rem;
+}
+.details .attributeList button[data-attribute] {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  grid-template-areas: 'glyph name score';
+  gap: 0.32rem;
+  align-items: center;
+  min-height: 1.95rem;
+  min-width: 0;
+  padding: 0.25rem 0.32rem;
+  border: 0;
+  border-bottom: 1px solid var(--av-mist-line);
+  border-radius: 0.37rem;
+  background: transparent;
+  color: var(--av-mist-ink);
+  box-shadow: none;
+}
+.details .attributeList button[data-attribute]:hover {
+  background: var(--av-iris-quiet);
+}
+.details .attributeList button::after {
+  display: none;
+}
+.details .attributeList button > em {
+  display: none;
+}
+.details .attributeList .attributeGlyph {
+  grid-area: glyph;
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--av-iris);
+}
+.details .attributeList .attributeIcon {
+  width: 1rem;
+  height: 1rem;
+}
+.details .attributeList .attributeName {
+  grid-area: name;
+  color: var(--av-mist-ink);
+  font: 610 clamp(0.67rem, 1vw, 0.84rem) / 1.1 var(--av-font-body);
+  overflow-wrap: anywhere;
+}
+.details .attributeList button > strong {
+  grid-area: score;
+  color: var(--av-mist-ink);
+  font: 730 0.85rem / 1 var(--av-font-body);
+}
+.details .statGroups {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.55rem;
+}
+.details .statGroup button {
+  min-height: 1.85rem;
+  padding: 0.16rem 0.25rem;
+  border-radius: 0.35rem;
+  border-color: var(--av-mist-line);
+  background: transparent;
+}
+.details .statGroup button:hover {
+  background: var(--av-iris-quiet);
+}
+@media (max-width: 760px) {
+  .details .section[aria-labelledby='attributes-title'] > .sectionHeader {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: relative;
+    z-index: 1;
+  }
+  .details .section[aria-labelledby='attributes-title'] > .attributeOverview {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .details .attributeList button[data-attribute],
+  .details .statGroup button {
+    min-height: 2.15rem;
+  }
+}
+
+.details[data-profile-has-tendencies='true'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+}
+.details[data-profile-has-tendencies='true'] > :is(.section, .identityFacts, .buildTendencies) {
+  grid-column: auto;
+  grid-row: auto;
+}
+.details > .buildTendencies {
+  align-self: start;
+  min-width: 0;
+}
+.details > .buildTendencies summary {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.52rem;
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+.details > .buildTendencies summary::before {
+  content: '›';
+}
+.details > .buildTendencies[open] summary::before {
+  transform: rotate(90deg);
+}
+
+@media (min-width: 1101px) {
+  .details .attributeList button[data-attribute] {
+    grid-template-rows: none;
+  }
+  .details .statGroups {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .details .statGroup[data-profile-stat-group] button {
+    grid-template-columns: 0.9rem minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .details .statGroup[data-profile-stat-group] button > strong {
+    grid-column: 3;
+  }
+}
+
+@media (min-width: 1101px) and (max-height: 760px) {
+  .details .attributeList button[data-attribute],
+  .details .statGroup[data-profile-stat-group] button {
+    min-height: 1.58rem;
+    padding-block: 0.14rem;
+  }
+  .attributeChart svg {
+    max-height: 9.5rem;
+  }
+}
+
+@media (min-width: 1101px) and (max-height: 680px) {
+  .details .identityFacts {
+    padding-bottom: 0.2rem;
+  }
+  .details[data-profile-has-tendencies='true'] > .section {
+    padding-block: 0;
+  }
+  .details .sectionTitleLine {
+    flex-basis: 0;
+  }
+  .details .attributeList {
+    gap: 0;
+  }
+}
+.details [data-profile-reset-control] :global(button) {
+  border-radius: 0.52rem;
+  border-color: #bab2d2;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
 }

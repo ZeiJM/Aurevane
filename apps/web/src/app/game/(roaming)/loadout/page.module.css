@@ -6,9 +6,7 @@
   min-height: 0;
   min-width: 0;
   padding: 1rem;
-  background:
-    linear-gradient(#192a2933, #192a2925),
-    url('/media/art/adventure/haven-v01.webp') center / cover;
+  background: linear-gradient(145deg, var(--av-ink-800), var(--av-ink-900));
 }
 .items {
   display: grid;
@@ -20,8 +18,8 @@
   justify-self: center;
   padding: 1.2rem;
   border: 1px solid #a18a61;
-  color: #333a33;
-  background: linear-gradient(120deg, #e0d4be, #c9baa0);
+  color: var(--av-charcoal);
+  background: linear-gradient(120deg, var(--av-moonstone-elevated), var(--av-moonstone));
 }
 .equipment {
   display: grid;
@@ -41,9 +39,9 @@
   width: 100%;
   aspect-ratio: 1;
   place-items: center;
-  border: 1px solid #ab997b;
-  color: #9b8b6c;
-  background: #c6b99f;
+  border: 1px solid #9aaeb8;
+  color: var(--av-charcoal-muted);
+  background: var(--av-moonstone-quiet);
   font-size: 2rem;
 }
 .equipment strong {

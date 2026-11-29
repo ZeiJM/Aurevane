@@ -45,19 +45,6 @@
 .sceneVeil {
   background: linear-gradient(180deg, transparent 40%, #142127bd);
 }
-.sceneCopy {
-  position: absolute;
-  inset: auto 1rem 1.5rem;
-  display: grid;
-  gap: 0.5rem;
-  color: #eee0c4;
-  font: 1.05rem/1.5 var(--av-font-display);
-  text-shadow: 0 2px 8px #000;
-}
-.sceneCopy strong {
-  color: #edd2a0;
-  font-weight: 500;
-}
 .content {
   display: grid;
   min-width: 0;
@@ -734,9 +721,6 @@
   }
   .choiceHint {
     font-size: 0.75rem;
-  }
-  .sceneCopy {
-    font-size: 1rem;
   }
 }
 @media (max-width: 1099px) {

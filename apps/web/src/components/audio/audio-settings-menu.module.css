@@ -30,6 +30,9 @@
 }
 
 .speaker {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
   color: var(--av-brass-300);
 }
 

@@ -83,7 +83,7 @@
 .artwork img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .action[data-active] {
   border-color: #4ea89a;
@@ -186,7 +186,7 @@
 .selectorOption img {
   width: 3rem;
   height: 3rem;
-  object-fit: cover;
+  object-fit: contain;
   border: 1px solid #a48750;
 }
 .selectorOption > span {

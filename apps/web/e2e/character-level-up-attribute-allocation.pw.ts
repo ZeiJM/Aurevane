@@ -176,8 +176,9 @@ test('level-up forces Core Stat allocation until every gained point is committed
   const reset = page.getByRole('dialog', { name: 'Redistribute Attributes', exact: true })
   await expect(reset).toBeVisible()
   await expectAttributeCardsAndPortraitName(reset, characterName)
-  const railPortrait = page.locator('[data-av-game-rail] [data-character-portrait-frame]')
-  const railName = page.locator('[data-av-game-rail] [data-character-identity-copy] > strong')
+  const account = page.locator('[data-av-site-header] [data-portrait-trigger]')
+  const railPortrait = account.locator(':scope > span[title]')
+  const railName = account.locator('strong')
   const resetPortrait = reset.getByTestId('attribute-redistribution-portrait')
   const portraitMetrics = await Promise.all([
     railPortrait.boundingBox(),
@@ -195,16 +196,16 @@ test('level-up forces Core Stat allocation until every gained point is committed
   const [railBox, nameBox, resetBox] = portraitMetrics
   if (!railBox || !nameBox || !resetBox) throw new Error('Portrait sizing is unavailable')
   expect(
-    Math.abs(railBox.x - nameBox.x),
-    'rail portrait starts in line with the name',
-  ).toBeLessThanOrEqual(1)
+    railBox.x + railBox.width,
+    'navigation portrait sits beside the character name',
+  ).toBeLessThanOrEqual(nameBox.x)
   expect(
-    Math.abs(railBox.width - resetBox.width),
-    'reset and navigation portraits have equal width',
-  ).toBeLessThanOrEqual(1)
+    resetBox.width,
+    'the reset dialog keeps room for the full character portrait',
+  ).toBeGreaterThan(railBox.width)
   expect(
-    Math.abs(railBox.height - resetBox.height),
-    'reset and navigation portraits have equal height',
+    Math.abs(resetBox.width - resetBox.height),
+    'the reset portrait remains square',
   ).toBeLessThanOrEqual(1)
   for (const label of ['Might', 'Finesse', 'Vitality', 'Agility', 'Intellect', 'Resolve']) {
     await expect(

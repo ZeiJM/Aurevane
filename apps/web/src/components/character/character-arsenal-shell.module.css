@@ -17,9 +17,7 @@
   height: 100%;
   border: 0;
   border-radius: 0;
-  background:
-    linear-gradient(#192a291f, #192a2925),
-    url('/media/art/concept-ui/world-v01.webp') center / cover;
+  background: #435b60;
   box-shadow: none;
   color: #333a33;
 }
@@ -28,12 +26,11 @@
   min-width: 0;
   min-height: 0;
   padding: 0.85rem;
-  border: 1px solid #9c8664;
-  color: #333a33;
-  background: linear-gradient(125deg, #e0d4bef2, #c9baa0f7);
-  box-shadow:
-    inset 0 0 0 3px #e4d8c050,
-    0 5px 16px #0003;
+  border: 1px solid #a89173;
+  border-radius: 0.66rem;
+  color: #373025;
+  background: linear-gradient(140deg, #f0e0c9, #e3cfb2);
+  box-shadow: 0 3px 9px #17252838;
 }
 .sectionHeading {
   display: flex;
@@ -52,7 +49,7 @@
 .sectionHeading h2 {
   margin: 0;
   color: #333a33;
-  font: 500 1.35rem var(--av-font-display);
+  font: 750 1.12rem / 1.2 var(--av-font-body);
 }
 .disciplinesPanel {
   grid-column: 1;
@@ -588,4 +585,127 @@
     font-size: 0.86rem;
     margin-right: 0.42rem;
   }
+}
+
+.layout .arsenal {
+  background: transparent;
+  gap: 0.7rem;
+}
+.arsenal .panel[data-arsenal-panel] {
+  border-color: var(--av-mist-line);
+  border-radius: 0.9rem;
+  background: var(--av-mist-paper);
+  color: var(--av-mist-ink);
+  box-shadow: var(--av-mist-shadow);
+}
+.arsenal .panel .sectionHeading {
+  border-color: var(--av-mist-line);
+}
+.arsenal .panel .sectionHeading h2,
+.arsenal .panel .disciplineCard strong {
+  color: var(--av-mist-ink);
+  font-family: var(--av-font-body);
+}
+.arsenal :is(.disciplineSigil, .overviewTechniqueArt, .attunementArt) {
+  border-radius: 0.55rem;
+  border-color: #bdb4d3;
+  background: #e3dff0;
+}
+.arsenal :is(.disciplineSigil, .overviewTechniqueArt, .attunementArt) img {
+  object-fit: contain;
+}
+.arsenal :global([data-testid='primary-build-panel'] > button),
+.arsenal :global([data-testid='skill-build-panel'] > button) {
+  border-radius: 0.62rem;
+  border-color: var(--av-iris);
+  background: var(--av-iris);
+  color: #faf7ff;
+}
+.techniqueReader {
+  min-width: 0;
+}
+.techniqueReader .techniqueSlots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.techniqueReader .overviewTechnique,
+.techniqueReader .emptyTechniqueSlot {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  padding: 0.25rem;
+  border: 1px solid #c8c4d9;
+  border-radius: 0.62rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.techniqueReader .overviewTechnique[aria-pressed='true'] {
+  border-color: #9084b6;
+  background: var(--av-iris-quiet);
+}
+.techniqueReader :is(.overviewTechniqueArt, .emptyTechniqueSlot) {
+  width: min(100%, var(--av-cockpit-art-size));
+  height: auto;
+  aspect-ratio: 1;
+}
+.techniqueReader .emptyTechniqueSlot {
+  justify-self: center;
+  align-content: center;
+}
+.techniqueReader .emptyTechniqueSlot > span {
+  align-self: center;
+}
+@media (min-width: 761px) {
+  .techniqueSummary .supportSummary {
+    row-gap: 0.25rem;
+  }
+  .techniqueSummary .supportSummary > header {
+    margin-bottom: calc(0.4rem + 1px);
+  }
+}
+.techniqueReader .techniqueReport {
+  margin-block-start: 0.48rem;
+  min-width: 0;
+  padding: 0.72rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.72rem;
+  color: var(--av-mist-ink);
+  background: var(--av-mist-raised);
+  overflow-wrap: anywhere;
+}
+.techniqueReport > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.techniqueReport > header h3 {
+  margin: 0;
+  font: 730 1rem var(--av-font-body);
+}
+.techniqueReport > header button {
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+.techniqueReport > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 13rem;
+  object-fit: contain;
+  background: #dedceb;
+  border-radius: 0.55rem;
 }

@@ -169,7 +169,7 @@
   width: 100%;
   height: 100%;
   margin: 0;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .meters {
@@ -328,7 +328,7 @@
     .stack[data-count='1']
     .portraitButton
     img {
-    object-fit: cover !important;
+    object-fit: contain !important;
   }
   :global(main[data-unified-battle='true'][data-battle-layout='map-first'])
     .stack[data-count='1']

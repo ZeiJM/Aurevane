@@ -14,19 +14,17 @@
   max-width: 100%;
   min-height: 3.2rem;
   padding: 0.55rem 0.8rem;
-  background: linear-gradient(125deg, #193b4b, #101f37 85%);
-  color: #f4d69b;
-  border: 1px solid #b59b66;
-  border-radius: 0.5rem;
-  box-shadow:
-    inset 0 1px 0 #aeceda26,
-    0 4px 12px #09132580;
+  background: var(--av-mist-raised, #eeedf5);
+  color: var(--av-mist-ink, #262238);
+  border: 1px solid var(--av-mist-line, #bfb7d1);
+  border-radius: 0.68rem;
+  box-shadow: var(--av-mist-shadow, 0 4px 12px #231f4252);
   text-align: left;
 }
 
 .station button.stationCard:not(:disabled):hover {
-  background: linear-gradient(125deg, #244e60, #182f4c 85%);
-  border-color: #eed294;
+  background: var(--av-iris-quiet, #e5def3);
+  border-color: var(--av-iris, #54477c);
 }
 
 .stationCopy {
@@ -36,22 +34,22 @@
 }
 
 .stationCopy strong {
-  font: 600 1rem / 1.2 var(--av-font-display, Georgia, serif);
+  font: 720 0.94rem / 1.2 var(--av-font-body, system-ui, sans-serif);
 }
 
 .stationStatus {
-  color: #bbdde7;
+  color: var(--av-mist-muted, #574e69);
 }
 
 .stationStatus time {
-  color: #f4d69b;
+  color: var(--av-iris, #54477c);
   font-weight: 700;
   white-space: nowrap;
 }
 
 .stationArrow {
   flex: none;
-  color: #ffdf9c;
+  color: var(--av-iris, #54477c);
   font-size: 1.15rem;
 }
 

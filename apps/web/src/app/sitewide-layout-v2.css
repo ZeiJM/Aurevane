@@ -8,66 +8,16 @@
  */
 
 @media (min-width: 981px) {
-  /* Account gateway */
-  [data-testid='account-shell'] {
-    display: grid !important;
-    grid-template-rows: 4rem minmax(0, 1fr) 2.5rem !important;
-    width: calc(100% - clamp(0.5rem, 1.2vw, 1.25rem));
-    height: 100dvh !important;
-    min-height: 0 !important;
-    margin-inline: auto;
-    overflow: hidden !important;
-    border-inline: 1px solid var(--av-border-strong);
-  }
-
-  [data-testid='account-shell'] > main {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1.35fr) minmax(24rem, 0.65fr) !important;
-    width: 100% !important;
-    max-width: 104rem !important;
-    min-height: 0;
-    gap: 0.65rem !important;
-    margin-inline: auto !important;
-    padding: 0.65rem !important;
-    overflow: hidden;
-  }
-
-  [data-testid='account-shell'] > main > section:first-child {
-    min-height: 0 !important;
-    height: 100%;
-    border-radius: 0 !important;
-  }
-
-  [data-testid='account-shell'] [data-account-concept='true'] {
-    min-height: 0;
-    max-height: none;
-    align-self: center;
-    padding: clamp(0.9rem, 1.5vw, 1.35rem) !important;
-    overflow: visible;
-    border-radius: 0 !important;
-  }
-
-  [data-testid='account-shell'] > footer {
-    position: relative !important;
-    bottom: auto !important;
-    min-height: 0 !important;
-    padding-block: 0.25rem !important;
-  }
-
   /* News / Manual / Rules */
   [data-public-concept='true'] {
     display: grid;
-    grid-template-rows: 4rem minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     width: calc(100% - clamp(0.5rem, 1.2vw, 1.25rem));
     height: 100dvh;
     min-height: 0;
     margin-inline: auto;
     overflow: hidden;
     border-inline: 1px solid var(--av-border-strong);
-  }
-
-  [data-public-concept='true'] > :first-child {
-    inset-block-start: 4rem !important;
   }
 
   [data-public-concept='true'] > main {
@@ -99,12 +49,6 @@
   [data-testid='authenticated-shell'][data-av-layout='standard'] #game-main > :first-child {
     width: 100%;
     max-width: none;
-  }
-}
-
-@media (min-width: 981px) and (max-height: 800px) {
-  [data-testid='account-shell'] > main {
-    padding-block: 0.4rem !important;
   }
 }
 

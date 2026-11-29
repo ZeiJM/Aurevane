@@ -230,15 +230,10 @@ export function CharacterCreationExperience({
     >
       <div className={styles.scene} aria-hidden="true">
         <AurevaneImage
-          assetId="environment.character-creation.wayfarer-gate"
+          assetId="environment.adventure.whisper-coast"
           sizes="(min-width: 1100px) 49vw, 1px"
         />
         <div className={styles.sceneVeil} />
-        <div className={styles.sceneCopy}>
-          <span>Some souls seek power.</span>
-          <span>Others seek truth.</span>
-          <strong>All find their place in AUREVANE.</strong>
-        </div>
       </div>
 
       <div className={styles.content}>

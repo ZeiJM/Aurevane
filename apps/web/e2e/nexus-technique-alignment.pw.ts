@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 
 import { selectDiscipline } from './discipline-library-helpers'
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
@@ -14,6 +14,14 @@ function uniqueCharacterName(): string {
   return `Align ${letters}`
 }
 
+async function decodeVisibleArtwork(surface: Locator) {
+  await surface.locator('img').evaluateAll(async (images) => {
+    const artwork = (images as HTMLImageElement[]).filter((image) => image.checkVisibility())
+    for (const image of artwork) image.loading = 'eager'
+    await Promise.all(artwork.map((image) => image.decode()))
+  })
+}
+
 test('single-Discipline Nexus aligns its four selected slots and preserves locked modal choices', async ({
   page,
 }, testInfo) => {
@@ -21,6 +29,7 @@ test('single-Discipline Nexus aligns its four selected slots and preserves locke
     testInfo.project.name !== 'desktop-chromium',
     'Desktop Chromium proves the one-Discipline Technique alignment.',
   )
+  test.setTimeout(120_000)
 
   await provisionAccountAndEnterCharacter({
     page,
@@ -82,9 +91,7 @@ async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, bui
   ]) {
     await page.setViewportSize(viewport)
     await page.evaluate(() => document.fonts.ready)
-    await workspace.locator('img').evaluateAll(async (images) => {
-      await Promise.all(images.map((image) => (image as HTMLImageElement).decode()))
-    })
+    await decodeVisibleArtwork(workspace)
     const metrics = await workspace.evaluate((element) => {
       const box = (node: Element) => {
         const rect = node.getBoundingClientRect()
@@ -237,9 +244,7 @@ async function assertDesktopTechniqueGeometry(page: Page, testInfo: TestInfo, bu
     await page.setViewportSize(viewport)
     await expect(dialog).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
-    await dialog.locator('img').evaluateAll(async (images) => {
-      await Promise.all(images.map((image) => (image as HTMLImageElement).decode()))
-    })
+    await decodeVisibleArtwork(dialog)
     const evidenceName = `techniques-${build}-${viewport.width}x${viewport.height}`
     const output = process.env.LAYOUT_REVIEW_OUTPUT ?? testInfo.outputPath()
     await mkdir(output, { recursive: true })

@@ -9,6 +9,7 @@ import styles from './character-identity-card.module.css'
 
 export interface CharacterIdentityCardProps {
   compactRail?: boolean
+  showPortrait?: boolean
   profile: CharacterProfileReadModel
   primary: DisciplineDefinition
   secondary: DisciplineDefinition | null
@@ -29,6 +30,7 @@ export function CharacterIdentityCard({
   maxHp,
   maxMp,
   compactRail = false,
+  showPortrait = true,
 }: CharacterIdentityCardProps) {
   const progress = profile.progression.progress
   const Name = compactRail ? 'strong' : 'h1'
@@ -41,24 +43,24 @@ export function CharacterIdentityCard({
       data-compact-rail={compactRail || undefined}
       data-av-surface="ink"
     >
-      <div className={styles.portraitFrame} data-character-portrait-frame>
-        <div className={styles.portrait}>
-          <CharacterPortraitImage
-            imageUrl={liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef)}
-            priority={compactRail}
-            fallbackAssetId={getStarterPortraitImageAssetId(profile.identity.portraitRef)}
-            sizes={
-              compactRail
-                ? '(max-height: 620px) 88px, (max-height: 700px) 112px, 165px'
-                : '(min-width: 1200px) 20vw, (min-width: 761px) 38vw, 92vw'
-            }
-            alt={`${profile.identity.name} portrait`}
-          />
+      {showPortrait ? (
+        <div className={styles.portraitFrame} data-character-portrait-frame>
+          <div className={styles.portrait}>
+            <CharacterPortraitImage
+              imageUrl={liveCharacterAppearanceUrl(imageUrl, profile.identity.portraitRef)}
+              priority={compactRail}
+              fallbackAssetId={getStarterPortraitImageAssetId(profile.identity.portraitRef)}
+              sizes={
+                compactRail ? '2.75rem' : '(min-width: 1200px) 20vw, (min-width: 761px) 38vw, 92vw'
+              }
+              alt={`${profile.identity.name} portrait`}
+            />
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className={styles.identity} data-character-identity-copy>
-        <Name>{profile.identity.name}</Name>
+        <Name title={profile.identity.name}>{profile.identity.name}</Name>
         <p className={styles.motto}>A quieter blade still changes the tide.</p>
         <div className={styles.tags}>
           <span>

@@ -96,7 +96,7 @@ describe('World page', () => {
     state.position = { sectorId: 'crown-road', x: 5, y: 4 }
     expect(render(projectWorld(state, [], 1000))).not.toContain('View Town')
   })
-  it('shows the confirmed geographic sector number and local X/Y beside the panel gear', () => {
+  it('shows the confirmed geographic sector number and atlas-wide X/Y beside the panel gear', () => {
     const state = newWorldState()
     state.position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
     state.route = [{ position: { ...state.position, x: 10 }, durationMs: 200 }]
@@ -113,7 +113,7 @@ describe('World page', () => {
       markup.match(/<div class="[^"]*panelFoot[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ''
     const initial = foot(render())
     expect(initial).toContain('data-world-coordinates')
-    expect(initial).toContain('Sector 817 · X:6 · Y:4')
+    expect(initial).toContain('Sector 817 · X:760 · Y:256')
     expect(initial).not.toContain('S59-29')
     expect(initial).not.toContain('N320')
     expect(initial).not.toContain('E760')
@@ -121,7 +121,7 @@ describe('World page', () => {
     expect(initial).toContain('aria-label="Map settings"')
     view.position = { sectorId: 'atlas:58:28', x: 7, y: 3 }
     const moved = foot(render())
-    expect(moved).toContain('Sector 817 · X:7 · Y:3')
+    expect(moved).toContain('Sector 817 · X:761 · Y:255')
     expect(moved).not.toContain('X:6')
   })
   it('masks Void local X/Y while preserving its geographic sector number', () => {

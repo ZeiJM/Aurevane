@@ -1,0 +1,162 @@
+:root {
+  --av-mist: #e4e7ee;
+  --av-mist-paper: #f1f1f7;
+  --av-mist-raised: #e9eaf3;
+  --av-mist-ink: #30374d;
+  --av-mist-muted: #525c73;
+  --av-mist-line: #c8ccda;
+  --av-iris: #514c7c;
+  --av-iris-quiet: #dddaef;
+  --av-copper: #8c584a;
+  --av-mist-shadow: 0 8px 28px #44496316;
+  --av-mist-background:
+    radial-gradient(ellipse at 70% 10%, #f0eaf5 0, transparent 45%),
+    linear-gradient(125deg, #e9eaf1, #dce3eb);
+  --av-masthead-height: 4.5rem;
+  --av-mist-flats: url('/media/art/adventure/mist-flats-v01.webp');
+  --av-aether-pasture: url('/media/art/adventure/aether-pasture-v01.webp');
+  --av-spellwater-terrain: url('/media/art/adventure/spellwater-terrain-v01.webp');
+  --av-scenic-wash: linear-gradient(90deg, #eeeef7f6, #ebedf6b5 52%, #d4d6ef37);
+}
+@media (max-width: 760px) {
+  :root {
+    --av-masthead-height: 3rem;
+  }
+}
+
+[data-av-shell='concept'][data-av-layout],
+[data-public-concept='true'],
+[data-approved-entry] {
+  --av-moonstone: var(--av-mist);
+  --av-moonstone-quiet: #d8dbe9;
+  --av-moonstone-elevated: var(--av-mist-paper);
+  --av-charcoal: var(--av-mist-ink);
+  --av-charcoal-muted: var(--av-mist-muted);
+  --av-charcoal-dim: #606880;
+  --av-focus: #7665a4;
+}
+[data-av-shell='concept'] :where([data-av-surface='moonstone']),
+[data-public-concept='true'] :where([data-av-surface='moonstone']) {
+  color: var(--av-mist-ink);
+  border-color: var(--av-mist-line) !important;
+}
+[data-av-shell='concept'] :where([data-av-surface='moonstone']) {
+  --av-text: var(--av-mist-ink);
+  --av-text-muted: var(--av-mist-muted);
+}
+[data-av-shell='concept'] :is([data-profile-sheet], [data-training-sheet]),
+[data-character-concept='editor'],
+.av-stone-panel {
+  color: var(--av-mist-ink);
+  background: var(--av-mist-paper) !important;
+  border-color: var(--av-mist-line);
+  border-radius: 1rem;
+  box-shadow: var(--av-mist-shadow);
+}
+.av-stone-panel a {
+  color: var(--av-iris);
+}
+.av-action {
+  border-color: var(--av-iris);
+  background: var(--av-iris);
+  border-radius: 0.66rem;
+}
+.av-action:hover {
+  background: #62598e;
+}
+[data-testid='profile-detail-popover'] {
+  background: var(--av-mist-paper) !important;
+  border-color: var(--av-mist-line);
+}
+.av-page-heading,
+.av-page-heading > :is(p, span) {
+  color: var(--av-mist-ink);
+}
+:where([data-av-shell='concept'], [data-public-concept], [data-approved-entry])
+  :is(a, button, input, select, textarea, summary):focus-visible {
+  outline-color: #7665a4;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes av-art-appear {
+    from {
+      opacity: 0.58;
+    }
+  }
+}
+@media (max-width: 760px) {
+  body:has([data-profile-workspace]) {
+    overflow-x: clip;
+  }
+}
+
+/* Identical artwork fit for the production PvP, PvE, and spectator surfaces. */
+:is(
+    [data-battle-combatant-card],
+    [data-six-combatant-rail],
+    [data-pvp-combatant-panel],
+    [data-battle-range-forecast]
+  )
+  :is(img.character-portrait-media, button[data-desktop-inspect-combatant] img),
+[data-battle-range-forecast] > img,
+[data-battle-command-artwork] img,
+img[data-battle-command-artwork] {
+  object-fit: contain !important;
+  object-position: center !important;
+}
+
+[data-battle-combatant-card] {
+  --battle-combatant-accent: #a69abe;
+  min-width: 0;
+  border-radius: 0.6rem;
+}
+[data-battle-route-frame] > [data-av-header-mode] {
+  border-bottom-color: var(--av-mist-line);
+}
+
+[data-public-concept='true'],
+[data-public-concept='true'] main {
+  background: var(--av-mist-background);
+  color: var(--av-mist-ink);
+}
+[data-public-reading] {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-paper);
+  color: var(--av-mist-ink);
+  border-radius: 1rem;
+}
+[data-settings-scene],
+[data-training-scene],
+[data-haven-scene] {
+  background:
+    var(--av-scenic-wash),
+    var(--av-aether-pasture) 57% 52% / cover !important;
+  border-color: var(--av-mist-line) !important;
+  color: var(--av-mist-ink) !important;
+  border-radius: 1rem;
+}
+[data-settings-scene] :is(h1, p, span),
+[data-training-scene] :is(h1, p, span),
+[data-haven-scene] :is(h1, p, span) {
+  color: var(--av-mist-ink);
+  text-shadow: none;
+}
+[data-haven-briefing] > :is(aside, section) {
+  color: var(--av-mist-ink);
+  border-color: var(--av-mist-line);
+  border-radius: 0.85rem;
+  background: var(--av-mist-paper);
+}
+[data-haven-briefing] > :is(aside, section) :is(h2, p, small, label) {
+  color: var(--av-mist-ink);
+}
+[data-character-create] .character-portrait-media,
+[data-character-concept] .character-portrait-media,
+[data-public-character-profile] img {
+  object-fit: contain !important;
+  object-position: center;
+}
+
+html:has(:is([data-av-header-mode], [data-approved-entry])) {
+  background: var(--av-mist);
+  scrollbar-color: #a6abc0 #e4e7ee;
+}

@@ -12,6 +12,7 @@ import {
 } from './map-static-raster'
 import { bridgeDeckArt, bridgeDeckPoint, type BridgeDeck } from './map-bridge-deck'
 import { mapSceneDomain } from './map-scene-domain'
+import { worldMapArtSource } from './map-art-source'
 import { ferryPierPlacement, paintFerryPier } from './map-ferry-pier'
 import {
   forestCanopy,
@@ -95,6 +96,7 @@ import {
   paintLavaGround,
   type WaterCell,
   paintWaterGround,
+  paintWaterBankTransition,
   paintWaterMotion,
   paintWaterfallMotion,
 } from './map-water'
@@ -125,7 +127,11 @@ import { buildBiomeTransitions } from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
 import { settlementComposition } from './map-settlement-composition'
-import { buildSettlementGround, paintSettlementEdges } from './map-settlement-edge'
+import {
+  buildSettlementGround,
+  clipSettlementPaving,
+  paintSettlementEdges,
+} from './map-settlement-edge'
 import {
   hamletFamilyIndex,
   naturalDressing,
@@ -181,7 +187,6 @@ import {
   unprojectMapPoint,
 } from './map-projection'
 
-const BASE = '/media/art/world/runtime/'
 const WINTER_ART = 'frostmere'
 const WINTER_ATLAS_ASPECT = 336 / 384
 
@@ -250,6 +255,7 @@ function terrainMaterialPainter(
 ) {
   const texture = images.get('terrain')
   const groundArt = images.get('regional-ground')
+  const verdantArt = warpedTheme ? undefined : images.get('verdant-meadow')
   const privateGround = warpedTheme ? images.get('void-ground') : undefined
   return (
     target: CanvasRenderingContext2D,
@@ -271,14 +277,23 @@ function terrainMaterialPainter(
     const painted =
       regionalIndex !== undefined &&
       (privateIndex !== undefined || (groundArt?.complete && groundArt.naturalWidth))
-    const sheet = privateIndex !== undefined ? privateGround : painted ? groundArt : texture
+    const meadow = regionId === 'verdant-expanse' && verdantArt?.complete && verdantArt.naturalWidth
+    const sheet = meadow
+      ? verdantArt
+      : privateIndex !== undefined
+        ? privateGround
+        : painted
+          ? groundArt
+          : texture
     const loading = !sheet?.complete || !sheet.naturalWidth
     const source = loading ? groundMaterialPreview() : sheet
-    target.globalAlpha = painted || loading ? 0.96 : 0.66
-    const columns = privateIndex !== undefined ? 3 : 4
+    target.globalAlpha = meadow || painted || loading ? 0.96 : 0.66
+    const columns = meadow ? 1 : privateIndex !== undefined ? 3 : 4
     const sw = source.width / columns,
-      sh = source.height / 2,
-      index = loading
+      sh = source.height / (meadow ? 1 : 2)
+    const index = meadow
+      ? 0
+      : loading
         ? (regionalGround[regionId] ?? 1)
         : painted
           ? regionalIndex
@@ -288,8 +303,8 @@ function terrainMaterialPainter(
     const wx = originX + cell.x
     const wy = originY + cell.y
     // Reflect alternating blocks so their edges meet without a repeated seam.
-    const flipX = (painted || loading) && Math.floor(wx / 4) % 2 !== 0
-    const flipY = (painted || loading) && Math.floor(wy / 4) % 2 !== 0
+    const flipX = (meadow || painted || loading) && Math.floor(wx / 4) % 2 !== 0
+    const flipY = (meadow || painted || loading) && Math.floor(wy / 4) % 2 !== 0
     const flipped = flipX || flipY
     if (flipped) {
       target.save()
@@ -300,7 +315,7 @@ function terrainMaterialPainter(
     const sy = flipY ? 3 - (wy % 4) : wy % 4
     // Compressed atlas borders can carry neighbouring colour on both
     // public and private sheets. Reflect the clean interior.
-    const inset = painted && !loading ? 2 : 0
+    const inset = (meadow || painted) && !loading ? 2 : 0
     const sampleWidth = sw - inset * 2,
       sampleHeight = sh - inset * 2
     target.drawImage(
@@ -711,10 +726,10 @@ function labelsOverlap(a: LabelBounds, b: LabelBounds) {
 }
 
 const mapLabelPalette = {
-  self: { text: '#ffdb86', border: '#bd904f', top: '#3b2a1b', bottom: '#211810' },
+  self: { text: '#f9f4ff', border: '#dfd1ed', top: '#6f638c', bottom: '#4f496d' },
   player: { text: '#a5efe2', border: '#5bb4a4', top: '#19383b', bottom: '#102628' },
   npc: { text: '#ffc2a6', border: '#c28069', top: '#3c2822', bottom: '#261a17' },
-  location: { text: '#dbc8ff', border: '#9279c0', top: '#302641', bottom: '#211a31' },
+  location: { text: '#373451', border: '#a69abd', top: '#f1eef8f5', bottom: '#dad5e9ed' },
 } as const
 
 function paintMapLabel(
@@ -1113,7 +1128,8 @@ export function createMapRenderer(
         ].includes(name)
       )
         woodland = new WeakMap()
-      if (name === 'terrain' || name === 'regional-ground') clearCache()
+      if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow')
+        clearCache()
       else {
         // Late specialty art affects only the sectors that painted its fallback.
         // Rebuilding every dry sector on a lake/floor decode stalls the whole viewport.
@@ -1129,7 +1145,7 @@ export function createMapRenderer(
       }
       requestDraw()
     }
-    image.src = BASE + name + '-' + version + '.' + format
+    image.src = worldMapArtSource(`${name}-${version}.${format}`)
     images.set(key, image)
   }
   for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)
@@ -1138,6 +1154,16 @@ export function createMapRenderer(
   load('living-trees', 'v01')
   load('water-materials', 'v01')
   const loadRegionalArt = () => {
+    if (
+      !images.has('verdant-meadow') &&
+      renderSectors.some((sector) => sector.charted && sector.regionId === 'verdant-expanse')
+    )
+      load('verdant-meadow', 'v01')
+    if (
+      !images.has('verdant-paving') &&
+      renderSectors.some((sector) => sector.townId === 'verdant-expanse')
+    )
+      load('verdant-paving', 'v01')
     for (const discovery of [...grandDiscoveries, ...oceanDiscoveries])
       if (!images.has(discovery.sheet)) load(discovery.sheet, 'v01')
     if (
@@ -1693,6 +1719,10 @@ export function createMapRenderer(
         : []
     const pavement = sector.townId ? townPaving[sector.townId] : undefined
     const floorIndex = settlementFloorIndex(sector)
+    const verdantFloor =
+      sector.townId === 'verdant-expanse' ? images.get('verdant-paving') : undefined
+    const paintedVerdantFloor =
+      verdantFloor?.complete && verdantFloor.naturalWidth ? verdantFloor : undefined
     const floorImage = images.get('settlement-floors')
     const dedicatedFloor =
       floorIndex !== undefined && floorImage?.complete && floorImage.naturalWidth
@@ -1700,6 +1730,40 @@ export function createMapRenderer(
         : undefined
     const shoreRoads = settlementGround.shoreRoads.get(sector.id)
     const pavedCells = settlementGround.pavedCells.get(sector.id)
+    const paved = new Set<string>()
+    const naturalRoads = new Set<string>()
+    const waterAdjacent = (terrain: ReadonlyMap<string, WorldCell>, x: number, y: number) =>
+      isWaterTerrain(terrain.get(`${x + 1}:${y}`)?.terrain) ||
+      isWaterTerrain(terrain.get(`${x - 1}:${y}`)?.terrain) ||
+      isWaterTerrain(terrain.get(`${x}:${y + 1}`)?.terrain) ||
+      isWaterTerrain(terrain.get(`${x}:${y - 1}`)?.terrain)
+    for (const cell of sector.cells) {
+      const key = `${cell.x}:${cell.y}`
+      if (pavedCells?.has(key)) paved.add(key)
+      else if (cell.terrain === '=' || cell.terrain === 's') {
+        if (
+          isBridgeRoad(cell) &&
+          (waterField.get(sector.id)?.cells.has(key) || lavaField.get(sector.id)?.cells.has(key))
+        )
+          continue
+        if (
+          waterAdjacent(localTerrain, cell.x, cell.y) ||
+          shoreRoads?.has(key) ||
+          (!winterMarket.some(
+            (landmark) => Math.abs(landmark.x - cell.x) + Math.abs(landmark.y - cell.y) <= 3,
+          ) &&
+            (!sector.townId || !cell.safe))
+        )
+          naturalRoads.add(key)
+        else paved.add(key)
+      }
+    }
+    const hasPaving = (x: number, y: number) => {
+      const key = `${x}:${y}`
+      if (x >= 0 && y >= 0 && x < GRID_WIDTH && y < GRID_HEIGHT) return paved.has(key)
+      const neighbor = trailTerrain.get(key)
+      return Boolean(neighbor?.safe && (neighbor.terrain === 's' || neighbor.terrain === '='))
+    }
     if (warped) {
       // Composite the translucent tint once so touching dry cells cannot create
       // darker overlaps or antialiased seams under isometric projection.
@@ -1712,6 +1776,7 @@ export function createMapRenderer(
       c.fill()
       c.globalAlpha = 1
     }
+    const terrainAt = (x: number, y: number) => trailTerrain.get(`${x}:${y}`)?.terrain
     for (const cell of sector.cells) {
       const x = cell.x * tile,
         y = cell.y * tile
@@ -1724,21 +1789,24 @@ export function createMapRenderer(
         (waterField.get(sector.id)?.cells.has(key) || lavaField.get(sector.id)?.cells.has(key))
       )
         continue
-      if (cell.terrain === '=' || cell.terrain === 's' || pavedCells?.has(`${cell.x}:${cell.y}`)) {
+      if (naturalRoads.has(key) || paved.has(key)) {
         const square = winterMarket.some(
           (landmark) => Math.abs(landmark.x - cell.x) + Math.abs(landmark.y - cell.y) <= 3,
         )
-        const waterAdjacent =
-          isWaterTerrain(localTerrain.get(`${cell.x + 1}:${cell.y}`)?.terrain) ||
-          isWaterTerrain(localTerrain.get(`${cell.x - 1}:${cell.y}`)?.terrain) ||
-          isWaterTerrain(localTerrain.get(`${cell.x}:${cell.y + 1}`)?.terrain) ||
-          isWaterTerrain(localTerrain.get(`${cell.x}:${cell.y - 1}`)?.terrain)
-        const winterPath = sector.regionId === WINTER_ART && !square && !waterAdjacent
-        const naturalTrail =
-          !pavedCells?.has(`${cell.x}:${cell.y}`) &&
-          (waterAdjacent ||
-            shoreRoads?.has(`${cell.x}:${cell.y}`) ||
-            (!square && (!sector.townId || !cell.safe)))
+        const winterPath =
+          sector.regionId === WINTER_ART && !square && !waterAdjacent(localTerrain, cell.x, cell.y)
+        const naturalTrail = naturalRoads.has(key)
+        if (!naturalTrail) {
+          c.save()
+          clipSettlementPaving(
+            c,
+            tile,
+            cell.x,
+            cell.y,
+            hasPaving,
+            materialOrigin.x + cell.x + (materialOrigin.y + cell.y) * 13,
+          )
+        }
         c.fillStyle = naturalTrail
           ? (trailColours[sector.regionId] ?? '#96896e')
           : (pavement?.color ?? '#aa9d7b')
@@ -1758,26 +1826,37 @@ export function createMapRenderer(
           c.fillRect(x, y, tile + 1, tile + 1)
           c.globalAlpha = 1
         }
-        const pavingImage = dedicatedFloor ?? images.get('terrain')
+        const pavingImage = paintedVerdantFloor ?? dedicatedFloor ?? images.get('terrain')
         if (!naturalTrail && pavingImage?.complete && pavingImage.naturalWidth) {
-          const sw = pavingImage.width / 4,
-            sh = pavingImage.height / (dedicatedFloor ? 3 : 2)
-          const index = dedicatedFloor ? floorIndex! : 4
+          const columns = paintedVerdantFloor ? 1 : 4
+          const sw = pavingImage.width / columns,
+            sh = pavingImage.height / (paintedVerdantFloor ? 1 : dedicatedFloor ? 3 : 2)
+          const index = paintedVerdantFloor ? 0 : dedicatedFloor ? floorIndex! : 4
+          const mapX = materialOrigin.x + cell.x
+          const mapY = materialOrigin.y + cell.y
+          const flipX = paintedVerdantFloor && Math.floor(mapX / 4) % 2 !== 0
+          const flipY = paintedVerdantFloor && Math.floor(mapY / 4) % 2 !== 0
           if (winterPath) c.globalAlpha = sector.townId ? 0.78 : 0.6
+          else if (paintedVerdantFloor) c.globalAlpha = 0.76
           else if (dedicatedFloor) c.globalAlpha = 0.95
           else if (pavement) c.globalAlpha = 0.76
+          if (flipX || flipY) {
+            c.save()
+            c.translate(x + (flipX ? tile + 1 : 0), y + (flipY ? tile + 1 : 0))
+            c.scale(flipX ? -1 : 1, flipY ? -1 : 1)
+          }
           c.drawImage(
             pavingImage,
-            (index % 4) * sw + ((((sector.atlasColumn ?? 0) * GRID_WIDTH + cell.x) % 4) * sw) / 4,
-            Math.floor(index / 4) * sh +
-              ((((sector.atlasRow ?? 0) * GRID_HEIGHT + cell.y) % 4) * sh) / 4,
+            (index % columns) * sw + ((flipX ? 3 - (mapX % 4) : mapX % 4) * sw) / 4,
+            Math.floor(index / columns) * sh + ((flipY ? 3 - (mapY % 4) : mapY % 4) * sh) / 4,
             sw / 4,
             sh / 4,
-            x,
-            y,
+            flipX || flipY ? 0 : x,
+            flipX || flipY ? 0 : y,
             tile + 1,
             tile + 1,
           )
+          if (flipX || flipY) c.restore()
           c.globalAlpha = 1
         }
         c.fillStyle =
@@ -1788,8 +1867,13 @@ export function createMapRenderer(
           c.globalAlpha = dedicatedFloor ? 0.25 : 1
           c.fillRect(x, y, tile + 1, tile + 1)
           c.globalAlpha = 1
+          c.restore()
         }
-        if (sector.regionId === WINTER_ART && !naturalTrail && !waterAdjacent)
+        if (
+          sector.regionId === WINTER_ART &&
+          !naturalTrail &&
+          !waterAdjacent(localTerrain, cell.x, cell.y)
+        )
           paintSnowRoadShoulders(
             c,
             cell,
@@ -1801,6 +1885,15 @@ export function createMapRenderer(
           )
       }
       if (islandOcean && cell.terrain === '~') continue
+      if (!warped && cell.terrain === '.' && waterAdjacent(trailTerrain, cell.x, cell.y)) {
+        paintWaterBankTransition(
+          c,
+          cell,
+          tile,
+          terrainAt,
+          materialOrigin.x + cell.x + (materialOrigin.y + cell.y) * 13,
+        )
+      }
       if (isWaterTerrain(cell.terrain) || cell.terrain === 'l') {
         const water = isWaterTerrain(cell.terrain)
         const profile = (water ? waterField : lavaField).get(sector.id)?.cells.get(key)
@@ -1904,8 +1997,10 @@ export function createMapRenderer(
         : undefined
     const pendingMaterials: string[] = []
     const awaiting = (name: string) => !images.get(name)?.naturalWidth
-    if (floorIndex !== undefined && awaiting('settlement-floors'))
+    if (!paintedVerdantFloor && floorIndex !== undefined && awaiting('settlement-floors'))
       pendingMaterials.push('settlement-floors')
+    if (sector.townId === 'verdant-expanse' && awaiting('verdant-paving'))
+      pendingMaterials.push('verdant-paving')
     if (warped && awaiting('void-ground')) pendingMaterials.push('void-ground')
     if (awaiting('impact-basins') && impactSite(sector)) pendingMaterials.push('impact-basins')
     const wetCells = waterField.get(sector.id)?.cells

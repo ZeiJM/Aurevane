@@ -3,6 +3,7 @@
 import { USER_AUDIO_CHANNELS, type UserAudioChannel } from '@aurevane/audio'
 import { GameButton } from '@aurevane/ui'
 import { useEffect, useId, useRef, useState } from 'react'
+import { InterfaceIcon } from '@/components/interface-icon'
 
 import { useAudioRuntime } from './audio-provider'
 import styles from './audio-settings-menu.module.css'
@@ -98,11 +99,7 @@ export function AudioSettingsMenu({
           aria-controls={panelId}
           onClick={() => setOpen((current) => !current)}
         >
-          {showTriggerMarker ? (
-            <span className={styles.speaker} aria-hidden="true">
-              ◇
-            </span>
-          ) : null}
+          {showTriggerMarker ? <InterfaceIcon className={styles.speaker} name="volume" /> : null}
           <span className={triggerClassName ? undefined : styles.triggerLabel}>{triggerLabel}</span>
         </button>
       ) : null}

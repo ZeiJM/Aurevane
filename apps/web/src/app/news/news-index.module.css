@@ -14,21 +14,6 @@
     inset 0 0 0 1px rgba(245, 224, 180, 0.035);
 }
 
-.board::after {
-  position: absolute;
-  right: 8%;
-  bottom: -10rem;
-  z-index: 0;
-  width: 34rem;
-  height: 18rem;
-  pointer-events: none;
-  background: url('/media/art/concept-ui/archive-v01.webp') center 68% / cover no-repeat;
-  content: '';
-  opacity: 0.08;
-  filter: saturate(0.45) contrast(1.1);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 100%);
-}
-
 .hero,
 .archive {
   position: relative;
@@ -41,27 +26,6 @@
   overflow: hidden;
   padding: clamp(1.5rem, 3.4vw, 3rem) clamp(1.35rem, 4.2vw, 4rem) clamp(1.3rem, 2.8vw, 2.2rem);
   border-bottom: 1px solid rgba(212, 186, 130, 0.25);
-  background:
-    linear-gradient(
-      90deg,
-      rgba(5, 9, 14, 0.94) 0%,
-      rgba(7, 12, 18, 0.78) 43%,
-      rgba(7, 11, 17, 0.34) 72%,
-      rgba(5, 8, 13, 0.82) 100%
-    ),
-    linear-gradient(180deg, rgba(7, 11, 17, 0.12), rgba(7, 11, 17, 0.84)),
-    url('/media/art/concept-ui/archive-v01.webp') center 42% / cover no-repeat;
-}
-
-.hero::after {
-  position: absolute;
-  right: clamp(1rem, 3vw, 2.5rem);
-  bottom: -3.6rem;
-  width: clamp(8rem, 18vw, 15rem);
-  aspect-ratio: 1;
-  border: 1px solid rgba(212, 186, 130, 0.11);
-  border-radius: 50%;
-  content: '';
 }
 
 .heroCopy {
@@ -274,18 +238,14 @@
   min-height: 0;
   grid-template-rows: 8rem minmax(0, 1fr);
   border-color: #9c8563;
-  background: #cab99b;
-  color: #3c473b;
+  background: var(--av-moonstone);
+  color: var(--av-charcoal);
 }
 .hero {
   padding: 1rem 1.5rem;
   background:
-    linear-gradient(90deg, #172725a0, #19252330),
-    url('/media/art/concept-ui/world-v01.webp') center / cover;
-}
-.hero::after,
-.board::after {
-  display: none;
+    linear-gradient(90deg, #162935de, #16293530 85%),
+    var(--av-expedition-horizon) center 48% / cover;
 }
 .hero h1 {
   font-size: 2.5rem;
@@ -301,21 +261,21 @@
 .emptyState {
   max-width: 42rem;
   padding: 1.5rem;
-  background: #ded3bd;
-  color: #404a3b;
-  border: 1px solid #ab946f;
+  background: var(--av-moonstone-elevated);
+  color: var(--av-charcoal);
+  border: 1px solid #98aab2;
 }
 .emptyState h2 {
-  color: #354235;
+  color: var(--av-charcoal);
   font-size: 1.8rem;
 }
 .emptyState p {
-  color: #535d4c;
+  color: var(--av-charcoal-muted);
 }
 .links a {
-  background: #3a6059;
+  background: var(--av-teal);
   color: #efe6d3;
-  border-color: #3a6059;
+  border-color: var(--av-teal);
 }
 .kicker,
 .closingLine {

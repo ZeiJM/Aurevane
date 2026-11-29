@@ -101,7 +101,7 @@
 .art img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: inherit;
 }
 .track button[aria-pressed='true'] .art {

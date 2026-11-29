@@ -3,8 +3,22 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #262f46 url('/media/art/battle/citadel-terrace-anime-v01.webp') center 71% / 100% 116%
-    no-repeat;
+  background: #263842 var(--av-current-battlefield, var(--av-expedition-arena)) center bottom / 100%
+    139% no-repeat;
+}
+
+:global(
+  section#battlefield[data-battlefield-scenery]:not([data-battlefield-scenery='arcane-lake'])
+    div:has(> [data-battle-terrace])
+) {
+  background-size: 100% 100%;
+}
+
+/* Small boards keep their tile materials with open scenery behind the grid. */
+:global(section#battlefield > div:has(> [data-board-auto-fit]:not([data-battle-terrace]))) {
+  background:
+    linear-gradient(#17293333, #15273066),
+    var(--av-current-battlefield, var(--av-expedition-arena)) center 36% / cover no-repeat;
 }
 
 :global(section#battlefield div > [data-battle-terrace]) {
@@ -31,14 +45,22 @@
   background: var(--terrace-tint) !important;
 }
 
-:global([data-terrace-relief]) {
-  display: none;
+:global(#battlefield button[data-battle-tile]) {
+  --terrace-surface: url('/media/art/battle/terrace-summit-slate-v01.webp');
 }
 
-:global(#battlefield [data-terrace-weather]) {
+:global(#battlefield button[data-battle-tile][data-terrain='rough']) {
+  --terrace-surface: url('/media/art/battle/terrace-scree-slate-v01.webp');
+}
+
+:global(#battlefield button[data-battle-tile][data-terrain='blocked']) {
+  --terrace-surface: url('/media/art/battle/terrace-rubble-slate-v01.webp');
+}
+
+/* Material, highlights, and status stay inside the same tile footprint at every zoom. */
+:global(#battlefield :is([data-terrace-relief], [data-terrace-weather])) {
   position: absolute;
-  inset: 8%;
-  z-index: 1;
+  inset: 0;
   border-radius: inherit;
   pointer-events: none;
   background-position: center;
@@ -46,132 +68,118 @@
   background-size: 100% 100%;
 }
 
-:global(#battlefield [data-battle-terrace] :is([data-terrace-relief], [data-terrace-weather])) {
-  position: absolute;
-  display: block;
-  left: 50%;
-  right: auto;
-  bottom: auto;
-  width: 100%;
-  pointer-events: none;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  transform: translateX(-50%) var(--terrace-billboard, translate(0));
-  transform-origin: center;
+:global(#battlefield [data-terrace-relief]) {
+  background-image: linear-gradient(var(--terrace-tint, transparent) 0 0), var(--terrace-surface);
 }
 
 :global(#battlefield [data-battle-terrace] [data-terrace-relief]) {
-  top: calc(30% - var(--terrace-lift, 0px));
-  height: calc(51% + var(--terrace-lift, 0px));
-  z-index: 1;
-  background-image: var(--terrace-relief);
+  translate: 0 calc(-1 * var(--terrace-lift, 0px));
 }
 
-:global(#battlefield [data-battle-terrace] [data-terrace-relief='rough']) {
-  --terrace-relief: url('/media/art/battle/terrace-gravel-anime-v01.webp');
-  top: 11%;
-  width: 94%;
-  height: 76%;
+:global(#battlefield [data-terrace-cliff]) {
+  display: none;
 }
 
-:global(#battlefield [data-battle-terrace] [data-terrace-relief='blocked']) {
-  --terrace-relief: url('/media/art/battle/terrace-rubble-anime-v01.webp');
-  top: calc(11% - var(--terrace-lift, 0px));
-  width: 90%;
-  height: calc(72% + var(--terrace-lift, 0px));
+:global(#battlefield [data-battle-terrace] [data-terrace-cliff]) {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--terrace-lift, 0px);
+  background:
+    linear-gradient(#29374a30, #171f2a65 72%, #101922d4),
+    url('/media/art/battle/terrace-cliff-slate-v01.webp') center / 100% 100%;
+  pointer-events: none;
 }
 
-:global(#battlefield [data-battle-terrace] [data-terrace-relief='rise']) {
-  --terrace-relief: url('/media/art/battle/terrace-rise-1-anime-v01.webp');
+/* One summit and a single continuous face, even at the highest elevation. */
+:global(#battlefield [data-terrace-relief='rise']) {
+  box-shadow:
+    inset 0 1px #b7c9e774,
+    inset 0 -2px #141d31be;
 }
 
-:global(
-  #battlefield [data-battle-terrace] [data-terrace-height='2'] > [data-terrace-relief='rise']
-) {
-  --terrace-relief: url('/media/art/battle/terrace-rise-2-anime-v01.webp');
+:global(#battlefield [data-terrace-relief='rough']) {
+  box-shadow: inset 0 0 0 1px #8ca1b438;
 }
 
-:global(
-  #battlefield [data-battle-terrace] [data-terrace-height='3'] > [data-terrace-relief='rise']
-) {
-  --terrace-relief: url('/media/art/battle/terrace-rise-3-anime-v01.webp');
+:global(#battlefield [data-terrace-relief='blocked'])::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse at 38% 36%, #9eb2df54, transparent 31%),
+    radial-gradient(ellipse at 65% 69%, #a8b4e437, transparent 24%);
+  opacity: 0.25;
+  animation: terraceRubbleGlimmer 9.6s ease-in-out infinite;
+  animation-delay: var(--terrain-motion-phase, 0s);
+  content: '';
 }
 
 :global(#battlefield [data-terrace-weather='frozen']) {
-  --terrace-frost: url('/media/art/battle/terrace-ice-anime-v01.webp');
-  background-image: var(--terrace-frost);
+  background-image: url('/media/art/battle/terrace-frost-slate-v01.webp');
+  opacity: 0.77;
 }
 
-:global(#battlefield [data-battle-terrace] [data-terrace-weather='frozen']) {
-  top: calc(24% - var(--terrace-lift, 0px));
-  width: 90%;
-  height: 50%;
-  z-index: 2;
+:global(#battlefield [data-battle-terrace] [data-terrace-weather]) {
+  translate: 0 calc(-1 * var(--terrace-lift, 0px));
 }
 
 :global(#battlefield [data-terrace-weather='steam']) {
-  opacity: 0.72;
-  background-image: url('/media/art/battle/terrace-steam-anime-v01.webp');
-}
-
-:global(#battlefield [data-battle-terrace] [data-terrace-weather='steam']) {
-  top: calc(10% - var(--terrace-lift, 0px));
-  height: 65%;
-  z-index: 3;
+  opacity: 0.7;
+  background-image: url('/media/art/battle/terrace-mist-slate-v01.webp');
+  animation: terraceSteamDrift 8.8s ease-in-out infinite;
 }
 
 :global(#battlefield [data-terrace-weather='frozen'])::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(116deg, transparent 30%, #d3f8ff9c 49%, transparent 67%) 100% 0 / 240%
-    100%;
-  mask: var(--terrace-frost) center / 100% 100% no-repeat;
-  opacity: 0.26;
+  border-radius: inherit;
+  background: linear-gradient(116deg, transparent 24%, #d3f8ff72 49%, transparent 74%);
+  opacity: 0.24;
+  animation: terraceIceReflection 7.2s ease-in-out infinite;
+  animation-delay: var(--terrain-motion-phase, 0s);
   content: '';
 }
 
-:global(#battlefield [data-terrace-weather='frozen'])::after {
-  animation: terraceIceReflection 7.2s ease-in-out infinite;
-  animation-delay: var(--terrain-motion-phase, 0s);
-}
-
 :global(#battlefield [data-terrace-weather='steam']) {
-  animation: terraceSteamDrift 8.8s ease-in-out infinite;
   animation-delay: var(--terrain-motion-phase, 0s);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :global(#battlefield [data-terrace-relief='blocked'])::after,
   :global(#battlefield [data-terrace-weather='frozen'])::after,
   :global(#battlefield [data-terrace-weather='steam']) {
     animation: none;
   }
 }
 
+@keyframes terraceRubbleGlimmer {
+  0%,
+  100% {
+    opacity: 0.16;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
 @keyframes terraceIceReflection {
   0%,
   100% {
-    background-position: 100% 0;
-    opacity: 0.12;
+    opacity: 0.08;
   }
-  42% {
+  48% {
     opacity: 0.55;
-  }
-  72% {
-    background-position: 0 0;
-    opacity: 0.18;
   }
 }
 
 @keyframes terraceSteamDrift {
   0%,
   100% {
-    translate: -3% 2%;
-    opacity: 0.56;
+    opacity: 0.58;
   }
   50% {
-    translate: 3% -6%;
-    opacity: 0.82;
+    opacity: 0.9;
   }
 }
 
@@ -196,12 +204,26 @@
   outline-offset: -3px;
 }
 
+:global(#battlefield [data-battle-terrace] > button[data-terrace-height])::after {
+  translate: 0 calc(-1 * var(--terrace-lift, 0px));
+}
+
+:global(
+  #battlefield
+    [data-battle-terrace]
+    > button[data-terrace-height]:is([data-selected], [data-preview-tile])
+    > [data-terrace-relief]
+) {
+  box-shadow: inset 0 0 0 2px #f5dd9a;
+}
+
 /* Height labels and facing read in the same screen plane as the actors. */
 :global(
   #battlefield
     [data-battle-terrace]
     :is([data-terrain-elevation-marker], [data-terrain-overlay-marker])
 ) {
+  translate: 0 calc(-1 * var(--terrace-lift, 0px));
   transform: var(--terrace-badge-billboard, none);
 }
 
@@ -243,4 +265,14 @@
     > [data-team][data-defeated]:has(> [data-battle-appearance-pose])
 )::before {
   width: 88%;
+}
+
+@media (max-width: 820px), (max-width: 980px) and (max-height: 500px) and (pointer: coarse) {
+  :global(section#battlefield div:has(> [data-battle-terrace])) {
+    background-size: 111% 116%;
+  }
+
+  :global(section#battlefield div > [data-battle-terrace]) {
+    left: 50%;
+  }
 }

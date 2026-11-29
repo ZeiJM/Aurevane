@@ -39,16 +39,16 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
   await expect(page.getByRole('heading', { name: 'Combat Stats', exact: true })).toBeVisible()
   const combatGrid = page.locator('[data-profile-combat-grid]')
   await expect(combatGrid.locator('[data-profile-stat-group]')).toHaveCount(6)
-  if (!mobile) {
-    for (const attribute of ['might', 'finesse', 'vitality', 'agility', 'intellect', 'resolve']) {
-      const core = await page.getByTestId(`profile-attribute-${attribute}`).boundingBox()
-      const combat = await combatGrid
-        .locator(`[data-profile-stat-group="${attribute}"]`)
-        .boundingBox()
-      expect(combat!.y).toBeGreaterThan(core!.y + core!.height)
-      expect(Math.abs(combat!.x - core!.x)).toBeLessThanOrEqual(1)
-      expect(Math.abs(combat!.width - core!.width)).toBeLessThanOrEqual(1)
-    }
+  const chart = await page.locator('[aria-labelledby="attributes-title"] figure').boundingBox()
+  const combat = await combatGrid.boundingBox()
+  expect(chart).not.toBeNull()
+  expect(combat).not.toBeNull()
+  for (const attribute of ['might', 'finesse', 'vitality', 'agility', 'intellect', 'resolve']) {
+    const core = await page.getByTestId(`profile-attribute-${attribute}`).boundingBox()
+    expect(core).not.toBeNull()
+    expect(core!.x).toBeGreaterThanOrEqual(chart!.x + chart!.width - 1)
+    expect(combat!.y).toBeGreaterThan(core!.y + core!.height)
+    await expect(combatGrid.locator(`[data-profile-stat-group="${attribute}"]`)).toBeVisible()
   }
   for (const stat of await combatGrid.getByRole('button').all()) {
     expect(await stat.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
@@ -85,7 +85,7 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         const main = document.querySelector<HTMLElement>('#game-main')!
         const mainBounds = main.getBoundingClientRect()
         const controls = sheet.querySelectorAll<HTMLElement>(
-          '[data-attribute], [data-profile-stat-group] button, [data-profile-reset-control] button, [data-testid="profile-build-tendencies"]',
+          '[data-attribute], [data-profile-stat-group] button, [data-profile-reset-control] button, details:has([data-testid="profile-build-tendencies"]) > summary',
         )
         return {
           overflow: sheet.scrollHeight - sheet.clientHeight,
@@ -129,13 +129,14 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
               ? [texts[0].textContent]
               : []
           }),
-          graphTop: sheet
-            .querySelector('[data-testid="profile-build-tendencies"]')!
+          graphControlTop: sheet
+            .querySelector('details:has([data-testid="profile-build-tendencies"]) > summary')!
             .getBoundingClientRect().top,
           metadataBottom: sheet.querySelector('[data-profile-facts]')!.getBoundingClientRect()
             .bottom,
           clipped: [...controls]
             .filter((control) => {
+              if (!control.checkVisibility()) return false
               const rect = control.getBoundingClientRect()
               return (
                 rect.top < (mobile ? bounds.top : Math.max(bounds.top, mainBounds.top)) - 1 ||
@@ -155,6 +156,12 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
           fit.mainOverflow,
           `Profile main scrolling at ${width}×${height}`,
         ).toBeLessThanOrEqual(1)
+      if (!mobile) {
+        const equipment = page.getByRole('complementary', { name: 'Equipped Items' })
+        await expect(
+          equipment.getByRole('link', { name: 'Open Items', exact: true }),
+        ).toBeInViewport({ ratio: 1 })
+      }
       expect(fit.statCount).toBe(19)
       expect(fit.textOverflow, `Profile broken or clipped words at ${width}×${height}`).toEqual([])
       expect(fit.graphOverlap, `Profile overlapping graph labels at ${width}×${height}`).toEqual([])
@@ -242,20 +249,36 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         ).toBeLessThanOrEqual(1)
+        const reset = page.getByRole('button', { name: 'Reset Stats', exact: true })
+        await reset.evaluate((button) => button.scrollIntoView({ block: 'start' }))
+        await expect
+          .poll(() =>
+            reset.evaluate((button) => {
+              const bounds = button.getBoundingClientRect()
+              return button.contains(
+                document.elementFromPoint(
+                  bounds.left + bounds.width / 2,
+                  bounds.top + bounds.height / 2,
+                ),
+              )
+            }),
+          )
+          .toBe(true)
       }
-      if (!mobile) {
-        expect(
-          fit.graphTop,
-          `Graph begins below metadata at ${width}×${height}`,
-        ).toBeGreaterThanOrEqual(fit.metadataBottom - 1)
-        expect(fit.graphTop - fit.metadataBottom).toBeLessThanOrEqual(12)
-      }
+      expect(
+        fit.graphControlTop,
+        `Build Tendencies follows the character metadata at ${width}×${height}`,
+      ).toBeGreaterThanOrEqual(fit.metadataBottom - 1)
     }
     await page.setViewportSize({ width: mobile ? 390 : 1366, height: mobile ? 844 : 900 })
   }
   await expect(
     page.getByRole('button', { name: 'About Build Tendencies', exact: true }),
   ).toHaveCount(0)
+  const tendencies = page.getByTestId('profile-build-tendencies')
+  await expect(tendencies).toBeHidden()
+  await shell.locator('details > summary').getByText('Build tendencies', { exact: true }).click()
+  await expect(tendencies).toBeVisible()
   for (const label of ['Damage', 'Precision', 'Defense', 'Mobility', 'Arcane', 'Tenacity']) {
     const axis = page.getByRole('button', { name: `About ${label} tendency`, exact: true })
     await axis.locator('text').first().click()
@@ -281,7 +304,7 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         ].every(([x, y]) => node.contains(document.elementFromPoint(box.x + x, box.y + y)))
       }),
     ).toBe(true)
-    await page.getByRole('heading', { name: 'Profile', exact: true }).click()
+    await page.locator('[data-profile-dossier]').getByRole('heading', { level: 1 }).click()
     await expect(statHelp).toHaveCount(0)
     await axis.focus()
     await axis.press(label === 'Damage' ? 'Space' : 'Enter')
@@ -298,8 +321,17 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
   await page.locator('#game-main').evaluate((node) => node.scrollTo(0, node.scrollHeight))
   expect(await shell.locator(':scope > header').boundingBox()).toEqual(headerBefore)
   expect(await rail.boundingBox()).toEqual(railBefore)
-  if (!mobile) expect(railBefore!.width).toBeCloseTo(190, 0)
-  await page.getByRole('button', { name: 'Reset Stats' }).click()
+  if (!mobile) {
+    const main = (await shell.locator('#game-main').boundingBox())!
+    expect(headerBefore!.width).toBeCloseTo(main.width, 0)
+    expect(headerBefore!.y + headerBefore!.height).toBeCloseTo(main.y, 0)
+  }
+  const resetStats = page.getByRole('button', { name: 'Reset Stats' })
+  if (mobile) {
+    await resetStats.evaluate((button) => button.scrollIntoView({ block: 'start' }))
+    await expect(resetStats).toBeInViewport()
+  }
+  await resetStats.click({ timeout: 5_000 })
   const reset = page.getByRole('dialog', { name: 'Redistribute Attributes' })
   await expect(reset).toBeVisible()
   for (const attribute of ['Might', 'Finesse', 'Vitality', 'Agility', 'Intellect', 'Resolve'])
