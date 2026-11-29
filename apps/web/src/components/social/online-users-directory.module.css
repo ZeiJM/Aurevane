@@ -220,6 +220,8 @@
   }
   .list {
     overflow: auto;
+    padding-block: 2px;
+    scroll-padding-block: 2px;
     overscroll-behavior: contain;
   }
   .reader {

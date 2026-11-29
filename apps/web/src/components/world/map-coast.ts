@@ -188,12 +188,12 @@ export function coastPoint(
     // sea, tapering to the authored endpoints and away from the bank's face.
     apron =
       Math.sin(t * Math.PI) ** 2 *
-      (0.13 +
-        Math.sin(along * 0.81 + edge.seed) * 0.07 +
-        Math.sin(along * 1.73 + edge.seed) * 0.04),
+      (0.32 +
+        Math.sin(along * 0.67 + edge.seed) * 0.17 +
+        Math.sin(along * 1.46 + edge.seed) * 0.075),
     outward =
       distance +
-      apron * Math.max(0, 1 - Math.abs(distance) / 0.65) +
+      apron * Math.max(0, 1 - Math.abs(distance) / 0.92) +
       (Math.sin(along * 1.23 + edge.seed) * 0.12 + Math.sin(along * 2.81 + edge.seed) * 0.045) *
         distance *
         Math.sin(t * Math.PI)
@@ -212,7 +212,7 @@ function trace(
   distance: number,
   reverse = false,
 ) {
-  const steps = Math.max(4, (edge.to - edge.from) * 2)
+  const steps = Math.max(6, (edge.to - edge.from) * 3)
   for (let i = 0; i <= steps; i++) {
     const point = coastPoint(edge, reverse ? 1 - i / steps : i / steps, distance)
     if (i === 0 && !reverse) context.moveTo(point[0] * tile, point[1] * tile)
@@ -407,8 +407,8 @@ export function paintCoastLand(
     }
     const gradient = colourBand(context, edge, tile, 0, -palette.width)
     gradient.addColorStop(0, `rgba(${palette.dry},.96)`)
-    gradient.addColorStop(0.24, `rgba(${palette.dry},.9)`)
-    gradient.addColorStop(0.68, `rgba(${palette.dry},.28)`)
+    gradient.addColorStop(0.19, `rgba(${palette.dry},.83)`)
+    gradient.addColorStop(0.59, `rgba(${palette.dry},.27)`)
     gradient.addColorStop(1, 'transparent')
     paintLandBand(context, edge, tile, palette.width, gradient)
     // Dark wet-sediment tongues reach into legal ground in short, separated

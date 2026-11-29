@@ -140,6 +140,63 @@ export function buildSettlementGround(sectors: readonly WorldSectorView[], coast
   return { edges: edgesBySector, shoreRoads, pavedCells }
 }
 
+/**
+ * Round only the exposed perimeter of paved ground. Connected paving keeps
+ * its complete shared edge so the painted stones read as one surface.
+ */
+export function clipSettlementPaving(
+  context: CanvasRenderingContext2D,
+  tile: number,
+  x: number,
+  y: number,
+  hasPaving: (x: number, y: number) => boolean,
+  seed: number,
+) {
+  const exposed = steps.map(([dx, dy]) => !hasPaving(x + dx, y + dy))
+  if (!exposed.some(Boolean)) return
+  const points = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ] as const
+  const edgePoint = (side: number, along: number, inset: number) => {
+    const [x, y] = points[side]!
+    const [dx, dy] = steps[side]!
+    return [(x - dx * inset - dy * along) * tile, (y - dy * inset + dx * along) * tile] as const
+  }
+  const rounding = 0.23
+  context.translate(x * tile, y * tile)
+  context.beginPath()
+  for (let side = 0; side < 4; side++) {
+    const next = (side + 1) % 4
+    const roundedStart = exposed[side] && exposed[(side + 3) % 4]
+    const roundedEnd = exposed[side] && exposed[next]
+    const start = roundedStart ? rounding : 0
+    const end = roundedEnd ? 1 - rounding : 1
+    if (side === 0) context.moveTo(...edgePoint(side, start, 0))
+    if (exposed[side]) {
+      const inset = 0.15 + 0.11 * Math.sin(seed * 0.41 + side * 2.63)
+      context.bezierCurveTo(
+        ...edgePoint(side, start + (end - start) / 3, inset),
+        ...edgePoint(side, end - (end - start) / 3, inset * 1.15),
+        ...edgePoint(side, end, 0),
+      )
+    } else {
+      context.lineTo(...edgePoint(side, end, 0))
+    }
+    if (roundedEnd)
+      context.bezierCurveTo(
+        ...edgePoint(side, 0.93, 0),
+        ...edgePoint(next, 0.07, 0),
+        ...edgePoint(next, rounding, 0),
+      )
+  }
+  context.closePath()
+  context.clip()
+  context.translate(-x * tile, -y * tile)
+}
+
 /** Bake a stone lip into the settlement side of the ground, under scenery and actors. */
 export function paintSettlementEdges(
   context: CanvasRenderingContext2D,

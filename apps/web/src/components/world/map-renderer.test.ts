@@ -5852,7 +5852,9 @@ it.each([
   const s = scene(true, view)
   try {
     s.frame(40)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v01.webp'))).toBe(true)
+    const material =
+      sectorId === 'verdant-expanse' ? 'verdant-paving-v01.webp' : 'settlement-floors-v01.webp'
+    expect(s.draws.some((d) => d.src.endsWith(material))).toBe(true)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -5865,8 +5867,12 @@ it('retains paving fallback until dedicated floors decode, then rebuilds cached 
     const floor = (s.images as HTMLImageElement[]).find((i) =>
       i.src.endsWith('settlement-floors-v01.webp'),
     )!
+    const verdant = (s.images as HTMLImageElement[]).find((i) =>
+      i.src.endsWith('verdant-paving-v01.webp'),
+    )!
     expect(floor).toBeDefined()
     Object.assign(floor, { complete: false, naturalWidth: 0 })
+    Object.assign(verdant, { complete: false, naturalWidth: 0 })
     s.frame(40)
     expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v01.webp'))).toBe(false)
     Object.assign(floor, { complete: true, naturalWidth: 1200 })

@@ -305,7 +305,12 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
     expect(headerBefore!.width).toBeCloseTo(main.width, 0)
     expect(headerBefore!.y + headerBefore!.height).toBeCloseTo(main.y, 0)
   }
-  await page.getByRole('button', { name: 'Reset Stats' }).click()
+  const resetStats = page.getByRole('button', { name: 'Reset Stats' })
+  if (mobile) {
+    await resetStats.evaluate((button) => button.scrollIntoView({ block: 'start' }))
+    await expect(resetStats).toBeInViewport()
+  }
+  await resetStats.click({ timeout: 5_000 })
   const reset = page.getByRole('dialog', { name: 'Redistribute Attributes' })
   await expect(reset).toBeVisible()
   for (const attribute of ['Might', 'Finesse', 'Vitality', 'Agility', 'Intellect', 'Resolve'])

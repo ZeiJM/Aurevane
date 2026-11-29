@@ -121,8 +121,17 @@ try {
         body: await response.text(),
       })
     })
+    const sceneryImage = page.waitForResponse((response) =>
+      response.url().endsWith('/media/art/battle/frostmere-shelf-arena-v01.webp'),
+    )
     await page.goto(
-      server.resolvedUrls.local[0] + `?mode=${mode}&targeting=single&terrace&terrace-weather`,
+      server.resolvedUrls.local[0] +
+        `?mode=${mode}&targeting=single&terrace&terrace-weather&scenery=frostmere-shelf`,
+    )
+    assert.ok((await sceneryImage).ok())
+    assert.equal(
+      await page.locator('#battlefield').getAttribute('data-battlefield-scenery'),
+      'frostmere-shelf',
     )
     const board = page.locator('#battlefield [data-battle-terrace]')
     await board.waitFor()
@@ -171,7 +180,7 @@ try {
       `${mode} terrace should span 86% of the battlefield, got ${geometry.widthRatio}`,
     )
     assert.ok(geometry.frontWidth > geometry.backWidth)
-    assert.match(geometry.background, /arcane-lake-terrace-v01\.webp/)
+    assert.match(geometry.background, /frostmere-shelf-arena-v01\.webp/)
     assert.equal(geometry.allCentersTargetTheirTile, true)
     assert.equal(await board.locator('[data-terrain-elevated="true"]').count(), 6)
     const relief = await board.evaluate((element) => {
@@ -275,7 +284,7 @@ try {
     await board.waitFor({ state: 'visible' })
     const mobileGeometry = await measureTerrace()
     assert.equal(mobileGeometry.renderedTiles, 63)
-    assert.match(mobileGeometry.background, /arcane-lake-terrace-v01\.webp/)
+    assert.match(mobileGeometry.background, /frostmere-shelf-arena-v01\.webp/)
     assert.equal(mobileGeometry.allCentersTargetTheirTile, true)
     assert.ok(
       await board.locator('[data-terrace-relief="rise"]').count(),

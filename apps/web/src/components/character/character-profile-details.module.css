@@ -962,6 +962,16 @@
   background: var(--av-iris-quiet);
 }
 @media (max-width: 760px) {
+  .details .section[aria-labelledby='attributes-title'] > .sectionHeader {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: relative;
+    z-index: 1;
+  }
+  .details .section[aria-labelledby='attributes-title'] > .attributeOverview {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
   .details .attributeList button[data-attribute],
   .details .statGroup button {
     min-height: 2.15rem;

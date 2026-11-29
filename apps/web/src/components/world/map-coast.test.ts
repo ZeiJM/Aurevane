@@ -128,8 +128,8 @@ describe('shoreline material and corners', () => {
         side === 0 ? -y : side === 1 ? x - 13 : side === 2 ? y - 9 : -x
       const points = Array.from({ length: 21 }, (_, i) => coastPoint(edge, i / 20, 0))
       const offsets = points.map(outward)
-      expect(Math.max(...offsets) - Math.min(...offsets)).toBeGreaterThan(0.06)
-      expect(offsets.every((offset) => offset >= 0 && offset <= 0.25)).toBe(true)
+      expect(Math.max(...offsets) - Math.min(...offsets)).toBeGreaterThan(0.18)
+      expect(offsets.every((offset) => offset >= 0 && offset <= 0.57)).toBe(true)
       expect(offsets[0]).toBeCloseTo(0, 12)
       expect(offsets.at(-1)).toBeCloseTo(0, 12)
       expect(points.map((point) => point[side % 2 ? 1 : 0])).toEqual(

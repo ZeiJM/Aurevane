@@ -17,6 +17,8 @@ import { createSupabaseCharacterBuildRepository } from '@/server/character/supab
 import { createSupabaseCharacterRepository } from '@/server/character/supabase-character-repository'
 import { createServerCombatContentResolver } from '@/server/combat/combat-content-resolver'
 import type { WorldState } from '@/world/types'
+import { worldBattlefieldScenery } from '@/media/battlefield-scenery'
+import { resolveSector } from './world-content'
 import type { WorldAttackReceipt } from '@/world/attack-receipt'
 import { assertEncounterRange } from './world-service'
 import { settleWorldAttackAuthority, worldRpcError } from './world-repository'
@@ -119,6 +121,10 @@ export async function attackWorldPlayer(
     readCombatEffectTimingPolicy(),
   ])
   const encounter = createPvpEncounter(roster, [1, 1, 0], authority, elevationPolicy)
+  const originSectorId = (pair.attacker as WorldState).position?.sectorId
+  encounter.battlefieldScenery = worldBattlefieldScenery(
+    originSectorId ? resolveSector(originSectorId) : null,
+  )
   encounter.effectTimingPolicy = timingPolicy
   encounter.effectStackingPolicyVersion = 1
   encounter.abilityCooldownScopeVersion = 1

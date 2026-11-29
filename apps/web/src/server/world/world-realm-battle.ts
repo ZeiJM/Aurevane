@@ -52,6 +52,7 @@ export async function startPersonalRealmBattle(
     userId,
     characterId,
     realmRunId: runId,
+    battlefieldScenery: 'umbral-march',
     arenaNpcId: guardian.id,
     idempotencyKey: command.commandId,
   })

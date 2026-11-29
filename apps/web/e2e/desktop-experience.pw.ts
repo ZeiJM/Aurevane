@@ -441,14 +441,9 @@ test('phone pages and pure/mixed skill controls have balanced readable layouts',
         await expect(
           directoryControls.getByRole('combobox', { name: 'Sort', exact: true }),
         ).toHaveCSS('font-weight', '400')
-        await expect(directory.getByRole('button').first().locator('strong')).toHaveCSS(
-          'font-size',
-          '14px',
-        )
-        await expect(directory.getByRole('button').first().locator('small')).toHaveCSS(
-          'font-size',
-          '12px',
-        )
+        const firstCharacter = directory.locator('[data-directory-character]').first()
+        await expect(firstCharacter.locator('strong')).toHaveCSS('font-size', '14px')
+        await expect(firstCharacter.locator('small')).toHaveCSS('font-size', '12px')
         await directoryControls
           .getByRole('combobox', { name: 'Sort', exact: true })
           .selectOption('alphabetical')

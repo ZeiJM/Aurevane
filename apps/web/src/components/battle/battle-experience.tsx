@@ -1,5 +1,7 @@
 'use client'
 
+import { battlefieldSceneryId, battlefieldSceneryStyle } from '@/media/battlefield-scenery'
+
 import { BattlefieldWalkingToken } from './battlefield-walking-token'
 import { useBattlefieldWalks } from './battlefield-walks'
 import { useBattleAppearanceCues } from './use-battle-appearance-cues'
@@ -422,6 +424,11 @@ function BattleExperienceContent({
     return () => document.removeEventListener('keydown', dismiss)
   }, [terrainView])
   const [battle, setBattleState] = useState(initialBattle)
+  const scenery = battlefieldSceneryId(
+    battle.battleSessionId,
+    battle.snapshot.battlefieldScenery,
+    battle.snapshot.worldBattleOrigin,
+  )
   const desktopLayout = useDesktopBattleLayout()
   const mobileReading = !desktopLayout && mobileWorkspace !== 'actions'
   useLayoutEffect(() => {
@@ -3325,6 +3332,8 @@ function BattleExperienceContent({
 
           <section
             id="battlefield"
+            data-battlefield-scenery={scenery}
+            style={battlefieldSceneryStyle(scenery)}
             onClickCapture={(event) => {
               if (!mobileReading) return
               event.preventDefault()

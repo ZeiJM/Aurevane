@@ -275,6 +275,9 @@ if (fixtureMapParameters.has('terrace-weather')) {
     'fixture.steam',
   ).state
 }
+if (terraceReview) {
+  initialBattle.snapshot.battlefieldScenery = fixtureMapParameters.get('scenery') ?? 'arcane-lake'
+}
 if (new URLSearchParams(location.search).get('airborne') === '1') {
   initialBattle.snapshot = createStatBalancedCombatEncounterState(
     initialBattle.snapshot,

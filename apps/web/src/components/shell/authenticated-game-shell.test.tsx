@@ -73,21 +73,19 @@ describe('portrait loading in the authenticated shell', () => {
     resolveIdentity({ imageUrl } as Awaited<ReturnType<typeof loadCharacterIdentityRailContext>>)
     const shell = await pendingShell
     expect(shell.props.character).toMatchObject({ id: 'character-1', name: 'Zei' })
-    for (const portrait of [shell.props.characterPortrait, shell.props.railIdentity]) {
-      const markup = renderToStaticMarkup(portrait as ReactElement)
-      expect(markup).toContain(imageUrl)
-      expect(markup).not.toContain('data-portrait-pending')
-      expect(markup).not.toContain('built-in-portrait.webp')
-    }
+    const portrait = renderToStaticMarkup(shell.props.characterPortrait as ReactElement)
+    expect(portrait).toContain(imageUrl)
+    expect(portrait).not.toContain('data-portrait-pending')
+    expect(portrait).not.toContain('built-in-portrait.webp')
   })
 
-  it('keeps the resolved custom portrait if the remaining rail identity cannot load', async () => {
+  it('keeps the resolved custom portrait if the character summary cannot load', async () => {
     vi.mocked(loadCharacterProfileDisplay).mockResolvedValueOnce({
       imageUrl: 'https://portraits.example/zei.webp',
     })
     vi.mocked(loadCharacterIdentityRailContext).mockRejectedValueOnce(new Error('unavailable'))
     const shell = await AuthenticatedShellFrame({ children: null })
-    expect(renderToStaticMarkup(shell.props.railIdentity as ReactElement)).toContain(
+    expect(renderToStaticMarkup(shell.props.characterPortrait as ReactElement)).toContain(
       'https://portraits.example/zei.webp',
     )
   })

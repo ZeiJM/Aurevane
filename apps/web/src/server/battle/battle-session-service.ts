@@ -129,9 +129,11 @@ import {
   deriveParticipantBattleViewerEntitlement,
   type BattleViewerEntitlement,
 } from './battle-viewer-entitlement'
+import type { BattlefieldSceneryId } from '@/media/battlefield-scenery'
 import type { BattleWalkReceipt } from './battle-walk-receipts'
 
 const PV1F_RULES_VERSION = 3
+
 const PV1F_CONTENT_VERSION = 2
 const PV1F_RECRUIT_OFFENSIVE_BENCHMARK = calculateDerivedStats({
   attributes: {
@@ -150,6 +152,7 @@ export type BattleAuthoritativeEncounterState = StatDrivenCombatEncounterState &
   buildAuthority?: BattleBuildAuthoritySnapshot
   arenaNpc?: ArenaNpcIdentity
   worldBattleOrigin?: 'npc' | 'realm'
+  battlefieldScenery?: BattlefieldSceneryId
 }
 
 type ProjectedBattleState = Omit<BattleAuthoritativeEncounterState['tactical']['battle'], 'rng'>
@@ -197,6 +200,7 @@ export interface CreateBattleSessionCommand {
   /** Server-only context; the public Battle Hall parser cannot set it. */
   realmRunId?: string
   worldNpcEncounter?: true
+  battlefieldScenery?: BattlefieldSceneryId
   aiDifficulty?: BattleAiDifficulty
   battleHallRecordId?: BattleHallRecordId
   allyCount?: number
@@ -1049,6 +1053,9 @@ export function createBattleSessionService({
           ...encounter,
           arenaNpc: { id, name, portraitRef, revision, ...(imageUrl ? { imageUrl } : {}) },
           ...(worldBattleOrigin ? { worldBattleOrigin } : {}),
+          ...(worldBattleOrigin && command.battlefieldScenery
+            ? { battlefieldScenery: command.battlefieldScenery }
+            : {}),
         }
       }
       let startup: CreateBattleSessionInput['startup']

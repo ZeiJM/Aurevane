@@ -1,5 +1,7 @@
 'use client'
 
+import { battlefieldSceneryId, battlefieldSceneryStyle } from '@/media/battlefield-scenery'
+
 import { BattlefieldWalkingToken } from './battlefield-walking-token'
 import { useBattlefieldWalks } from './battlefield-walks'
 import { useBattleAppearanceCues } from './use-battle-appearance-cues'
@@ -123,6 +125,11 @@ function PvpSpectatorExperienceContent({
   const [selectedPosition, setSelectedPosition] = useState<GridPosition | null>(null)
 
   const battle = spectator.battle
+  const scenery = battlefieldSceneryId(
+    battle.battleSessionId,
+    battle.snapshot.battlefieldScenery,
+    battle.snapshot.worldBattleOrigin,
+  )
   const appearanceCues = useBattleAppearanceCues(battle.battleSessionId, battle.battleVersion)
   const battlefieldWalks = useBattlefieldWalks(battle)
   const tactical = battle.snapshot.tactical
@@ -445,6 +452,8 @@ function PvpSpectatorExperienceContent({
 
           <section
             id="battlefield"
+            data-battlefield-scenery={scenery}
+            style={battlefieldSceneryStyle(scenery)}
             className={styles.battlefieldWrap}
             aria-label="Live battlefield"
           >

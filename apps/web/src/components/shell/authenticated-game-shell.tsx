@@ -35,11 +35,9 @@ interface AuthenticatedShellFrameProps {
 function ShellCharacterPortrait({
   character,
   imageUrl,
-  rail = false,
 }: {
   character: PersistedCharacter
   imageUrl: string | null
-  rail?: boolean
 }) {
   return (
     <span className={styles.screenPortrait} title={character.name}>
@@ -47,7 +45,7 @@ function ShellCharacterPortrait({
         imageUrl={liveCharacterAppearanceUrl(imageUrl, character.portraitRef)}
         fallbackAssetId={getStarterPortraitImageAssetId(character.portraitRef)}
         className={styles.screenPortraitImage}
-        sizes={rail ? '2.75rem' : '3.25rem'}
+        sizes="3.25rem"
         alt=""
         priority
       />
@@ -58,19 +56,16 @@ function ShellCharacterPortrait({
 function RailIdentity({
   character,
   identity,
-  imageUrl,
 }: {
   character: PersistedCharacter
   identity: Awaited<ReturnType<typeof loadCharacterIdentityRailContext>> | null
-  imageUrl: string | null
 }) {
   return identity ? (
     <div className="av-rail-full-identity">
-      <CharacterIdentityCard {...identity} compactRail />
+      <CharacterIdentityCard {...identity} compactRail showPortrait={false} />
     </div>
   ) : (
     <div className="av-rail-identity">
-      <ShellCharacterPortrait character={character} imageUrl={imageUrl} rail />
       <strong>{character.name}</strong>
       <small>Level {character.level}</small>
     </div>
@@ -181,7 +176,7 @@ export async function AuthenticatedShellFrame({
       }
       railIdentity={
         layout !== 'battlefield' && activeCharacter && activeUserId ? (
-          <RailIdentity character={activeCharacter} identity={identity} imageUrl={imageUrl} />
+          <RailIdentity character={activeCharacter} identity={identity} />
         ) : null
       }
       activeBattleHref={activeBattleHref}

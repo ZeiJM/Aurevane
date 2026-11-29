@@ -128,17 +128,28 @@ beforeEach(() => {
 
 it('captures both map participants and atomically persists real startup costs and receipts', async () => {
   startup.enabled = true
-  rpc.mockImplementation(async (name: string) =>
-    name === 'start_world_encounter_v2'
-      ? { data: { battleSessionId: 'world-battle' }, error: null }
-      : successfulAttackRpc(name),
-  )
+  rpc.mockImplementation(async (name: string) => {
+    if (name === 'start_world_encounter_v2')
+      return { data: { battleSessionId: 'world-battle' }, error: null }
+    if (name === 'read_world_encounter_pair_v1')
+      return {
+        data: {
+          attacker: { position: { sectorId: 'frostmere', x: 5, y: 4 } },
+          target: { version: 3 },
+          targetUserId: 'opponent',
+        },
+        error: null,
+      }
+    return successfulAttackRpc(name)
+  })
   await attackWorldPlayer('owner', 'actor', 'target', 2)
   const args = rpc.mock.calls.find(([name]) => name === 'start_world_encounter_v2')?.[1] as
     Record<string, unknown> | undefined
   expect(args).toBeDefined()
   const state = args!.p_snapshot as BattleAuthoritativeEncounterState
   expect(state.capturedAbilitySources).toHaveLength(2)
+  expect(state.battlefieldScenery).toBe('frostmere-shelf')
+  expect(state).not.toHaveProperty('worldPosition')
   for (const actor of state.tactical.battle.combatants) expect(actor.mp).toBe(actor.maxMp - 1)
   expect(
     (args!.p_initial_events as { event: string }[]).filter((e) => e.event === 'mp_spent'),

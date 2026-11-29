@@ -98,7 +98,7 @@ export function AuthenticatedShellPresentation({
                 triggerPortrait={characterPortrait}
                 masterPanelHref={masterPanelHref}
                 characterPortrait={
-                  character && !hasCharacterSummary ? (
+                  character ? (
                     <div
                       className={styles.accountCharacter}
                       role="img"

@@ -3,14 +3,22 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #263842 var(--av-expedition-arena) center bottom / 100% 139% no-repeat;
+  background: #263842 var(--av-current-battlefield, var(--av-expedition-arena)) center bottom / 100%
+    139% no-repeat;
+}
+
+:global(
+  section#battlefield[data-battlefield-scenery]:not([data-battlefield-scenery='arcane-lake'])
+    div:has(> [data-battle-terrace])
+) {
+  background-size: 100% 100%;
 }
 
 /* Small boards keep their tile materials with open scenery behind the grid. */
 :global(section#battlefield > div:has(> [data-board-auto-fit]:not([data-battle-terrace]))) {
   background:
     linear-gradient(#17293333, #15273066),
-    var(--av-expedition-arena) center 36% / cover no-repeat;
+    var(--av-current-battlefield, var(--av-expedition-arena)) center 36% / cover no-repeat;
 }
 
 :global(section#battlefield div > [data-battle-terrace]) {
