@@ -10,7 +10,9 @@ import {
   ARCHIPELAGO_LANDMARK_ADDRESSES,
   ARCHIPELAGO_ROWS,
   ARCHIPELAGO_TOWN_ADDRESSES,
+  archipelagoCoastCoverage,
   archipelagoIslandAt,
+  archipelagoSectorLand,
   archipelagoTile,
   archipelagoTileIndex,
   buildArchipelagoLand,
@@ -19,6 +21,7 @@ import {
 import { CHARTED_SECTORS, GRID_HEIGHT, GRID_WIDTH, WORLD_REGIONS } from './catalog'
 import { FERRY_ASTERWAKE_DOCK, FERRY_MAINLAND_DOCK, FERRY_NORTH_DOCK } from './ferry'
 import { terrainWalkable } from './terrain'
+import { ATLAS_COLUMNS, ATLAS_ROWS } from './topology'
 
 describe('Isola archipelago migration candidate', () => {
   let land: Uint8Array
@@ -27,6 +30,52 @@ describe('Isola archipelago migration candidate', () => {
   beforeAll(() => {
     land = buildArchipelagoLand()
     ferries = buildArchipelagoFerries(land)
+  })
+
+  it('reassembles the Atlas exactly from local sectors, including coasts and east–west wrapping', () => {
+    const rebuilt = new Uint8Array(land.length)
+    let mixedSectors = 0
+    for (let row = 0; row < ATLAS_ROWS; row++) {
+      for (let column = 0; column < ATLAS_COLUMNS; column++) {
+        const sector = archipelagoSectorLand(land, column, row)
+        if (sector.includes(0) && sector.some(Boolean)) mixedSectors++
+        for (let y = 0; y < GRID_HEIGHT; y++) {
+          const first = archipelagoTileIndex({ x: column * GRID_WIDTH, y: row * GRID_HEIGHT + y })
+          rebuilt.set(sector.subarray(y * GRID_WIDTH, (y + 1) * GRID_WIDTH), first)
+        }
+      }
+    }
+    expect(rebuilt.every((tile, index) => tile === land[index])).toBe(true)
+    expect(mixedSectors).toBeGreaterThan(0)
+    expect(archipelagoSectorLand(land, -1, 30)).toEqual(
+      archipelagoSectorLand(land, ATLAS_COLUMNS - 1, 30),
+    )
+    expect(archipelagoSectorLand(land, 0, -1).some(Boolean)).toBe(false)
+    expect(archipelagoSectorLand(land, 0, ATLAS_ROWS).some(Boolean)).toBe(false)
+  })
+
+  it('rounds only the space between tiles and joins the coastline through the map seam', () => {
+    let centerMismatches = 0
+    for (let y = 0; y < ARCHIPELAGO_ROWS; y++)
+      for (let x = 0; x < ARCHIPELAGO_COLUMNS; x++)
+        if (
+          archipelagoCoastCoverage(land, x + 0.5, y + 0.5) !==
+          Number(Boolean(land[y * ARCHIPELAGO_COLUMNS + x]))
+        )
+          centerMismatches++
+    expect(centerMismatches).toBe(0)
+    const edge = ferries.terminals.get('gildtide-terminal')!
+    expect(
+      archipelagoCoastCoverage(
+        land,
+        (edge.shore.x + edge.sea.x + 1) / 2,
+        (edge.shore.y + edge.sea.y + 1) / 2,
+      ),
+    ).toBe(0.5)
+    const seam = 80.25
+    expect(archipelagoCoastCoverage(land, -0.25, seam)).toBe(
+      archipelagoCoastCoverage(land, ARCHIPELAGO_COLUMNS - 0.25, seam),
+    )
   })
 
   function walkFrom(tile: ArchipelagoTile) {

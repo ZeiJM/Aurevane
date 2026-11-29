@@ -1,0 +1,14 @@
+{
+  "file": "uncharted-slate-plateaus-v01.webp",
+  "role": "Illustrative Atlas material, separate from private Uncharted Lands terrain",
+  "dimensions": [1280, 720],
+  "sha256": "aeca6273e0f96ef91ce6b419dedae9d4875269666ac3098e4cb34b694e967b29",
+  "source": {
+    "method": "generated",
+    "provider": "OpenAI image generation",
+    "createdAt": "2026-11-29",
+    "styleReference": "../../adventure/spellwater-terrain-v01.webp",
+    "master": "exec-1e8fc31c-9c4b-4548-a022-aec68526cec3.png",
+    "sha256": "bbab40caa93713abfe6eb0d97afad201b797e6116c8bee2f72a2ea3130bf4549"
+  }
+}

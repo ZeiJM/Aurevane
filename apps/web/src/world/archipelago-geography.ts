@@ -25,11 +25,14 @@ const islands: readonly Island[] = [
     id: 'starfall',
     outline: [
       [18, 18],
-      [21, 15],
-      [21, 12],
-      [27, 10],
-      [33, 12],
-      [37, 11],
+      [17, 14],
+      [20, 10],
+      [24, 9],
+      [22, 14],
+      [24, 17],
+      [28, 15],
+      [30, 10],
+      [36, 10],
       [41, 15],
       [40, 18],
       [45, 21],
@@ -45,13 +48,18 @@ const islands: readonly Island[] = [
     id: 'frostmere',
     outline: [
       [43, 10],
-      [44, 6],
-      [49, 7],
-      [53, 3],
+      [43, 5],
+      [48, 5],
+      [47, 9],
+      [50, 10],
+      [51, 6],
+      [54, 2],
       [61, 3],
       [64, 5],
-      [72, 4],
-      [77, 7],
+      [71, 2],
+      [75, 3],
+      [73, 7],
+      [77, 6],
       [78, 10],
       [74, 12],
       [74, 16],
@@ -70,8 +78,11 @@ const islands: readonly Island[] = [
       [77, 21],
       [80, 16],
       [85, 15],
-      [89, 11],
-      [95, 14],
+      [89, 10],
+      [94, 11],
+      [94, 15],
+      [91, 17],
+      [93, 18],
       [96, 18],
       [102, 20],
       [104, 24],
@@ -105,8 +116,9 @@ const islands: readonly Island[] = [
       [58, 42],
       [57, 38],
       [52, 39],
-      [47, 37],
-      [46, 40],
+      [48, 36],
+      [47, 42],
+      [43, 40],
       [42, 38],
     ],
   },
@@ -116,9 +128,12 @@ const islands: readonly Island[] = [
       [16, 40],
       [18, 35],
       [22, 34],
-      [24, 30],
-      [29, 32],
-      [35, 31],
+      [25, 29],
+      [29, 30],
+      [28, 34],
+      [26, 37],
+      [31, 37],
+      [35, 32],
       [37, 34],
       [34, 37],
       [39, 40],
@@ -136,7 +151,9 @@ const islands: readonly Island[] = [
   {
     id: 'hollow',
     outline: [
-      [58, 48],
+      [55, 47],
+      [57, 45],
+      [60, 45],
       [62, 47],
       [64, 49],
       [68, 45],
@@ -150,8 +167,11 @@ const islands: readonly Island[] = [
       [75, 55],
       [71, 58],
       [66, 55],
-      [62, 56],
-      [60, 53],
+      [61, 56],
+      [59, 53],
+      [55, 53],
+      [52, 51],
+      [58, 50],
     ],
   },
   {
@@ -165,8 +185,11 @@ const islands: readonly Island[] = [
       [102, 32],
       [108, 35],
       [111, 40],
-      [109, 43],
-      [112, 47],
+      [110, 41],
+      [107, 39],
+      [108, 41],
+      [110, 44],
+      [113, 47],
       [108, 50],
       [103, 47],
       [99, 51],
@@ -305,6 +328,36 @@ export function buildArchipelagoLand() {
   return land
 }
 
-export function archipelagoIslandAt(land: Uint8Array, tile: ArchipelagoTile) {
+export function archipelagoIslandAt(land: Uint8Array, tile: ArchipelagoTile): string | undefined {
+  if (tile.y < 0 || tile.y >= ARCHIPELAGO_ROWS) return undefined
   return ARCHIPELAGO_ISLANDS[(land[archipelagoTileIndex(tile)] ?? 0) - 1]
+}
+
+/** Project one local sector directly from the same tile mask the Atlas samples. */
+export function archipelagoSectorLand(land: Uint8Array, column: number, row: number) {
+  const sector = new Uint8Array(GRID_WIDTH * GRID_HEIGHT)
+  if (row < 0 || row >= ATLAS_ROWS) return sector
+  const left = wrapTileX(column * GRID_WIDTH)
+  for (let y = 0; y < GRID_HEIGHT; y++) {
+    const start = (row * GRID_HEIGHT + y) * ARCHIPELAGO_COLUMNS + left
+    sector.set(land.subarray(start, start + GRID_WIDTH), y * GRID_WIDTH)
+  }
+  return sector
+}
+
+/** Round the painted coastline between tile centers without moving playable ground. */
+export function archipelagoCoastCoverage(land: Uint8Array, x: number, y: number) {
+  const left = Math.floor(x - 0.5)
+  const top = Math.floor(y - 0.5)
+  const fx = x - 0.5 - left
+  const fy = y - 0.5 - top
+  const dry = (column: number, row: number) =>
+    Number(
+      row >= 0 &&
+        row < ARCHIPELAGO_ROWS &&
+        Boolean(land[archipelagoTileIndex({ x: column, y: row })]),
+    )
+  const north = dry(left, top) * (1 - fx) + dry(left + 1, top) * fx
+  const south = dry(left, top + 1) * (1 - fx) + dry(left + 1, top + 1) * fx
+  return north * (1 - fy) + south * fy
 }
