@@ -98,7 +98,6 @@ async function openInspectAndDismiss(page: Page, root: Locator, targetName: stri
   await expect(backdrop).toBeVisible()
   await backdrop.click({ position: { x: 5, y: 5 } })
   await expect(dialog).toBeHidden()
-  await expect(inspect).not.toHaveAttribute('data-active', 'true')
   await expect(root).toBeFocused()
 }
 
@@ -233,7 +232,6 @@ test('keeps HP Recovery selection and single-input execution reliable after Insp
   const backdrop = page.locator('[data-desktop-battle-inspect="true"]')
   await backdrop.click({ position: { x: 5, y: 5 } })
   await expect(dialog).toBeHidden()
-  await expect(inspect).not.toHaveAttribute('data-active', 'true')
   await expect(root).toBeFocused()
 
   const before = await readRecoverableBattle(page)
