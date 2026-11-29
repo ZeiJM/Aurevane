@@ -176,13 +176,20 @@ test('creates a slotted character, persists its profile, and resumes it across s
     .getByRole('link', { name: 'Profile', exact: true })
     .click()
   await expect(page).toHaveURL(/\/game\/character$/)
-  await expect(
-    page.getByTestId('authenticated-shell').getByTestId('character-rail-profile'),
-  ).toContainText('Level 1')
+  await expect(page.locator('[data-profile-dossier]')).toContainText('Level 1')
   await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute(
     'value',
     '0',
   )
+
+  await page.getByRole('button', { name: 'Account' }).click()
+  const compactAccount = page.getByRole('menu', { name: 'Account menu' })
+  await expect(compactAccount.getByText(`Welcome back, ${characterName}.`)).toBeVisible()
+  await expect(compactAccount.getByRole('meter', { name: 'HP' })).toHaveAttribute('value', '174')
+  await expect(compactAccount.getByRole('meter', { name: 'MP' })).toHaveAttribute('value', '44')
+  await expect(compactAccount.getByRole('progressbar')).toHaveCount(0)
+  await expect(compactAccount).not.toContainText('Level 1')
+  await page.getByRole('button', { name: 'Account' }).click()
 
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Switch Character' }).click()

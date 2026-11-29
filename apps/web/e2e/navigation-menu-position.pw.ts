@@ -56,7 +56,7 @@ test('game navigation stays in the primary rail without a redundant footer trigg
   await expect(page).toHaveURL(/\/game\/settings\/audio$/)
   await expect(page.locator('[data-audio-workspace]')).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Audio settings' })).toHaveCount(0)
-  const reference = page.getByLabel('Reference', { exact: true })
+  const reference = page.getByRole('button', { name: 'Reference', exact: true })
   await reference.click()
   await expect(page.getByRole('link', { name: 'Manual', exact: true })).toBeVisible()
   await page.locator('[data-audio-workspace]').click({ position: { x: 6, y: 6 } })

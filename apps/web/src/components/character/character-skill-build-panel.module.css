@@ -1713,6 +1713,7 @@
   border-color: #514c72;
   border-radius: 0.65rem;
   background: linear-gradient(145deg, #34334d, #26263a);
+  background-color: #26263a;
   color: #f2eef9;
 }
 .dialog .characteristics {
