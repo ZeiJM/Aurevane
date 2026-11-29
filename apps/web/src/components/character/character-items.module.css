@@ -786,10 +786,8 @@
     padding: 8px;
   }
   .page .equipment {
-    grid-template-columns: minmax(0, 1fr) minmax(
-        calc(var(--av-item-art-size) + 3.75rem),
-        0.72fr
-      ) minmax(0, 1fr);
+    --av-eye-column-width: calc(var(--av-item-art-size) + 3.75rem);
+    grid-template-columns: minmax(0, 1fr) minmax(var(--av-eye-column-width), 0.72fr) minmax(0, 1fr);
     grid-template-rows: repeat(4, calc(var(--av-item-art-size) + 14px));
     gap: 3px 6px;
     padding-block: 2px;
