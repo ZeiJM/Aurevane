@@ -12,6 +12,7 @@ import {
 } from './map-static-raster'
 import { bridgeDeckArt, bridgeDeckPoint, type BridgeDeck } from './map-bridge-deck'
 import { mapSceneDomain } from './map-scene-domain'
+import { worldMapArtSource } from './map-art-source'
 import { ferryPierPlacement, paintFerryPier } from './map-ferry-pier'
 import {
   forestCanopy,
@@ -181,7 +182,6 @@ import {
   unprojectMapPoint,
 } from './map-projection'
 
-const BASE = '/media/art/world/runtime/'
 const WINTER_ART = 'frostmere'
 const WINTER_ATLAS_ASPECT = 336 / 384
 
@@ -1140,7 +1140,7 @@ export function createMapRenderer(
       }
       requestDraw()
     }
-    image.src = BASE + name + '-' + version + '.' + format
+    image.src = worldMapArtSource(`${name}-${version}.${format}`)
     images.set(key, image)
   }
   for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)

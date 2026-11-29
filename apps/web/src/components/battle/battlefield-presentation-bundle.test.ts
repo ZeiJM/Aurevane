@@ -118,8 +118,8 @@ describe('shared battlefield presentation bundle', () => {
     const styles = readLocalFile('battlefield-presentation-bundle.module.css')
     for (const file of [
       'terrace-stone-anime-v01.webp',
-      'terrace-gravel-anime-v01.webp',
-      'terrace-rise-1-anime-v01.webp',
+      'terrace-scree-slate-v01.webp',
+      'terrace-summit-slate-v01.webp',
     ])
       expect(styles).toContain(file)
     expect(styles).toContain("button[data-terrain-presentation='difficult']")

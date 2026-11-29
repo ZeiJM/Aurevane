@@ -187,16 +187,34 @@ try {
         summit: display('4:3'),
         behind: display('3:3'),
         cliff: display('3:4'),
-        materials: Array.from(
-          element.querySelectorAll('[data-terrace-relief="rise"]'),
-          (node) => getComputedStyle(node).backgroundImage,
-        ),
+        cliffs: Array.from(element.querySelectorAll('button[data-terrace-height]'), (cell) => {
+          const face = cell.querySelector('[data-terrace-cliff]')
+          const top = cell.querySelector('[data-terrace-relief="rise"]')
+          return {
+            faceCount: cell.querySelectorAll('[data-terrace-cliff]').length,
+            material: getComputedStyle(face).backgroundImage,
+            height: face.offsetHeight,
+            elevation: Number(cell.dataset.terraceHeight),
+            faceWidth: face.offsetWidth,
+            tileWidth: cell.clientWidth,
+            topWidth: top.offsetWidth,
+          }
+        }),
       }
     })
     assert.ok(relief.summit.lift > 0 && relief.summit.top < relief.summit.halfHeight)
     assert.ok(relief.cliff.lift > relief.summit.lift)
     assert.ok(relief.behind.covered > 0, 'A visible actor behind a higher summit has a silhouette')
-    assert.equal(new Set(relief.materials).size, 3)
+    for (const cliff of relief.cliffs) {
+      assert.equal(cliff.faceCount, 1)
+      assert.match(cliff.material, /terrace-cliff-slate-v01\.webp/)
+      assert.equal(cliff.faceWidth, cliff.tileWidth)
+      assert.equal(cliff.topWidth, cliff.tileWidth)
+    }
+    const elevations = [1, 2, 3].map(
+      (height) => relief.cliffs.find((cliff) => cliff.elevation === height)?.height ?? 0,
+    )
+    assert.ok(elevations[0] > 0 && elevations[1] > elevations[0] && elevations[2] > elevations[1])
     const weather = (reduced) =>
       board.evaluate((_board, expectStill) => {
         const ice = document.querySelector('[data-terrace-weather="frozen"]')
@@ -235,6 +253,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.waitForFunction(() => !document.querySelector('[data-battle-terrace]'))
     assert.equal(await page.locator('#battlefield button[data-battle-tile]').count(), 63)
+    await page.screenshot({ path: resolve(output, `terrace-${mode}-mobile.png`) })
     if (mode === 'pve') {
       const portraits = recruits.locator(
         ':scope > .character-portrait-media, :scope > [class*="unitPortraitFallback"]',

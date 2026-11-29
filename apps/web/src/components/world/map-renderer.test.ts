@@ -487,7 +487,7 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(40)
       expect(s.draws.map(({ src }) => src)).toEqual(
         expect.arrayContaining([
-          `/media/art/world/runtime/ferry-passenger-hull-${ferryVesselVersion(state.position.sectorId)}.webp`,
+          `/media/art/world/runtime/anime/ferry-passenger-hull-${ferryVesselVersion(state.position.sectorId)}.webp`,
         ]),
       )
       expect(s.texts.map(({ text }) => text)).not.toContain('Stern cabin')

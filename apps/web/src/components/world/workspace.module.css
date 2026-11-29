@@ -400,6 +400,7 @@
   font: 600 0.87rem var(--av-font-body, system-ui, sans-serif);
 }
 .placePortrait {
+  border-width: 2px;
   background-repeat: no-repeat;
 }
 .playerIdentity {
@@ -1815,4 +1816,19 @@
   margin: 0.7rem 0.9rem;
   color: var(--av-mist-muted);
   font-size: 0.82rem;
+}
+
+/* The detail sheet grows with its contents. Keep short Atlas and Nearby
+   panels clear of the playable map and scroll long lists inside the sheet. */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .workspace .sidebar.open {
+    height: auto;
+    max-height: min(31rem, calc(100% - 4.82rem));
+    border-radius: 0.9rem;
+    overflow: hidden;
+  }
+  .workspace .sidebar.open .panelScroll {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
 }

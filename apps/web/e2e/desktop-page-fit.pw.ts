@@ -78,7 +78,7 @@ async function expectHallFits(page: Page, label: string): Promise<void> {
     const hallRect = hall.getBoundingClientRect()
     const footerTop = footer?.getBoundingClientRect().top ?? innerHeight
     const concept = hall.matches('[data-hall-concept]')
-    const railRect = document.querySelector('[data-av-game-rail]')?.getBoundingClientRect()
+    const railRect = document.querySelector('[data-av-site-header="true"]')?.getBoundingClientRect()
     const controls = Array.from(hall.querySelectorAll('button, input, select, label, legend'))
       .filter((element) => element.checkVisibility())
       .map((element) => {

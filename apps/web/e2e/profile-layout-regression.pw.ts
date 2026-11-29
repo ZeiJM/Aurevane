@@ -136,6 +136,7 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
             .bottom,
           clipped: [...controls]
             .filter((control) => {
+              if (!control.checkVisibility()) return false
               const rect = control.getBoundingClientRect()
               return (
                 rect.top < (mobile ? bounds.top : Math.max(bounds.top, mainBounds.top)) - 1 ||

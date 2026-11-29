@@ -96,7 +96,7 @@ describe('selected-character activity with the Account menu closed', () => {
   it('records visible training activity without opening the Account menu', async () => {
     const markup = await mount('closed-menu-character')
     expect(markup).toContain('aria-expanded="false"')
-    expect(markup).not.toContain('aria-label="Account menu"')
+    expect(markup).toMatch(/role="menu" aria-label="Account menu" hidden=""/)
     expect(fetchPresence).toHaveBeenCalledWith('/api/presence', {
       method: 'POST',
       cache: 'no-store',

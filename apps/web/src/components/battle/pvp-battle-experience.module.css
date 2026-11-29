@@ -204,10 +204,10 @@
   cursor: pointer;
 }
 .tile[data-terrain='rough'] {
-  background-image: url('/media/art/battle/terrace-gravel-anime-v01.webp');
+  background-image: url('/media/art/battle/terrace-scree-slate-v01.webp');
 }
 .tile[data-elevation] {
-  background-image: url('/media/art/battle/terrace-rise-1-anime-v01.webp');
+  background-image: url('/media/art/battle/terrace-summit-slate-v01.webp');
   box-shadow: inset 0 -3px #111b1a99;
 }
 .tile[data-reachable] {
