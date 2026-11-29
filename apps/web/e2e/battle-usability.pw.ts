@@ -189,8 +189,10 @@ test('proves account keybinds, readable Duel Yard flow and authoritative Surrend
   )
   await page.getByRole('button', { name: 'Cancel Action' }).click()
 
-  await commandDeck.getByRole('button', { name: /^Inspect,/ }).click()
-  await expect(commandContext).toContainText('Choose a character or tile to inspect')
+  const inspectCommand = commandDeck.getByRole('button', { name: 'Inspect, 30 AP', exact: true })
+  await inspectCommand.click()
+  await expect(commandContext).toContainText('Choose a target on the battlefield.')
+  await page.getByRole('button', { name: 'Cancel Action' }).click()
   await roughGround.click()
   await expect(commandContext).toContainText('Difficult terrain')
   await page.getByRole('button', { name: new RegExp(`occupied by ${characterName}`) }).click()

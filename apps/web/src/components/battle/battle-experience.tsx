@@ -1204,6 +1204,7 @@ function BattleExperienceContent({
       pluralSelection.current = null
       setPreview(null)
       setSelectedUnitId(null)
+      setInspectedTile(null)
       setTargetAim({ aimSource: 'implicit' })
       setAllyInspection(null)
       setPreviewPending(false)
@@ -2547,8 +2548,9 @@ function BattleExperienceContent({
         }
       }
       if (mode === 'none') {
-        if (placement && placement.combatantId !== localCombatantId)
-          setInspectedUnitId(placement.combatantId)
+        setInspectedTile(placement ? null : position)
+        if (!placement || placement.combatantId !== localCombatantId)
+          setInspectedUnitId(placement?.combatantId ?? null)
         return
       }
       if (mode === 'inspect') {
@@ -3164,7 +3166,7 @@ function BattleExperienceContent({
         ? `Team ${selectedParticipant.teamIndex + 1} · HP ${selectedCombatant.hp}/${selectedCombatant.maxHp} · MP ${selectedCombatant.mp}/${selectedCombatant.maxMp} · Facing ${selectedPlacement.facing} ${facingGlyph(selectedPlacement.facing)}`
         : notice
   const inspectedTerrain =
-    mode === 'inspect' && inspectedTile
+    (mode === 'none' || mode === 'inspect') && inspectedTile
       ? tactical.tiles.find((tile) => positionsEqual(tile.position, inspectedTile))
       : null
   const inspectedOverlay = inspectedTerrain
