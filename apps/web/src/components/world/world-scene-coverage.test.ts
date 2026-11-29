@@ -2,18 +2,25 @@ import { expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { projectWorld, resolveWorldIntent } from '@/server/world/world-service'
 import { newWorldState, revealNearby } from '@/world/travel'
+import { GRID_HEIGHT } from '@/world/catalog'
+import { WORLD_MAP_WIDTH } from '@/world/topology'
 import { mapPoint } from './world-motion'
 import { worldSceneCoversViewport } from './world-scene-coverage'
 import { WorldController } from './world-controller'
-const viewport = { width: 1296, height: 944, tile: 64 * 0.35 }
-it.each([64, 64 * 0.35])('supplies the reported Emberreach viewport at tile size %d', (tile) => {
-  const state = { ...newWorldState(), position: { sectorId: 'atlas:76:25', x: 9, y: 4 } }
-  const size = { width: 1218, height: 803 }
-  const view = projectWorld(state, [], 1000, undefined, undefined, size)
-  expect(
-    worldSceneCoversViewport(view, [mapPoint(view.position, view.sectors)], { ...size, tile }),
-  ).toBe(true)
-})
+import { WORLD_MIN_ZOOM } from './world-zoom'
+const viewport = { width: 1296, height: 944, tile: 64 * WORLD_MIN_ZOOM }
+const sceneryViewport = { ...viewport, width: 2560, height: 1440 }
+it.each([64, 64 * WORLD_MIN_ZOOM])(
+  'supplies the reported Emberreach viewport at tile size %d',
+  (tile) => {
+    const state = { ...newWorldState(), position: { sectorId: 'atlas:76:25', x: 9, y: 4 } }
+    const size = { width: 1218, height: 803 }
+    const view = projectWorld(state, [], 1000, undefined, undefined, size)
+    expect(
+      worldSceneCoversViewport(view, [mapPoint(view.position, view.sectors)], { ...size, tile }),
+    ).toBe(true)
+  },
+)
 it.each([
   { width: 1920, height: 1080 },
   { width: 2560, height: 1440 },
@@ -25,7 +32,7 @@ it.each([
   expect(
     worldSceneCoversViewport(view, [mapPoint(view.position, view.sectors)], {
       ...size,
-      tile: (size.width < 600 ? 48 : 64) * 0.35,
+      tile: (size.width < 600 ? 48 : 64) * WORLD_MIN_ZOOM,
     }),
   ).toBe(true)
   expect(view.sectors.length).toBeLessThanOrEqual(25)
@@ -72,10 +79,29 @@ it.each([
   },
 )
 it('keeps unchanged covered scenery and requires complete supplied ground', () => {
-  const view = projectWorld(newWorldState(), [], 1000),
+  const view = projectWorld(newWorldState(), [], 1000, undefined, undefined, sceneryViewport),
     point = mapPoint(view.position, view.sectors)
-  expect(worldSceneCoversViewport(view, [point], viewport)).toBe(true)
-  expect(worldSceneCoversViewport({ ...view, scenery: [] }, [point], viewport)).toBe(false)
+  expect(worldSceneCoversViewport(view, [point], sceneryViewport)).toBe(true)
+  expect(worldSceneCoversViewport({ ...view, scenery: [] }, [point], sceneryViewport)).toBe(false)
+})
+it('requires charted ground visible across the longitude seam', () => {
+  const view = projectWorld(newWorldState(), [], 1000)
+  const current = view.atlas!.find((cell) => cell.id === view.position.sectorId)!
+  const acrossSeam = { ...current, id: 'charted-across-seam', column: 0 }
+  const chart = { ...view, atlas: [current, acrossSeam], scenery: [] }
+  const y = current.row * GRID_HEIGHT + 4
+  const near = { x: WORLD_MAP_WIDTH - 1, y }
+  const far = { x: WORLD_MAP_WIDTH - 80, y }
+  expect(worldSceneCoversViewport(chart, [far], viewport)).toBe(true)
+  expect(worldSceneCoversViewport(chart, [far, near], viewport)).toBe(false)
+  const supplied = {
+    ...chart,
+    sectors: [
+      ...chart.sectors,
+      { ...chart.sectors[0]!, id: acrossSeam.id, atlasColumn: 0, atlasRow: acrossSeam.row },
+    ],
+  }
+  expect(worldSceneCoversViewport(supplied, [far, near], viewport)).toBe(true)
 })
 it.each(['camera movement', 'viewport expansion', 'same-version viewport expansion'] as const)(
   'does not withdraw covered public background after %s when an earlier scene arrives late',
@@ -147,11 +173,14 @@ it.each(['camera movement', 'viewport expansion', 'same-version viewport expansi
   },
 )
 it('accepts useful older public ground when the current viewport is already incomplete', async () => {
-  const complete = { ...projectWorld(newWorldState(), [], 1000), characterId: 'owner' }
+  const complete = {
+    ...projectWorld(newWorldState(), [], 1000, undefined, undefined, sceneryViewport),
+    characterId: 'owner',
+  }
   const current = { ...complete, version: complete.version + 1, scenery: [] }
   const point = mapPoint(current.position, current.sectors)
   const sceneCovered = (scene: typeof complete) =>
-    worldSceneCoversViewport(scene, [point], viewport)
+    worldSceneCoversViewport(scene, [point], sceneryViewport)
   expect(sceneCovered(current)).toBe(false)
   const presentation = vi.fn()
   const controller = new WorldController(current, {

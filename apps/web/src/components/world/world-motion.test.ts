@@ -1165,11 +1165,14 @@ it('holds an attack preview at its exact visual point while retaining the approv
   expect(motion.approvedPosition(200)).toEqual(route[0]!.position)
 })
 
-it('approaches a reachable tile inside the advertised interaction radius', () => {
+it('approaches a reachable adjacent tile and stays there if already next to the speaker', () => {
   const target = { ...view.position, x: view.position.x + 3 }
-  const approach = worldApproachRoute(view, view.position, target, 2)
-  expect(approach?.destination).toEqual({ ...view.position, x: view.position.x + 1 })
-  expect(approach?.route).toHaveLength(1)
-  const arrived = worldApproachRoute(view, approach!.destination, target, 2)
+  const approach = worldApproachRoute(view, view.position, target)
+  expect(approach?.destination).toEqual({ ...view.position, x: view.position.x + 2 })
+  expect(approach?.route).toHaveLength(2)
+  const arrived = worldApproachRoute(view, approach!.destination, target)
   expect(arrived?.route).toEqual([])
+  const fromSpeaker = worldApproachRoute(view, target, target)
+  expect(fromSpeaker?.destination).not.toEqual(target)
+  expect(fromSpeaker?.route).toHaveLength(1)
 })

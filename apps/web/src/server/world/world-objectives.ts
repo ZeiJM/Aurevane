@@ -3,7 +3,7 @@ import 'server-only'
 import { PERSONAL_QUEST_GIVERS } from '@aurevane/game-core/events/persistent-event'
 import { compileAppearanceManifest } from '@/appearance/appearance-manifest'
 import { authoredAppearance } from '@/appearance/appearance-authored-catalog'
-import { samePosition } from '@/world/travel'
+import { samePosition, worldInteractionRange } from '@/world/travel'
 import { isKnownCell } from './world-content'
 import type {
   WorldInteraction,
@@ -203,7 +203,11 @@ export function resolveWorldInteraction(
   const definition = INTERACTION_OBJECTIVES.find(
     (candidate) => candidate.interactionId === interactionId,
   )
-  if (!definition || state.route.length || !samePosition(state.position, definition.origin))
+  if (
+    !definition ||
+    state.route.length ||
+    !worldInteractionRange(state.position, definition.origin)
+  )
     return null
 
   const progress = worldObjectiveProgress(state, definition.objectiveId)
@@ -237,7 +241,7 @@ export function localObjectiveNpcs(state: WorldState): WorldNpcPresentation[] {
             position: origin,
             imageUrl: portraitUrl,
             motionImageUrl: portraitUrl,
-            interactionRadius: 0,
+            interactionRadius: 1,
           },
         ]
       : [],
@@ -246,7 +250,7 @@ export function localObjectiveNpcs(state: WorldState): WorldNpcPresentation[] {
 
 export function localWorldInteractions(state: WorldState): WorldInteraction[] {
   return INTERACTION_OBJECTIVES.flatMap<WorldInteraction>((definition) => {
-    if (!samePosition(state.position, definition.origin)) return []
+    if (!worldInteractionRange(state.position, definition.origin)) return []
 
     const progress = worldObjectiveProgress(state, definition.objectiveId)
     const action = worldInteractionAction(progress)

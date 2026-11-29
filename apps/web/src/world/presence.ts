@@ -54,9 +54,23 @@ function sameSceneData(previous: unknown, incoming: unknown): boolean {
 /** Reuse only complete unchanged scene content, including private discovery and topology. */
 export function retainWorldSceneReferences(previous: WorldView, incoming: WorldView): WorldView {
   if (previous.characterId !== incoming.characterId) return incoming
-  const sectors = sameSceneData(previous.sectors, incoming.sectors)
-    ? previous.sectors
-    : incoming.sectors
+  let sectors = incoming.sectors
+  if (previous.sectors !== incoming.sectors) {
+    const byId = new Map(previous.sectors.map((sector) => [sector.id, sector]))
+    let reused = false
+    const retained = incoming.sectors.map((sector) => {
+      const old = byId.get(sector.id)
+      if (!old || !sameSceneData(old, sector)) return sector
+      reused ||= old !== sector
+      return old
+    })
+    if (
+      retained.length === previous.sectors.length &&
+      retained.every((sector, index) => sector === previous.sectors[index])
+    )
+      sectors = previous.sectors
+    else if (reused) sectors = retained
+  }
   const atlas = sameSceneData(previous.atlas, incoming.atlas) ? previous.atlas : incoming.atlas
   const scenery = sameSceneData(previous.scenery, incoming.scenery)
     ? previous.scenery

@@ -1,5 +1,7 @@
 import type { Wildlife, WildlifePose } from './map-ambient'
 
+type WildlifeArt = HTMLImageElement | ImageBitmap
+
 interface Limb {
   hipX: number
   hipY: number
@@ -181,7 +183,7 @@ interface WildlifePart {
 
 /** Retain immutable masks, never animation poses, at the source's native density. */
 export function createWildlifePartCache(pixelLimit = 512_000) {
-  let source: HTMLImageElement | null = null
+  let source: WildlifeArt | null = null
   let sourceUrl = ''
   let sourceWidth = 0,
     sourceHeight = 0,
@@ -207,16 +209,17 @@ export function createWildlifePartCache(pixelLimit = 512_000) {
     beginFrame() {
       builds = 0
     },
-    get(image: HTMLImageElement, index: number, mask: readonly number[], bird: boolean) {
+    get(image: WildlifeArt, index: number, mask: readonly number[], bird: boolean) {
+      const url = 'src' in image ? image.src : ''
       if (
         source !== image ||
-        sourceUrl !== image.src ||
+        sourceUrl !== url ||
         sourceWidth !== image.width ||
         sourceHeight !== image.height
       ) {
         clear()
         source = image
-        sourceUrl = image.src
+        sourceUrl = url
         sourceWidth = image.width
         sourceHeight = image.height
       }
@@ -273,7 +276,7 @@ export function createWildlifePartCache(pixelLimit = 512_000) {
 
 function paintPart(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: WildlifeArt,
   index: number,
   mask: readonly number[],
   bird: boolean,
@@ -286,7 +289,7 @@ function paintPart(
 
 function paintMaskedPart(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: WildlifeArt,
   index: number,
   mask: readonly number[],
   bird = false,
@@ -318,7 +321,7 @@ function paintMaskedPart(
 /** Paints decorative original-art wildlife at its screen-space ground point. */
 export function drawWildlife(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: WildlifeArt,
   animal: Wildlife,
   pose: WildlifePose,
   x: number,

@@ -126,6 +126,18 @@ describe('retained authorized scene references', () => {
     expect(retained.version).toBe(8)
     expect(mergeWorldRefresh(view, incoming).sectors).toBe(view.sectors)
   })
+  it('keeps shared sector objects when the scene window changes without keeping removed sectors', () => {
+    const [a] = view.sectors
+    const b = { ...a!, id: 'b' }
+    const c = { ...a!, id: 'c' }
+    const previous = { ...view, sectors: [a!, b] }
+    const incoming = { ...view, sectors: [c, structuredClone(b)] }
+    const { sectors } = retainWorldSceneReferences(previous, incoming)
+
+    expect(sectors).toEqual([c, b])
+    expect(sectors[0]).toBe(c)
+    expect(sectors[1]).toBe(b)
+  })
   it.each(['cells', 'landmarks', 'exits', 'safe', 'charted'] as const)(
     'retains changed %s even when sector IDs are unchanged',
     (field) => {
