@@ -1502,6 +1502,71 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('defers cold public ground during a desktop walk and restores its detail after stopping', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = projectWorld(newWorldState(), [], 1000)
+    const s = scene(true, view)
+    try {
+      Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.frame(40)
+      const destination = { ...view.position, x: view.position.x + 1 }
+      s.motion.plan([{ position: destination, durationMs: 200 }], view.sectors, 40)
+      s.images[0]!.onload?.()
+      s.frame(80)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
+      const builds: number[] = []
+      for (let at = 120; at < 2400 && s.frames.size; at += 40) {
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(Math.max(...builds)).toBe(1)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('decodes hot scenery before painting and falls back when a sheet fetch fails', async () => {
+    const fetchSheet = vi.fn(async (url: string) =>
+      url.endsWith('props-v02.webp')
+        ? new Response(null, { status: 503 })
+        : new Response(new Blob(['sheet'])),
+    )
+    const bitmaps: { width: number; height: number; close: ReturnType<typeof vi.fn> }[] = []
+    const decode = vi.fn(async () => {
+      const bitmap = { width: 1200, height: 1200, close: vi.fn() }
+      bitmaps.push(bitmap)
+      return bitmap
+    })
+    vi.stubGlobal('fetch', fetchSheet)
+    vi.stubGlobal('createImageBitmap', decode)
+    const s = scene(true)
+    try {
+      await vi.waitFor(() => {
+        expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length - 1)
+        expect(
+          s.images.some((image) => (image as HTMLImageElement).src.endsWith('props-v02.webp')),
+        ).toBe(true)
+      })
+      expect(fetchSheet).toHaveBeenCalledWith(
+        expect.stringMatching(/living-trees-v01\.webp$/),
+        expect.objectContaining({ cache: 'force-cache', signal: expect.any(AbortSignal) }),
+      )
+      expect(
+        s.images.some((image) => (image as HTMLImageElement).src.includes('living-trees')),
+      ).toBe(false)
+      s.renderer.dispose()
+      expect(bitmaps.length).toBeGreaterThan(0)
+      expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
   it('retains visible ground rasters when movement only changes distant supplied neighbours', () => {
     const build = vi.spyOn(biomes, 'buildBiomeTransitions')
     const state = { ...newWorldState(), position: { sectorId: 'atlas:58:28', x: 12, y: 4 } }
@@ -6845,6 +6910,7 @@ it('keeps three immutable cloud silhouettes across moving frames and releases th
 })
 
 it('translates a bounded dry terrain composite through short desktop movement without rerasterizing', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const base = projectWorld(newWorldState(), [], 1000)
   const view: WorldView = {
     ...base,
@@ -6890,6 +6956,9 @@ it('translates a bounded dry terrain composite through short desktop movement wi
       .onload!()
     s.draws.length = 0
     s.frame(160)
+    expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
+    expect(s.draws.some(({ image }) => image === initial.image)).toBe(false)
+    for (let at = 200; at < 1600 && s.frames.size; at += 40) s.frame(at)
     expect(
       s.draws.some(
         ({ image, args }) =>
@@ -6898,6 +6967,7 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     ).toBe(true)
   } finally {
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })
