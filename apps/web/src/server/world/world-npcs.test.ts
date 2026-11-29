@@ -35,7 +35,7 @@ it('projects an authoritative local World greeting without any quest or combat a
     expect.objectContaining({
       id: npc.id,
       name: npc.name + ' (Resident)',
-      interactionRadius: npc.radius,
+      interactionRadius: 1,
     }),
   ])
   expect(interactions).toEqual([
@@ -49,9 +49,14 @@ it('projects an authoritative local World greeting without any quest or combat a
   ])
 })
 
-it('keeps known distant NPCs visible but suppresses greetings beyond the placement range', () => {
+it('allows greetings on the speaker tile or a cardinal neighbor while keeping distant NPCs visible', () => {
   const state = newWorldState()
-  state.position = { ...state.position, x: 2 }
+  for (const x of [npc.x, npc.x - 1]) {
+    expect(
+      projectLocalWorldNpcs({ ...state, position: { ...state.position, x } }, [npc]).interactions,
+    ).toHaveLength(1)
+  }
+  state.position = { ...state.position, x: npc.x - 2 }
   expect(projectLocalWorldNpcs(state, [npc]).npcs).toHaveLength(1)
   expect(projectLocalWorldNpcs(state, [npc]).interactions).toEqual([])
 })

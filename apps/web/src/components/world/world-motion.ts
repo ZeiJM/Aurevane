@@ -6,6 +6,8 @@ import {
   MAX_STEPS_PER_TICK,
   MOVEMENT_LAG_ALLOWANCE_MS,
   positionKey,
+  samePosition,
+  worldInteractionRange,
 } from '@/world/travel'
 import type { TravelStep, WorldPosition, WorldSectorView, WorldView } from '@/world/types'
 import { sectorMapOrigin, wrappedMapX } from '@/world/topology'
@@ -67,34 +69,23 @@ export function prepareLocalRoute(view: Pick<WorldView, 'sectors'>) {
 export function localRoute(view: WorldView, from: WorldPosition, to: WorldPosition) {
   return prepareLocalRoute(view)(from, to)
 }
-export function worldInteractionRange(from: WorldPosition, target: WorldPosition, radius = 1) {
-  return (
-    from.sectorId === target.sectorId &&
-    Math.abs(from.x - target.x) + Math.abs(from.y - target.y) <= radius
-  )
-}
-
-export function worldApproachRoute(
-  view: WorldView,
-  from: WorldPosition,
-  target: WorldPosition,
-  radius = 1,
-) {
+export function worldApproachRoute(view: WorldView, from: WorldPosition, target: WorldPosition) {
   const sector = view.sectors.find(({ id }) => id === target.sectorId)
   if (!sector) return null
   const navigate = prepareLocalRoute(view)
   let best: { destination: WorldPosition; route: TravelStep[]; time: number } | null = null
   for (const cell of sector.cells) {
     const destination = { sectorId: target.sectorId, x: cell.x, y: cell.y }
-    if (!cell.walkable || !worldInteractionRange(destination, target, radius)) continue
+    if (
+      !cell.walkable ||
+      samePosition(destination, target) ||
+      !worldInteractionRange(destination, target)
+    )
+      continue
     const route = navigate(from, destination)
     if (!route) continue
     const time = route.reduce((total, step) => total + step.durationMs, 0)
-    if (
-      best === null ||
-      time < best.time ||
-      (time === best.time && positionKey(best.destination) === positionKey(target))
-    ) {
+    if (best === null || time < best.time) {
       best = { destination, route, time }
     }
   }
@@ -861,11 +852,21 @@ export class WorldMotion {
     this.startedAt = now
     this.extendApprovedVisual = false
   }
-  stop(now: number) {
+  /** Hide any unpainted part of the next edge once the visible landing has been reached. */
+  finishPaintedLanding(position: WorldPosition, sectors: readonly WorldSectorView[], now: number) {
+    const sample = this.sample(now)
+    if (
+      !this.movementFrozen &&
+      samePosition(position, sample.position) &&
+      sectors.some((sector) => sector.id === position.sectorId)
+    )
+      this.stop(now, mapPoint(position, sectors, sample.point))
+  }
+  stop(now: number, reachedCentre?: MapPoint) {
     now = this.suspendedAt ?? now
     const sample = this.sample(now)
     this.previewEndsAt = null
-    this.origin = sample.point
+    this.origin = reachedCentre ?? sample.point
     this.standing = sample.position
     this.route = []
     this.startedAt = now

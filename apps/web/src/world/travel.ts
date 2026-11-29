@@ -42,6 +42,12 @@ export const positionKey = (p: WorldPosition) => `${p.sectorId}:${p.x}:${p.y}`
 export function samePosition(a: WorldPosition, b: WorldPosition) {
   return positionKey(a) === positionKey(b)
 }
+export function worldInteractionRange(from: WorldPosition, target: WorldPosition) {
+  return (
+    from.sectorId === target.sectorId &&
+    Math.abs(from.x - target.x) + Math.abs(from.y - target.y) <= 1
+  )
+}
 export function validCell(p: { x: number; y: number }) {
   return (
     Number.isInteger(p.x) &&

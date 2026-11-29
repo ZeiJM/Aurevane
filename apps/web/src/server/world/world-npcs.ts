@@ -8,7 +8,7 @@ import {
   type PublishedWorldNpc,
 } from '@aurevane/validation/combat/npc-design'
 import { readPublishedWorldNpcs } from '@/server/master/npc-design-store'
-import { isWalkable } from '@/world/travel'
+import { isWalkable, worldInteractionRange } from '@/world/travel'
 import type { WorldInteraction, WorldNpcPresentation, WorldState } from '@/world/types'
 import { isKnownCell, resolveSector } from './world-content'
 import { localObjectiveNpcs } from './world-objectives'
@@ -32,10 +32,6 @@ function knownNpcPosition(
     : null
 }
 
-function withinNpcReach(state: WorldState, row: PublishedWorldNpc) {
-  return Math.abs(state.position.x - row.x) + Math.abs(state.position.y - row.y) <= row.radius
-}
-
 export async function readLocalNpcDialogue(state: WorldState, request: NpcDialogueRequest) {
   const sector = resolveSector(state.position.sectorId)
   if (!sector?.charted || state.route.length) return null
@@ -43,7 +39,8 @@ export async function readLocalNpcDialogue(state: WorldState, request: NpcDialog
   // changed tree or use the presentation cache after an NPC has been retired.
   const rows = await readPublishedWorldNpcs(sector.id)
   const npc = rows.find((row) => row.id === request.npcId && row.revision === request.revision)
-  return npc && knownNpcPosition(state, npc, sector) && withinNpcReach(state, npc)
+  const position = npc && knownNpcPosition(state, npc, sector)
+  return npc && position && worldInteractionRange(state.position, position)
     ? npcDialogueReplyPage(npc.dialogue ?? [], request.path)
     : null
 }
@@ -65,9 +62,9 @@ export function projectLocalWorldNpcs(state: WorldState, rows: readonly Publishe
       position,
       imageUrl,
       motionImageUrl: imageUrl,
-      interactionRadius: row.radius,
+      interactionRadius: 1,
     })
-    if (!withinNpcReach(state, row)) continue
+    if (!worldInteractionRange(state.position, position)) continue
     interactions.push({
       id: `npc-greeting:${row.id}`,
       objectiveId: `npc-greeting:${row.id}`,
@@ -86,7 +83,11 @@ export function projectLocalWorldNpcs(state: WorldState, rows: readonly Publishe
       actionId: null,
       progress: 'completed',
     })
-    if (row.encounter && state.route.length === 0) {
+    if (
+      row.encounter &&
+      state.route.length === 0 &&
+      (row.radius > 0 || (state.position.x === position.x && state.position.y === position.y))
+    ) {
       interactions.push({
         id: `npc-challenge-${row.id}`,
         objectiveId: `npc-challenge-${row.id}`,

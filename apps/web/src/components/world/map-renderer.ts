@@ -75,7 +75,7 @@ import {
 } from '@/world/topology'
 import { mapPoint, type MapPoint, WorldMotion } from './world-motion'
 import { WorldPlayerMotion } from './map-player-motion'
-import { clampWorldZoom } from './world-zoom'
+import { clampWorldZoom, WORLD_MIN_ZOOM } from './world-zoom'
 import { samePosition } from '@/world/travel'
 import { isLocalVoidWalk, isVoidRealmSectorId } from '@/world/void-realms'
 import { retainWorldSceneReferences } from '@/world/presence'
@@ -415,6 +415,7 @@ interface SceneryBatch {
   left: number
   top: number
 }
+const PHONE_TILE_SIZE = 48
 const STATIONARY_SCENERY_PIXEL_LIMIT = 800_000
 const BIOME_RASTER_PIXEL_LIMIT = 4_000_000
 
@@ -826,29 +827,51 @@ export function createMapRenderer(
   const heldKeys = new Map<string, MapDirection>()
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
-  let heldDestination: WorldPosition | null = null
   let heldReleaseOrigin: WorldPosition | null = null
   let heldFirstDestination: WorldPosition | null = null
+  let requestedKeyDestination: WorldPosition | null = null
+  let heldPreviewDestination: WorldPosition | null = null
   let initialKeyStep = false
+  let paintedHeldStep: {
+    direction: MapDirection
+    landing: WorldPosition
+    point: MapPoint
+  } | null = null
   function releaseHeldKeys(finishStep = true) {
     const direction = heldDirection
-    const destination = heldDestination
+    const destination = heldPreviewDestination
     const origin = heldReleaseOrigin
     const first = heldFirstDestination
-    heldDestination = null
+    const paintedStep = paintedHeldStep
+    paintedHeldStep = null
     heldReleaseOrigin = null
     heldFirstDestination = null
+    requestedKeyDestination = null
+    heldPreviewDestination = null
     heldKeys.clear()
     heldDirection = null
     if (keyTimer !== null) clearTimeout(keyTimer)
     keyTimer = null
     if (finishStep && direction && destination && !view.movementBlocked && !view.battleSessionId) {
-      const landing = motion.nextLanding(performance.now())
+      const now = performance.now()
+      const landing = motion.nextLanding(now)
       // The movement receipt can arrive after an immediate keyup. In that gap
       // WorldMotion still reports the old origin, which must not overwrite the
       // already-approved route. Finish its first legal step instead.
-      const released =
+      let released =
         first && (initialKeyStep || (origin && samePosition(landing, origin))) ? first : landing
+      // Key-up can run after the motion clock passes a tile edge while the
+      // last painted sprite still approaches it. Finish that visible edge.
+      if (!initialKeyStep && paintedStep?.direction === direction) {
+        const target = mapPoint(released, view.sectors, paintedStep.point)
+        const offset = walkOffset[direction]
+        const distance =
+          (target.x - paintedStep.point.x) * offset.x + (target.y - paintedStep.point.y) * offset.y
+        if (distance > 1 + 1e-7) {
+          released = paintedStep.landing
+          motion.finishPaintedLanding(released, view.sectors, now)
+        }
+      }
       if (!samePosition(released, destination)) {
         select(released, direction)
         requestDraw()
@@ -1329,7 +1352,7 @@ export function createMapRenderer(
   const tileSize = () =>
     view.position.sectorId.startsWith('ferry:')
       ? Math.min(51, width / 19, height / 16) * zoom
-      : (width < 600 ? 48 : 64) * zoom
+      : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
   const resize = () => {
     weatherVeil.clear()
     lighting.clear()
@@ -2327,11 +2350,24 @@ export function createMapRenderer(
     let phaseAt = start
     last = now
     lastPaintRaf = rafAt
+    const follow = 1 - Math.exp(-delta / (sample.moving ? 90 : 60))
     camera = {
-      x: camera.x + (sample.point.x - camera.x) * (1 - Math.exp(-delta / 90)),
-      y: camera.y + (sample.point.y - camera.y) * (1 - Math.exp(-delta / 90)),
+      x: camera.x + (sample.point.x - camera.x) * follow,
+      y: camera.y + (sample.point.y - camera.y) * follow,
     }
-    if (Math.hypot(sample.point.x - camera.x, sample.point.y - camera.y) < 0.001)
+    const cameraDx = sample.point.x - camera.x
+    const cameraDy = sample.point.y - camera.y
+    // Once the traveller stops, finish camera easing at the visibility limit
+    // of the native-density layer instead of painting a subpixel tail.
+    const projectedDy = cameraDy * deckRowScale()
+    if (
+      Math.hypot(cameraDx, cameraDy) < 0.001 ||
+      (!sample.moving &&
+        Math.hypot((cameraDx - projectedDy) * MAP_X, (cameraDx + projectedDy) * MAP_Y) *
+          tile *
+          identityRatio <=
+          0.5)
+    )
       camera = sample.point
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
@@ -3734,7 +3770,7 @@ export function createMapRenderer(
       npc = false,
     ) => {
       if (
-        (tile < (npc ? 22 : self ? 32 : 42) && !ferryFrame) ||
+        (tile < (npc ? 22 : self ? PHONE_TILE_SIZE * WORLD_MIN_ZOOM : 42) && !ferryFrame) ||
         (!self && requestedActors >= MAX_EMBODIED_ACTORS - 1)
       )
         return null
@@ -4830,6 +4866,10 @@ export function createMapRenderer(
     canvas.dataset.cameraY = String(camera.y + pan.y)
     canvas.dataset.travellerX = String(selfPoint.x)
     canvas.dataset.travellerY = String(selfPoint.y)
+    paintedHeldStep =
+      heldDirection && sample.moving
+        ? { direction: heldDirection, landing: motion.nextLanding(now), point: selfPoint }
+        : null
     canvas.dataset.tileSize = String(tile)
     canvas.dataset.embodiedActors = String(embodiedActors)
     canvas.dataset.frameNow = String(now)
@@ -5040,7 +5080,7 @@ export function createMapRenderer(
       settling = sample.point.x !== camera.x || sample.point.y !== camera.y,
       interval =
         sample.moving || remoteMoving || settling
-          ? 1000 / 60
+          ? 1000 / (quality === 'balanced' && (sample.moving || settling) ? 40 : 60)
           : animate && !reduced
             ? 1000 / mapQualityBudgets[quality].idleFps
             : 250
@@ -5117,6 +5157,7 @@ export function createMapRenderer(
     changeZoom(zoom * Math.exp(-event.deltaY * (event.ctrlKey ? 0.006 : 0.0015)))
   }
   const down = (event: PointerEvent) => {
+    if (event.button !== 0) return
     canvas.setPointerCapture(event.pointerId)
     if (event.pointerType === 'touch') {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -5202,6 +5243,7 @@ export function createMapRenderer(
       drag = null
       return
     }
+    if (event.button !== 0) return
     const start = drag
     drag = null
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 7) return
@@ -5235,7 +5277,6 @@ export function createMapRenderer(
     d: 'east',
   }
   function walkHeldKey(initial = false) {
-    initialKeyStep = initial
     keyTimer = null
     const direction = [...heldKeys.values()].at(-1)
     if (!direction || disposed || paused || document.visibilityState !== 'visible') return
@@ -5304,20 +5345,34 @@ export function createMapRenderer(
         (exit) => samePosition(exit.from, sample.position) && samePosition(exit.to, first),
       )
       cadence = Math.max(STEP_MS, crossing?.durationMs ?? sector?.stepMs ?? STEP_MS)
+      const requested = initial ? first : position
+      const sendKeyWalk =
+        initial ||
+        heldDirection !== direction ||
+        !requestedKeyDestination ||
+        !samePosition(requestedKeyDestination, requested) ||
+        (!sample.moving && !samePosition(sample.position, requested))
+      if (sendKeyWalk) {
+        initialKeyStep = initial
+        heldReleaseOrigin = motion.nextLanding(now)
+        heldFirstDestination = first
+        requestedKeyDestination = requested
+        heldPreviewDestination = position
+      }
       heldDirection = direction
-      heldDestination = position
-      heldReleaseOrigin = motion.nextLanding(now)
-      heldFirstDestination = first
       // The release write can queue behind a delayed receipt. A tap must never
       // authorize three steps while it waits. Keep lookahead for interpolation
       // and extend the server route only after a held-key interval elapses.
-      if (initial && !samePosition(first, position)) select(first, direction, position)
-      else if (initial) select(position, direction)
-      else select(position, direction, undefined, true)
-      requestDraw()
+      if (sendKeyWalk) {
+        if (initial && !samePosition(first, position)) select(first, direction, position)
+        else if (initial) select(position, direction)
+        else select(position, direction, undefined, true)
+        requestDraw()
+      }
     } else if (heldDirection !== direction) {
       // A blocked turn must also cancel the previous click or held heading.
-      heldDestination = null
+      requestedKeyDestination = null
+      heldPreviewDestination = null
       heldDirection = direction
       onStop()
     }
@@ -5347,16 +5402,21 @@ export function createMapRenderer(
     if (!Object.hasOwn(keyDirections, name) || !direction) return
     event.preventDefault()
     if (event.repeat || heldKeys.has(name)) return
+    const previous = [...heldKeys.values()].at(-1)
     heldKeys.set(name, direction)
+    if (previous === direction) return
+    paintedHeldStep = null
     if (keyTimer !== null) clearTimeout(keyTimer)
     walkHeldKey(true)
   }
   const keyUp = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase()
-    const wasActive = [...heldKeys.keys()].at(-1) === key
-    if (!heldKeys.delete(key) || !wasActive) return
-    if (!heldKeys.size) releaseHeldKeys()
-    else {
+    const previous = [...heldKeys.values()].at(-1)
+    if (!heldKeys.delete(key)) return
+    const direction = [...heldKeys.values()].at(-1)
+    if (!direction) releaseHeldKeys()
+    else if (direction !== previous) {
+      paintedHeldStep = null
       if (keyTimer !== null) clearTimeout(keyTimer)
       walkHeldKey(true)
     }
@@ -5400,14 +5460,13 @@ export function createMapRenderer(
   }
   const windowBlur = () => releaseHeldKeys()
   document.addEventListener('keydown', documentKey)
-  document.addEventListener('keyup', keyUp)
+  document.addEventListener('keyup', keyUp, true)
   document.addEventListener('focusin', focusChanged)
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointermove', move)
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('pointercancel', cancel)
   canvas.addEventListener('keydown', key)
-  canvas.addEventListener('keyup', keyUp)
   canvas.addEventListener('blur', blur)
   window.addEventListener('blur', windowBlur)
   canvas.addEventListener('wheel', wheel, { passive: false })
@@ -5540,7 +5599,7 @@ export function createMapRenderer(
       observer.disconnect()
       document.removeEventListener('visibilitychange', visibility)
       document.removeEventListener('keydown', documentKey)
-      document.removeEventListener('keyup', keyUp)
+      document.removeEventListener('keyup', keyUp, true)
       document.removeEventListener('focusin', focusChanged)
       clearCache()
       for (const image of images.values()) image.onload = null
@@ -5551,7 +5610,6 @@ export function createMapRenderer(
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancel)
       canvas.removeEventListener('keydown', key)
-      canvas.removeEventListener('keyup', keyUp)
       canvas.removeEventListener('blur', blur)
       window.removeEventListener('blur', windowBlur)
       canvas.removeEventListener('wheel', wheel)
