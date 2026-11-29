@@ -8,7 +8,9 @@
   gap: clamp(0.55rem, 1.1vw, 1.1rem);
   min-width: 0;
   min-height: 0;
-  --profile-sticky-clearance: calc(var(--av-masthead-height) + 11rem);
+  --profile-sticky-clearance: calc(
+    var(--av-masthead-height) + var(--profile-summary-height, 15rem) + 0.5rem
+  );
 }
 .summary {
   display: contents;

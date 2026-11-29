@@ -243,6 +243,21 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         ).toBeLessThanOrEqual(1)
+        const reset = page.getByRole('button', { name: 'Reset Stats', exact: true })
+        await reset.evaluate((button) => button.scrollIntoView({ block: 'start' }))
+        await expect
+          .poll(() =>
+            reset.evaluate((button) => {
+              const bounds = button.getBoundingClientRect()
+              return button.contains(
+                document.elementFromPoint(
+                  bounds.left + bounds.width / 2,
+                  bounds.top + bounds.height / 2,
+                ),
+              )
+            }),
+          )
+          .toBe(true)
       }
       expect(
         fit.graphControlTop,

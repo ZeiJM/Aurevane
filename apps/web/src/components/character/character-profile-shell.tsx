@@ -24,6 +24,7 @@ import { equippedStatValue } from '@/lib/items/equipment-stat-presentation'
 import { CharacterAttributeAllocationPanel } from '@/components/character/character-attribute-allocation-panel'
 import { CharacterProfileDetails } from '@/components/character/character-profile-details'
 import { CharacterPortraitImage } from '@/components/character/character-portrait-image'
+import { ProfileStickySummary } from '@/components/character/profile-sticky-summary'
 import type { EquipmentStatBonus } from '@/lib/items/equipment-stat-presentation'
 import { type SupernaturalChoiceOption } from '@/components/character/character-supernatural-choice-controls'
 import { getStarterPortraitImageAssetId } from '@/media/character'
@@ -171,7 +172,7 @@ export function CharacterProfileShell({
       data-character-concept="profile"
       data-composition="correction"
     >
-      <div className={styles.summary}>
+      <ProfileStickySummary className={styles.summary}>
         <header className={styles.pageHeading} data-profile-dossier>
           <div className={styles.portrait}>
             <CharacterPortraitImage
@@ -266,7 +267,7 @@ export function CharacterProfileShell({
             <a href="#derived-title">Combat stats</a>
           </div>
         </aside>
-      </div>
+      </ProfileStickySummary>
       <Surface
         className={styles.profile}
         tone="elevated"
