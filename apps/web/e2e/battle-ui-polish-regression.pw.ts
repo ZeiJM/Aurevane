@@ -1,7 +1,12 @@
 import { expect, test, type Page, type Locator } from '@playwright/test'
 
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
-import { TERRACE_HEIGHT_FRACTION, TERRACE_WIDTH_FRACTION } from './battle-terrace-layout-helpers'
+import { BATTLE_MOBILE_LAYOUT_QUERY } from '../src/components/battle/battle-responsive-layout'
+import {
+  COMPACT_TERRACE_WIDTH_FRACTION,
+  TERRACE_HEIGHT_FRACTION,
+  TERRACE_WIDTH_FRACTION,
+} from './battle-terrace-layout-helpers'
 
 function uniqueIdentity(prefix: string): { email: string; characterName: string } {
   const seed = `${Date.now()}${Math.floor(Math.random() * 100_000)}`
@@ -197,7 +202,7 @@ async function expectLargeBoardGeometry(root: ReturnType<Page['locator']>) {
   await expect(board).toHaveAttribute('data-board-auto-fit', '15x7')
   await expect(board.locator('button[aria-label^="Tile "]')).toHaveCount(105)
 
-  const geometry = await board.evaluate((element) => {
+  const geometry = await board.evaluate((element, mobileQuery) => {
     const tiles = Array.from(
       element.querySelectorAll<HTMLButtonElement>('button[aria-label^="Tile "]'),
     )
@@ -239,19 +244,20 @@ async function expectLargeBoardGeometry(root: ReturnType<Page['locator']>) {
     const rect = element.getBoundingClientRect()
     return {
       terrace: element.hasAttribute('data-battle-terrace'),
+      compact: matchMedia(mobileQuery).matches,
       boardRatio: rect.width / rect.height,
       fieldRatio: element.parentElement!.clientWidth / element.parentElement!.clientHeight,
       tileRatios,
       tokenRatios,
       indicators,
     }
-  })
+  }, BATTLE_MOBILE_LAYOUT_QUERY)
 
   if (geometry.terrace) {
+    const widthFraction = geometry.compact ? COMPACT_TERRACE_WIDTH_FRACTION : TERRACE_WIDTH_FRACTION
     expect(
       Math.abs(
-        geometry.boardRatio -
-          (geometry.fieldRatio * TERRACE_WIDTH_FRACTION) / TERRACE_HEIGHT_FRACTION,
+        geometry.boardRatio - (geometry.fieldRatio * widthFraction) / TERRACE_HEIGHT_FRACTION,
       ),
     ).toBeLessThan(0.03)
     expect(geometry.tileRatios[0]!).toBeGreaterThan(geometry.tileRatios[2]!)

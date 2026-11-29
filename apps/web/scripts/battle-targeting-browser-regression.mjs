@@ -217,22 +217,41 @@ try {
       (height) => relief.cliffs.find((cliff) => cliff.elevation === height)?.height ?? 0,
     )
     assert.ok(elevations[0] > 0 && elevations[1] > elevations[0] && elevations[2] > elevations[1])
-    const weather = (reduced) =>
-      board.evaluate((_board, expectStill) => {
-        const ice = document.querySelector('[data-terrace-weather="frozen"]')
-        const steam = document.querySelector('[data-terrace-weather="steam"]')
-        const cliff = document.querySelector('[data-terrace-height="3"] [data-terrace-relief]')
-        return [
-          (getComputedStyle(ice, '::after').animationName === 'none') === expectStill,
-          (getComputedStyle(steam).animationName === 'none') === expectStill,
-          getComputedStyle(cliff).animationName === 'none',
-        ]
-      }, reduced)
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    assert.deepEqual(await weather(false), [true, true, true])
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    assert.deepEqual(await weather(true), [true, true, true])
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const terrainMotion = () =>
+      board.evaluate((element) => {
+        function animates(selector, pseudo) {
+          const layer = element.querySelector(selector)
+          if (!layer) throw new Error(`Missing terrain layer ${selector}`)
+          return getComputedStyle(layer, pseudo).animationName !== 'none'
+        }
+        return {
+          rubble: animates('[data-terrace-relief="blocked"]', '::after'),
+          frost: animates('[data-terrace-weather="frozen"]', '::after'),
+          steam: animates('[data-terrace-weather="steam"]'),
+          elevation: animates('[data-terrace-height="3"] [data-terrace-relief]'),
+          difficult: animates('[data-terrace-relief="rough"]'),
+        }
+      })
+    const checkTerrainMotion = async () => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const expected = {
+        rubble: true,
+        frost: true,
+        steam: true,
+        elevation: false,
+        difficult: false,
+      }
+      assert.deepEqual(await terrainMotion(), expected)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      assert.deepEqual(await terrainMotion(), {
+        ...expected,
+        rubble: false,
+        frost: false,
+        steam: false,
+      })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
+    await checkTerrainMotion()
     if (mode !== 'spectator') {
       await page.locator('[data-command-slot="move"]').click()
       await page.screenshot({ path: resolve(output, `terrace-${mode}-desktop.png`) })
@@ -262,6 +281,7 @@ try {
       await board.locator('[data-terrace-relief="rise"]').count(),
       'Mobile preserves projected relief',
     )
+    await checkTerrainMotion()
     await page.screenshot({ path: resolve(output, `terrace-${mode}-mobile.png`) })
     if (mode === 'pve') {
       const poses = recruits.locator(':scope > [data-battle-appearance-pose]')
@@ -326,7 +346,7 @@ try {
           geometry.badge.width >= (mobile ? 8 : Math.min(12, geometry.token.width * 0.3)) &&
             geometry.badge.height >= (mobile ? 8 : Math.min(12, geometry.token.height * 0.3)) &&
             geometry.svg.width >= 6,
-          'Badge and arrow retain the approved responsive readability floor',
+          `Expected readable facing for ${mode} at ${viewport.width}px. Badge ${geometry.badge.width.toFixed(2)} × ${geometry.badge.height.toFixed(2)} with ${geometry.svg.width.toFixed(2)}px arrow.`,
         )
         if (mobile)
           assert.ok(

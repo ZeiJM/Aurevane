@@ -19,15 +19,22 @@ export function BattleTerraceTerrain({
   position: { x: number; y: number }
 }) {
   const relief = height > 0 ? 'rise' : terrain
-  const motionPhase = overlay
-    ? ({
-        '--terrain-motion-phase': `-${((position.x * 13 + position.y * 29) % 43) / 10}s`,
-      } as CSSProperties)
-    : undefined
+  const motionPhase =
+    overlay || relief === 'blocked'
+      ? ({
+          '--terrain-motion-phase': `-${((position.x * 13 + position.y * 29) % 43) / 10}s`,
+        } as CSSProperties)
+      : undefined
   return (
     <>
       {height > 0 && <span data-terrace-cliff aria-hidden="true" />}
-      {relief !== 'open' && <span data-terrace-relief={relief} aria-hidden="true" />}
+      {relief !== 'open' && (
+        <span
+          data-terrace-relief={relief}
+          aria-hidden="true"
+          style={relief === 'blocked' ? motionPhase : undefined}
+        />
+      )}
       {overlay && <span data-terrace-weather={overlay} aria-hidden="true" style={motionPhase} />}
     </>
   )

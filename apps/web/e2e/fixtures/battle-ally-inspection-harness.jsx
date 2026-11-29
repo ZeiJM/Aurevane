@@ -198,6 +198,7 @@ const pending = createPendingBattle({
 })
 const fixtureMapParameters = new URLSearchParams(location.search)
 const terraceReview = fixtureMapParameters.has('terrace')
+const showSpecialTerrain = terraceReview && fixtureMapParameters.has('terrace-weather')
 const terraceLooks = terraceReview ? await import('@/appearance/appearance-starter-gallery') : null
 const fixtureColumns = Number(fixtureMapParameters.get('columns'))
 const [fixtureMapWidth, fixtureMapHeight] = [9, 12, 15].includes(fixtureColumns)
@@ -212,11 +213,16 @@ const tactical = createTacticalBattleState({
   terrains: [
     { id: 'open-ground', traversalCost: 1 },
     ...(terraceReview ? [{ id: 'rough-ground', traversalCost: 2 }] : []),
+    ...(showSpecialTerrain ? [{ id: 'blocked', traversalCost: null }] : []),
   ],
   tiles: Array.from({ length: fixtureMapWidth * fixtureMapHeight }, (_, i) => ({
     position: { x: i % fixtureMapWidth, y: Math.floor(i / fixtureMapWidth) },
     terrainId:
-      terraceReview && [3, 9, 22, 23, 31, 44, 45].includes(i) ? 'rough-ground' : 'open-ground',
+      showSpecialTerrain && i === 7
+        ? 'blocked'
+        : terraceReview && [3, 9, 22, 23, 31, 44, 45].includes(i)
+          ? 'rough-ground'
+          : 'open-ground',
     elevation: terraceReview ? ({ 17: 2, 26: 1, 31: 1, 39: 3, 47: 1, 62: 2 }[i] ?? 0) : 0,
   })),
   movementProfiles: [{ id: 'ground', maxElevationStep: 1, terrainCostOverrides: [] }],

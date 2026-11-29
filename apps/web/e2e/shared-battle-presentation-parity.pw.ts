@@ -99,6 +99,9 @@ async function expectMobileTokenMeters(root: ReturnType<Page['locator']>) {
         meterTop: meterRect.top,
         meterBottom: meterRect.bottom,
         meterGap: mpTrackRect.top - hpTrackRect.bottom,
+        // Layout offsets refer to the true tile corner before perspective.
+        arrowLocalTop: arrow.offsetTop + element.clientTop,
+        arrowLocalLeft: arrow.offsetLeft + element.clientLeft,
         arrowTop: arrowRect.top,
         arrowLeft: arrowRect.left,
         arrowRight: arrowRect.right,
@@ -152,9 +155,11 @@ async function expectMobileTokenMeters(root: ReturnType<Page['locator']>) {
       expect(geometry.arrowWidth).toBeLessThanOrEqual(10.1)
       expect(geometry.arrowHeight).toBeLessThanOrEqual(10.1)
     }
-    expect(geometry.arrowTop - geometry.tileTop).toBeLessThanOrEqual(3)
-    expect(geometry.arrowLeft - geometry.tileLeft).toBeGreaterThanOrEqual(1)
-    expect(geometry.arrowLeft - geometry.tileLeft).toBeLessThanOrEqual(3)
+    expect(geometry.arrowLocalTop).toBeGreaterThanOrEqual(1)
+    expect(geometry.arrowLocalTop).toBeLessThanOrEqual(3)
+    expect(geometry.arrowLocalLeft).toBeGreaterThanOrEqual(1)
+    expect(geometry.arrowLocalLeft).toBeLessThanOrEqual(3)
+    expect(geometry.arrowLeft).toBeGreaterThanOrEqual(geometry.tileLeft - 1)
     expect(geometry.arrowRight).toBeLessThanOrEqual(geometry.tileRight + 1)
     expect(geometry.arrowBottom).toBeLessThanOrEqual(geometry.tileBottom + 1)
     expect(geometry.arrowPointerEvents).toBe('none')
