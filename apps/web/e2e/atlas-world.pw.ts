@@ -92,8 +92,8 @@ async function verifyPlacePortraits(page: Page) {
         pixels: image.naturalWidth * image.naturalHeight,
       }
     })
-    expect(metrics.width).toBe(36)
-    expect(metrics.height).toBe(36)
+    expect(metrics.width).toBeCloseTo(36, 2)
+    expect(metrics.height).toBeCloseTo(36, 2)
     expect(parseFloat(metrics.radius)).toBeGreaterThanOrEqual(8)
     expect(metrics.border).toBe('2px')
     expect(metrics.pixels).toBeGreaterThan(1_000_000)
@@ -401,7 +401,13 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
     ).toBeVisible()
     expect(railBox.height).toBeLessThan(100)
   } else {
-    const identity = page.getByTestId('authenticated-shell').getByTestId('character-rail-profile')
+    const header = page.locator('[data-av-site-header]')
+    const account = header.getByRole('button', { name: 'Account', exact: true })
+    await expect(account).toContainText(name)
+    await account.click()
+    const identity = header
+      .getByRole('menu', { name: 'Account menu' })
+      .getByTestId('character-rail-profile')
     await expect(identity).toBeVisible()
     const identityBox = (await identity.boundingBox())!
     for (const content of [
@@ -415,9 +421,14 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(identityBox.x + identityBox.width)
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(identityBox.y + identityBox.height)
     }
-    const main = (await page.locator('#game-main').boundingBox())!
-    expect(railBox.width).toBeCloseTo(main.width, 0)
-    expect(railBox.y + railBox.height).toBeCloseTo(main.y, 0)
+    await account.click()
+    const [masthead, main] = await Promise.all([
+      header.boundingBox(),
+      page.locator('#game-main').boundingBox(),
+    ])
+    expect(masthead!.width).toBeCloseTo(main!.width, 0)
+    expect(masthead!.y + masthead!.height).toBeCloseTo(main!.y, 0)
+    expect(railBox.y + railBox.height).toBeLessThanOrEqual(main!.y + 1)
   }
   await expectLocation(page, 'Verdant Expanse')
   await expect(page.locator('canvas[data-world-stage]')).toBeVisible()

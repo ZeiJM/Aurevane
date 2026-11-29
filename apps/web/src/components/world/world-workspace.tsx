@@ -228,7 +228,7 @@ export function WorldWorkspace({
     [motion],
   )
   useEffect(() => {
-    if (!drawerLayout || !drawer || settings) return
+    if (!drawerLayout || !drawer || settings || conversation) return
     const closeOnOutside = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
@@ -252,7 +252,7 @@ export function WorldWorkspace({
       document.removeEventListener('pointerdown', closeOnOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [drawer, drawerLayout, mode, settings, tab])
+  }, [conversation, drawer, drawerLayout, mode, settings, tab])
   useEffect(() => {
     localViewActive.current = mode === 'local'
     if (controller.current)

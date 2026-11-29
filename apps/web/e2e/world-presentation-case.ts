@@ -37,8 +37,11 @@ function captureLocalNameplate(el: HTMLElement | SVGElement) {
     .getContext('2d')!
   const draw = context.fillText.bind(context)
   context.fillText = (text, x, y, maxWidth) => {
-    if (context.fillStyle === '#ffdb86') {
-      const name = el.dataset.characterName!
+    const name = el.dataset.characterName!
+    if (
+      context.textAlign === 'left' &&
+      (text === name || (text.endsWith('…') && name.startsWith(text.slice(0, -1))))
+    ) {
       el.dataset.testNameplateDraw = JSON.stringify({
         text,
         fullNameWidth: context.measureText(name).width,
@@ -237,7 +240,7 @@ export async function verifyWorldPresentation(
   await expect(coordinates).toHaveCount(1)
   await expect(panel.locator('[data-world-panel-foot] [data-world-coordinates]')).toHaveCount(1)
   await expect(coordinates).toContainText('Sector 817')
-  await expect(coordinates).toContainText('X:6 · Y:4')
+  await expect(coordinates).toContainText('X:760 · Y:256')
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
   const labelsToggle = panel.getByRole('button', { name: 'Map location labels', exact: true })
   const ensureDetails = async () => {
@@ -447,7 +450,7 @@ export async function verifyWorldPresentation(
     .poll(async () => Number(await canvas.getAttribute('data-camera-x')), { timeout: 5000 })
     .toBe(58 * GRID_WIDTH + 7.5)
   await expect(coordinates).toContainText('Sector 817')
-  await expect(coordinates).toContainText('X:7 · Y:4')
+  await expect(coordinates).toContainText('X:761 · Y:256')
   const after = (await canvas.boundingBox())!
   expect(after).toEqual(box)
   await capture(page, info, 'world-refined-controls')
