@@ -19,6 +19,7 @@ for (const viewport of [
     const scene = page.locator('[data-account-scenery]')
     const card = page.locator('[data-account-concept="true"]')
     const submit = card.getByRole('button', { name: 'Enter AUREVANE', exact: true })
+    await expect(submit.locator('svg')).toHaveCount(0)
     await expect(scene.getByText('Spellwater Flats', { exact: true })).toBeVisible()
     await expect(card.getByRole('heading', { name: 'Sign in to Aurevane' })).toBeVisible()
     await expect(scene).toHaveCSS('background-image', /mist-flats-v01\.webp/)
