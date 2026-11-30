@@ -5,7 +5,7 @@ import styles from './workspace.module.css'
 
 export interface WorldNearbyPlayerProps {
   player: WorldPlayer
-  ownerPosition: WorldPosition
+  ownerPosition: WorldPosition | null
   disabled: boolean
   attacking: boolean
   onApproach: () => void
@@ -23,7 +23,7 @@ export function WorldNearbyPlayer({
   selected,
 }: WorldNearbyPlayerProps) {
   // Range follows the approved position; animated travel never grants attack authority.
-  const inRange = worldInteractionRange(ownerPosition, player.position)
+  const inRange = ownerPosition !== null && worldInteractionRange(ownerPosition, player.position)
   const showAttack = inRange || attacking
   const primaryDisabled =
     disabled ||

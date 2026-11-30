@@ -32,10 +32,10 @@
   margin: auto;
   padding: 0;
   overflow: auto;
-  border: 1px solid #baa06a;
-  border-radius: 0;
-  color: #eee4d2;
-  background: #0a1620;
+  border: 1px solid var(--av-iris-edge);
+  border-radius: var(--av-popup-radius);
+  color: var(--av-iris-on);
+  background: linear-gradient(145deg, #363049, #211b34 70%);
   box-shadow: 0 1.5rem 5rem #000a;
   scrollbar-width: thin;
 }

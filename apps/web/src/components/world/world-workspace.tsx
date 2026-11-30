@@ -55,7 +55,7 @@ import type {
   WorldPosition,
   WorldView,
 } from '@/world/types'
-import { WorldConflict, WorldController } from './world-controller'
+import { WorldConflict, WorldController, WorldTemporaryUnavailable } from './world-controller'
 import { worldSceneCoversViewport } from './world-scene-coverage'
 import { WorldLivePresence } from './world-live-presence'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
@@ -114,6 +114,27 @@ function canAttackNearby(
     targetSector?.cells.find((cell) => cell.x === player.position.x && cell.y === player.position.y)
       ?.safe === false
   )
+}
+async function waitForInteractionLanding(motion: WorldMotion, target: WorldPosition) {
+  const ready = () => {
+    const now = performance.now()
+    const visible = motion.interactionPosition(now)
+    const approved = motion.approvedPosition(now)
+    return visible &&
+      worldInteractionRange(visible, target) &&
+      worldInteractionRange(approved, target)
+      ? approved
+      : null
+  }
+  const now = performance.now()
+  const eligible = motion.interactionPosition(now)
+  if (!eligible || !worldInteractionRange(eligible, target)) return null
+  const landed = ready()
+  if (landed) return landed
+  const delay = motion.nextApprovedTransitionDelay(now)
+  if (delay === null) return null
+  await new Promise<void>((resolve) => window.setTimeout(resolve, Math.ceil(delay)))
+  return ready()
 }
 
 const WORLD_FAVORITE_EVENT = 'aurevane-world-favorite'
@@ -228,6 +249,10 @@ export function WorldWorkspace({
     [globeZoom, setGlobeZoom] = useState(0.94)
   const [motion] = useState(() => new WorldMotion(initialView, performance.now()))
   const [approvedPosition, setApprovedPosition] = useState(initialView.position)
+  const [interactionPosition, setInteractionPosition] = useState<WorldPosition | null>(
+    initialView.position,
+  )
+  const updateLanding = useRef<(() => void) | null>(null)
   const zoomLocked = useSyncExternalStore(subscribeZoomLock, readZoomLock, () => false)
   const mapQuality = useSyncExternalStore(subscribeMapQuality, readMapQuality, defaultMapQuality)
   const maxZoom = mode === 'global' ? GLOBE_MAX_ZOOM : WORLD_MAX_ZOOM
@@ -309,9 +334,14 @@ export function WorldWorkspace({
       const now = performance.now()
       const position = motion.approvedPosition(now)
       setApprovedPosition((previous) => (samePosition(previous, position) ? previous : position))
-      const delay = motion.nextApprovedTransitionDelay(now)
+      const landing = motion.interactionPosition(now)
+      setInteractionPosition((previous) =>
+        previous && landing && samePosition(previous, landing) ? previous : landing,
+      )
+      const delay = motion.nextInteractionTransitionDelay(now)
       if (delay !== null) arrivalTimer = window.setTimeout(scheduleArrival, Math.max(1, delay))
     }
+    updateLanding.current = scheduleArrival
     const accept = (next: WorldView, reconcile: boolean) => {
       if (!mounted) return
       if (next.battleSessionId) {
@@ -336,7 +366,7 @@ export function WorldWorkspace({
       schedule()
     }
     const instance: WorldController = new WorldController(initialView, {
-      command: async (intent, current, signal) => {
+      command: async (intent, current, signal, commandId) => {
         const response = await fetch('/api/world', {
           method: 'POST',
           signal,
@@ -345,9 +375,11 @@ export function WorldWorkspace({
             intent,
             characterId: current.characterId,
             expectedVersion: current.version,
-            commandId: crypto.randomUUID(),
+            commandId,
           }),
         })
+        if (response.status >= 500)
+          throw new WorldTemporaryUnavailable('World travel is temporarily unavailable.')
         const body = await response.json()
         if (response.status === 409) throw new WorldConflict(body.error?.message)
         if (!response.ok) throw new Error(body.error?.message ?? 'The world could not respond.')
@@ -380,6 +412,8 @@ export function WorldWorkspace({
             signal,
             ...(knownAtlas ? { headers: { [WORLD_ATLAS_HEADER]: knownAtlas } } : {}),
           })
+          if (response.status >= 500)
+            throw new WorldTemporaryUnavailable('The world could not be refreshed.')
           const body = await response.json()
           if (!response.ok)
             throw new Error(body.error?.message ?? 'The world could not be refreshed.')
@@ -519,9 +553,14 @@ export function WorldWorkspace({
     scheduleArrival()
     const visible = () => {
       live.update(instance.view, localViewActive.current && document.visibilityState === 'visible')
-      if (document.visibilityState === 'visible') void instance.refresh(true)
+      if (document.visibilityState === 'visible') {
+        scheduleArrival()
+        void instance.refresh(true)
+      }
     }
     document.addEventListener('visibilitychange', visible)
+    const reconnect = () => void instance.refresh(true, { quietTimeout: true })
+    window.addEventListener('online', reconnect)
     return () => {
       mounted = false
       live.dispose()
@@ -531,6 +570,8 @@ export function WorldWorkspace({
       if (arrivalTimer !== null) clearTimeout(arrivalTimer)
       if (sceneTimer !== null) clearTimeout(sceneTimer)
       document.removeEventListener('visibilitychange', visible)
+      window.removeEventListener('online', reconnect)
+      updateLanding.current = null
       controller.current = null
     }
   }, [initialView, router, motion, sceneCovered])
@@ -584,7 +625,10 @@ export function WorldWorkspace({
           continuing,
         )
       } else if (origin && destination) {
-        let route = previewRoute ?? clickWalkPreview(current, origin, destination)
+        let route =
+          previewRoute && !samePosition(origin, motion.approvedPosition(now))
+            ? localRoute(current, origin, destination)
+            : (previewRoute ?? clickWalkPreview(current, origin, destination))
         if (intent.kind === 'walk' && !samePosition(origin, destination)) {
           const landing = motion.nextLanding(now)
           const { point } = motion.sample(now)
@@ -599,11 +643,15 @@ export function WorldWorkspace({
             if (edge?.length === 1 && onward) route = [...edge, ...onward]
           }
         }
-        if (route) motion.plan(route, current.sectors, now, 'destination')
+        if (route)
+          motion.plan(route, current.sectors, now, previewRoute ? 'bounded' : 'destination')
       }
+      if (walking || intent.kind === 'stop' || intent.kind === 'attack') updateLanding.current?.()
       void instance.send(intent).then((receipt) => {
-        if (receipt.applied && receipt.view && turn && controller.current === instance)
+        if (receipt.applied && receipt.view && turn && controller.current === instance) {
           motion.confirmDirectional(receipt.view, turn, performance.now())
+          updateLanding.current?.()
+        }
         if (receipt.applied && (walking || intent.kind === 'stop'))
           void instance.hydrate({ movement: true })
       })
@@ -635,6 +683,27 @@ export function WorldWorkspace({
     [send],
   )
   const stopMoving = () => send({ kind: 'stop' })
+  const attackNearby = async (targetId: string) => {
+    const instance = controller.current
+    const player = instance?.view.players.find(({ characterId }) => characterId === targetId)
+    if (!instance || !player) return
+    const position = await waitForInteractionLanding(motion, player.position)
+    if (!position) return
+    const current = instance.view
+    const latest = current.players.find(({ characterId }) => characterId === targetId)
+    const owner = current.sectors.find(({ id }) => id === position.sectorId)
+    if (
+      controller.current === instance &&
+      latest &&
+      worldInteractionRange(position, latest.position) &&
+      canAttackNearby(
+        latest,
+        owner?.cells.find(({ x, y }) => x === position.x && y === position.y),
+        current.sectors.find(({ id }) => id === latest.position.sectorId),
+      )
+    )
+      send({ kind: 'attack', targetId })
+  }
   const openConversation = async (speakerId: string, opener: HTMLElement, topicId?: string) => {
     const instance = controller.current
     if (!instance || instance.attackPending || openingConversation.current) return
@@ -642,13 +711,32 @@ export function WorldWorkspace({
     setMessage('')
     try {
       const ferryman = speakerId === FERRY_CONVERSATION_ID
+      const starting = instance.view
+      const speakerAtClick = (
+        ferryman ? worldViewWithFerryman(starting, interactionPosition?.sectorId) : starting
+      ).npcs?.find(({ id }) => id === speakerId)
+      const target = speakerAtClick && conversationPosition(starting, speakerAtClick)
+      if (target && !(await waitForInteractionLanding(motion, target))) return
       const findTopic = (current: WorldView) =>
         ferryman
           ? ferrymanTopic(current.ferry, current.serverNow)
           : current.interactions.find((entry) =>
               topicId ? entry.id === topicId : dialogueSpeakerId(entry) === speakerId,
             )
-      if (instance.view.route.length && !instance.pending) await instance.send({ kind: 'tick' })
+      if (instance.view.route.length && !instance.movementPending) {
+        const settled = await instance.settleArrival()
+        if (!settled.applied) return
+        if (
+          target &&
+          instance.view.route.length &&
+          !worldInteractionRange(instance.view.position, target)
+        ) {
+          // A tick already in flight can have sampled an earlier tile. Settle
+          // the newly due landing before asking Stop to clear the remaining route.
+          if (!(await instance.settleArrival()).applied) return
+        }
+      }
+      if (target && !worldInteractionRange(instance.view.position, target)) return
       if (instance.view.route.length || instance.movementPending) {
         motion.stop(performance.now())
         if (!(await instance.send({ kind: 'stop' })).applied) return
@@ -712,13 +800,16 @@ export function WorldWorkspace({
     const { parseNpcDialoguePage } = await import('@aurevane/validation/combat/npc-design')
     return parseNpcDialoguePage(body)
   }
-  const mapView = useMemo(() => worldViewWithFerryman(view), [view])
+  const mapView = useMemo(
+    () => worldViewWithFerryman(view, interactionPosition?.sectorId ?? approvedPosition.sectorId),
+    [view, interactionPosition?.sectorId, approvedPosition.sectorId],
+  )
+  const inReach = (target: WorldPosition) =>
+    interactionPosition !== null && worldInteractionRange(interactionPosition, target)
   const ferry = view.ferry
   const ferryman = ferrymanTopic(ferry, view.serverNow)
   const ferrymanInReach = mapView.npcs?.some(
-    (npc) =>
-      npc.id === FERRY_CONVERSATION_ID &&
-      worldInteractionRange(approvedPosition, conversationPosition(view, npc)),
+    (npc) => npc.id === FERRY_CONVERSATION_ID && inReach(conversationPosition(view, npc)),
   )
   const isFerryConversation = conversation?.topic.id === FERRY_CONVERSATION_ID
   const ferryBusy =
@@ -756,13 +847,16 @@ export function WorldWorkspace({
       .map(({ player }) => player)
   }, [approvedPosition, view.players, view.sectors, visiblePlayerIds])
   const nearbyNpcs = mapView.npcs ?? []
-  const quickTalk = nearbyNpcs.filter((npc) =>
-    worldInteractionRange(approvedPosition, conversationPosition(view, npc)),
-  )
+  const interactionCell = interactionPosition
+    ? sectorsById
+        .get(interactionPosition.sectorId)
+        ?.cells.find((cell) => cell.x === interactionPosition.x && cell.y === interactionPosition.y)
+    : undefined
+  const quickTalk = nearbyNpcs.filter((npc) => inReach(conversationPosition(view, npc)))
   const quickAttack = nearby.filter(
     (player) =>
-      worldInteractionRange(approvedPosition, player.position) &&
-      canAttackNearby(player, currentCell, sectorsById.get(player.position.sectorId)),
+      inReach(player.position) &&
+      canAttackNearby(player, interactionCell, sectorsById.get(player.position.sectorId)),
   )
   const quickChoices = [
     ...quickTalk.map((npc) => ({
@@ -874,7 +968,7 @@ export function WorldWorkspace({
       if (!current || current.movementBlocked || current.battleSessionId || instance.attackPending)
         return
       const now = performance.now()
-      const from = motion.sample(now).position
+      const from = motion.approvedPosition(now)
       const target = worldApproachRoute(current, from, position)
       if (!target) {
         setMessage('There is no known route into interaction range.')
@@ -1138,81 +1232,98 @@ export function WorldWorkspace({
               }}
             />
           ) : null}
-          {mode === 'local' && !drawer && !conversation && !settings && !disabled && quickChoice ? (
-            <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
-              <button
-                type="button"
-                data-world-quick-action="true"
-                aria-label={`${quickChoice.kind === 'talk' ? 'Talk to' : 'Attack'} ${quickChoice.name}`}
-                aria-description={
-                  quickChoices.length > 1
-                    ? 'Swipe or use the arrow keys to change target.'
-                    : undefined
-                }
-                onPointerDown={(event) => {
-                  if (!event.isPrimary || event.button !== 0) return
-                  pressedQuickChoice.current = quickChoice.key
-                  quickGesture.current = {
-                    pointerId: event.pointerId,
-                    x: event.clientX,
-                    y: event.clientY,
-                  }
-                  if (quickChoices.length > 1)
-                    event.currentTarget.setPointerCapture(event.pointerId)
-                }}
-                onPointerCancel={() => {
-                  quickGesture.current = null
-                  pressedQuickChoice.current = null
-                }}
-                onPointerUp={(event) => {
-                  const start = quickGesture.current
-                  quickGesture.current = null
-                  if (start?.pointerId !== event.pointerId || quickChoices.length < 2) return
-                  const dx = event.clientX - start.x
-                  const dy = event.clientY - start.y
-                  if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy)) return
-                  pressedQuickChoice.current = null
-                  cycleQuickChoice(dx < 0 ? 1 : -1)
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    quickChoices.length < 2 ||
-                    (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
-                  )
-                    return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  cycleQuickChoice(event.key === 'ArrowRight' ? 1 : -1)
-                }}
-                onClick={(event) => {
-                  if (event.detail && pressedQuickChoice.current !== quickChoice.key) return
-                  pressedQuickChoice.current = null
-                  if (quickChoice.kind === 'talk')
-                    void openConversation(quickChoice.id, event.currentTarget)
-                  else send({ kind: 'attack', targetId: quickChoice.id })
-                }}
-              >
-                <InterfaceIcon name={quickChoice.kind === 'talk' ? 'tavern' : 'nearby'} />
-                <span>
-                  <strong>{quickChoice.kind === 'talk' ? 'Talk' : 'Attack'}</strong>
-                  <small>{quickChoice.name}</small>
-                </span>
-              </button>
-              {quickChoices.length > 1 ? (
+          <div className={styles.stageNotices} data-world-map-actions>
+            {currentMessage ? (
+              <div className={styles.errorNotice} role="alert">
+                <span>{currentMessage}</span>
+                {message ? (
+                  <button type="button" aria-label="Dismiss message" onClick={() => setMessage('')}>
+                    ×
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {mode === 'local' &&
+            !drawer &&
+            !conversation &&
+            !settings &&
+            !disabled &&
+            quickChoice ? (
+              <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
                 <button
                   type="button"
-                  className={styles.quickCycle}
-                  aria-label="Next nearby interaction"
-                  onClick={() => cycleQuickChoice(1)}
+                  data-world-quick-action="true"
+                  aria-label={`${quickChoice.kind === 'talk' ? 'Talk to' : 'Attack'} ${quickChoice.name}`}
+                  aria-description={
+                    quickChoices.length > 1
+                      ? 'Swipe or use the arrow keys to change target.'
+                      : undefined
+                  }
+                  onPointerDown={(event) => {
+                    if (!event.isPrimary || event.button !== 0) return
+                    pressedQuickChoice.current = quickChoice.key
+                    quickGesture.current = {
+                      pointerId: event.pointerId,
+                      x: event.clientX,
+                      y: event.clientY,
+                    }
+                    if (quickChoices.length > 1)
+                      event.currentTarget.setPointerCapture(event.pointerId)
+                  }}
+                  onPointerCancel={() => {
+                    quickGesture.current = null
+                    pressedQuickChoice.current = null
+                  }}
+                  onPointerUp={(event) => {
+                    const start = quickGesture.current
+                    quickGesture.current = null
+                    if (start?.pointerId !== event.pointerId || quickChoices.length < 2) return
+                    const dx = event.clientX - start.x
+                    const dy = event.clientY - start.y
+                    if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy)) return
+                    pressedQuickChoice.current = null
+                    cycleQuickChoice(dx < 0 ? 1 : -1)
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      quickChoices.length < 2 ||
+                      (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+                    )
+                      return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    cycleQuickChoice(event.key === 'ArrowRight' ? 1 : -1)
+                  }}
+                  onClick={(event) => {
+                    if (event.detail && pressedQuickChoice.current !== quickChoice.key) return
+                    pressedQuickChoice.current = null
+                    if (quickChoice.kind === 'talk')
+                      void openConversation(quickChoice.id, event.currentTarget)
+                    else void attackNearby(quickChoice.id)
+                  }}
                 >
-                  <span aria-hidden="true">›</span>
-                  <small>
-                    {quickIndex + 1}/{quickChoices.length}
-                  </small>
+                  <InterfaceIcon name={quickChoice.kind === 'talk' ? 'tavern' : 'nearby'} />
+                  <span>
+                    <strong>{quickChoice.kind === 'talk' ? 'Talk' : 'Attack'}</strong>
+                    <small>{quickChoice.name}</small>
+                  </span>
                 </button>
-              ) : null}
-            </div>
-          ) : null}
+                {quickChoices.length > 1 ? (
+                  <button
+                    type="button"
+                    className={styles.quickCycle}
+                    aria-label="Next nearby interaction"
+                    onClick={() => cycleQuickChoice(1)}
+                  >
+                    <span aria-hidden="true">›</span>
+                    <small>
+                      {quickIndex + 1}/{quickChoices.length}
+                    </small>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
         <aside
           id="world-panel"
@@ -1382,7 +1493,7 @@ export function WorldWorkspace({
                     ) : null}
                     {nearbyNpcs.map((npc) => {
                       const target = conversationPosition(view, npc)
-                      const ready = worldInteractionRange(approvedPosition, target)
+                      const ready = inReach(target)
                       return (
                         <WorldNearbyNpc
                           key={npc.id}
@@ -1404,20 +1515,18 @@ export function WorldWorkspace({
                                 ...player,
                                 attackEligible: canAttackNearby(
                                   player,
-                                  currentCell,
+                                  interactionCell,
                                   sectorsById.get(player.position.sectorId),
                                 ),
                               }}
-                              ownerPosition={approvedPosition}
+                              ownerPosition={interactionPosition}
                               disabled={disabled}
                               attacking={
                                 active?.kind === 'attack' && active.targetId === player.characterId
                               }
                               selected={selectedPlayer === player.characterId}
                               onApproach={() => approach(player.position)}
-                              onAttack={() =>
-                                send({ kind: 'attack', targetId: player.characterId })
-                              }
+                              onAttack={() => void attackNearby(player.characterId)}
                             />
                           )
                         })
@@ -1466,16 +1575,6 @@ export function WorldWorkspace({
           )}
         </section>
       </div>
-      {currentMessage ? (
-        <div className={styles.errorNotice} role="alert">
-          <span>{currentMessage}</span>
-          {message ? (
-            <button aria-label="Dismiss message" onClick={() => setMessage('')}>
-              ×
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       {conversation ? (
         <WorldDialogue
           initialTopic={conversation.topic}

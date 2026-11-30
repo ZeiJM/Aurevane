@@ -1149,6 +1149,29 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps the balanced walking paint cadence near 40 fps on a 60 Hz display', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'frames'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      for (let frame = 1; frame <= 60; frame++) {
+        const now = (frame * 1000) / 60
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      expect(Number(s.canvas.dataset.renderFrames)).toBeGreaterThanOrEqual(38)
+      expect(Number(s.canvas.dataset.renderFrames)).toBeLessThanOrEqual(42)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('retains the displayed walking phase across a long background-tab interval', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene()

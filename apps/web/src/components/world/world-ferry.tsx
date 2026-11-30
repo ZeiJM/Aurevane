@@ -155,11 +155,13 @@ export function ferryStatus(ferry: WorldFerryView, now: number) {
   } as const
 }
 
-export function worldViewWithFerryman(view: WorldView): WorldView {
+export function worldViewWithFerryman(
+  view: WorldView,
+  positionSectorId = view.position.sectorId,
+): WorldView {
   const sector =
-    view.sectors.find(
-      (candidate) => candidate.id === view.position.sectorId && candidate.ferryDock,
-    ) ?? view.sectors.find((candidate) => candidate.ferryDock)
+    view.sectors.find((candidate) => candidate.id === positionSectorId && candidate.ferryDock) ??
+    view.sectors.find((candidate) => candidate.ferryDock)
   const dock = sector?.ferryDock
   const berth =
     sector && dock?.keeper

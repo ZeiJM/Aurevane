@@ -1540,6 +1540,19 @@ test('Nearby Approach stops beside the watch officer and opens Talk with a compa
     expect(arrived.position.sectorId).toBe('verdant-expanse')
     expect(Math.abs(arrived.position.x - 2) + Math.abs(arrived.position.y - 4)).toBe(1)
     expect(arrived.route).toEqual([])
+    await page.keyboard.press('Escape')
+    const quickTalk = page
+      .locator('[data-world-quick-action]')
+      .and(page.getByRole('button', { name: 'Talk to Tamsin Reed (Watch Officer)' }))
+    await expect(quickTalk).toBeVisible()
+    await stageWalk(page, { ...arrived.position, x: 6, y: 4 }, arrived)
+    await expect(quickTalk).toHaveCount(0)
+    await expect.poll(async () => (await world(page)).position.x).toBe(6)
+    if (info.project.name === 'mobile-chromium')
+      await page.getByRole('tab', { name: /Nearby/ }).click()
+    await expect(
+      npc.getByRole('button', { name: 'Approach Tamsin Reed (Watch Officer)' }),
+    ).toBeVisible()
   } finally {
     await page.unroute('**/api/world', stripArrivalTopic)
   }

@@ -429,6 +429,31 @@ export class WorldMotion {
   approvedPositionAtReceipt(): WorldPosition {
     return this.approvedPosition(this.approvedAt)
   }
+  /** Display actions on the painted landing of an approved route. A click
+   * still uses the due-step clock and the server's current position. */
+  interactionPosition(now: number): WorldPosition | null {
+    const visible = this.sample(now).position
+    if (samePosition(visible, this.approvedPosition(now))) return visible
+    if (this.approvedFirstAt === null) return null
+    let deadline = this.approvedFirstAt
+    for (let index = 0; index < this.approvedRoute.length; index++) {
+      const step = this.approvedRoute[index]!
+      if (now + 1e-7 < deadline) return samePosition(visible, step.position) ? visible : null
+      deadline += this.approvedRoute[index + 1]?.durationMs ?? 0
+    }
+    return null
+  }
+  nextInteractionTransitionDelay(now: number): number | null {
+    if (this.suspendedAt !== null) return null
+    const approvedDelay = this.nextApprovedTransitionDelay(now)
+    let landing = this.startedAt
+    for (const step of this.route) {
+      landing += step.duration
+      if (landing > (this.previewEndsAt ?? Infinity) + 1e-7) break
+      if (now + 1e-7 < landing) return Math.min(landing - now, approvedDelay ?? Infinity)
+    }
+    return approvedDelay
+  }
   /** Milliseconds to the next supplied approved landing; null after its loaded horizon. */
   nextApprovedTransitionDelay(now: number): number | null {
     if (this.approvedFirstAt === null) return null

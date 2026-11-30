@@ -12,6 +12,9 @@
   --av-iris-quiet: #dddaef;
   --av-copper: #8c584a;
   --av-mist-shadow: 0 8px 28px #44496316;
+  --av-popup-radius: 0.9rem;
+  --av-popup-background: linear-gradient(145deg, #f9f8fe, var(--av-mist-paper) 62%, #e8e8f4);
+  --av-popup-shadow: 0 0.85rem 2.5rem #20233b38, inset 0 1px #fff9;
   --av-mist-background:
     radial-gradient(ellipse at 70% 10%, #f0eaf5 0, transparent 45%),
     linear-gradient(125deg, #e9eaf1, #dce3eb);
@@ -70,10 +73,6 @@
 }
 .av-action:hover {
   background: var(--av-iris-hover);
-}
-[data-testid='profile-detail-popover'] {
-  background: var(--av-mist-paper) !important;
-  border-color: var(--av-mist-line);
 }
 .av-page-heading,
 .av-page-heading > :is(p, span) {

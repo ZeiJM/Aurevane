@@ -11,26 +11,26 @@
   padding: var(--dialog-padding);
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid #927955;
-  border-radius: 0.8rem;
-  background: radial-gradient(ellipse at top left, #273537 0%, #19272d 46%, #142127 100%);
+  border: 1px solid var(--av-iris-edge);
+  border-radius: var(--av-popup-radius);
+  background: radial-gradient(ellipse at top left, #3d3657 0%, #28243d 46%, #211d32 100%);
   box-shadow: 0 1rem 3.25rem rgb(1 8 12 / 56%);
-  color: #f2ead9;
+  color: var(--av-iris-on);
   color-scheme: dark;
 }
 
 .dialog::backdrop {
-  background: rgb(7 13 17 / 76%);
+  background: rgb(23 20 36 / 76%);
 }
 
 .dialog .builder :is(button, select, input),
 .dialog > header button,
 .dialog > footer button {
   min-height: var(--control-height);
-  border: 1px solid #67706b;
-  border-radius: 0.35rem;
-  background: #26383c;
-  color: #f5ede0;
+  border: 1px solid #756887;
+  border-radius: 0.55rem;
+  background: #3c3456;
+  color: var(--av-iris-on);
   font: inherit;
 }
 

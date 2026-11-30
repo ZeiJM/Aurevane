@@ -840,6 +840,8 @@ export function createMapRenderer(
     frame = 0,
     last = 0,
     lastPaintRaf = -Infinity,
+    nextBalancedWalkPaint = -Infinity,
+    paintCost = 0,
     drawn = 0,
     dirty = true,
     wasMoving = false,
@@ -3967,7 +3969,8 @@ export function createMapRenderer(
       const dy = previous ? point.y - previous.point.y : 0
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
-      const walkingSince = !reduced && animate && moving ? (previous?.walkingSince ?? now) : null
+      const walking = self ? sample.moving : moving
+      const walkingSince = !reduced && animate && walking ? (previous?.walkingSince ?? now) : null
       actorPositions.set(id, { point, facing, walkingSince })
       return {
         atlas,
@@ -5216,7 +5219,9 @@ export function createMapRenderer(
         }
       }
     } else if (canvas.dataset.paintedGroundIds !== undefined) delete canvas.dataset.paintedGroundIds
-    frameTimes.push(ended - start)
+    const cost = ended - start
+    paintCost += (cost - paintCost) * 0.2
+    frameTimes.push(cost)
     if (frameTimes.length > 120) frameTimes.shift()
     drawn++
     // Native throughput checks need completed frames, not the rounded batch
@@ -5253,9 +5258,10 @@ export function createMapRenderer(
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
+      balancedWalking = quality === 'balanced' && cameraMoving,
       interval =
         cameraMoving || remoteMoving
-          ? 1000 / (quality === 'balanced' && cameraMoving ? 40 : 60)
+          ? 1000 / (balancedWalking ? (paintCost > 13 ? 30 : 40) : 60)
           : animate && !reduced
             ? 1000 / mapQualityBudgets[quality].idleFps
             : 250
@@ -5265,9 +5271,15 @@ export function createMapRenderer(
       (pendingGroundRefinement && !cameraMoving) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
-      rafAt - lastPaintRaf >= interval - 1
+      (balancedWalking ? rafAt >= nextBalancedWalkPaint - 1 : rafAt - lastPaintRaf >= interval - 1)
     ) {
       draw(now, rafAt, remoteMoving)
+      // Carry the fractional interval through a 60 Hz refresh cycle. Using
+      // the last actual paint as the new deadline rounds 40 fps down to 30.
+      // A stalled frame never causes a burst of catch-up paints.
+      nextBalancedWalkPaint = balancedWalking
+        ? Math.max(nextBalancedWalkPaint + interval, rafAt + Math.min(interval, 1000 / 60))
+        : -Infinity
       dirty = false
     }
     wasMoving = sample.moving
@@ -5298,6 +5310,7 @@ export function createMapRenderer(
     if (!disposed && !paused && document.visibilityState === 'visible') {
       last = 0
       lastPaintRaf = -Infinity
+      nextBalancedWalkPaint = -Infinity
       dirty = true
       frame = requestAnimationFrame(loop)
     }
