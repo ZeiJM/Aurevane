@@ -18,6 +18,7 @@ import {
   type GroundCoverageFrame,
 } from './world-ground-coverage'
 import { installWorldRenderTiming } from './world-render-diagnostics'
+import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { APPEARANCE_FRAME } from '../src/appearance/appearance-manifest'
 import { writeFile } from 'node:fs/promises'
@@ -464,19 +465,28 @@ export async function verifyWorldPresentation(
   const after = (await canvas.boundingBox())!
   expect(after).toEqual(box)
   await capture(page, info, 'world-refined-controls')
-  // Reject the walk and its retry while allowing background World requests to finish.
+  // A single ground click avoids the separate walk issued when a direction key is released.
   const rejectedWalks: { commandId: string; expectedVersion: number }[] = []
   const serviceMessage = 'Simulated upstream failure.'
   await page.route('**/api/world', (route) => {
     const request = route.request()
     if (request.method() !== 'POST') return route.continue()
     const command = request.postDataJSON()
-    if (command?.intent?.kind !== 'walk') return route.continue()
+    if (command?.intent?.kind !== 'walk' || command.intent.direction) return route.continue()
+    const { destination } = command.intent
+    if (
+      destination?.sectorId !== before.position.sectorId ||
+      destination.x !== before.position.x ||
+      destination.y !== before.position.y
+    )
+      return route.continue()
     const { commandId, expectedVersion } = command
     rejectedWalks.push({ commandId, expectedVersion })
     return route.fulfill({ status: 503, json: { error: { message: serviceMessage } } })
   })
-  await canvas.press('a')
+  const sector = before.sectors.find((entry) => entry.id === before.position.sectorId)
+  expect(sector).toBeDefined()
+  await clickWorldGroundSequence(page, sector!, [before.position])
   const notice = workspace.getByRole('alert')
   await expect(notice).toContainText('World travel is temporarily unavailable.')
   await expect(notice).not.toContainText(serviceMessage)

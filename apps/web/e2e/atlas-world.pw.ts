@@ -2163,14 +2163,16 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
   await reloadWorld(page)
   expect((await world(page)).ferry).toBeUndefined()
   const outside = await showNearby()
+  await capture(page, info, 'coastal-ferry-terminal')
   await outside.getByRole('button', { name: 'Approach Krane (Ferryman)' }).click()
   const talk = outside.getByRole('button', { name: 'Talk to Krane (Ferryman)' })
   await expect(talk).toBeVisible({ timeout: 12_000 })
-  expect((await world(page)).ferry?.port).toBe('mainland')
-  await capture(page, info, 'coastal-ferry-terminal')
   await talk.click()
   const dialogue = page.getByRole('dialog', { name: 'Krane (Ferryman)' })
-  const { position } = await world(page)
+  await expect(dialogue).toBeVisible()
+  // Talk appears at the approved visual landing. The dialogue waits for the committed position.
+  const { position, ferry } = await world(page)
+  expect(ferry?.port).toBe('mainland')
   expect(position.sectorId).toBe(FERRY_MAINLAND_DOCK.sectorId)
   expect(
     Math.abs(position.x - FERRY_MAINLAND_DOCK.x) + Math.abs(position.y - FERRY_MAINLAND_DOCK.y),
