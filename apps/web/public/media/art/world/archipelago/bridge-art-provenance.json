@@ -1,0 +1,32 @@
+{
+  "assets": [
+    {
+      "name": "The Wisteria Span",
+      "file": "wisteria-span-v01.webp",
+      "dimensions": [1536, 1024],
+      "alpha": true,
+      "sha256": "c71d008ae659f0e6cc712e87145b6a4147f9483edb01bcb91c99fa06f1565c02",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-f8ae0765-4203-436b-a8b0-05b86e5b19f2.png",
+        "sha256": "6293e5b3968328d0c72e74c6cb01291e3514908076bdf40ebaeb769850dd75dd"
+      }
+    },
+    {
+      "name": "The Moontide Crossing",
+      "file": "moontide-crossing-v01.webp",
+      "dimensions": [1536, 1024],
+      "alpha": true,
+      "sha256": "3d7da6e340a4923ac97bd9b9dda5ed6ef229cb4e22b4a558b9090929425ab29d",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-86c86177-6a85-4d24-938d-c2a0ae5e6887.png",
+        "sha256": "386419adc60b40c331fec0be6382445890758a1a9b71537d9bdf9fe236ad76f0"
+      }
+    }
+  ]
+}

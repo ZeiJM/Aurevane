@@ -8,11 +8,11 @@ import { createMasterPlayersService, playerRecord, type PlayersRpc } from './pla
 import { readPlayerContentNames } from './player-content-names'
 import {
   masterTeleportGeometry,
-  MASTER_TELEPORT_GEOMETRY_VERSION,
+  activeTeleportGeometryVersion,
+  mainlandTeleportSector,
   teleportStorageNumber,
 } from './player-teleport'
 import { resolveVoidRotation } from '@/world/environment'
-import { mainlandSectorAtNumber } from '@/world/sector-index'
 import { isWalkable } from '@/world/travel'
 import { VOID_REALM_COLUMNS, voidSectorId } from '@/world/void-realms'
 import { readWorldEnvironmentSettings } from '../world/world-environment-store'
@@ -97,13 +97,13 @@ export function createServerMasterPlayersService() {
     async (userId, destination) => {
       await execute('install_master_teleport_geometry_v1', {
         p_actor_user_id: userId,
-        p_geometry_version: MASTER_TELEPORT_GEOMETRY_VERSION,
+        p_geometry_version: activeTeleportGeometryVersion,
         p_geometry: masterTeleportGeometry(destination, resolveSector),
       })
     },
     async (destination) => {
       if (destination.map === 'mainland') {
-        const sector = mainlandSectorAtNumber(destination.sectorNumber)
+        const sector = mainlandTeleportSector(destination.sectorNumber)
         return !!sector && isWalkable(sector, destination)
       }
       const settings = await readWorldEnvironmentSettings()

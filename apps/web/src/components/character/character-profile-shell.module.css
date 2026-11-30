@@ -155,7 +155,11 @@
 .meter[data-profile-resource='MP'] progress {
   color: #617d9b;
 }
-.profileActions,
+.profileActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0.35rem;
+}
 .gearSlots {
   display: flex;
   flex-wrap: wrap;
@@ -173,6 +177,13 @@
   color: var(--av-iris);
   font-size: 0.72rem;
   font-weight: 700;
+}
+.profileActions a {
+  justify-content: center;
+  padding-inline: 0.22rem;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .gearSlots {
   display: grid;
@@ -249,7 +260,7 @@
     align-items: center;
     gap: 0.48rem;
     position: sticky;
-    inset-block-start: 0;
+    inset-block-start: var(--av-masthead-height);
     z-index: 6;
     min-width: 0;
     padding-block: 0.25rem;

@@ -56,6 +56,11 @@ test('game navigation stays in the primary rail without a redundant footer trigg
   await expect(page).toHaveURL(/\/game\/settings\/audio$/)
   await expect(page.locator('[data-audio-workspace]')).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Audio settings' })).toHaveCount(0)
+  const reference = page.locator('summary[aria-label="Reference"]')
+  await reference.click()
+  await expect(page.getByRole('link', { name: 'Manual', exact: true })).toBeVisible()
+  await page.locator('[data-audio-workspace]').click({ position: { x: 6, y: 6 } })
+  await expect(page.getByRole('link', { name: 'Manual', exact: true })).toBeHidden()
   await page.getByRole('button', { name: 'Account', exact: true }).click()
   const finalAccountMenu = page.getByRole('menu', { name: 'Account menu' })
   await expect(finalAccountMenu.getByText(/Welcome back, Navigator/)).toBeVisible()
@@ -83,6 +88,11 @@ test('game navigation stays in the primary rail without a redundant footer trigg
     expect(portrait.width).toBeLessThanOrEqual(64)
     expect(portrait.height).toBeCloseTo(portrait.width, 1)
     expect(portrait.x).toBeGreaterThanOrEqual(link.x + link.width)
+    const hp = (await finalAccountMenu.getByRole('meter', { name: 'HP' }).boundingBox())!
+    const mp = (await finalAccountMenu.getByRole('meter', { name: 'MP' }).boundingBox())!
+    expect(hp.y).toBeGreaterThanOrEqual(portrait.y + portrait.height)
+    expect(mp.x).toBeCloseTo(hp.x, 1)
+    await expect(finalAccountMenu.getByRole('progressbar')).toHaveCount(0)
     const menu = (await finalAccountMenu.boundingBox())!
     expect(menu.x).toBeGreaterThanOrEqual(0)
     expect(menu.x + menu.width).toBeLessThanOrEqual(width)

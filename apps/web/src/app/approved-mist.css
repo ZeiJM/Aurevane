@@ -6,6 +6,9 @@
   --av-mist-muted: #525c73;
   --av-mist-line: #c8ccda;
   --av-iris: #514c7c;
+  --av-iris-hover: #62598e;
+  --av-iris-edge: #9e93be;
+  --av-iris-on: #f8f5ff;
   --av-iris-quiet: #dddaef;
   --av-copper: #8c584a;
   --av-mist-shadow: 0 8px 28px #44496316;
@@ -56,13 +59,17 @@
 .av-stone-panel a {
   color: var(--av-iris);
 }
+[data-character-concept='editor'] {
+  border-color: var(--av-mist-line) !important;
+  box-shadow: 0 1.25rem 3rem #25253b6b;
+}
 .av-action {
   border-color: var(--av-iris);
   background: var(--av-iris);
   border-radius: 0.66rem;
 }
 .av-action:hover {
-  background: #62598e;
+  background: var(--av-iris-hover);
 }
 [data-testid='profile-detail-popover'] {
   background: var(--av-mist-paper) !important;
@@ -75,6 +82,10 @@
 :where([data-av-shell='concept'], [data-public-concept], [data-approved-entry])
   :is(a, button, input, select, textarea, summary):focus-visible {
   outline-color: #7665a4;
+}
+:where([data-av-shell='concept'], [data-public-concept], [data-approved-entry])
+  :is(input[type='checkbox'], input[type='radio'], input[type='range']) {
+  accent-color: var(--av-iris);
 }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes av-art-appear {
@@ -124,7 +135,6 @@ img[data-battle-command-artwork] {
   color: var(--av-mist-ink);
   border-radius: 1rem;
 }
-[data-settings-scene],
 [data-training-scene],
 [data-haven-scene] {
   background:
@@ -134,7 +144,6 @@ img[data-battle-command-artwork] {
   color: var(--av-mist-ink) !important;
   border-radius: 1rem;
 }
-[data-settings-scene] :is(h1, p, span),
 [data-training-scene] :is(h1, p, span),
 [data-haven-scene] :is(h1, p, span) {
   color: var(--av-mist-ink);
@@ -159,4 +168,30 @@ img[data-battle-command-artwork] {
 html:has(:is([data-av-header-mode], [data-approved-entry])) {
   background: var(--av-mist);
   scrollbar-color: #a6abc0 #e4e7ee;
+}
+:root
+  main[data-unified-battle='true']
+  :is([data-unified-command-deck], [data-battle-preview-strip]) {
+  border-color: #c4bfd687;
+  border-radius: 0.65rem;
+  color: var(--av-mist-ink);
+  background: linear-gradient(145deg, #fbfaff, #e8e5f0);
+}
+:root
+  main[data-unified-battle='true']
+  [data-battle-preview-strip]
+  :is([data-battle-instruction-title], [data-battle-instruction-description]) {
+  color: var(--av-mist-ink);
+}
+:root main[data-unified-battle='true'] [data-unified-command-deck] article > button:first-child {
+  color: #332f4c;
+  border-radius: 0.38rem;
+}
+:root
+  main[data-unified-battle='true']
+  [data-unified-command-deck]
+  article
+  > button:first-child[data-battle-active='true'] {
+  box-shadow: inset 0 0 0 1px #776ca8;
+  background-color: #dfdaee;
 }

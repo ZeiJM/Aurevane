@@ -20,7 +20,6 @@ function props(overrides: Partial<WorldNearbyPlayerProps> = {}): WorldNearbyPlay
     player,
     ownerPosition,
     disabled: false,
-    approaching: false,
     attacking: false,
     selected: false,
     onApproach: vi.fn(),
@@ -70,13 +69,15 @@ describe('World Nearby player card', () => {
     expect(actions[0].attributes).toContain('disabled=""')
     expect(actions[1].attributes).not.toContain('disabled')
   })
-  it('changes Approach to disabled Attack immediately while still out of confirmed range', () => {
-    const actions = buttons(render({ approaching: true }))
-    expect(actions.map(({ label }) => label)).toEqual(['Talk', 'Attack'])
-    expect(actions[1].attributes).toContain('disabled=""')
-    const callbackProps = props({ approaching: true })
-    expect(primary(WorldNearbyPlayer(callbackProps))?.onClick).toBeUndefined()
-    expect(callbackProps.onAttack).not.toHaveBeenCalled()
+  it('updates the primary action as the player walks into and back out of range', () => {
+    const target = { ...player, attackEligible: true }
+    const before = buttons(render({ player: target }))[1]
+    const inRange = buttons(
+      render({ player: target, ownerPosition: { ...ownerPosition, x: 8 } }),
+    )[1]
+    const after = buttons(render({ player: target, ownerPosition: { ...ownerPosition, x: 7 } }))[1]
+    expect([before.label, inRange.label, after.label]).toEqual(['Approach', 'Attack', 'Approach'])
+    expect(inRange.attributes).not.toContain('disabled')
   })
   it('keeps protected Attack visible and disabled on confirmed arrival', () => {
     const actions = buttons(
@@ -109,9 +110,8 @@ describe('World Nearby player card', () => {
       { ...ownerPosition, sectorId: 'atlas:59:28' },
       { ...ownerPosition, x: 7, y: 5 },
     ]) {
-      const actions = buttons(render({ player: { ...eligible, position }, approaching: true }))
-      expect(actions[1].label).toBe('Attack')
-      expect(actions[1].attributes).toContain('disabled=""')
+      const actions = buttons(render({ player: { ...eligible, position } }))
+      expect(actions[1].label).toBe('Approach')
     }
   })
   it('honors blocked and attacking states without widening the Attack label', () => {

@@ -32,7 +32,7 @@ test('creates a slotted character, persists its profile, and resumes it across s
 
   const profile = page.getByTestId('authenticated-shell').getByTestId('character-rail-profile')
   await expect(profile).toContainText(characterName)
-  await expect(profile).toContainText('Level 1')
+  await expect(page.locator('[data-profile-dossier]')).toContainText('Level 1')
   const expectedStarterAttributes = {
     might: '9',
     finesse: '4',
@@ -59,16 +59,13 @@ test('creates a slotted character, persists its profile, and resumes it across s
   await expect(page.getByTestId('derived-stat-jump')).toContainText('0')
   await expect(page.getByTestId('derived-stat-statusResistance')).toContainText('1.75%')
 
-  const levelProgress = page.getByTestId('authenticated-shell').getByTestId('rail-level-progress')
-  await expect(levelProgress).toContainText('Character Level 1')
-  await expect(levelProgress).toContainText('0 / 100 XP')
   await expect(
     page.getByRole('progressbar', {
-      name: 'Rail level progress',
+      name: 'Level progress',
       exact: true,
       includeHidden: true,
     }),
-  ).toHaveAttribute('aria-valuenow', '0')
+  ).toHaveAttribute('value', '0')
 
   // Starter portrait filenames are registry-driven; verify the rendered image and decoded asset.
   await page.getByRole('button', { name: 'Account' }).click()
@@ -130,9 +127,7 @@ test('creates a slotted character, persists its profile, and resumes it across s
     .getByRole('navigation', { name: 'Primary game navigation', exact: true })
     .getByRole('link', { name: 'Profile', exact: true })
     .click()
-  await expect(
-    page.getByTestId('authenticated-shell').getByTestId('character-rail-profile'),
-  ).toContainText(characterName)
+  await expect(page.locator('[data-profile-dossier]')).toContainText(characterName)
   await expect(page.locator('[data-profile-tag="title"]')).toHaveText(new RegExp(personalTitle))
 
   const characterId = queryLocalDatabase(`
@@ -181,12 +176,20 @@ test('creates a slotted character, persists its profile, and resumes it across s
     .getByRole('link', { name: 'Profile', exact: true })
     .click()
   await expect(page).toHaveURL(/\/game\/character$/)
-  await expect(
-    page.getByTestId('authenticated-shell').getByTestId('character-rail-profile'),
-  ).toContainText('Level 1')
-  await expect(
-    page.getByTestId('authenticated-shell').getByTestId('rail-level-progress'),
-  ).toContainText('0 / 100 XP')
+  await expect(page.locator('[data-profile-dossier]')).toContainText('Level 1')
+  await expect(page.getByRole('progressbar', { name: 'Level progress' })).toHaveAttribute(
+    'value',
+    '0',
+  )
+
+  await page.getByRole('button', { name: 'Account' }).click()
+  const compactAccount = page.getByRole('menu', { name: 'Account menu' })
+  await expect(compactAccount.getByText(`Welcome back, ${characterName}.`)).toBeVisible()
+  await expect(compactAccount.getByRole('meter', { name: 'HP' })).toHaveAttribute('value', '174')
+  await expect(compactAccount.getByRole('meter', { name: 'MP' })).toHaveAttribute('value', '44')
+  await expect(compactAccount.getByRole('progressbar')).toHaveCount(0)
+  await expect(compactAccount).not.toContainText('Level 1')
+  await page.getByRole('button', { name: 'Account' }).click()
 
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Switch Character' }).click()

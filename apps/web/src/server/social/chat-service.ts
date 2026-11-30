@@ -3,6 +3,8 @@ import 'server-only'
 import { AurevaneError } from '@aurevane/game-core/errors'
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { resolvePublicCharacterImageUrl } from '@/media/public-character-portrait'
+import { publicPeerPortraits } from '@/server/character/public-portrait-cache'
 import { atlasSectors } from '@/world/atlas'
 
 import {
@@ -19,6 +21,33 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await createSupabaseAdminClient().rpc(name, args)
   if (error) mapChatRpcError(error)
   return data as T
+}
+
+async function withSenderPortraits(messages: ChatJson[]) {
+  const ids = [
+    ...new Set(
+      messages.flatMap(({ kind, senderCharacterId }) =>
+        kind === 'chat' && typeof senderCharacterId === 'string' ? [senderCharacterId] : [],
+      ),
+    ),
+  ]
+  if (!ids.length) return messages
+  const custom = await publicPeerPortraits(ids)
+  const missing = ids.filter((id) => !custom.get(id))
+  const starters = new Map<string, string>()
+  if (missing.length) {
+    const { data } = await createSupabaseAdminClient()
+      .from('characters')
+      .select('id, portrait_ref')
+      .in('id', missing)
+    for (const row of data ?? []) if (row.portrait_ref) starters.set(row.id, row.portrait_ref)
+  }
+  return messages.map((message) => {
+    const id = message.senderCharacterId
+    if (message.kind !== 'chat' || typeof id !== 'string') return message
+    const senderPortraitUrl = resolvePublicCharacterImageUrl(custom.get(id), starters.get(id), true)
+    return senderPortraitUrl ? { ...message, senderPortraitUrl } : message
+  })
 }
 
 let townBySector: ReadonlyMap<string, string> | null = null
@@ -64,13 +93,14 @@ export async function listMessages(
   channelKey: string,
   afterId: number,
 ) {
-  return rpc<ChatJson[]>('chat_list_v1', {
+  const messages = await rpc<ChatJson[]>('chat_list_v1', {
     p_user_id: userId,
     p_character_id: characterId,
     p_channel_key: channelKey,
     p_after_id: afterId,
     p_limit: 60,
   })
+  return withSenderPortraits(messages).catch(() => messages)
 }
 
 export async function sendMessage(
@@ -80,13 +110,17 @@ export async function sendMessage(
   body: string,
   replyToId: number | null,
 ) {
-  return rpc<ChatJson>('chat_send_v1', {
+  const message = await rpc<ChatJson>('chat_send_v1', {
     p_user_id: userId,
     p_character_id: characterId,
     p_channel_key: channelKey,
     p_body: body,
     p_reply_to_id: replyToId,
   })
+  return withSenderPortraits([message]).then(
+    ([result]) => result ?? message,
+    () => message,
+  )
 }
 
 export async function markRead(

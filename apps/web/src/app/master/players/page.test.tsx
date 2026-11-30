@@ -6,6 +6,11 @@ vi.mock('@/server/master/master-panel-page-access', () => ({
 vi.mock('@/server/master/players-server', () => ({
   createServerMasterPlayersService: () => ({ read: mocks.read }),
 }))
+vi.mock('@/server/master/player-teleport', () => ({
+  activeTeleportGeometryVersion: 'test-geometry',
+  mainlandTeleportSectorCount: () => 96,
+}))
+vi.mock('@/server/world/world-layout', () => ({ isolaGeography: true }))
 vi.mock('@/components/master/master-panel-shell', () => ({ MasterPanelShell: () => null }))
 vi.mock('@/components/master/players-workspace', () => ({ PlayersWorkspace: () => null }))
 import MasterPlayersPage from './page'

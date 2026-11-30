@@ -5,7 +5,10 @@ import { parseVoidSectorId, VOID_REALM_COLUMNS, VOID_REALM_ROWS } from './void-r
 
 type DisplaySector = Pick<WorldSector, 'id' | 'coordinate' | 'charted'> &
   Partial<
-    Pick<WorldSector, 'atlasColumn' | 'atlasRow' | 'sceneColumn' | 'sceneRow' | 'warpedTheme'>
+    Pick<
+      WorldSector,
+      'atlasColumn' | 'atlasRow' | 'sceneColumn' | 'sceneRow' | 'warpedTheme' | 'sectorNumber'
+    >
   > &
   Partial<Pick<WorldAtlasCell, 'column' | 'row'>>
 
@@ -35,6 +38,7 @@ export function sectorDisplayNumber(sector: DisplaySector | undefined): number |
   if (sector.id.startsWith('uncharted-'))
     return gridNumber(sector.sceneColumn, sector.sceneRow, VOID_REALM_COLUMNS, VOID_REALM_ROWS)
   if (!sector.charted || sector.warpedTheme) return null
+  if (sector.sectorNumber !== undefined) return sector.sectorNumber
   if (sector.atlasColumn !== undefined || sector.atlasRow !== undefined)
     return mainlandSectorNumber(sector.atlasColumn ?? -1, sector.atlasRow ?? -1)
   if (sector.column !== undefined || sector.row !== undefined)

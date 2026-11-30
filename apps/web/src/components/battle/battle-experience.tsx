@@ -13,7 +13,6 @@ import { useSelectedBattleItem } from './use-selected-battle-item'
 import { BattleSummonPortrait } from './battle-summon-portrait'
 
 import { STARLESS_AP_COMMAND } from '@aurevane/game-core/content/starless-crown'
-import { contentArtworkKey } from '@aurevane/game-core/combat/content-media'
 import { BattleCockpitInfoProvider, BattlePreviewInfoMenu } from './battle-cockpit-info'
 
 import { BATTLE_MOBILE_LAYOUT_QUERY, useDesktopBattleLayout } from './battle-responsive-layout'
@@ -30,7 +29,6 @@ import {
 import {
   battleCapturedActionAttackBlocked,
   battleCapturedActionChoices,
-  battleCapturedActionCost,
   battleCapturedControlledAvailability,
   battleCapturedSpecialAction,
   battleSkillCastMode,
@@ -196,7 +194,6 @@ import {
   BATTLE_COMMAND_ARTWORK,
   BATTLE_MISSING_ARTWORK,
   battleSkillArtwork,
-  battleResonanceArtwork,
 } from './battle-skill-presentation'
 import { useBattleSkillSelections } from './battle-skill-selection'
 import styles from './pvp-battle-experience.module.css'
@@ -648,15 +645,7 @@ function BattleExperienceContent({
         })),
     [runtime.techniques, battle.snapshot.elementalDamagePolicyVersion],
   )
-  const attackTechniques = selectableTechniques.filter(
-    (technique) => technique.category === 'attack',
-  )
-  const defenseTechniques = selectableTechniques.filter(
-    (technique) => technique.category === 'defense',
-  )
   const healTechniques = selectableTechniques.filter((technique) => technique.category === 'heal')
-  const skillArtwork = (technique: (typeof selectableTechniques)[number]) =>
-    battleSkillArtwork(technique.id, technique.iconKey)
   const capabilities = useMemo(() => deriveBattleCapabilities(runtime), [runtime])
   const viewModel = useMemo(() => buildBattleViewModel(battle, runtime), [battle, runtime])
   const localCombatantId = viewModel.localCombatantId
@@ -756,35 +745,6 @@ function BattleExperienceContent({
     ],
   )
   const selectableSpecial = special?.skill
-  const specialOption = selectableSpecial
-    ? {
-        id: selectableSpecial.id,
-        label: selectableSpecial.name,
-        artworkSrc:
-          special.kind === 'resonance'
-            ? battleResonanceArtwork(
-                selectableSpecial.id,
-                contentArtworkKey(runtime.resonance?.definition?.media ?? {}),
-              )
-            : battleSkillArtwork(selectableSpecial.id, selectableSpecial.iconKey),
-        tags: selectableSpecial.tags,
-      }
-    : undefined
-  const skillCostLabel = (skill: { id: string; apCost: number; mpCost: number; hpCost?: number }) =>
-    battleCapturedActionCost(
-      battleCapturedActionChoices(manualActionTargets, skill.id, localCombatantId),
-      [
-        { resource: 'ap', amount: skill.apCost },
-        { resource: 'mp', amount: skill.mpCost },
-        { resource: 'hp', amount: skill.hpCost ?? 0 },
-      ],
-      {
-        ap: readEconomy(localCombatant),
-        mp: localCombatant?.mp ?? 0,
-        hp: localCombatant?.hp ?? 0,
-      },
-      selectedBehavior?.actionId === skill.id ? selectedBehavior.behaviorId : undefined,
-    ).costLabel
   const [itemsOpen, setItemsOpen] = useState(false)
   const equipmentActions = (battle.snapshot.equipmentActions ?? []).filter(
     (item) => item.ownerCombatantId === localCombatantId,
@@ -797,16 +757,15 @@ function BattleExperienceContent({
     localCombatantId,
     handItems,
   )
-  const itemOptions = equipmentActions
-    .filter((item) => item.role !== 'attack' && item.stockQuantity !== 0)
-    .map((item) => ({
-      id: item.actionId,
-      label: item.name,
-      cost: battleBasicCostLabel(item, ''),
-      artworkSrc: item.artworkSrc ?? BATTLE_MISSING_ARTWORK,
-      tags: item.item.tags,
-      classification: item.behaviors[0]?.classification,
-    }))
+  const actionDisplayName = useCallback(
+    (id: string) =>
+      findBattleBasicAction(battle.snapshot, localCombatantId, id)?.name ??
+      modifierNames.find((row) => row.id === id)?.name ??
+      (selectableSpecial?.id === id ? selectableSpecial.name : undefined) ??
+      HEAL_SELECTOR_OPTIONS.find((option) => option.id === id)?.label ??
+      (id === BASIC_ATTACK_ID ? 'Basic Attack' : pv1fSkillByActionId(id)?.name),
+    [battle.snapshot, localCombatantId, modifierNames, selectableSpecial],
+  )
   const itemUnavailableReason = handItems.length
     ? handItems.every((item) => item.unavailableReason !== null)
       ? handItems.map((item) => item.unavailableReason).join(' ')
@@ -859,99 +818,21 @@ function BattleExperienceContent({
     )
   const [selectedDefenseActionId, setSelectedDefenseActionId] = useState<string>(supportActionId)
   const [selectedTechniqueHealId, setSelectedTechniqueHealId] = useState<string | null>(null)
-  const attackOptions = [
-    {
-      id: BASIC_ATTACK_ID,
-      label: attackLabel,
-      cost: battleBasicCostLabel(
-        basicAttack,
-        `${ATTACK_COST} AP`,
-        basicBehaviorId(BASIC_ATTACK_ID),
-      ),
-      artworkSrc: BATTLE_COMMAND_ARTWORK.attack,
-      tags: ['Enemy', 'Single target', 'Damage'],
-    },
-    ...itemOptions.filter((item) => item.classification === 'attack'),
-    ...attackTechniques.map((technique) => ({
-      id: technique.id,
-      label: technique.name,
-      cost: skillCostLabel(technique),
-      artworkSrc: skillArtwork(technique),
-      tags: technique.tags,
-    })),
-    ...(specialOption && special?.category === 'attack'
-      ? [{ ...specialOption, cost: skillCostLabel(selectableSpecial!) }]
-      : []),
-  ]
-  const defenseOptions = [
-    {
-      id: supportActionId,
-      label: supportLabel,
-      cost: battleBasicCostLabel(
-        basicSupport,
-        `${supportCost} AP`,
-        basicBehaviorId(supportActionId),
-      ),
-      artworkSrc: battleSkillArtwork(supportActionId),
-      tags: ['Self', 'Support Action'],
-    },
-    ...(guidedSupportPractice
-      ? [
-          {
-            id: practiceSupportId,
-            label: practiceSupportLabel,
-            cost: battleBasicCostLabel(
-              basicPracticeSupport,
-              '30 AP',
-              basicBehaviorId(practiceSupportId),
-            ),
-            artworkSrc: battleSkillArtwork(practiceSupportId, basicPracticeSupport?.iconKey),
-            tags: ['Self', 'Support Action'],
-          },
-        ]
-      : []),
-    ...itemOptions.filter((item) => item.classification === 'utility'),
-    ...defenseTechniques.map((technique) => ({
-      id: technique.id,
-      label: technique.name,
-      cost: skillCostLabel(technique),
-      artworkSrc: skillArtwork(technique),
-      tags: technique.tags,
-    })),
-    ...(specialOption && special?.category === 'defense'
-      ? [{ ...specialOption, cost: skillCostLabel(selectableSpecial!) }]
-      : []),
-  ]
-  const recoveryOptions = [
+  const recoveryActionIds = [
     ...HEAL_SELECTOR_OPTIONS.filter(
       (option) => findBattleBasicAction(battle.snapshot, localCombatantId, option.id) !== null,
-    ).map((option) => ({
-      ...option,
-      label:
-        findBattleBasicAction(battle.snapshot, localCombatantId, option.id)?.name ?? option.label,
-      cost: battleBasicCostLabel(
-        findBattleBasicAction(battle.snapshot, localCombatantId, option.id),
-        option.cost,
-        basicBehaviorId(option.id),
-      ),
-    })),
-    ...itemOptions.filter((item) => item.classification === 'recovery'),
-    ...healTechniques.map((technique) => ({
-      id: technique.id,
-      label: technique.name,
-      cost: skillCostLabel(technique),
-      artworkSrc: skillArtwork(technique),
-      tags: technique.tags,
-    })),
-    ...(specialOption && special?.category === 'heal'
-      ? [{ ...specialOption, cost: skillCostLabel(selectableSpecial!) }]
-      : []),
+    ).map((option) => option.id),
+    ...equipmentActions
+      .filter(
+        (item) =>
+          item.role !== 'attack' &&
+          item.stockQuantity !== 0 &&
+          item.behaviors[0]?.classification === 'recovery',
+      )
+      .map((item) => item.actionId),
+    ...healTechniques.map((technique) => technique.id),
+    ...(selectableSpecial && special?.category === 'heal' ? [selectableSpecial.id] : []),
   ]
-  const selectedAttack =
-    attackOptions.find((option) => option.id === selectedAttackActionId) ??
-    (selectedAttackActionId === supportActionId ? defenseOptions[0]! : attackOptions[0]!)
-  const selectedDefense =
-    defenseOptions.find((option) => option.id === selectedDefenseActionId) ?? defenseOptions[0]!
   const preferredHealId = String(selectedTechniqueHealId ?? selectedHealActionId)
   const selectedOwnedRecoveryGroups =
     selectableTechniques.some((row) => row.id === preferredHealId) ||
@@ -964,11 +845,7 @@ function BattleExperienceContent({
         )
       : []
   const effectiveHealActionId = String(
-    battleRecoveryActionId(
-      preferredHealId,
-      recoveryOptions.map((option) => option.id),
-      selectedOwnedRecoveryGroups,
-    ),
+    battleRecoveryActionId(preferredHealId, recoveryActionIds, selectedOwnedRecoveryGroups),
   )
   const appearanceCues = useBattleAppearanceCues(battle.battleSessionId, battle.battleVersion)
   const battlefieldWalks = useBattlefieldWalks(battle)
@@ -1087,12 +964,6 @@ function BattleExperienceContent({
     planningDisabledRef.current = planningDisabled
   }, [planningDisabled])
   const activeName = battleParticipantName(viewModel, battleState.currentTurn?.combatantId)
-  const selectedHealName =
-    recoveryOptions.find((option) => option.id === effectiveHealActionId)?.label ??
-    selectableTechniques.find((row) => row.id === effectiveHealActionId)?.name ??
-    (selectableSpecial?.id === effectiveHealActionId
-      ? selectableSpecial.name
-      : 'Recovery unavailable')
   const selectedAttackTechnique =
     selectableTechniques.find((technique) => technique.id === selectedAttackActionId) ??
     (selectableSpecial?.id === selectedAttackActionId ? selectableSpecial : undefined)
@@ -1485,8 +1356,19 @@ function BattleExperienceContent({
             setNotice('That forecast is out of date. Choose a target to check it again.')
             return
           }
-          setPreview({ ...body.battlePreview, intent })
           const result = body.battlePreview.preview
+          if (
+            result.kind === 'action' &&
+            intent.kind === 'action' &&
+            result.actionId !== intent.actionId
+          ) {
+            setCostPreviewInvalidated(true)
+            setNotice(
+              'That forecast does not match the selected action. Choose a target to check it again.',
+            )
+            return
+          }
+          setPreview({ ...body.battlePreview, intent })
           readyPreview.current = result.legal
             ? { intent, version: battle.battleVersion, sequence }
             : null
@@ -1497,12 +1379,7 @@ function BattleExperienceContent({
               `Movement ready · ${result.actionEconomyCost} AP · ${result.actionEconomyAfter} AP remains.`,
             )
           } else if (result.kind === 'action') {
-            const actionName =
-              modifierNames.find((row) => row.id === result.actionId)?.name ??
-              (battle.snapshot.basicActions === undefined
-                ? pv1fSkillByActionId(result.actionId)?.name
-                : undefined) ??
-              'Action'
+            const actionName = actionDisplayName(result.actionId) ?? 'Action'
             setNotice(
               `${actionName} ${result.controlledReady ? 'ready to release' : 'forecast ready'}.`,
             )
@@ -1529,12 +1406,11 @@ function BattleExperienceContent({
     [
       actionAttackBlocked,
       actionCooldownTurns,
+      actionDisplayName,
       battle.battleSessionId,
       battle.battleVersion,
-      battle.snapshot.basicActions,
       clearPlanning,
       handleApiFailure,
-      modifierNames,
     ],
   )
 
@@ -3149,17 +3025,14 @@ function BattleExperienceContent({
             ? 'Your turn'
             : mode === 'finish'
               ? 'Choose final facing'
-              : mode === 'recover'
-                ? selectedHealName
-                : mode === 'attack'
-                  ? selectedAttack.label
-                  : mode === 'guard'
-                    ? selectedDefense.label
-                    : mode === 'move'
-                      ? flatMoveMode
-                        ? (basicMove?.name ?? 'Move')
-                        : `Move · up to ${maximumMoveDistance} tiles`
-                      : 'Inspect')
+              : mode === 'recover' || mode === 'attack' || mode === 'guard'
+                ? (actionDisplayName(meaningActionId) ??
+                  (mode === 'recover' ? 'Recovery unavailable' : 'Selected action'))
+                : mode === 'move'
+                  ? flatMoveMode
+                    ? (basicMove?.name ?? 'Move')
+                    : `Move · up to ${maximumMoveDistance} tiles`
+                  : 'Inspect')
   const characterInspection =
     (mode === 'move' && !flatMoveMode) || choosingActionMovement
       ? `Range: ${movementGuideRange} tiles · ${notice}`
@@ -3720,7 +3593,7 @@ function BattleExperienceContent({
               }
             >
               <BattlePreviewInfoMenu
-                actionKey={`${terrainView || mobileReading ? 'none' : inspectedAbility ? 'passive' : mode}:${inspectedAbility?.id ?? activeTechnique?.id ?? ''}:${infoSelectionVersion}`}
+                actionKey={`${terrainView || mobileReading ? 'none' : inspectedAbility ? 'passive' : mode}:${inspectedAbility?.id ?? (mode === 'attack' || mode === 'guard' || mode === 'recover' ? meaningActionId : '')}:${infoSelectionVersion}`}
               />
               <strong data-battle-instruction-title="true">
                 {terrainView

@@ -340,6 +340,8 @@ export class WorldController {
         sectors: incoming.sectors,
         scenery: incoming.scenery,
         unchartedTerrain: incoming.unchartedTerrain,
+        geography: incoming.geography,
+        isolaFerryLanes: incoming.isolaFerryLanes,
         publicGrandDiscoveries: incoming.publicGrandDiscoveries,
         atlas: incoming.atlas,
         atlasToken: incoming.atlasToken,

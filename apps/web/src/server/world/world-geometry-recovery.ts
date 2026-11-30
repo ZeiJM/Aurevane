@@ -1,6 +1,7 @@
 import 'server-only'
 import { ASTERWAKE_REGION_ID } from '@/world/asterwake'
 import { atlasSectors } from '@/world/atlas'
+import { isolaGeography, worldAtlasSector } from './world-layout'
 import { isWalkable } from '@/world/travel'
 import type { WorldPosition, WorldSector } from '@/world/types'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
@@ -18,9 +19,38 @@ type PublicComponent = {
  * cross-sector roads as the normal server pathfinder. */
 let componentCache: PublicComponent | null = null
 let atlasById: Map<string, WorldSector> | null = null
-function chartedSector(id: string) {
+export function previousChartedSector(id: string) {
   if (!atlasById) atlasById = new Map(atlasSectors().map((sector) => [sector.id, sector]))
   return atlasById.get(id)
+}
+
+function nearestPosition(sector: WorldSector, position: WorldPosition) {
+  let destination: WorldPosition | null = null
+  let bestDistance = Infinity
+  for (let y = 0; y < GRID_HEIGHT; y++) {
+    for (let x = 0; x < GRID_WIDTH; x++) {
+      const distance = (position.x - x) ** 2 + (position.y - y) ** 2
+      if (distance >= bestDistance || !isWalkable(sector, { x, y })) continue
+      destination = { sectorId: sector.id, x, y }
+      bestDistance = distance
+    }
+  }
+  return destination
+}
+
+function isolaRecovery(position: WorldPosition) {
+  const current = worldAtlasSector(position.sectorId)
+  if (current && isWalkable(current, position)) return null
+  if (current) {
+    const closest = nearestPosition(current, position)
+    if (closest) return closest
+  }
+  const previous = previousChartedSector(position.sectorId)
+  if (!previous) return null
+  // A former shore may be open sea. Return its residents to the same region's
+  // inhabited town, where they can continue on the new road and ferry network.
+  const town = worldAtlasSector(previous.regionId) ?? worldAtlasSector('umbral-march')
+  return town ? nearestPosition(town, { sectorId: town.id, x: 6, y: 4 }) : null
 }
 function publicComponent(): PublicComponent {
   if (componentCache) return componentCache
@@ -95,19 +125,11 @@ export function savedWorldGeometryRecovery(position: WorldPosition): WorldPositi
   // Avoid building a 200k-cell reachability map on ordinary world reads.
   if (position.sectorId.startsWith('void:') || position.sectorId.startsWith('uncharted-'))
     return null
-  const sector = chartedSector(position.sectorId)
+  if (isolaGeography) return isolaRecovery(position)
+  const sector = previousChartedSector(position.sectorId)
   if (!sector) return null
   if (isWalkable(sector, position)) return null
-  if (sector.regionId === ASTERWAKE_REGION_ID) {
-    const land = sector.rows.flatMap((row, y) =>
-      [...row].flatMap((_, x) =>
-        isWalkable(sector, { x, y }) ? [{ sectorId: sector.id, x, y }] : [],
-      ),
-    )
-    const distance = (target: WorldPosition) =>
-      (position.x - target.x) ** 2 + (position.y - target.y) ** 2
-    return land.sort((a, b) => distance(a) - distance(b))[0] ?? null
-  }
+  if (sector.regionId === ASTERWAKE_REGION_ID) return nearestPosition(sector, position)
   const globalX = sector.atlasColumn! * GRID_WIDTH + position.x
   const globalY = sector.atlasRow! * GRID_HEIGHT + position.y
   const { sectors, connected } = publicComponent()

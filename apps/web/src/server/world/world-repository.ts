@@ -17,6 +17,7 @@ import {
 } from '@/world/travel'
 import { savedWorldGeometryRecovery } from './world-geometry-recovery'
 import { STEP_MS } from '@/world/catalog'
+import { isIsolaFerryDirection } from '@/world/ferry'
 import { worldMovementReceiptBoundary, type WorldMovementReceipt } from '@/world/movement-receipt'
 import type {
   WorldCommand,
@@ -37,6 +38,7 @@ import { projectPersonalQuests, projectRepeatableTravel } from './world-personal
 import { localWorldInteractions } from './world-objectives'
 import { WORLD_OBJECTIVES, approvedVoidSteps, isKnownCell, resolveSector } from './world-content'
 import { projectWorldFerry } from './world-ferry'
+import { isolaGeography } from './world-layout'
 import {
   avengerTicketReference,
   isWorldRestorationAction,
@@ -478,15 +480,25 @@ export async function commitWorldCommand(
     command.intent.kind === 'board-ferry' ||
     command.intent.kind === 'leave-ferry'
   ) {
-    const { error } = await createSupabaseAdminClient().rpc('commit_world_ferry_v3', {
-      p_user_id: userId,
-      p_character_id: characterId,
-      p_expected_version: command.expectedVersion,
-      p_command_id: command.commandId,
-      p_kind: command.intent.kind,
-      p_departure_at: command.intent.kind === 'leave-ferry' ? null : command.intent.departureAt,
-      p_request_fingerprint: fingerprint,
-    })
+    const serviceId = command.intent.kind === 'leave-ferry' ? null : command.intent.serviceId
+    const regional =
+      serviceId != null ||
+      (command.intent.kind === 'leave-ferry' && isIsolaFerryDirection(state.ferry?.direction))
+    if (regional && !isolaGeography)
+      throw new AurevaneError('INVALID_REQUEST', 'That ferry service is unavailable.')
+    const { error } = await createSupabaseAdminClient().rpc(
+      regional ? 'commit_world_isola_ferry_v1' : 'commit_world_ferry_v3',
+      {
+        p_user_id: userId,
+        p_character_id: characterId,
+        p_expected_version: command.expectedVersion,
+        p_command_id: command.commandId,
+        p_kind: command.intent.kind,
+        p_departure_at: command.intent.kind === 'leave-ferry' ? null : command.intent.departureAt,
+        p_request_fingerprint: fingerprint,
+        ...(regional ? { p_service_id: serviceId ?? null } : {}),
+      },
+    )
     if (error) worldRpcError(error)
     return (await readWorld(userId, characterId)).view
   }

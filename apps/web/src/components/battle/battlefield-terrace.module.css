@@ -73,7 +73,23 @@
 }
 
 :global(#battlefield [data-battle-terrace] [data-terrace-relief]) {
-  translate: 0 calc(-1 * var(--terrace-lift, 0px));
+  inset-block-end: var(--terrace-material-depth);
+}
+
+:global(#battlefield [data-battle-terrace] > button[data-battle-tile]) {
+  --terrace-material-depth: 0%;
+}
+
+:global(#battlefield [data-battle-terrace] > button[data-terrace-height]) {
+  --terrace-material-depth: 34%;
+}
+
+:global(#battlefield [data-battle-terrace] > button[data-terrace-height='1']) {
+  --terrace-material-depth: 14%;
+}
+
+:global(#battlefield [data-battle-terrace] > button[data-terrace-height='2']) {
+  --terrace-material-depth: 24%;
 }
 
 :global(#battlefield [data-terrace-cliff]) {
@@ -84,7 +100,7 @@
   display: block;
   position: absolute;
   inset: auto 0 0;
-  height: var(--terrace-lift, 0px);
+  height: var(--terrace-material-depth);
   background:
     linear-gradient(#29374a30, #171f2a65 72%, #101922d4),
     url('/media/art/battle/terrace-cliff-slate-v01.webp') center / 100% 100%;
@@ -121,7 +137,7 @@
 }
 
 :global(#battlefield [data-battle-terrace] [data-terrace-weather]) {
-  translate: 0 calc(-1 * var(--terrace-lift, 0px));
+  inset-block-end: var(--terrace-material-depth);
 }
 
 :global(#battlefield [data-terrace-weather='steam']) {
@@ -204,10 +220,6 @@
   outline-offset: -3px;
 }
 
-:global(#battlefield [data-battle-terrace] > button[data-terrace-height])::after {
-  translate: 0 calc(-1 * var(--terrace-lift, 0px));
-}
-
 :global(
   #battlefield
     [data-battle-terrace]
@@ -223,7 +235,6 @@
     [data-battle-terrace]
     :is([data-terrain-elevation-marker], [data-terrain-overlay-marker])
 ) {
-  translate: 0 calc(-1 * var(--terrace-lift, 0px));
   transform: var(--terrace-badge-billboard, none);
 }
 

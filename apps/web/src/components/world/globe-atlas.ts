@@ -77,17 +77,52 @@ export interface GlobePainting {
   width: number
   height: number
 }
+const atlasPaintings = new WeakMap<HTMLImageElement, GlobePainting>()
+const globeImages = new Map<string, Promise<HTMLImageElement>>()
+
+/** Share decoded public artwork across the WebGL and software renderers. */
+export function loadGlobeImage(src: string) {
+  const cached = globeImages.get(src)
+  if (cached) return cached
+  const request = new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image()
+    const clearListeners = () => {
+      image.onload = null
+      image.onerror = null
+    }
+    image.onload = () => {
+      clearListeners()
+      resolve(image)
+    }
+    image.onerror = () => {
+      clearListeners()
+      reject(new Error('World map artwork could not be loaded.'))
+    }
+    image.src = src
+  })
+  globeImages.set(src, request)
+  if (globeImages.size > 2) globeImages.delete(globeImages.keys().next().value!)
+  void request.catch(() => {
+    if (globeImages.get(src) === request) globeImages.delete(src)
+  })
+  return request
+}
+
 export function readGlobePainting(image: HTMLImageElement): GlobePainting {
+  const cached = atlasPaintings.get(image)
+  if (cached) return cached
   const canvas = document.createElement('canvas')
   canvas.width = 2048
   canvas.height = Math.round((2048 * image.naturalHeight) / image.naturalWidth)
   const ctx = canvas.getContext('2d')!
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return {
+  const painting = {
     pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
     width: canvas.width,
     height: canvas.height,
   }
+  atlasPaintings.set(image, painting)
+  return painting
 }
 /** Terrain relief is illustrative biome detail inside the exact server land mask.
  * No hidden terrain, private identities or speculative coastlines are imported. */

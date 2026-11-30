@@ -20,10 +20,12 @@ import type {
 import type { MasterPanelStaffAccessService } from './staff-access'
 import { resolveMasterBattleRecovery } from './player-battle-recovery'
 import {
+  activeTeleportGeometryVersion,
   parseMasterTeleportDestination,
   parseMasterTeleportReason,
   teleportStorageNumber,
 } from './player-teleport'
+import { ISOLA_TELEPORT_GEOMETRY_VERSION } from '@/master/players'
 
 export type PlayersRpc = (name: string, parameters: Record<string, unknown>) => Promise<unknown>
 export function playerRecord(value: unknown): value is Record<string, unknown> {
@@ -295,7 +297,11 @@ export function createMasterPlayersService(
       await access.requireCapability(userId, 'players.manage')
       if (!prepareTeleport) unavailable()
       await prepareTeleport(userId, destination)
-      const receipt = await call(userId, 'teleport_master_player_v7', {
+      const teleportRpc =
+        activeTeleportGeometryVersion === ISOLA_TELEPORT_GEOMETRY_VERSION
+          ? 'teleport_master_player_v8'
+          : 'teleport_master_player_v7'
+      const receipt = await call(userId, teleportRpc, {
         p_character_id: input.characterId,
         p_expected_version: input.expectedVersion,
         p_request_key: input.requestKey,

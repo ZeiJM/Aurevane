@@ -8,12 +8,13 @@ import {
   FERRY_ASTERWAKE_DOCK,
   PUBLIC_FERRY_TERMINALS,
   FERRY_TERMINAL_NAMES,
+  projectIsolaVessel,
 } from '@/world/ferry'
 import { globeSectorCenter, globeSectorCoordinate, projectGlobePoint } from '@/world/globe-math'
 import { ASTERWAKE_GOLDEN_TREE, ASTERWAKE_NAME } from '@/world/asterwake'
 import type { WorldPosition, WorldView } from '@/world/types'
 import { SphericalView } from './spherical-view'
-import { projectGlobeTowns } from './globe-atlas'
+import { loadGlobeImage, projectGlobeTowns } from './globe-atlas'
 import { UNCHARTED_VEIL_FOCUS } from './globe-veil'
 import {
   globeFerryPosition,
@@ -53,6 +54,13 @@ const cellLocation = ({ column, row }: { column: number; row: number }, x: numbe
 })
 
 export const GLOBE_FOCUS_EVENT = 'aurevane-world-globe-focus'
+const worldGlobeArtwork = worldMapArtSource('globe-materials-v02.webp')
+const archipelagoArtwork = '/media/art/world/archipelago/isola-globe-v01.webp'
+export const warmWorldGlobeArtwork = (geography?: WorldView['geography']) => {
+  void loadGlobeImage(
+    geography === 'isola-archipelago-v1' ? archipelagoArtwork : worldGlobeArtwork,
+  ).catch(() => {})
+}
 export function WorldGlobe({
   view,
   selected,
@@ -72,6 +80,7 @@ export function WorldGlobe({
   showLocationLabels?: boolean
   onZoom: (zoom: number) => void
 }) {
+  const archipelago = view.geography === 'isola-archipelago-v1'
   const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
   const currentChart = view.atlas?.find(
     ({ id, charted }) => charted && id === view.position.sectorId,
@@ -133,7 +142,14 @@ export function WorldGlobe({
   const veil = projectGlobePoint(UNCHARTED_VEIL_FOCUS, camera)
   const veilX = veil.x * zoom
   const veilY = veil.y * zoom
-  const ports = PUBLIC_FERRY_TERMINALS.flatMap(({ dock, name }) => {
+  const regionalPorts = archipelago
+    ? (view.atlas ?? []).flatMap((sector) =>
+        sector.charted && sector.terminal
+          ? [{ dock: { sectorId: sector.id, ...sector.terminal }, name: sector.name }]
+          : [],
+      )
+    : []
+  const ports = [...PUBLIC_FERRY_TERMINALS, ...regionalPorts].flatMap(({ dock, name }) => {
     const sector = view.atlas?.find((cell) => cell.charted && cell.id === dock.sectorId)
     return sector ? [{ dock, name, location: cellLocation(sector, dock.x, dock.y) }] : []
   })
@@ -160,13 +176,28 @@ export function WorldGlobe({
         globeFerryPosition(clock, northernDeparture, northernArrival),
       name: 'Asterwake ferry underway',
     },
+    ...(view.isolaFerryLanes ?? []).flatMap((lane) => {
+      const vessel = projectIsolaVessel(lane, clock)
+      return vessel
+        ? [
+            {
+              point: {
+                longitude: (vessel.x * 360) / (ATLAS_COLUMNS * GRID_WIDTH) - 180,
+                latitude: 90 - (vessel.y * 180) / (ATLAS_ROWS * GRID_HEIGHT),
+              },
+              name: `${lane.skipper} · Ferry underway`,
+            },
+          ]
+        : []
+    }),
   ]
   const asterwake = view.atlas?.find(
     (sector) => sector.charted && sector.id === ASTERWAKE_GOLDEN_TREE.sectorId,
   )
   const asterwakeLabel = asterwake && markerStyle(cellLocation(asterwake, 6, 4))
   const target = view.atlas?.find((cell) => cell.charted && cell.id === selected)
-  const targetCell = target && (selectedArrival ?? worldTravelDestination(target.id))
+  const targetCell =
+    target && (selectedArrival ?? target.terminal ?? worldTravelDestination(target.id))
   const targetPin =
     target &&
     targetCell &&
@@ -175,7 +206,8 @@ export function WorldGlobe({
     <div className={styles.globeScene} role="region" aria-label="World Atlas">
       <div className={styles.globeFrame}>
         <SphericalView
-          src={worldMapArtSource('globe-materials-v02.webp')}
+          src={archipelago ? archipelagoArtwork : worldGlobeArtwork}
+          bakedAtlas={archipelago}
           camera={camera}
           zoom={zoom}
           maxZoom={GLOBE_MAX_ZOOM}
@@ -200,6 +232,7 @@ export function WorldGlobe({
               className={styles.globeTown}
               data-globe-town
               data-globe-marker
+              data-atlas-label-edge={left < 18 ? 'start' : left > 82 ? 'end' : undefined}
               aria-label={`Select ${sector.name} town`}
               aria-pressed={selected === sector.id}
               onClick={() => selectSector(sector.id)}

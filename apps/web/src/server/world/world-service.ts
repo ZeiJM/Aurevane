@@ -2,6 +2,7 @@ import 'server-only'
 
 import { WORLD_MIN_ZOOM } from '@/components/world/world-zoom'
 import { directionalWalk } from '@/world/directional-walk'
+import { atlasNavigationMask } from '@/world/atlas-walking'
 import { MAP_X, MAP_Y } from '@/components/world/map-projection'
 import { encodeTerrainRows, worldSurfaceRows } from '@/world/terrain'
 import { AurevaneError } from '@aurevane/game-core/errors'
@@ -23,6 +24,7 @@ import type {
   TravelStep,
   WorldIntent,
   WorldCell,
+  WorldAtlasCell,
   WorldImpactSite,
   WorldObjective,
   WorldPlayer,
@@ -44,8 +46,11 @@ import {
   visibleSectors,
 } from './world-content'
 import { worldArchiveEntries } from './world-archive'
-import { projectWorldFerry, worldFerryDock } from './world-ferry'
-import { atlasAddress, atlasSectors } from '@/world/atlas'
+import { projectWorldFerry, publicIsolaFerryLanes, worldFerryDock } from './world-ferry'
+import { atlasAddress } from '@/world/atlas'
+import { archipelagoDiscoveries } from '@/world/archipelago-discoveries'
+import { isolaGeography, worldAtlasSectors } from './world-layout'
+import { previousChartedSector } from './world-geometry-recovery'
 import { GRAND_DISCOVERY_SITES, type GrandDiscoveryId } from '@/world/discovery-sites'
 import { grandDiscoveryPlacements } from '@/components/world/map-grand-discoveries'
 import { wrappedColumnDistance, wrappedMapX } from '@/world/topology'
@@ -85,7 +90,16 @@ const isKnown = isKnownCell
 // 200ms walking confirmation just to build the small globe water overlay.
 const atlasSurfaceCache = new WeakMap<
   object,
-  { townId?: string; settlementOutskirtsOf?: string; waterTiles?: string }
+  Pick<
+    WorldAtlasCell,
+    | 'townId'
+    | 'settlementOutskirtsOf'
+    | 'waterTiles'
+    | 'oceanTiles'
+    | 'sectorNumber'
+    | 'navigationMask'
+    | 'terminal'
+  >
 >()
 const chartedSectorCells = new WeakMap<WorldSector, WorldCell[]>()
 const chartedScenery = new WeakMap<WorldSector, WorldScenerySector>()
@@ -94,13 +108,14 @@ function publicGrandDiscoveryProof(): readonly GrandDiscoveryId[] {
   if (provedPublicGrandDiscoveries) return provedPublicGrandDiscoveries
   // Immutable canonical public sites can exceed a loaded camera. Prove their
   // whole ground/approach once; never substitute client or private geography.
-  const neighborhoods = atlasSectors()
+  const sites = isolaGeography ? archipelagoDiscoveries : GRAND_DISCOVERY_SITES
+  const neighborhoods = worldAtlasSectors()
     .filter((sector) => {
       const address = atlasAddress(sector)
       return (
         sector.charted &&
         address &&
-        GRAND_DISCOVERY_SITES.some(
+        sites.some(
           (site) =>
             address.column * GRID_WIDTH < site.left + site.width &&
             address.column * GRID_WIDTH + GRID_WIDTH > site.left &&
@@ -127,7 +142,11 @@ function publicGrandDiscoveryProof(): readonly GrandDiscoveryId[] {
       }
     })
   provedPublicGrandDiscoveries = Object.freeze(
-    grandDiscoveryPlacements(neighborhoods).map((site) => site.id),
+    grandDiscoveryPlacements(
+      neighborhoods,
+      [],
+      isolaGeography ? 'isola-archipelago-v1' : undefined,
+    ).map((site) => site.id),
   )
   return provedPublicGrandDiscoveries
 }
@@ -144,6 +163,14 @@ function publicAtlasSurface(sector: ReturnType<typeof visibleSectors>[number]) {
       ...(rows.some((row) => /[~lw]/.test(row))
         ? { waterTiles: rows.join('').replace(/[^~lw]/g, '.') }
         : {}),
+      ...(sector.oceanTiles ? { oceanTiles: sector.oceanTiles } : {}),
+      ...(sector.sectorNumber !== undefined
+        ? {
+            sectorNumber: sector.sectorNumber,
+            navigationMask: atlasNavigationMask(sector),
+          }
+        : {}),
+      ...(sector.ferryDock ? { terminal: { x: sector.ferryDock.x, y: sector.ferryDock.y } } : {}),
     }
     atlasSurfaceCache.set(sector, surface)
   }
@@ -445,7 +472,7 @@ export function projectWorldSector(
   approvedRoute = approvedVoidSteps(state),
 ): WorldSectorView {
   sector = applyWarpedContinentPhase(state, sector)
-  const { rows: _rows, roads, ...publicSector } = sector
+  const { rows: _rows, roads, ferryDock: regionalDock, ...publicSector } = sector
   void _rows
   const rows = worldSurfaceRows(sector)
   // Charted cells are public for every character. Only private cells need
@@ -520,14 +547,21 @@ export function projectWorldSector(
       return cell && !cell.safe && cell.walkable && (cell.terrain === '.' || cell.terrain === 't')
     })
   const legacyTrail = /^trail:.*:(\d+)$/.exec(sector.id)
-  const ferryDock = worldFerryDock(sector.id)
+  const legacyDock = worldFerryDock(sector.id)
+  const ferryDock = regionalDock ?? legacyDock
   return {
     ...publicSector,
     ...(projectedImpact ? { impactSite } : {}),
     ...(revealedScenery ? { warpedScenery } : {}),
     ...(legacyTrail ? { atlasColumn: Number(legacyTrail[1]), atlasRow: 0 } : {}),
-    ...(ferryDock && isKnown(state, ferryDock)
-      ? { ferryDock: { x: ferryDock.x, y: ferryDock.y, shoreSide: ferryDock.shoreSide } }
+    ...(ferryDock && isKnown(state, { ...ferryDock, sectorId: sector.id })
+      ? {
+          ferryDock: regionalDock ?? {
+            x: ferryDock.x,
+            y: ferryDock.y,
+            shoreSide: ferryDock.shoreSide,
+          },
+        }
       : {}),
     cells,
     landmarks: sector.landmarks.filter((p) => isKnown(state, { ...p, sectorId: sector.id })),
@@ -546,7 +580,13 @@ export function projectWorld(
   viewport?: WorldSceneViewport,
 ): WorldView {
   const visible = visibleSectors(state, { sceneOnly: true })
-  const currentSector = resolveSector(state.position.sectorId)!
+  const currentSector = (resolveSector(state.position.sectorId) ??
+    (isolaGeography ? previousChartedSector(state.position.sectorId) : undefined))!
+  // Busy characters finish the activity at their saved location. Only the
+  // account-locked recovery may reposition them when the activity ends.
+  if (isolaGeography && !visible.some(({ id }) => id === currentSector.id)) {
+    visible.push({ ...currentSector, roads: [], atlasColumn: undefined, atlasRow: undefined })
+  }
   const onWarpedContinent = isWarpedContinentSector(currentSector.id)
   const currentVoidAddress = parseVoidSectorId(currentSector.id)
   const currentAddress = atlasAddress(currentSector)
@@ -727,6 +767,9 @@ export function projectWorld(
     : state.route.filter((step) => isKnown(state, step.position))
   return {
     characterId: '',
+    ...(isolaGeography
+      ? { geography: 'isola-archipelago-v1' as const, isolaFerryLanes: publicIsolaFerryLanes() }
+      : {}),
     ...(ferry ? { ferry } : {}),
     version: state.version,
     serverNow: now,

@@ -96,11 +96,27 @@ export function ChatPanel({
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
   const [sending, setSending] = useState(false)
   const feedRef = useRef<HTMLDivElement>(null)
+  const switcherRef = useRef<HTMLButtonElement>(null)
+  const channelMenuRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const lastId = useRef(0)
   const pollRound = useRef(0)
   const lastTypingAt = useRef(0)
   const stickToBottom = useRef(true)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: PointerEvent) => {
+      const path = event.composedPath()
+      if (
+        (switcherRef.current && path.includes(switcherRef.current)) ||
+        (channelMenuRef.current && path.includes(channelMenuRef.current))
+      )
+        return
+      setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menuOpen])
 
   // The personal Game feed is owner-only; do not reuse the public World channel.
   const wireChannel = channel
@@ -319,6 +335,7 @@ export function ChatPanel({
           <button
             type="button"
             className={styles.switcher}
+            ref={switcherRef}
             aria-haspopup="listbox"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
@@ -370,7 +387,7 @@ export function ChatPanel({
       </div>
 
       {menuOpen && !lockedChannel ? (
-        <div className={styles.menu} role="listbox" aria-label="Channels">
+        <div className={styles.menu} role="listbox" aria-label="Channels" ref={channelMenuRef}>
           <div className={styles.menuLabel}>Channels</div>
           <button
             type="button"

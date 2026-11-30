@@ -4,7 +4,12 @@ import { unprojectGlobePoint, type GlobeLocation } from '@/world/globe-math'
 import { createSphericalRenderer } from './spherical-renderer'
 import styles from './world.module.css'
 import type { WorldAtlasCell } from '@/world/types'
-import { globeAtlasDetailPixels, readGlobePainting, type GlobePainting } from './globe-atlas'
+import {
+  globeAtlasDetailPixels,
+  loadGlobeImage,
+  readGlobePainting,
+  type GlobePainting,
+} from './globe-atlas'
 import { globeFallbackPixels } from './globe-fallback'
 import { clampWorldZoom, WORLD_MAX_ZOOM } from './world-zoom'
 
@@ -23,6 +28,8 @@ interface Props {
   onActivate?: (location: GlobeLocation) => void
   children?: ReactNode
   atlas?: readonly WorldAtlasCell[]
+  /** Prepainted public geography with contextual labels supplied separately. */
+  bakedAtlas?: boolean
 }
 export function SphericalView({
   src,
@@ -39,6 +46,7 @@ export function SphericalView({
   onActivate,
   children,
   atlas,
+  bakedAtlas = false,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof createSphericalRenderer>>(null)
@@ -76,17 +84,27 @@ export function SphericalView({
   const [painting, setPainting] = useState<GlobePainting | undefined>(undefined)
   useEffect(() => {
     if (!failed || !hasAtlas) return
-    const image = new Image()
-    image.onload = () => setPainting(readGlobePainting(image))
-    image.src = src
+    let cancelled = false
+    void loadGlobeImage(src)
+      .then((image) => {
+        if (!cancelled) setPainting(readGlobePainting(image))
+      })
+      .catch(() => {})
     return () => {
-      image.onload = null
+      cancelled = true
     }
   }, [failed, src, hasAtlas])
-  const detail = useMemo(
-    () => (failed && atlas ? globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting) : null),
-    [failed, atlas, gridColumns, gridRows, painting],
-  )
+  const detail = useMemo(() => {
+    if (!failed || !atlas) return null
+    if (!bakedAtlas) return globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting)
+    if (!painting) return null
+    const { pixels, width, height } = painting
+    return {
+      pixels: new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
+      width,
+      height,
+    }
+  }, [failed, atlas, bakedAtlas, gridColumns, gridRows, painting])
   useEffect(() => {
     const canvas = fallbackCanvas.current,
       ctx = canvas?.getContext('2d')
@@ -118,7 +136,7 @@ export function SphericalView({
       clearTimeout(refine)
       // A cheap moving preview prevents a large software sphere from blocking
       // every drag frame. Refine the final camera after input has settled.
-      render(320)
+      render(240)
       refine = setTimeout(() => render(settled), 120)
     }
     draw()
@@ -145,10 +163,10 @@ export function SphericalView({
   }, [src, gridColumns, gridRows])
   useEffect(() => {
     renderer.current?.draw({ ...camera, zoom, panorama, grid })
-  }, [camera, zoom, panorama, grid])
+  }, [camera, zoom, panorama, grid, src])
   useEffect(() => {
-    if (atlas) renderer.current?.updateAtlas(atlas)
-  }, [atlas])
+    if (atlas && !bakedAtlas) renderer.current?.updateAtlas(atlas)
+  }, [atlas, bakedAtlas, src])
   useEffect(() => {
     if (failed) renderer.current?.dispose()
   }, [failed])

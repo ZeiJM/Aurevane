@@ -48,6 +48,7 @@ await fs.writeFile(
       'sitewide-layout-v2',
       'approved-adventure',
       'approved-mist',
+      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)
@@ -136,8 +137,8 @@ try {
     assert.equal(await choices.count(), 1)
     assert.equal(
       await choices.evaluate((element) => getComputedStyle(element).backgroundColor),
-      'rgb(40, 86, 83)',
-      'Selected Sparring choice uses a distinct teal highlight',
+      'rgb(81, 76, 124)',
+      'Selected Sparring choice uses the shared iris highlight',
     )
     const geometry = await allies.evaluate((element) => {
       const arena = document.querySelector('[aria-label="AI sparring arena"]')

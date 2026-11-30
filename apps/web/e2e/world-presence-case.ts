@@ -857,6 +857,21 @@ export async function verifyWorldInstantActions(
     await page.reload()
     const row = page.locator(`[data-world-player="${target.characterId}"]`),
       primary = row.locator('[data-world-primary-action]')
+    // The direct database fixture and the registered live scene settle independently.
+    // Wait for both approved positions before judging the derived action label.
+    await expect
+      .poll(async () => {
+        const scene = await helpers.world(page)
+        return {
+          owner: scene.position,
+          target: scene.players.find(({ characterId }) => characterId === target.characterId)
+            ?.position,
+        }
+      })
+      .toEqual({
+        owner: { sectorId: 'verdant-expanse', x: 5, y: 4 },
+        target: { sectorId: 'verdant-expanse', x: 2, y: 4 },
+      })
     await expect(primary).toHaveText('Approach')
     await expect(page.locator('[data-world-zone]')).toHaveText('Safe Zone')
     const before = (await primary.boundingBox())!
@@ -866,9 +881,11 @@ export async function verifyWorldInstantActions(
       if (
         new URL(response.url()).pathname === '/api/world' &&
         response.request().method() === 'POST' &&
+        response.status() !== 409 &&
         response.request().postDataJSON()?.intent?.kind === 'walk'
       ) {
         const check = response.json().then((body) => {
+          expect(response.ok()).toBe(true)
           expect(body.kind).toBe('movement')
           expect(body).not.toHaveProperty('sectors')
           compact++
@@ -918,6 +935,27 @@ export async function verifyWorldInstantActions(
       ).toBeLessThan(after.x)
       await expect.poll(() => compact).toBeGreaterThan(0)
       await helpers.capture(page, info, 'instant-approach-protected-attack')
+      // A single eastward step exits the interaction radius without relying on
+      // a screen coordinate measured while the map camera is settling.
+      const retreat = { sectorId: 'verdant-expanse', x: 4, y: 4 }
+      const [approval] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            new URL(response.url()).pathname === '/api/world' &&
+            response.request().method() === 'POST' &&
+            response.status() !== 409 &&
+            matchesWorldWalk(response.request().postDataJSON(), retreat),
+          { timeout: 5000 },
+        ),
+        page.locator('canvas[data-world-stage]').press('ArrowRight'),
+      ])
+      expect(approval.ok(), 'The out-of-range step must receive server approval').toBe(true)
+      const receipt = await approval.json()
+      expect(receipt.kind).toBe('movement')
+      expect(receipt.route.at(-1)?.position ?? receipt.position).toEqual(retreat)
+      await expect(primary).toHaveText('Approach')
+      await expect(primary).toBeEnabled()
+      await expect.poll(async () => (await helpers.world(page)).position).toEqual(retreat)
     } finally {
       // Removing a handler releases its in-flight routes. Fulfill held reads first,
       // while subsequent GETs pass through, and retain failures instead of hiding them.

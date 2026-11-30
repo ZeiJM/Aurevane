@@ -400,7 +400,7 @@
 }
 
 :is(.page, .pvpDialog) :is(button, select, input):focus-visible {
-  outline: 2px solid #3c9a93;
+  outline: 2px solid var(--av-iris);
   outline-offset: -3px;
 }
 
@@ -454,16 +454,24 @@
 }
 
 .modePicker > button[data-selected] {
-  border-color: #dbb96d;
-  color: #fff2d6;
-  background: #285653;
-  box-shadow: inset 0 0 0 2px #dbb96d;
+  border-color: var(--av-iris-edge);
+  color: var(--av-iris-on);
+  background: var(--av-iris);
+  box-shadow: inset 0 0 0 1px var(--av-iris-edge);
 }
 .modePicker > button[data-selected] .modeCopy strong {
-  color: #fff2d6;
+  color: var(--av-iris-on);
 }
 .modePicker > button[data-selected] .modeCopy small {
-  color: #e0ede6;
+  color: var(--av-iris-quiet);
+}
+.modePicker > button[data-selected] :is(.modeArrow, .modeRecommendation) {
+  color: var(--av-iris-on);
+}
+.modePicker > button[data-selected] .modeIcon {
+  color: var(--av-iris-on);
+  border-color: var(--av-iris-edge);
+  background: #f1ebff1c;
 }
 
 .modeIcon {
@@ -536,12 +544,12 @@
   gap: 0.45rem;
   align-items: baseline;
   padding: 0.46rem 0.58rem;
-  border: 1px solid rgba(55, 116, 113, 0.22);
-  background: rgba(221, 237, 234, 0.54);
+  border: 1px solid var(--av-mist-line);
+  background: var(--av-mist-raised);
 }
 
 .selectionNote strong {
-  color: #34565d;
+  color: var(--av-iris);
   font: 600 0.7rem/1.2 var(--av-font-display);
 }
 
@@ -648,9 +656,9 @@
 }
 
 .entryModes button[aria-pressed='true'] {
-  border-color: #b68f4a;
-  color: #f0dfb6;
-  background: linear-gradient(180deg, #17343b, #102831);
+  border-color: var(--av-iris-edge);
+  color: var(--av-iris-on);
+  background: var(--av-iris);
 }
 
 .pvpGrid {
@@ -761,9 +769,9 @@
 }
 
 :is(.page, .pvpDialog) [data-pvp-setting-options] button[data-selected] {
-  border-color: #6e9c8c;
-  color: #edf8f4;
-  background: #2f655c;
+  border-color: var(--av-iris-edge);
+  color: var(--av-iris-on);
+  background: var(--av-iris);
 }
 
 .note {
@@ -2403,9 +2411,15 @@
   color: var(--av-iris);
 }
 .page .categoryGrid button[data-active] {
-  border-color: #9e93be;
+  border-color: var(--av-iris-edge);
   background: var(--av-iris);
-  color: #f8f5ff;
+  color: var(--av-iris-on);
+}
+.page .categoryGrid button > span {
+  color: var(--av-copper);
+}
+.page .categoryGrid button[data-active] > span {
+  color: var(--av-iris-on);
 }
 .page .workspace[data-hall-workspace] {
   border: 1px solid var(--av-mist-line);
@@ -2416,6 +2430,98 @@
 }
 .page .modePicker > button {
   border-radius: 0.62rem;
+}
+.page .modePicker > button:not([data-selected]) {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.page .modeIcon {
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+.page .modePicker > button[data-selected] .modeIcon {
+  background: var(--av-iris-hover);
+  color: var(--av-iris-on);
+}
+:is(.page, .pvpDialog) :is(.primaryAction, .pvpChoice[data-choice='create']) {
+  border-color: var(--av-iris-edge);
+  border-radius: 0.62rem;
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+  box-shadow: none;
+}
+:is(.page, .pvpDialog) :is(.primaryAction, .pvpChoice[data-choice='create']):hover:not(:disabled) {
+  background: var(--av-iris-hover);
+}
+.page .pvpChoice[data-choice='create'] > span {
+  color: var(--av-iris-on);
+}
+.page :is(.pvpChoice:not([data-choice='create']), .note, .readOnlyNote) {
+  border-color: var(--av-mist-line);
+  border-radius: 0.62rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.page :is(.note, .readOnlyNote) > span {
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+}
+:is(.page, .pvpDialog) :is(input, select, .secondaryAction, .joinCard) {
+  border-color: var(--av-mist-line);
+  border-radius: 0.55rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
+}
+.pvpDialog [data-pvp-setting-options] button:not([data-selected]) {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
+}
+.page .workspaceHeading {
+  padding-inline: 0.55rem;
+  border-radius: 0.62rem;
+  background:
+    var(--av-scenic-wash),
+    var(--av-expedition-arena) right 26% / cover;
+}
+.page .workspaceHeading :is(h2, p) {
+  color: var(--av-mist-ink);
+}
+.page .workspaceHeading > div > span {
+  color: var(--av-copper);
+}
+.page :global(.av-matchmaking) {
+  min-height: 0;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.86rem;
+  color: var(--av-mist-ink);
+  background:
+    linear-gradient(#f1eff6e8, #e5e4f1ce),
+    var(--av-expedition-arena) center 40% / cover;
+}
+.page :global(.av-matchmaking-sigil) {
+  color: var(--av-iris);
+  border-color: var(--av-iris-edge);
+  outline-color: var(--av-mist-line);
+  background: #f3f0fcac;
+  box-shadow: 0 0 2.5rem #7767aa33;
+}
+.pvpDialog {
+  border-color: var(--av-mist-line);
+  border-radius: 0.86rem;
+  color: var(--av-mist-ink);
+  background: var(--av-mist-paper);
+}
+.pvpDialog :is(.joinCard, fieldset) label,
+.pvpDialog [data-pvp-setting-group] legend {
+  color: var(--av-mist-ink);
+}
+.pvpDialogClose {
+  border-color: var(--av-mist-line);
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
 }
 @media (min-width: 1024px) {
   .page[data-hall-concept] {
@@ -2443,6 +2549,9 @@
 }
 
 @media (max-width: 760px) {
+  .page .workspaceHeading {
+    padding-inline: 0.32rem;
+  }
   .page .heading {
     min-height: 4.3rem;
     padding: 0.42rem;

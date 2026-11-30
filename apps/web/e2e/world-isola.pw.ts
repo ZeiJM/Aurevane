@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
+import { readWorldSnapshot } from './world-read-observation'
+import { FERRY_DURATION_MS } from '../src/world/ferry'
+
+test('opens the painted Isola Atlas and authorizes boarding only at the regional terminal', async ({
+  page,
+}, info) => {
+  test.skip(
+    process.env.AUREVANE_WORLD_GEOGRAPHY !== 'isola-archipelago-v1',
+    'Requires the isolated Isola chart',
+  )
+  test.setTimeout(120_000)
+  expect(['127.0.0.1', 'localhost']).toContain(
+    new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname,
+  )
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const suffix = randomUUID()
+    .slice(0, 8)
+    .replace(/[0-9]/g, (digit) => String.fromCharCode(65 + Number(digit)))
+  await provisionAccountAndEnterCharacter({
+    page,
+    email: `isola-${randomUUID()}@example.com`,
+    password: 'Isola-browser-2026!',
+    characterName: `Isola ${suffix}`,
+  })
+  const globe = page.waitForResponse(
+    (response) => response.url().endsWith('/isola-globe-v01.webp') && response.ok(),
+  )
+  await page.goto('/game/world')
+  await expect(page.locator('[data-world-workspace]')).toBeVisible()
+  const read = async () =>
+    readWorldSnapshot(await page.request.get('/api/world', { maxRetries: 1 }))
+  const initial = await read()
+  expect(initial.geography).toBe('isola-archipelago-v1')
+  expect(initial.isolaFerryLanes).toHaveLength(9)
+  expect(initial.atlas?.find(({ id }) => id === 'starfall-highlands')).toMatchObject({
+    column: 32,
+    row: 19,
+    sectorNumber: expect.any(Number),
+  })
+  expect(initial.atlas?.find(({ id }) => id === 'atlas:39:25')).toMatchObject({
+    terminal: { x: 5, y: 0 },
+  })
+  await page.getByRole('button', { name: /Open world atlas/ }).click()
+  await expect(page.getByRole('group', { name: /World globe/ })).toBeVisible()
+  await globe
+  await page.screenshot({ path: info.outputPath('isola-atlas.png') })
+
+  const post = (version: number, intent: Record<string, unknown>) =>
+    page.request.post('/api/world', {
+      data: {
+        characterId: initial.characterId,
+        expectedVersion: version,
+        commandId: randomUUID(),
+        intent,
+      },
+    })
+  const booking = {
+    kind: 'buy-ferry-boarding',
+    serviceId: 'crown-to-starfall',
+    departureAt: initial.serverNow + FERRY_DURATION_MS,
+  }
+  expect((await post(initial.version, booking)).ok()).toBe(false)
+
+  const container = execFileSync(
+    'docker',
+    ['ps', '--filter', 'name=supabase_db_', '--format', '{{.Names}}'],
+    { encoding: 'utf8' },
+  )
+    .trim()
+    .split('\n')[0]
+  expect(container).toBeTruthy()
+  expect(initial.characterId).toMatch(/^[\da-f-]{36}$/)
+  const port = { sectorId: 'atlas:42:30', x: 10, y: 3 }
+  execFileSync('docker', [
+    'exec',
+    container!,
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    'postgres',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    `update app_private.character_world_state set state = state || '${JSON.stringify({
+      position: port,
+      route: [],
+      nextStepAt: null,
+      safe: true,
+    })}'::jsonb where character_id='${initial.characterId}'::uuid`,
+  ])
+  await page.reload()
+  const atDock = await read()
+  expect(atDock.position).toEqual(port)
+  const service = atDock.ferry?.isolaServices?.find(
+    ({ serviceId }) => serviceId === booking.serviceId,
+  )
+  expect(service).toMatchObject({ destination: 'Wisteria Quay', skipper: 'Vela Quill' })
+  await expect(page.getByRole('button', { name: /Aureth Quay.*Talk to Caro Vale/ })).toBeVisible()
+  const purchase = await post(atDock.version, { ...booking, departureAt: service!.departureAt })
+  expect(purchase.ok(), await purchase.text()).toBe(true)
+  const reserved = await read()
+  expect(reserved.ferry?.ticket).toMatchObject({ direction: 'isola:crown-to-starfall:forward' })
+  await page.screenshot({ path: info.outputPath('isola-ferry-terminal.png') })
+  expect(errors).toEqual([])
+})

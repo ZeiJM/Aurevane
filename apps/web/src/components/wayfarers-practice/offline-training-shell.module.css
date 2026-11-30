@@ -16,8 +16,9 @@
   height: 100%;
   padding: 1rem;
   gap: 1rem;
-  border: 1px solid #88775f;
-  background: #283638;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.9rem;
+  background: var(--av-mist-background);
 }
 .hero {
   display: flex;
@@ -25,22 +26,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-.heroMedia,
-.heroWash {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -2;
-}
-.heroMedia {
-  object-fit: cover;
-  object-position: 36% center;
-}
-.heroWash {
-  z-index: -1;
-  background: linear-gradient(180deg, #12202070, #10201e20 32%, #18252470);
+  padding: 0.5rem 0.75rem;
 }
 .heroCopy {
   color: #f0e7d5;
@@ -48,7 +34,8 @@
 }
 .heroCopy h1 {
   margin: 0.25rem 0;
-  font: 500 clamp(2rem, 3vw, 2.8rem)/1.05 var(--av-font-display);
+  font: 700 clamp(1.5rem, 3vw, 2.4rem)/1.2 var(--av-font-body);
+  overflow-wrap: anywhere;
 }
 .heroCopy p {
   margin: 0;
@@ -115,7 +102,7 @@
   .heroCopy h1 {
     margin: 0;
     font-size: clamp(1.5rem, 5vw, 1.8rem);
-    line-height: 1.05;
+    line-height: 1.2;
   }
   .heroCopy p {
     font-size: 0.78rem;

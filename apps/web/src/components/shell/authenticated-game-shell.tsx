@@ -5,7 +5,6 @@ import type { PersistedCharacter } from '@aurevane/game-core/character/persisten
 import type { Route } from 'next'
 import type { ReactNode } from 'react'
 
-import { CharacterIdentityCard } from '@/components/character/character-identity-card'
 import { loadCharacterIdentityRailContext } from '@/server/character/character-identity-rail-context'
 import { CharacterPortraitImage } from '@/components/character/character-portrait-image'
 import { getStarterPortraitImageAssetId } from '@/media/character'
@@ -50,25 +49,6 @@ function ShellCharacterPortrait({
         priority
       />
     </span>
-  )
-}
-
-function RailIdentity({
-  character,
-  identity,
-}: {
-  character: PersistedCharacter
-  identity: Awaited<ReturnType<typeof loadCharacterIdentityRailContext>> | null
-}) {
-  return identity ? (
-    <div className="av-rail-full-identity">
-      <CharacterIdentityCard {...identity} compactRail showPortrait={false} />
-    </div>
-  ) : (
-    <div className="av-rail-identity">
-      <strong>{character.name}</strong>
-      <small>Level {character.level}</small>
-    </div>
   )
 }
 
@@ -174,11 +154,7 @@ export async function AuthenticatedShellFrame({
           <ShellCharacterPortrait character={activeCharacter} imageUrl={imageUrl} />
         ) : null
       }
-      railIdentity={
-        layout !== 'battlefield' && activeCharacter && activeUserId ? (
-          <RailIdentity character={activeCharacter} identity={identity} />
-        ) : null
-      }
+      characterResources={identity ? { maxHp: identity.maxHp, maxMp: identity.maxMp } : null}
       activeBattleHref={activeBattleHref}
       activeSpectatingHref={activeSpectatingHref}
       activeSessionHref={activeSessionHref}

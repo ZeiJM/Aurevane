@@ -13,7 +13,7 @@ interface AccountMenuProps {
   activeSessionLabel?: string | null
   characterName?: string | null
   characterLevel?: number
-  characterSummary?: ReactNode
+  characterResources?: { maxHp: number; maxMp: number } | null
   triggerPortrait?: ReactNode
   masterPanelHref?: Route | null
   characterPortrait?: ReactNode
@@ -26,7 +26,7 @@ export function AccountMenu({
   activeSessionLabel = null,
   characterName = null,
   characterLevel,
-  characterSummary,
+  characterResources = null,
   triggerPortrait,
   masterPanelHref = null,
   characterPortrait = null,
@@ -108,16 +108,49 @@ export function AccountMenu({
       </button>
       <div className={styles.menu} role="menu" aria-label="Account menu" hidden={!open}>
         {characterName ? (
-          <div className={styles.characterGreeting}>
-            <div>
+          <div className={styles.characterGreeting} data-testid="character-rail-profile">
+            <div className={styles.greetingCopy} data-character-identity-copy>
               <span>Current character</span>
               <strong>Welcome back, {characterName}.</strong>
               {presence ? <div className={styles.presenceBlock}>{presence}</div> : null}
             </div>
-            {characterPortrait}
+            <div className={styles.greetingStatus}>
+              {characterPortrait}
+              {characterResources ? (
+                <div className={styles.resources} data-character-resources>
+                  {(
+                    [
+                      ['hp', characterResources.maxHp],
+                      ['mp', characterResources.maxMp],
+                    ] as const
+                  ).map(([resource, maximum]) => {
+                    const label = resource.toUpperCase()
+                    return (
+                      <div
+                        className={styles.resource}
+                        data-character-resource={resource}
+                        key={resource}
+                      >
+                        <div>
+                          <span>{label}</span>
+                          <b>
+                            {maximum.toLocaleString('en')} / {maximum.toLocaleString('en')}
+                          </b>
+                        </div>
+                        <meter
+                          aria-label={label}
+                          min={0}
+                          max={Math.max(1, maximum)}
+                          value={maximum}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
-        {characterSummary}
         {pathname !== '/game/settings/audio' ? (
           <Link
             href="/game/settings/audio"

@@ -59,3 +59,12 @@ The normal Vercel Git build must use the repository checkout and workspace metad
 - Web build: the existing Turborepo/Next.js build for `@aurevane/web`
 
 A release is not considered clean merely because Vercel reports `READY`; the relevant build, runtime, authentication, and gameplay smoke gates must also pass.
+
+## Isola archipelago cutover
+
+The geography setting is server-side. Leave it empty on the current deployment. Configure `AUREVANE_WORLD_GEOGRAPHY=isola-archipelago-v1` for the single staged Production build once both Isola schema migrations have been verified in the matching Supabase environment.
+
+1. Verify the exact integrated source in the disposable database. Run the existing authentication, battle, World timing and Atlas gates and the Isola Atlas and boarding regression. Verify the V8 staff teleport geometry against the same sector numbering used by the new chart.
+2. After merging the tested tree, verify the pending production schema against the checked-in Isola ferry and teleport migrations. Apply or verify their installation through the reviewed migration procedure. Both migrations are additive to the currently published runtime and retain its ferry trips, tickets and teleport revision.
+3. Stage the merged source through the existing Vercel Git integration with the Isola setting and domain promotion held. Verify the exact deployment SHA, World and battle routes, and the globe, terminal, and bridge assets before switching the canonical domain to that same build. Restore the deployment lock.
+4. Check the canonical domain and confirm Isola geography, the published map revision and logged-in travel. Once regional departures are active, keep a compatible server available for riders until their journeys settle.

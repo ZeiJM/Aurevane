@@ -292,7 +292,8 @@ async function enter(page: Page) {
   return name
 }
 async function world(page: Page): Promise<WorldView> {
-  return readWorldSnapshot(await page.request.get('/api/world'))
+  // Playwright uses this only to retry a socket reset on the observation GET.
+  return readWorldSnapshot(await page.request.get('/api/world', { maxRetries: 1 }))
 }
 function place(characterId: string, sectorId: string, x: number, y: number, safe = false) {
   // Fixture setup only; all exercised commands still pass through real auth and server authority.
@@ -331,7 +332,7 @@ async function reviewSectorTravel(page: Page, sectorId: string) {
   const sectorNumber = sectorDisplayNumber(charted)!
   const field = page.getByRole('textbox', { name: 'Sector number', exact: true })
   if (!(await field.isVisible()))
-    await page.getByRole('button', { name: 'Details', exact: true }).click()
+    await page.getByRole('tab', { name: 'World Atlas', exact: true }).click()
   await expect(field).toBeVisible()
   await field.fill(String(sectorNumber))
   await field.press('Enter')
@@ -559,8 +560,8 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   await expect(dialogue.getByRole('button', { name: 'End conversation' })).toBeFocused()
   await expect(dialogue.getByRole('button', { name: 'History' })).toHaveCount(0)
   await expect(dialogue.getByRole('button', { name: 'End conversation' })).toHaveCSS(
-    'background-image',
-    /rgb\(168, 61, 58\)/,
+    'background-color',
+    /rgba?\(244, 239, 246/,
   )
   await page.keyboard.press('Shift+Tab')
   await expect(dialogue.getByRole('button', { name: 'Accept objective' })).toBeFocused()
@@ -569,7 +570,19 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   await capture(page, info, 'eastern-watch-dialogue')
   await page.keyboard.press('Escape')
   await expect(dialogue).toHaveCount(0)
-  await expect(talk).toBeFocused()
+  const missionsTab = page.getByRole('tab', { name: /^Missions/ })
+  const showMissions = async () => {
+    if (
+      info.project.name === 'mobile-chromium' &&
+      !(await page.locator('#world-panel').isVisible())
+    )
+      await missionsTab.click()
+  }
+  if (info.project.name === 'mobile-chromium') {
+    await expect(missionsTab).toBeFocused()
+    await expect(page.locator('#world-panel')).toBeHidden()
+    await showMissions()
+  } else await expect(talk).toBeFocused()
   expect(
     (await world(page)).objectives.find((objective) => objective.id === 'eastern-watch')?.progress,
   ).toBe('available')
@@ -577,6 +590,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   await dialogue.getByRole('button', { name: 'Accept objective' }).click()
   await expect(dialogue.getByText('In progress', { exact: true })).toBeVisible()
   await dialogue.getByRole('button', { name: 'End conversation' }).click()
+  await showMissions()
   await expect(page.getByText('Reach the eastern watchtower across the river.')).toBeVisible()
   let state = await world(page)
   expect(state.objectives.find((objective) => objective.id === 'eastern-watch')).toMatchObject({
@@ -585,6 +599,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   })
 
   await reloadWorld(page)
+  await showMissions()
   await expect(page.getByText('Reach the eastern watchtower across the river.')).toBeVisible()
   await talk.click()
   await expect(dialogue.getByText('In progress', { exact: true })).toBeVisible()
@@ -602,6 +617,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   })
   expect(inspect.ok()).toBe(true)
   await reloadWorld(page)
+  await showMissions()
   await expect(
     page.getByText('Return to the protected settlement and report to the watch officer.'),
   ).toBeVisible()
@@ -614,6 +630,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
 
   place(initial.characterId, 'verdant-expanse', 2, 4, true)
   await reloadWorld(page)
+  await showMissions()
   const reportRequest = page.waitForRequest(
     (request) =>
       new URL(request.url()).pathname === '/api/world' &&
@@ -629,6 +646,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
     .toBeGreaterThan(0)
   await capture(page, info, 'eastern-watch-dialogue-completed')
   await dialogue.getByRole('button', { name: 'End conversation' }).click()
+  await showMissions()
   const reportCommand = (await reportRequest).postDataJSON()
   await page.getByRole('tab', { name: 'Completed', exact: true }).click()
   await expect(page.getByText('The eastern route has been verified.')).toBeVisible()
@@ -646,6 +664,7 @@ test('Eastern Watch objective persists accept, inspect and idempotent return com
   expect(replay.ok()).toBe(true)
   expect((await replay.json()).version).toBe(version)
   await reloadWorld(page)
+  await showMissions()
   await talk.click()
   await expect(dialogue.getByRole('button', { name: 'Report back' })).toHaveCount(0)
   await dialogue.getByRole('button', { name: 'End conversation' }).click()
@@ -1935,7 +1954,7 @@ test('alphabetical Key locations select a destination dot without submitting tra
   await page.getByRole('button', { name: /Open world atlas/ }).click()
   const locationPicker = page.getByRole('combobox', { name: 'Key locations' })
   if (!(await locationPicker.isVisible()))
-    await page.getByRole('button', { name: 'Details', exact: true }).click()
+    await page.getByRole('tab', { name: 'World Atlas', exact: true }).click()
   const commands: string[] = []
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/world' && request.method() === 'POST')
@@ -2144,10 +2163,17 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
     Math.abs(position.x - FERRY_MAINLAND_DOCK.x) + Math.abs(position.y - FERRY_MAINLAND_DOCK.y),
   ).toBe(1)
   await expect(dialogue.locator('img')).toHaveAttribute('src', /appearance.*neutral\.svg$/)
+  await expect(dialogue.locator('img')).toHaveCSS('object-fit', 'contain')
   await expect
     .poll(() => dialogue.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0)
   await capture(page, info, 'coastal-ferryman-dialogue')
+  if (info.project.name === 'mobile-chromium')
+    await expect(page.locator('#world-panel')).toBeHidden()
+  const quickAction = page.locator('[data-world-quick-action]')
+  await expect(quickAction).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(quickAction).toHaveAccessibleName('Talk to Krane (Ferryman)')
 })
 
 test('settles an arrived ferry at the active Uncharted coast and lets the passenger explore and return to the terminal', async ({

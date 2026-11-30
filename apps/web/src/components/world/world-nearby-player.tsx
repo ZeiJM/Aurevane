@@ -1,12 +1,12 @@
 import Image from 'next/image'
 import type { WorldPlayer, WorldPosition } from '@/world/types'
+import { worldInteractionRange } from '@/world/travel'
 import styles from './workspace.module.css'
 
 export interface WorldNearbyPlayerProps {
   player: WorldPlayer
   ownerPosition: WorldPosition
   disabled: boolean
-  approaching: boolean
   attacking: boolean
   onApproach: () => void
   onAttack: () => void
@@ -17,18 +17,14 @@ export function WorldNearbyPlayer({
   player,
   ownerPosition,
   disabled,
-  approaching,
   attacking,
   onApproach,
   onAttack,
   selected,
 }: WorldNearbyPlayerProps) {
   // Range follows the approved position; animated travel never grants attack authority.
-  const inRange =
-    player.position.sectorId === ownerPosition.sectorId &&
-    Math.abs(player.position.x - ownerPosition.x) + Math.abs(player.position.y - ownerPosition.y) <=
-      1
-  const showAttack = inRange || approaching || attacking
+  const inRange = worldInteractionRange(ownerPosition, player.position)
+  const showAttack = inRange || attacking
   const primaryDisabled =
     disabled ||
     attacking ||
