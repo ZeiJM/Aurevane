@@ -2620,10 +2620,34 @@
   color: var(--av-mist-ink, #30374d);
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1001px) {
   .page .workspace[data-hall-workspace='ai'] .modePicker {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1001px) and (max-height: 699px) {
+  .page .workspace[data-hall-workspace='ai'] :is(.workspaceBody, .selectedPanel) {
+    gap: 0.35rem;
+  }
+
+  .page .workspace[data-hall-workspace='ai'] .arenaOptions {
+    padding-block: 0.35rem;
+  }
+
+  .page .workspace[data-hall-workspace='ai'] .modePicker > button {
+    min-height: 44px;
+    padding-block: 0.35rem;
+  }
+
+  /* The selected mode's full description remains directly above Enter Battle. */
+  .page .workspace[data-hall-workspace='ai'] .modeCopy small {
+    display: none;
+  }
+
+  .page .workspace[data-hall-workspace='ai'] .recordPurpose {
+    margin-block: 0;
   }
 }
 
