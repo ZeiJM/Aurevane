@@ -921,6 +921,7 @@ export function WorldWorkspace({
       className={styles.workspace}
       data-world-workspace
       data-world-view={mode === 'local' ? 'sector' : 'globe'}
+      data-world-drawer-layout={drawerLayout || undefined}
       data-av-surface="moonstone"
     >
       <header className={styles.header} data-world-map-header>
@@ -998,90 +999,329 @@ export function WorldWorkspace({
         data-world-drawer={drawer ?? undefined}
         data-world-details-size={detailsSize}
       >
-        <div
-          className={styles.tabs}
-          role="tablist"
-          aria-label="World details"
-          data-world-map-actions
-        >
-          {mode === 'local' ? (
-            <>
+        <div className={styles.detailsRail}>
+          <div
+            className={styles.tabs}
+            role="tablist"
+            aria-label="World details"
+            data-world-map-actions
+          >
+            {mode === 'local' ? (
+              <>
+                <button
+                  id="nearby-tab"
+                  role="tab"
+                  aria-selected={tab === 'nearby' && (!drawerLayout || drawer === 'details')}
+                  aria-controls="nearby-content"
+                  onClick={() => selectDetails('nearby')}
+                >
+                  <span className={styles.tabIcon}>
+                    <InterfaceIcon name="nearby" />
+                  </span>
+                  <span>Nearby</span>
+                  <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
+                </button>
+                <button
+                  id="places-tab"
+                  role="tab"
+                  aria-selected={tab === 'places' && (!drawerLayout || drawer === 'details')}
+                  aria-controls="places-content"
+                  onClick={() => selectDetails('places')}
+                >
+                  <span className={styles.tabIcon}>
+                    <InterfaceIcon name="places" />
+                  </span>
+                  <span>Places</span>
+                </button>
+                <button
+                  id="missions-tab"
+                  className={styles.missionTab}
+                  role="tab"
+                  aria-selected={tab === 'missions' && (!drawerLayout || drawer === 'details')}
+                  aria-controls="missions-content"
+                  onClick={() => selectDetails('missions')}
+                >
+                  <span className={styles.tabIcon}>
+                    <InterfaceIcon name="missions" />
+                  </span>
+                  <span>Missions</span>
+                  {view.objectives.filter((o) => !o.completed).length ? (
+                    <i>{view.objectives.filter((o) => !o.completed).length}</i>
+                  ) : null}
+                </button>
+              </>
+            ) : (
               <button
-                id="nearby-tab"
+                id="atlas-tab"
                 role="tab"
-                aria-selected={tab === 'nearby' && (!drawerLayout || drawer === 'details')}
-                aria-controls="nearby-content"
-                onClick={() => selectDetails('nearby')}
+                aria-selected={!drawerLayout || drawer === 'details'}
+                aria-controls="world-panel"
+                onClick={() =>
+                  drawerLayout && setDrawer((current) => (current === 'details' ? null : 'details'))
+                }
               >
                 <span className={styles.tabIcon}>
-                  <InterfaceIcon name="nearby" />
+                  <InterfaceIcon name="atlas" />
                 </span>
-                <span>Nearby</span>
-                <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
+                <span>World Atlas</span>
               </button>
+            )}
+            {mode === 'local' ? (
               <button
-                id="places-tab"
+                id="chat-tab"
                 role="tab"
-                aria-selected={tab === 'places' && (!drawerLayout || drawer === 'details')}
-                aria-controls="places-content"
-                onClick={() => selectDetails('places')}
+                className={styles.mobileChatTab}
+                aria-selected={drawer === 'chat'}
+                aria-controls="world-chat"
+                onClick={() => {
+                  setOpenedChat(true)
+                  setDrawer('chat')
+                }}
               >
                 <span className={styles.tabIcon}>
-                  <InterfaceIcon name="places" />
+                  <InterfaceIcon name="tavern" />
                 </span>
-                <span>Places</span>
+                <span>Chat</span>
               </button>
-              <button
-                id="missions-tab"
-                className={styles.missionTab}
-                role="tab"
-                aria-selected={tab === 'missions' && (!drawerLayout || drawer === 'details')}
-                aria-controls="missions-content"
-                onClick={() => selectDetails('missions')}
-              >
-                <span className={styles.tabIcon}>
-                  <InterfaceIcon name="missions" />
-                </span>
-                <span>Missions</span>
-                {view.objectives.filter((o) => !o.completed).length ? (
-                  <i>{view.objectives.filter((o) => !o.completed).length}</i>
-                ) : null}
-              </button>
-            </>
-          ) : (
-            <button
-              id="atlas-tab"
-              role="tab"
-              aria-selected={!drawerLayout || drawer === 'details'}
-              aria-controls="world-panel"
-              onClick={() =>
-                drawerLayout && setDrawer((current) => (current === 'details' ? null : 'details'))
-              }
-            >
-              <span className={styles.tabIcon}>
-                <InterfaceIcon name="atlas" />
-              </span>
-              <span>World Atlas</span>
-            </button>
-          )}
-          {mode === 'local' ? (
-            <button
-              id="chat-tab"
-              role="tab"
-              className={styles.mobileChatTab}
-              aria-selected={drawer === 'chat'}
-              aria-controls="world-chat"
-              onClick={() => {
-                setOpenedChat(true)
-                setDrawer('chat')
-              }}
-            >
-              <span className={styles.tabIcon}>
-                <InterfaceIcon name="tavern" />
-              </span>
-              <span>Chat</span>
-            </button>
-          ) : null}
+            ) : null}
+          </div>
+          <aside
+            id="world-panel"
+            className={`${styles.sidebar} ${drawer === 'details' ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
+            aria-label="World details"
+          >
+            {mode === 'local' ? (
+              <p className={styles.conditions} aria-label="World conditions">
+                {time} · {dayPhase} · {weatherLabel}
+                {view.environment.frozen ? ' · Frozen' : ''}
+              </p>
+            ) : null}
+            <div className={styles.panelScroll}>
+              {mode === 'global' ? (
+                <>
+                  <section className={styles.atlasTools} aria-label="World Atlas controls">
+                    <h2>World Atlas</h2>
+                    <select
+                      aria-label="Key locations"
+                      value={
+                        keyLocations.some((cell) => cell.id === destinationId) ? destinationId! : ''
+                      }
+                      onChange={(event) => focusGlobalSector(event.target.value || null)}
+                    >
+                      <option value="">Key locations</option>
+                      {keyLocations.map((cell) => (
+                        <option key={cell.id} value={cell.id}>
+                          {cell.label}
+                        </option>
+                      ))}
+                    </select>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        if (!typedSector || !typedSectorAvailable) {
+                          setMessage('That sector is unavailable for walking travel.')
+                          return
+                        }
+                        setMessage('')
+                        focusGlobalSector(typedSector.id)
+                      }}
+                    >
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="Sector number"
+                        placeholder="Sector number"
+                        title={
+                          sectorJump
+                            ? typedSectorAvailable
+                              ? 'Available for walking travel'
+                              : 'Unavailable for walking travel'
+                            : 'Enter a sector number and press Enter'
+                        }
+                        aria-invalid={sectorJump.length > 0 && !typedSectorAvailable}
+                        data-sector-valid={sectorJump.length ? typedSectorAvailable : undefined}
+                        value={sectorJump}
+                        onChange={(event) => setSectorJump(event.target.value)}
+                      />
+                    </form>
+                  </section>
+                  <section
+                    className={styles.position}
+                    data-world-position
+                    aria-label="Your position"
+                  >
+                    <div>
+                      <h2>{localName}</h2>
+                      {currentPositionFacts}
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.positionFocus}
+                      aria-label="Center on your position"
+                      title="Center on your position"
+                      onClick={() => centerGlobeOn(view.position.sectorId)}
+                    >
+                      <span aria-hidden="true">◉</span>
+                    </button>
+                  </section>
+                </>
+              ) : null}
+              {mode === 'local' && tab === 'missions' ? (
+                <div id="missions-content" role="tabpanel" aria-labelledby="missions-tab">
+                  <WorldMissions
+                    view={view}
+                    disabled={disabled}
+                    send={send}
+                    stopMoving={stopMoving}
+                    openConversation={(topic, opener) =>
+                      void openConversation(dialogueSpeakerId(topic), opener, topic.id)
+                    }
+                  />
+                </div>
+              ) : mode === 'local' && tab === 'places' ? (
+                <div
+                  id="places-content"
+                  role="tabpanel"
+                  aria-labelledby="places-tab"
+                  className={styles.landmarks}
+                >
+                  <h2>Places nearby</h2>
+                  {view.sectors
+                    .flatMap((sector) =>
+                      sector.landmarks
+                        .filter((p) => p.kind !== 'frontier' && !sector.id.startsWith('ferry:'))
+                        .map((p) => ({ p, sector })),
+                    )
+                    .sort((a, b) => {
+                      const here = mapPoint(view.position, view.sectors),
+                        aa = mapPoint({ ...a.p, sectorId: a.sector.id }, view.sectors),
+                        bb = mapPoint({ ...b.p, sectorId: b.sector.id }, view.sectors)
+                      return (
+                        Math.hypot(aa.x - here.x, aa.y - here.y) -
+                        Math.hypot(bb.x - here.x, bb.y - here.y)
+                      )
+                    })
+                    .map(({ p, sector }) => (
+                      <button
+                        key={p.id}
+                        disabled={disabled}
+                        onClick={() => walk({ sectorId: sector.id, x: p.x, y: p.y })}
+                      >
+                        <WorldPlacePortrait place={p} />
+                        <div>
+                          {p.name}
+                          <small>{sector.name}</small>
+                        </div>
+                        <InterfaceIcon name="open" />
+                      </button>
+                    ))}
+                </div>
+              ) : (
+                <div
+                  id="nearby-content"
+                  role={mode === 'local' ? 'tabpanel' : 'region'}
+                  aria-labelledby={mode === 'local' ? 'nearby-tab' : undefined}
+                  aria-label={mode === 'global' ? 'World overview' : undefined}
+                >
+                  {mode === 'global' && destination ? (
+                    <WorldDestinationCard
+                      destination={destination}
+                      arrival={destinationArrival ?? undefined}
+                      disabled={disabled || !destinationArrival}
+                      reviewing={confirmDestination?.id === destination.id}
+                      replacesRoute={view.route.length > 0}
+                      favorite={favoriteSectorId === destination.id}
+                      onToggleFavorite={() =>
+                        assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
+                      }
+                      onReview={() => setConfirmDestinationId(destination.id)}
+                      onCancel={() => setConfirmDestinationId(null)}
+                      onClear={() => {
+                        setConfirmDestinationId(null)
+                        setDestinationId(null)
+                      }}
+                      onConfirm={() => {
+                        if (!destinationArrival || confirmDestination?.id !== destination.id) return
+                        walk(destinationArrival)
+                        setConfirmDestinationId(null)
+                        setMode('local')
+                        setDestinationId(null)
+                        setDrawer(null)
+                      }}
+                    />
+                  ) : null}
+                  {mode === 'local' ? (
+                    <section className={styles.characters}>
+                      {nearbyNpcs.length === 0 && nearby.length === 0 ? (
+                        <p className={styles.emptyPeople}>No characters nearby.</p>
+                      ) : null}
+                      {nearbyNpcs.map((npc) => {
+                        const target = conversationPosition(view, npc)
+                        const ready = worldInteractionRange(approvedPosition, target)
+                        return (
+                          <WorldNearbyNpc
+                            key={npc.id}
+                            npc={npc}
+                            disabled={disabled}
+                            onTalk={
+                              ready ? (opener) => void openConversation(npc.id, opener) : undefined
+                            }
+                            onApproach={() => approach(target)}
+                          />
+                        )
+                      })}
+                      {nearby.length
+                        ? nearby.map((player) => {
+                            return (
+                              <WorldNearbyPlayer
+                                key={player.characterId}
+                                player={{
+                                  ...player,
+                                  attackEligible: canAttackNearby(
+                                    player,
+                                    currentCell,
+                                    sectorsById.get(player.position.sectorId),
+                                  ),
+                                }}
+                                ownerPosition={approvedPosition}
+                                disabled={disabled}
+                                attacking={
+                                  active?.kind === 'attack' &&
+                                  active.targetId === player.characterId
+                                }
+                                selected={selectedPlayer === player.characterId}
+                                onApproach={() => approach(player.position)}
+                                onAttack={() =>
+                                  send({ kind: 'attack', targetId: player.characterId })
+                                }
+                              />
+                            )
+                          })
+                        : null}
+                    </section>
+                  ) : null}
+                </div>
+              )}
+            </div>
+            <div className={styles.panelFoot} data-world-panel-foot>
+              {mode === 'local' ? currentPositionFacts : null}
+              <div className={styles.panelFootActions}>
+                <button
+                  type="button"
+                  className={styles.locationLabels}
+                  aria-label="Map location labels"
+                  aria-pressed={showLocationLabels}
+                  title={
+                    showLocationLabels ? 'Hide map location labels' : 'Show map location labels'
+                  }
+                  onClick={() => setShowLocationLabels(!showLocationLabels)}
+                >
+                  <InterfaceIcon name="label" /> Labels
+                </button>
+                <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
+              </div>
+            </div>
+          </aside>
         </div>
         <div className={styles.stageArea}>
           {mode === 'local' ? (
@@ -1214,236 +1454,6 @@ export function WorldWorkspace({
             </div>
           ) : null}
         </div>
-        <aside
-          id="world-panel"
-          className={`${styles.sidebar} ${drawer === 'details' ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
-          aria-label="World details"
-        >
-          {mode === 'local' ? (
-            <p className={styles.conditions} aria-label="World conditions">
-              {time} · {dayPhase} · {weatherLabel}
-              {view.environment.frozen ? ' · Frozen' : ''}
-            </p>
-          ) : null}
-          <div className={styles.panelScroll}>
-            {mode === 'global' ? (
-              <>
-                <section className={styles.atlasTools} aria-label="World Atlas controls">
-                  <h2>World Atlas</h2>
-                  <select
-                    aria-label="Key locations"
-                    value={
-                      keyLocations.some((cell) => cell.id === destinationId) ? destinationId! : ''
-                    }
-                    onChange={(event) => focusGlobalSector(event.target.value || null)}
-                  >
-                    <option value="">Key locations</option>
-                    {keyLocations.map((cell) => (
-                      <option key={cell.id} value={cell.id}>
-                        {cell.label}
-                      </option>
-                    ))}
-                  </select>
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      if (!typedSector || !typedSectorAvailable) {
-                        setMessage('That sector is unavailable for walking travel.')
-                        return
-                      }
-                      setMessage('')
-                      focusGlobalSector(typedSector.id)
-                    }}
-                  >
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      aria-label="Sector number"
-                      placeholder="Sector number"
-                      title={
-                        sectorJump
-                          ? typedSectorAvailable
-                            ? 'Available for walking travel'
-                            : 'Unavailable for walking travel'
-                          : 'Enter a sector number and press Enter'
-                      }
-                      aria-invalid={sectorJump.length > 0 && !typedSectorAvailable}
-                      data-sector-valid={sectorJump.length ? typedSectorAvailable : undefined}
-                      value={sectorJump}
-                      onChange={(event) => setSectorJump(event.target.value)}
-                    />
-                  </form>
-                </section>
-                <section className={styles.position} data-world-position aria-label="Your position">
-                  <div>
-                    <h2>{localName}</h2>
-                    {currentPositionFacts}
-                  </div>
-                  <button
-                    type="button"
-                    className={styles.positionFocus}
-                    aria-label="Center on your position"
-                    title="Center on your position"
-                    onClick={() => centerGlobeOn(view.position.sectorId)}
-                  >
-                    <span aria-hidden="true">◉</span>
-                  </button>
-                </section>
-              </>
-            ) : null}
-            {mode === 'local' && tab === 'missions' ? (
-              <div id="missions-content" role="tabpanel" aria-labelledby="missions-tab">
-                <WorldMissions
-                  view={view}
-                  disabled={disabled}
-                  send={send}
-                  stopMoving={stopMoving}
-                  openConversation={(topic, opener) =>
-                    void openConversation(dialogueSpeakerId(topic), opener, topic.id)
-                  }
-                />
-              </div>
-            ) : mode === 'local' && tab === 'places' ? (
-              <div
-                id="places-content"
-                role="tabpanel"
-                aria-labelledby="places-tab"
-                className={styles.landmarks}
-              >
-                <h2>Places nearby</h2>
-                {view.sectors
-                  .flatMap((sector) =>
-                    sector.landmarks
-                      .filter((p) => p.kind !== 'frontier' && !sector.id.startsWith('ferry:'))
-                      .map((p) => ({ p, sector })),
-                  )
-                  .sort((a, b) => {
-                    const here = mapPoint(view.position, view.sectors),
-                      aa = mapPoint({ ...a.p, sectorId: a.sector.id }, view.sectors),
-                      bb = mapPoint({ ...b.p, sectorId: b.sector.id }, view.sectors)
-                    return (
-                      Math.hypot(aa.x - here.x, aa.y - here.y) -
-                      Math.hypot(bb.x - here.x, bb.y - here.y)
-                    )
-                  })
-                  .map(({ p, sector }) => (
-                    <button
-                      key={p.id}
-                      disabled={disabled}
-                      onClick={() => walk({ sectorId: sector.id, x: p.x, y: p.y })}
-                    >
-                      <WorldPlacePortrait place={p} />
-                      <div>
-                        {p.name}
-                        <small>{sector.name}</small>
-                      </div>
-                      <InterfaceIcon name="open" />
-                    </button>
-                  ))}
-              </div>
-            ) : (
-              <div
-                id="nearby-content"
-                role={mode === 'local' ? 'tabpanel' : 'region'}
-                aria-labelledby={mode === 'local' ? 'nearby-tab' : undefined}
-                aria-label={mode === 'global' ? 'World overview' : undefined}
-              >
-                {mode === 'global' && destination ? (
-                  <WorldDestinationCard
-                    destination={destination}
-                    arrival={destinationArrival ?? undefined}
-                    disabled={disabled || !destinationArrival}
-                    reviewing={confirmDestination?.id === destination.id}
-                    replacesRoute={view.route.length > 0}
-                    favorite={favoriteSectorId === destination.id}
-                    onToggleFavorite={() =>
-                      assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
-                    }
-                    onReview={() => setConfirmDestinationId(destination.id)}
-                    onCancel={() => setConfirmDestinationId(null)}
-                    onClear={() => {
-                      setConfirmDestinationId(null)
-                      setDestinationId(null)
-                    }}
-                    onConfirm={() => {
-                      if (!destinationArrival || confirmDestination?.id !== destination.id) return
-                      walk(destinationArrival)
-                      setConfirmDestinationId(null)
-                      setMode('local')
-                      setDestinationId(null)
-                      setDrawer(null)
-                    }}
-                  />
-                ) : null}
-                {mode === 'local' ? (
-                  <section className={styles.characters}>
-                    {nearbyNpcs.length === 0 && nearby.length === 0 ? (
-                      <p className={styles.emptyPeople}>No characters nearby.</p>
-                    ) : null}
-                    {nearbyNpcs.map((npc) => {
-                      const target = conversationPosition(view, npc)
-                      const ready = worldInteractionRange(approvedPosition, target)
-                      return (
-                        <WorldNearbyNpc
-                          key={npc.id}
-                          npc={npc}
-                          disabled={disabled}
-                          onTalk={
-                            ready ? (opener) => void openConversation(npc.id, opener) : undefined
-                          }
-                          onApproach={() => approach(target)}
-                        />
-                      )
-                    })}
-                    {nearby.length
-                      ? nearby.map((player) => {
-                          return (
-                            <WorldNearbyPlayer
-                              key={player.characterId}
-                              player={{
-                                ...player,
-                                attackEligible: canAttackNearby(
-                                  player,
-                                  currentCell,
-                                  sectorsById.get(player.position.sectorId),
-                                ),
-                              }}
-                              ownerPosition={approvedPosition}
-                              disabled={disabled}
-                              attacking={
-                                active?.kind === 'attack' && active.targetId === player.characterId
-                              }
-                              selected={selectedPlayer === player.characterId}
-                              onApproach={() => approach(player.position)}
-                              onAttack={() =>
-                                send({ kind: 'attack', targetId: player.characterId })
-                              }
-                            />
-                          )
-                        })
-                      : null}
-                  </section>
-                ) : null}
-              </div>
-            )}
-          </div>
-          <div className={styles.panelFoot} data-world-panel-foot>
-            {mode === 'local' ? currentPositionFacts : null}
-            <div className={styles.panelFootActions}>
-              <button
-                type="button"
-                className={styles.locationLabels}
-                aria-label="Map location labels"
-                aria-pressed={showLocationLabels}
-                title={showLocationLabels ? 'Hide map location labels' : 'Show map location labels'}
-                onClick={() => setShowLocationLabels(!showLocationLabels)}
-              >
-                <InterfaceIcon name="label" /> Labels
-              </button>
-              <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
-            </div>
-          </div>
-        </aside>
         <section
           id="world-chat"
           className={styles.chatHost}
