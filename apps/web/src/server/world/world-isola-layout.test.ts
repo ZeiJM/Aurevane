@@ -2,7 +2,11 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { atlasSectors } from '@/world/atlas'
 import { newWorldState, isWalkable } from '@/world/travel'
 import { canWalkPublicAtlas } from '@/world/atlas-walking'
-import { nextFerryDepartureAtOffset, projectIsolaVessel } from '@/world/ferry'
+import {
+  nextFerryDepartureAtOffset,
+  projectIsolaVessel,
+  REGULAR_FERRY_TIMETABLE,
+} from '@/world/ferry'
 import { archipelagoTileIndex } from '@/world/archipelago-geography'
 
 vi.mock('server-only', () => ({}))
@@ -88,8 +92,15 @@ it('shows the terminal and sails the published water lane in both directions', a
   const lane = publicIsolaFerryLanes()?.find(({ id }) => id === 'starfall-to-frostmere')
   if (!lane) throw new Error('The Starfall–Frostmere ferry lane is missing')
   const departure = nextFerryDepartureAtOffset(clock, lane.offset)
-  const outward = projectIsolaVessel(lane, departure + 750_000)!
-  const inward = projectIsolaVessel(lane, departure + 2_100_000 + 750_000)!
+  const crossingMidpoint = REGULAR_FERRY_TIMETABLE.durationMs / 2
+  const outward = projectIsolaVessel(lane, departure + crossingMidpoint)!
+  const inward = projectIsolaVessel(
+    lane,
+    departure +
+      REGULAR_FERRY_TIMETABLE.durationMs +
+      REGULAR_FERRY_TIMETABLE.boardingMs +
+      crossingMidpoint,
+  )!
   expect([outward.x, outward.y]).toEqual([inward.x, inward.y])
   expect(
     isolaAtlas()?.land[
