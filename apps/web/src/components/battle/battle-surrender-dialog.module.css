@@ -62,7 +62,8 @@
 
 .stay {
   color: var(--av-iris);
-  background: var(--av-iris-quiet);
+  background-color: var(--av-iris-quiet);
+  background-image: linear-gradient(#eeebfa, var(--av-iris-quiet));
 }
 
 .actions .confirm {

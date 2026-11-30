@@ -464,18 +464,25 @@ export async function verifyWorldPresentation(
   const after = (await canvas.boundingBox())!
   expect(after).toEqual(box)
   await capture(page, info, 'world-refined-controls')
-  // Reject only the next command in this disposable session. No state is committed.
-  await page.route('**/api/world', (route) =>
-    route.request().method() === 'POST'
-      ? route.fulfill({
-          status: 503,
-          json: { error: { message: 'Travel is temporarily unavailable.' } },
-        })
-      : route.continue(),
-  )
+  // Reject the walk and its retry while allowing background World requests to finish.
+  const rejectedWalks: { commandId: string; expectedVersion: number }[] = []
+  const serviceMessage = 'Simulated upstream failure.'
+  await page.route('**/api/world', (route) => {
+    const request = route.request()
+    if (request.method() !== 'POST') return route.continue()
+    const command = request.postDataJSON()
+    if (command?.intent?.kind !== 'walk') return route.continue()
+    const { commandId, expectedVersion } = command
+    rejectedWalks.push({ commandId, expectedVersion })
+    return route.fulfill({ status: 503, json: { error: { message: serviceMessage } } })
+  })
   await canvas.press('a')
   const notice = workspace.getByRole('alert')
-  await expect(notice).toContainText('Travel is temporarily unavailable.')
+  await expect(notice).toContainText('World travel is temporarily unavailable.')
+  await expect(notice).not.toContainText(serviceMessage)
+  expect(rejectedWalks).toHaveLength(2)
+  expect(rejectedWalks[0]?.commandId).toBeTruthy()
+  expect(rejectedWalks[1]).toEqual(rejectedWalks[0])
   await expect(notice).toBeInViewport({ ratio: 1 })
   await capture(page, info, 'world-visible-travel-error')
 }
