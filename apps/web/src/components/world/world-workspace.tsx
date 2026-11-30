@@ -771,6 +771,8 @@ export function WorldWorkspace({
           : opener.dataset.worldQuickAction
             ? (locationButton.current ?? opener)
             : opener
+      // Open with the same confirmed topics even if the map's receipt transition is still pending.
+      setView(current)
       setDrawer(null)
       setConversation({ topic: localTopic, opener: focusReturn })
     } finally {
