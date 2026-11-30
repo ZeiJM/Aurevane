@@ -216,7 +216,9 @@ export function resolveWorldIntent(
   state: WorldState,
   intent: Exclude<
     WorldIntent,
-    { kind: 'attack' | 'buy-ferry-boarding' | 'board-ferry' | 'leave-ferry' }
+    {
+      kind: 'attack' | 'buy-ferry-boarding' | 'board-ferry' | 'leave-ferry' | 'cancel-ferry-booking'
+    }
   >,
   now: number,
   objectives: readonly WorldObjective[] = WORLD_OBJECTIVES,

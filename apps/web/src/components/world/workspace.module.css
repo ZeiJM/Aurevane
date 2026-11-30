@@ -169,9 +169,6 @@
   height: 0.88rem;
   color: #c8ddea;
 }
-.header .panelToggle {
-  display: none;
-}
 .body {
   display: grid;
   grid-template:
@@ -1141,15 +1138,6 @@
     width: 0.73rem;
     height: 0.73rem;
   }
-  .header .panelToggle {
-    display: grid;
-    flex: none;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    place-items: center;
-    padding: 0;
-    color: #dff5f0;
-  }
   .body {
     display: block;
   }
@@ -1250,10 +1238,6 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  .header .panelToggle {
-    flex-shrink: 0;
-    white-space: nowrap;
   }
   .globeCaption {
     bottom: 5px;
@@ -1775,11 +1759,6 @@
 .header .locationIcon,
 .header .mapSwitch,
 .header .environment,
-.header .panelToggle {
-  border-color: var(--av-mist-line);
-  background: #edeaf4e8;
-  color: var(--av-iris);
-}
 .header .environment svg {
   color: var(--av-iris);
 }
@@ -1859,8 +1838,10 @@
     padding-inline-start: 0;
   }
   .workspace[data-world-view='globe'] .tabs {
+    left: 50%;
     right: auto;
     width: min(14rem, calc(100% - 0.9rem));
+    transform: translateX(-50%);
   }
   .globeTown > span,
   .globeVeilLabel {

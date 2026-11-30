@@ -21,14 +21,14 @@ import { VOID_REALMS } from './void-realms'
 
 vi.mock('server-only', () => ({}))
 
-const departureAt = 1_800_002_460_000
+const departureAt = nextFerryDeparture('mainland', 1_800_000_000_000)
 const arrivalAt = departureAt + FERRY_DURATION_MS
 const returnAt = departureAt + FERRY_RETURN_OFFSET_MS
 const mainlandSailings = (now: number) =>
   projectWorldFerries(now).filter(({ direction }) => !direction.startsWith('asterwake-'))
 
 describe('public ferry timetable', () => {
-  it('sails for 25 minutes and docks for 10 minutes even without passengers', () => {
+  it('sails to the Uncharted Lands for five minutes and boards for five minutes', () => {
     expect(nextFerryDeparture('mainland', departureAt - 1)).toBe(departureAt)
     expect(nextFerryDeparture('mainland', departureAt)).toBe(departureAt + FERRY_CIRCUIT_MS)
     expect(nextFerryDeparture('uncharted', departureAt)).toBe(returnAt)
@@ -45,6 +45,19 @@ describe('public ferry timetable', () => {
     expect(ferryAtPort('uncharted', arrivalAt - 1)).toBe(false)
     expect(ferryAtPort('uncharted', arrivalAt)).toBe(true)
     expect(ferryAtPort('uncharted', returnAt)).toBe(false)
+  })
+
+  it('runs regular ferries every ten minutes with a three-minute crossing and two-minute boarding', () => {
+    const regular = nextFerryDeparture('north-shore', 1_800_000_000_000)
+    expect(nextFerryDeparture('north-shore', regular)).toBe(regular + 600_000)
+    expect(nextFerryDeparture('asterwake', regular)).toBe(regular + 300_000)
+    expect(ferryAtPort('north-shore', regular - 120_000)).toBe(true)
+    expect(ferryAtPort('north-shore', regular - 120_001)).toBe(false)
+    expect(projectWorldFerries(regular)).toContainEqual({
+      direction: 'asterwake-outbound',
+      departureAt: regular,
+      arrivalAt: regular + 180_000,
+    })
   })
 
   it('shares the passenger deck for the same passage without opening a mainland route', () => {

@@ -1,4 +1,9 @@
-import { openMapSettings, closeMapSettings } from './world-map-settings-helpers'
+import {
+  openMapSettings,
+  closeMapSettings,
+  openWorldTab,
+  closeWorldDrawer,
+} from './world-map-settings-helpers'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { GRID_WIDTH, GRID_HEIGHT, STEP_MS } from '../src/world/catalog'
 import type { WorldView } from '../src/world/types'
@@ -226,8 +231,7 @@ export async function verifyWorldPresentation(
   }
   await enter(page)
   const initial = await world(page)
-  if (info.project.name === 'mobile-chromium')
-    await page.getByRole('button', { name: /Details/ }).click()
+  if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'View 360°', exact: true })).toHaveCount(0)
   place(initial.characterId, 'atlas:58:28', 6, 4)
@@ -236,8 +240,7 @@ export async function verifyWorldPresentation(
     workspace = page.locator('[data-world-workspace]'),
     panel = page.getByRole('complementary', { name: 'World details', exact: true })
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
-  if (info.project.name === 'mobile-chromium')
-    await page.getByRole('button', { name: /Details/ }).click()
+  if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')
   await expect(coordinates).toHaveCount(1)
   await expect(panel.locator('[data-world-panel-foot] [data-world-coordinates]')).toHaveCount(1)
@@ -250,11 +253,11 @@ export async function verifyWorldPresentation(
   ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
   const labelsToggle = panel.getByRole('button', { name: 'Map location labels', exact: true })
-  const atlasTab = page.getByRole('tab', { name: 'World Atlas', exact: true })
+  const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
   const ensureDetails = async () => {
     if (await labelsToggle.isVisible()) return
     if (await atlasTab.isVisible()) await atlasTab.click()
-    else await page.getByRole('button', { name: 'Details', exact: true }).click()
+    else await openWorldTab(page, /^Nearby/)
   }
   await expect(labelsToggle).toHaveAttribute('aria-pressed', 'true')
   const labelsBox = (await labelsToggle.boundingBox())!
@@ -391,7 +394,7 @@ export async function verifyWorldPresentation(
     expect(readout.x).toBeGreaterThanOrEqual(bounds.x)
     expect(readout.x + readout.width).toBeLessThanOrEqual(gear.x)
     expect(readout.y + readout.height).toBeLessThanOrEqual(bounds.y + bounds.height)
-    await page.getByRole('button', { name: /Close details/ }).click()
+    await closeWorldDrawer(page)
   }
   const cursor = await page.locator('body').evaluate((el) => getComputedStyle(el).cursor)
   expect(cursor).toMatch(/url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/)

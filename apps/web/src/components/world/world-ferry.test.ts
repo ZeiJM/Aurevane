@@ -82,7 +82,7 @@ it('keeps the Ferryman at the same surveyed dock when movement clears boarding e
   const npc = {
     name: 'Krane (Ferryman)',
     interactionRadius: 1,
-    position: { ...FERRY_MAINLAND_DOCK, x: FERRY_MAINLAND_DOCK.x - 1 },
+    position: FERRY_MAINLAND_DOCK,
   }
   expect(worldViewWithFerryman(view).npcs).toEqual([expect.objectContaining(npc)])
   expect(worldViewWithFerryman({ ...view, ferry: dock }).npcs).toEqual([

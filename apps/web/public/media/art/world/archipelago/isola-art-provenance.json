@@ -2,9 +2,9 @@
   "assets": [
     {
       "name": "Isola Atlas globe texture",
-      "file": "isola-globe-v01.webp",
+      "file": "isola-globe-v02.webp",
       "dimensions": [3328, 1152],
-      "sha256": "051dc5930f782c303f7a051a2b069522811c3ea66f23f994c1351d2fa5a5218e",
+      "sha256": "bd9a246c0a303c3fa99a8a8554fd784d8dc64946de9f0133d4ff99b8f58e1baa",
       "source": {
         "method": "Baked from the shared Isola terrain mask and painted biome materials",
         "script": "apps/web/scripts/paint-isola-archipelago.mjs"

@@ -5,7 +5,11 @@ import { createSphericalRenderer } from '@/components/world/spherical-renderer'
 import { WorldMotion } from '@/components/world/world-motion'
 import { buildArchipelagoAtlas } from '@/world/archipelago-atlas'
 import { archipelagoTileIndex } from '@/world/archipelago-geography'
-import { FERRY_DURATION_MS, isolaFerryOffset, nextFerryDepartureAtOffset } from '@/world/ferry'
+import {
+  REGULAR_FERRY_TIMETABLE,
+  isolaFerryOffset,
+  nextFerryDepartureAtOffset,
+} from '@/world/ferry'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
 import { DEFAULT_WORLD_ENVIRONMENT_SETTINGS, resolveWorldEnvironment } from '@/world/environment'
 import { isSafe, isWalkable } from '@/world/travel'
@@ -14,7 +18,7 @@ import type { WorldSectorView, WorldView } from '@/world/types'
 
 const canvas = document.querySelector('canvas')!
 const mode = new URLSearchParams(location.search).get('scene')
-const artwork = '/media/art/world/archipelago/isola-globe-v01.webp'
+const artwork = '/media/art/world/archipelago/isola-globe-v02.webp'
 if (mode === 'globe' || mode === 'uncharted') {
   const camera =
     mode === 'globe' ? { longitude: 3, latitude: 6 } : { longitude: 148, latitude: -48 }
@@ -57,7 +61,12 @@ if (mode === 'globe' || mode === 'uncharted') {
   }
 } else {
   const { sectors, ferries, bridges } = buildArchipelagoAtlas()
-  const bridge = mode === 'bridge' ? bridges[0] : mode === 'moontide' ? bridges[1] : undefined
+  const bridge =
+    mode === 'bridge'
+      ? bridges[0]
+      : mode === 'moontide'
+        ? bridges.find(({ id }) => id === 'moontide-crossing')
+        : undefined
   const tile = bridge?.underpass ?? ferries.terminals.get('hollow-quay')!.terminal
   const column = Math.floor(tile.x / GRID_WIDTH),
     row = Math.floor(tile.y / GRID_HEIGHT)
@@ -75,7 +84,7 @@ if (mode === 'globe' || mode === 'uncharted') {
   const now =
     crossing && underpass >= 0
       ? nextFerryDepartureAtOffset(Date.now(), offset) +
-        (underpass * FERRY_DURATION_MS) / (crossing.lane.length - 1)
+        (underpass * REGULAR_FERRY_TIMETABLE.durationMs) / (crossing.lane.length - 1)
       : Date.now()
   const view: WorldView = {
     geography: 'isola-archipelago-v1',

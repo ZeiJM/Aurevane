@@ -2571,3 +2571,71 @@
     display: none;
   }
 }
+
+.page .workspace[data-hall-workspace='ai'] .workspaceBody {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.page .workspace[data-hall-workspace='ai'] :is(.modePicker, .arenaOptions, .selectedPanel) {
+  grid-column: 1;
+  grid-row: auto;
+  width: min(100%, 66rem);
+  justify-self: center;
+}
+
+.page .workspace[data-hall-workspace='ai'] .modePicker {
+  overflow: visible;
+}
+
+.arenaOptions {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem;
+  border: 1px solid var(--av-mist-line, #c8ccda);
+  border-radius: 0.75rem;
+  background: var(--av-popup-background, #efeef7);
+}
+
+.page .workspace[data-hall-workspace='ai'] .arenaOptions .arenaControlRow {
+  width: 100%;
+  grid-column: auto;
+  grid-row: auto;
+}
+
+.page .workspace[data-hall-workspace='ai'] .arenaOptions select {
+  min-height: 44px;
+  border: 1px solid var(--av-iris-edge, #9e93be);
+  border-radius: 0.55rem;
+  background-color: var(--av-mist-raised, #e9eaf3);
+  color: var(--av-iris, #514c7c);
+  font-family: var(--av-font-body, system-ui, sans-serif);
+}
+
+.page .arenaOptions .participants {
+  border-color: var(--av-mist-line, #c8ccda);
+  border-radius: 0.6rem;
+  color: var(--av-mist-ink, #30374d);
+}
+
+@media (min-width: 1100px) {
+  .page .workspace[data-hall-workspace='ai'] .modePicker {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.page .workspace[data-hall-workspace='spectate'] .workspaceBody {
+  grid-template-rows: auto auto;
+}
+
+@media (min-width: 1001px) {
+  .page .workspace[data-hall-workspace='spectate'] .workspaceBody {
+    overflow: visible;
+  }
+  .page .workspace[data-hall-workspace='spectate'] .readOnlyNote p {
+    font-size: 0.875rem;
+  }
+}

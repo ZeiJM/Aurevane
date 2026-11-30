@@ -160,28 +160,21 @@ async function captureDesktopHallGeometry(
                 modes.getBoundingClientRect().bottom,
                 footer.getBoundingClientRect().bottom,
               ),
-              rightColumnCenter:
-                (modes.getBoundingClientRect().right +
-                  parseFloat(getComputedStyle(body).columnGap) +
-                  bodyRect.left +
-                  body.clientLeft +
-                  body.clientWidth) /
-                2,
+              bodyCenter: bodyRect.left + body.clientLeft + body.clientWidth / 2,
             }
           : null,
-      spectate:
-        note && vista
-          ? {
-              vista: rect(vista),
-              note: rect(note),
-              noteIcon: rect(note.querySelector('span')!),
-              noteFontSize: parseFloat(getComputedStyle(note.querySelector('p')!).fontSize),
-              contained:
-                note.getBoundingClientRect().bottom <=
-                Math.min(workspace.bottom, mainRect.bottom, innerHeight),
-              bodyOverflow: getComputedStyle(body).overflowY,
-            }
-          : null,
+      spectate: note
+        ? {
+            hasDecorativeBanner: Boolean(vista),
+            note: rect(note),
+            noteIcon: rect(note.querySelector('span')!),
+            noteFontSize: parseFloat(getComputedStyle(note.querySelector('p')!).fontSize),
+            contained:
+              note.getBoundingClientRect().bottom <=
+              Math.min(workspace.bottom, mainRect.bottom, innerHeight),
+            bodyOverflow: getComputedStyle(body).overflowY,
+          }
+        : null,
     }
   })
   const name = `hall-${state}-${metrics.viewport.width}x${metrics.viewport.height}-${testInfo.project.name}`
@@ -229,10 +222,10 @@ async function captureDesktopHallGeometry(
       .toBeLessThanOrEqual(24)
     expect
       .soft(
-        Math.abs(metrics.ai.arena.top - metrics.ai.modes.top),
-        `${name}: Arena starts beside the first mode`,
+        metrics.ai.arena.top - metrics.ai.modes.bottom,
+        `${name}: field and participants follow the mode choices`,
       )
-      .toBeLessThanOrEqual(4)
+      .toBeGreaterThanOrEqual(0)
     for (const [name, bounds] of Object.entries({
       arena: metrics.ai.arena,
       purpose: metrics.ai.purpose,
@@ -240,8 +233,8 @@ async function captureDesktopHallGeometry(
     })) {
       expect
         .soft(
-          Math.abs(bounds.center - metrics.ai.rightColumnCenter),
-          `${state}: ${name} is centered in the right column`,
+          Math.abs(bounds.center - metrics.ai.bodyCenter),
+          `${state}: ${name} is centered in the workspace`,
         )
         .toBeLessThanOrEqual(2)
     }
@@ -263,9 +256,7 @@ async function captureDesktopHallGeometry(
     expect
       .soft(metrics.spectate.noteFontSize, `${name}: access note stays readable`)
       .toBeGreaterThanOrEqual(14)
-    expect
-      .soft(metrics.spectate.vista.height, `${name}: banner leaves room for real controls`)
-      .toBeLessThanOrEqual(128)
+    expect.soft(metrics.spectate.hasDecorativeBanner, `${name}: key entry comes first`).toBe(false)
     expect.soft(metrics.spectate.bodyOverflow, `${name}: content is not masked`).toBe('visible')
   }
 }
@@ -293,6 +284,7 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
     await expect(modeButtons.nth(index)).toHaveAccessibleName(name)
   }
   await expect(ai.locator('figure')).toHaveCount(0)
+  await expect(ai.getByText('Choose your arena.', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('AI sparring arena')).toBeVisible()
   await modes.getByRole('button', { name: 'Arena Queue', exact: true }).click()
   await expect(page.locator('.av-matchmaking')).toContainText('Coming Soon')
@@ -372,6 +364,7 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
   await expect(page.locator('[data-hall-workspace]:visible')).toHaveCount(1)
   const pvpWorkspace = page.locator('[data-hall-workspace="pvp"]')
   await expect(pvpWorkspace).toBeVisible()
+  await expect(pvpWorkspace.getByText(/Create a private battle or join with a key/)).toHaveCount(0)
   await expect(ai).toBeHidden()
   await expect(page.getByText('02 / Challenge', { exact: true })).toHaveCount(0)
   if (!mobile) {
@@ -430,6 +423,7 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
   await expect(page.locator('[data-hall-workspace]:visible')).toHaveCount(1)
   const spectateWorkspace = page.locator('[data-hall-workspace="spectate"]')
   await expect(spectateWorkspace).toBeVisible()
+  await expect(spectateWorkspace.locator('figure')).toHaveCount(0)
   await expect(page.locator('[data-hall-workspace="pvp"]')).toBeHidden()
   await expect(page.getByText('03 / Spectate', { exact: true })).toHaveCount(0)
   const readOnlyNote = spectateWorkspace.locator('aside')

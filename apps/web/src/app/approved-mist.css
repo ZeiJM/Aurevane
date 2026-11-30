@@ -195,3 +195,17 @@ html:has(:is([data-av-header-mode], [data-approved-entry])) {
   box-shadow: inset 0 0 0 1px #776ca8;
   background-color: #dfdaee;
 }
+
+@media (min-width: 1050px) {
+  [data-av-shell='concept'][data-av-layout='standard']:not(:has([data-world-workspace])) {
+    background:
+      linear-gradient(110deg, #efedf6d6, #e8e7f0c7 45%, #e1e0efb9),
+      url('/media/art/adventure/twilight-citadel-v01.webp') center 57% / cover no-repeat;
+  }
+
+  [data-av-shell='concept'] [data-haven-scene] {
+    background:
+      linear-gradient(100deg, #f0eef8f5 12%, #eae7f5b8 58%, #e9e4f06e),
+      url('/media/art/adventure/twilight-citadel-v01.webp') center 58% / cover no-repeat !important;
+  }
+}

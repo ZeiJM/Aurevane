@@ -10,6 +10,7 @@ export interface WorldNearbyPlayerProps {
   attacking: boolean
   onApproach: () => void
   onAttack: () => void
+  onTalk?: () => void
   selected: boolean
 }
 
@@ -20,6 +21,7 @@ export function WorldNearbyPlayer({
   attacking,
   onApproach,
   onAttack,
+  onTalk,
   selected,
 }: WorldNearbyPlayerProps) {
   // Range follows the approved position; animated travel never grants attack authority.
@@ -49,9 +51,26 @@ export function WorldNearbyPlayer({
         </small>
       </div>
       <div className={styles.rowActions} data-world-player-actions>
-        <button className={styles.secondaryPlayerAction} type="button" disabled title="Coming soon">
-          {player.entityKind === 'ai' ? 'Interact' : 'Talk'}
-        </button>
+        {player.entityKind !== 'ai' ? (
+          <button
+            className={styles.secondaryPlayerAction}
+            type="button"
+            disabled={disabled || !inRange || !onTalk}
+            title={inRange ? 'Open private whisper' : 'Move beside this traveller to talk'}
+            onClick={onTalk}
+          >
+            Talk
+          </button>
+        ) : (
+          <button
+            className={styles.secondaryPlayerAction}
+            type="button"
+            disabled
+            title="Coming soon"
+          >
+            Interact
+          </button>
+        )}
         <button
           className={styles.primaryPlayerAction}
           type="button"

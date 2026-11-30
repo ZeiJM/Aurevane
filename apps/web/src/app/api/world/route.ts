@@ -100,7 +100,8 @@ export async function POST(request: Request) {
     if (
       command.intent.kind === 'buy-ferry-boarding' ||
       command.intent.kind === 'board-ferry' ||
-      command.intent.kind === 'leave-ferry'
+      command.intent.kind === 'leave-ferry' ||
+      command.intent.kind === 'cancel-ferry-booking'
     )
       await assertGameplayMutationAllowed(actor.userId)
     if (command.intent.kind === 'attack') {

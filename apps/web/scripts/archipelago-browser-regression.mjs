@@ -52,8 +52,8 @@ try {
     phone: { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true },
   })) {
     for (const [scene, asset] of Object.entries({
-      globe: 'isola-globe-v01.webp',
-      uncharted: 'isola-globe-v01.webp',
+      globe: 'isola-globe-v02.webp',
+      uncharted: 'isola-globe-v02.webp',
       harbor: 'isola-ferry-terminal-v01.webp',
       bridge: 'wisteria-span-v01.webp',
       moontide: 'moontide-crossing-v01.webp',

@@ -485,111 +485,10 @@ export function BattleLaunch({
           data-has-selection={selectedRecord !== null || undefined}
           data-selected={section === 'ai' || undefined}
           data-hall-active-workspace="true"
-          aria-labelledby="ai-battles-heading"
+          aria-label="Sparring Yard"
           hidden={section !== 'ai'}
         >
-          <div className={styles.workspaceHeading}>
-            <div>
-              <h2 id="ai-battles-heading">Choose your arena.</h2>
-            </div>
-            <blockquote>
-              A safer tomorrow
-              <br />
-              is built through practice.
-            </blockquote>
-          </div>
-
           <div className={styles.workspaceBody} data-hall-scroll-body="true">
-            {recordId === 'recruit-sparring' && arenaNpcs.length > 0 ? (
-              <div className={styles.arenaControlRow}>
-                <label>
-                  <span>Opponent</span>
-                  <select
-                    value={arenaNpcId}
-                    disabled={pending}
-                    onChange={(event) => setArenaNpcId(event.target.value)}
-                  >
-                    <option value="">Battle Hall Recruit</option>
-                    {arenaNpcs.map((npc) => (
-                      <option key={npc.id} value={npc.id}>
-                        {npc.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            ) : null}
-            <div className={styles.arenaControlRow}>
-              <label>
-                <span>Field</span>
-                <select
-                  aria-label="AI sparring arena"
-                  value={arenaNpc?.arenaId ?? arenaId}
-                  onChange={(event) => setArenaId(event.target.value as TacticalHallArenaId)}
-                  disabled={
-                    pending ||
-                    Boolean(arenaNpc) ||
-                    recordId === 'guided-fundamentals' ||
-                    recordId === 'mastery-trial'
-                  }
-                >
-                  {(recordId === 'guided-fundamentals'
-                    ? ARENAS.filter((arena) => arena.id === selectedRecord?.defaultArenaId)
-                    : recordId === 'mastery-trial'
-                      ? ARENAS.filter((arena) => arena.id === 'terraced-yard')
-                      : ARENAS.filter((arena) => arena.id !== 'basic-training-floor')
-                  ).map((arena) => (
-                    <option key={arena.id} value={arena.id}>
-                      {arena.name} · {arena.scale}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {recordId === 'recruit-sparring' && !arenaNpc ? (
-                <fieldset className={styles.participants}>
-                  <legend>Participants</legend>
-                  <div>
-                    <label>
-                      <span>Allies</span>
-                      <select
-                        aria-label="AI sparring allies"
-                        value={allyCount}
-                        disabled={pending}
-                        onChange={(event) => {
-                          const next = Number(event.target.value)
-                          setAllyCount(next)
-                          setEnemyCount((count) => Math.min(count, 5 - next))
-                        }}
-                      >
-                        {[0, 1, 2].map((count) => (
-                          <option key={count} value={count}>
-                            {count}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Enemies</span>
-                      <select
-                        aria-label="AI sparring enemies"
-                        value={enemyCount}
-                        disabled={pending}
-                        onChange={(event) => setEnemyCount(Number(event.target.value))}
-                      >
-                        {Array.from({ length: 5 - allyCount }, (_, index) => index + 1).map(
-                          (count) => (
-                            <option key={count} value={count}>
-                              {count}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
-                  </div>
-                </fieldset>
-              ) : null}
-            </div>
-
             <nav className={styles.modePicker} aria-label="AI arenas">
               <label className={styles.visuallyHiddenSelect}>
                 <span>Battle mode</span>
@@ -649,6 +548,98 @@ export function BattleLaunch({
               })}
             </nav>
 
+            <div className={styles.arenaOptions}>
+              {recordId === 'recruit-sparring' && arenaNpcs.length > 0 ? (
+                <div className={styles.arenaControlRow}>
+                  <label>
+                    <span>Opponent</span>
+                    <select
+                      value={arenaNpcId}
+                      disabled={pending}
+                      onChange={(event) => setArenaNpcId(event.target.value)}
+                    >
+                      <option value="">Battle Hall Recruit</option>
+                      {arenaNpcs.map((npc) => (
+                        <option key={npc.id} value={npc.id}>
+                          {npc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : null}
+              <div className={styles.arenaControlRow}>
+                <label>
+                  <span>Field</span>
+                  <select
+                    aria-label="AI sparring arena"
+                    value={arenaNpc?.arenaId ?? arenaId}
+                    onChange={(event) => setArenaId(event.target.value as TacticalHallArenaId)}
+                    disabled={
+                      pending ||
+                      Boolean(arenaNpc) ||
+                      recordId === 'guided-fundamentals' ||
+                      recordId === 'mastery-trial'
+                    }
+                  >
+                    {(recordId === 'guided-fundamentals'
+                      ? ARENAS.filter((arena) => arena.id === selectedRecord?.defaultArenaId)
+                      : recordId === 'mastery-trial'
+                        ? ARENAS.filter((arena) => arena.id === 'terraced-yard')
+                        : ARENAS.filter((arena) => arena.id !== 'basic-training-floor')
+                    ).map((arena) => (
+                      <option key={arena.id} value={arena.id}>
+                        {arena.name} · {arena.scale}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {recordId === 'recruit-sparring' && !arenaNpc ? (
+                  <fieldset className={styles.participants}>
+                    <legend>Participants</legend>
+                    <div>
+                      <label>
+                        <span>Allies</span>
+                        <select
+                          aria-label="AI sparring allies"
+                          value={allyCount}
+                          disabled={pending}
+                          onChange={(event) => {
+                            const next = Number(event.target.value)
+                            setAllyCount(next)
+                            setEnemyCount((count) => Math.min(count, 5 - next))
+                          }}
+                        >
+                          {[0, 1, 2].map((count) => (
+                            <option key={count} value={count}>
+                              {count}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Enemies</span>
+                        <select
+                          aria-label="AI sparring enemies"
+                          value={enemyCount}
+                          disabled={pending}
+                          onChange={(event) => setEnemyCount(Number(event.target.value))}
+                        >
+                          {Array.from({ length: 5 - allyCount }, (_, index) => index + 1).map(
+                            (count) => (
+                              <option key={count} value={count}>
+                                {count}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                    </div>
+                  </fieldset>
+                ) : null}
+              </div>
+            </div>
+
             {selectedRecord ? (
               <div className={styles.selectedPanel}>
                 {arenaNpc ? <ArenaNpcCard {...arenaNpc} /> : null}
@@ -676,7 +667,7 @@ export function BattleLaunch({
           data-hall-workspace="pvp"
           data-selected={section === 'pvp' || undefined}
           data-hall-active-workspace="true"
-          aria-labelledby="pvp-heading"
+          aria-label="PvP"
           hidden={section !== 'pvp'}
         >
           <div className={styles.pvpStage}>
@@ -693,14 +684,6 @@ export function BattleLaunch({
             </aside>
 
             <div className={styles.pvpContent}>
-              <div className={styles.workspaceHeading}>
-                <div>
-                  <h2 id="pvp-heading">PVP</h2>
-                  <p>Create a private battle or join with a key to fight another player.</p>
-                </div>
-                <blockquote>“Greater minds make a greater tomorrow.”</blockquote>
-              </div>
-
               <div className={styles.workspaceBody} data-hall-scroll-body="true">
                 <div className={styles.pvpChoices} role="group" aria-label="PvP lobby actions">
                   <button
@@ -761,17 +744,6 @@ export function BattleLaunch({
           hidden={section !== 'spectate'}
         >
           <div className={styles.workspaceBody} data-hall-scroll-body="true">
-            <figure className={styles.spectateVista}>
-              <AurevaneImage
-                assetId="environment.battle-hall.courtyard"
-                sizes="(max-width: 900px) 100vw, 64vw"
-              />
-              <figcaption>
-                <strong>Real strategy lives in every battle.</strong>
-                <span>Observe. Learn. Improve.</span>
-              </figcaption>
-            </figure>
-
             <footer className={styles.spectateActions} data-hall-action-row="true">
               <div className={styles.keyEntry}>
                 <input

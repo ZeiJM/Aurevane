@@ -228,10 +228,11 @@ describe('Isola archipelago migration candidate', () => {
     ).toBe(true)
   })
 
-  it('has exactly two bridge connections with dry decks and unobstructed sailing lanes below', () => {
+  it('has three charted bridge connections with dry decks and unobstructed sailing lanes below', () => {
     const bridges = buildArchipelagoBridges(land)
     expect(bridges.map(({ islands }) => islands)).toEqual([
       ['starfall', 'heartlands'],
+      ['glasswind', 'hollow'],
       ['hollow', 'umbral'],
     ])
     for (const bridge of bridges) {

@@ -51,7 +51,6 @@ import type {
   WorldIntent,
   WorldInteraction,
   WorldInteractionActionId,
-  WorldNpcPresentation,
   WorldPosition,
   WorldView,
 } from '@/world/types'
@@ -93,16 +92,6 @@ import styles from './workspace.module.css'
 const ChatPanel = lazy(() =>
   import('@/components/social/chat/chat-panel').then(({ ChatPanel }) => ({ default: ChatPanel })),
 )
-// Port dialogue follows the surveyed gameplay dock while the ferryman keeps
-// the map's existing visual placement. Aboard, the deck position is authoritative.
-function conversationPosition(view: WorldView, npc: WorldNpcPresentation): WorldPosition {
-  const dock =
-    npc.id === FERRY_CONVERSATION_ID && !view.ferry?.passage
-      ? view.sectors.find(({ id }) => id === npc.position.sectorId)?.ferryDock
-      : undefined
-  return dock ? { sectorId: npc.position.sectorId, x: dock.x, y: dock.y } : npc.position
-}
-
 function canAttackNearby(
   player: WorldView['players'][number],
   ownerCell: WorldView['sectors'][number]['cells'][number] | undefined,
@@ -215,6 +204,7 @@ export function WorldWorkspace({
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
+  const [whisper, setWhisper] = useState<{ characterId: string; name: string } | null>(null)
   const [message, setMessage] = useState('')
   const drawerLayout = useSyncExternalStore(
     subscribeWorldDrawerLayout,
@@ -225,7 +215,8 @@ export function WorldWorkspace({
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
-    if (drawerLayout) setDrawer('details')
+    if (drawerLayout)
+      setDrawer((current) => (current === 'details' && tab === next ? null : 'details'))
   }
   const [conversation, setConversation] = useState<{
     topic: WorldInteraction
@@ -529,8 +520,10 @@ export function WorldWorkspace({
         ? now < passage.departureAt
           ? passage.departureAt
           : passage.arrivalAt
-        : current.ferry?.ticket && now < ferryBoardingOpens(current.ferry.ticket.departureAt)
-          ? ferryBoardingOpens(current.ferry.ticket.departureAt)
+        : current.ferry?.ticket &&
+            now <
+              ferryBoardingOpens(current.ferry.ticket.departureAt, current.ferry.ticket.direction)
+          ? ferryBoardingOpens(current.ferry.ticket.departureAt, current.ferry.ticket.direction)
           : (current.ferry?.ticket?.departureAt ?? current.ferry?.nextDepartureAt)
       const delay =
         ferryTransition && ferryTransition > now
@@ -704,6 +697,23 @@ export function WorldWorkspace({
     )
       send({ kind: 'attack', targetId })
   }
+  const startWhisper = async (characterId: string) => {
+    const instance = controller.current
+    const target = instance?.view.players.find((player) => player.characterId === characterId)
+    if (!instance || !target || target.entityKind === 'ai') return
+    const position = await waitForInteractionLanding(motion, target.position)
+    const latest = instance.view.players.find((player) => player.characterId === characterId)
+    if (
+      !position ||
+      !latest ||
+      controller.current !== instance ||
+      !worldInteractionRange(position, latest.position)
+    )
+      return
+    setWhisper({ characterId, name: latest.name })
+    setOpenedChat(true)
+    if (drawerLayout) setDrawer('chat')
+  }
   const openConversation = async (speakerId: string, opener: HTMLElement, topicId?: string) => {
     const instance = controller.current
     if (!instance || instance.attackPending || openingConversation.current) return
@@ -715,7 +725,7 @@ export function WorldWorkspace({
       const speakerAtClick = (
         ferryman ? worldViewWithFerryman(starting, interactionPosition?.sectorId) : starting
       ).npcs?.find(({ id }) => id === speakerId)
-      const target = speakerAtClick && conversationPosition(starting, speakerAtClick)
+      const target = speakerAtClick?.position
       if (target && !(await waitForInteractionLanding(motion, target))) return
       const findTopic = (current: WorldView) =>
         ferryman
@@ -759,7 +769,7 @@ export function WorldWorkspace({
         !localTopic ||
         current.route.length ||
         (speaker
-          ? !worldInteractionRange(current.position, conversationPosition(current, speaker))
+          ? !worldInteractionRange(current.position, speaker.position)
           : ferryman || !topicId)
       ) {
         setMessage('This speaker is no longer within reach.')
@@ -811,13 +821,14 @@ export function WorldWorkspace({
   const ferry = view.ferry
   const ferryman = ferrymanTopic(ferry, view.serverNow)
   const ferrymanInReach = mapView.npcs?.some(
-    (npc) => npc.id === FERRY_CONVERSATION_ID && inReach(conversationPosition(view, npc)),
+    (npc) => npc.id === FERRY_CONVERSATION_ID && inReach(npc.position),
   )
   const isFerryConversation = conversation?.topic.id === FERRY_CONVERSATION_ID
   const ferryBusy =
     active?.kind === 'buy-ferry-boarding' ||
     active?.kind === 'board-ferry' ||
-    active?.kind === 'leave-ferry'
+    active?.kind === 'leave-ferry' ||
+    active?.kind === 'cancel-ferry-booking'
   const currentMessage = message || (ferry?.passage ? null : view.movementBlocked)
   const sectorsById = useMemo(() => new Map(view.sectors.map((s) => [s.id, s])), [view.sectors])
   const currentSector = sectorsById.get(approvedPosition.sectorId)
@@ -854,7 +865,7 @@ export function WorldWorkspace({
         .get(interactionPosition.sectorId)
         ?.cells.find((cell) => cell.x === interactionPosition.x && cell.y === interactionPosition.y)
     : undefined
-  const quickTalk = nearbyNpcs.filter((npc) => inReach(conversationPosition(view, npc)))
+  const quickTalk = nearbyNpcs.filter((npc) => inReach(npc.position))
   const quickAttack = nearby.filter(
     (player) =>
       inReach(player.position) &&
@@ -867,6 +878,14 @@ export function WorldWorkspace({
       id: npc.id,
       name: npc.name,
     })),
+    ...nearby
+      .filter((player) => player.entityKind !== 'ai' && inReach(player.position))
+      .map((player) => ({
+        key: `whisper:${player.characterId}`,
+        kind: 'whisper' as const,
+        id: player.characterId,
+        name: player.name,
+      })),
     ...quickAttack.map((player) => ({
       key: `attack:${player.characterId}`,
       kind: 'attack' as const,
@@ -1077,17 +1096,6 @@ export function WorldWorkspace({
             {dayPhase}
           </small>
         </div>
-        {mode === 'local' ? (
-          <button
-            className={styles.panelToggle}
-            aria-controls={drawer === 'chat' ? 'world-chat' : 'world-panel'}
-            aria-label={drawer === 'chat' ? 'Close chat' : drawer ? 'Close details' : 'Details'}
-            aria-expanded={Boolean(drawer)}
-            onClick={() => setDrawer(drawer ? null : 'details')}
-          >
-            <InterfaceIcon name={drawer ? 'close' : 'details'} />
-          </button>
-        ) : null}
       </header>
       <div
         className={styles.body}
@@ -1157,7 +1165,7 @@ export function WorldWorkspace({
               <span className={styles.tabIcon}>
                 <InterfaceIcon name="atlas" />
               </span>
-              <span>World Atlas</span>
+              <span>Locations</span>
             </button>
           )}
           {mode === 'local' ? (
@@ -1168,8 +1176,9 @@ export function WorldWorkspace({
               aria-selected={drawer === 'chat'}
               aria-controls="world-chat"
               onClick={() => {
+                if (drawer !== 'chat') setWhisper(null)
                 setOpenedChat(true)
-                setDrawer('chat')
+                setDrawer((current) => (current === 'chat' ? null : 'chat'))
               }}
             >
               <span className={styles.tabIcon}>
@@ -1255,7 +1264,7 @@ export function WorldWorkspace({
                 <button
                   type="button"
                   data-world-quick-action="true"
-                  aria-label={`${quickChoice.kind === 'talk' ? 'Talk to' : 'Attack'} ${quickChoice.name}`}
+                  aria-label={`${quickChoice.kind === 'attack' ? 'Attack' : 'Talk to'} ${quickChoice.name}`}
                   aria-description={
                     quickChoices.length > 1
                       ? 'Swipe or use the arrow keys to change target.'
@@ -1301,12 +1310,13 @@ export function WorldWorkspace({
                     pressedQuickChoice.current = null
                     if (quickChoice.kind === 'talk')
                       void openConversation(quickChoice.id, event.currentTarget)
+                    else if (quickChoice.kind === 'whisper') void startWhisper(quickChoice.id)
                     else void attackNearby(quickChoice.id)
                   }}
                 >
-                  <InterfaceIcon name={quickChoice.kind === 'talk' ? 'tavern' : 'nearby'} />
+                  <InterfaceIcon name={quickChoice.kind === 'attack' ? 'nearby' : 'tavern'} />
                   <span>
-                    <strong>{quickChoice.kind === 'talk' ? 'Talk' : 'Attack'}</strong>
+                    <strong>{quickChoice.kind === 'attack' ? 'Attack' : 'Talk'}</strong>
                     <small>{quickChoice.name}</small>
                   </span>
                 </button>
@@ -1494,7 +1504,7 @@ export function WorldWorkspace({
                       <p className={styles.emptyPeople}>No characters nearby.</p>
                     ) : null}
                     {nearbyNpcs.map((npc) => {
-                      const target = conversationPosition(view, npc)
+                      const target = npc.position
                       const ready = inReach(target)
                       return (
                         <WorldNearbyNpc
@@ -1529,6 +1539,7 @@ export function WorldWorkspace({
                               selected={selectedPlayer === player.characterId}
                               onApproach={() => approach(player.position)}
                               onAttack={() => void attackNearby(player.characterId)}
+                              onTalk={() => void startWhisper(player.characterId)}
                             />
                           )
                         })
@@ -1572,7 +1583,13 @@ export function WorldWorkspace({
                 </p>
               }
             >
-              <ChatPanel selfName={character.name} active={chatVisible} docked />
+              <ChatPanel
+                key={whisper?.characterId ?? 'world-tavern'}
+                selfName={character.name}
+                initialWhisper={whisper ?? undefined}
+                active={chatVisible}
+                docked
+              />
             </Suspense>
           )}
         </section>

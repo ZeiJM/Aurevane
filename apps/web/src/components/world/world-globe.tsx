@@ -18,6 +18,7 @@ import { loadGlobeImage, projectGlobeTowns } from './globe-atlas'
 import { UNCHARTED_VEIL_FOCUS } from './globe-veil'
 import {
   globeFerryPosition,
+  ISOLA_VEILWATCH_CHART_LOCATION,
   UNCHARTED_FERRY_CHART_ID,
   UNCHARTED_FERRY_CHART_LOCATION,
 } from './globe-ferry'
@@ -55,7 +56,7 @@ const cellLocation = ({ column, row }: { column: number; row: number }, x: numbe
 
 export const GLOBE_FOCUS_EVENT = 'aurevane-world-globe-focus'
 const worldGlobeArtwork = worldMapArtSource('globe-materials-v02.webp')
-const archipelagoArtwork = '/media/art/world/archipelago/isola-globe-v01.webp'
+const archipelagoArtwork = '/media/art/world/archipelago/isola-globe-v02.webp'
 export const warmWorldGlobeArtwork = (geography?: WorldView['geography']) => {
   void loadGlobeImage(
     geography === 'isola-archipelago-v1' ? archipelagoArtwork : worldGlobeArtwork,
@@ -122,13 +123,14 @@ export function WorldGlobe({
     const target = sector && globeSectorCenter(sector.coordinate, ATLAS_COLUMNS, ATLAS_ROWS)
     if (target) setCamera(target)
   }
+  const veilwatch = archipelago ? ISOLA_VEILWATCH_CHART_LOCATION : UNCHARTED_FERRY_CHART_LOCATION
   useEffect(() => {
     // A user-driven selection from the side panel focuses without synchronously
     // deriving state in an effect or remounting the expensive globe canvas.
     const focus = (event: Event) => {
       const id = (event as CustomEvent<string>).detail
       if (id === UNCHARTED_FERRY_CHART_ID) {
-        setCamera(UNCHARTED_FERRY_CHART_LOCATION)
+        setCamera(veilwatch)
         return
       }
       const sector = view.atlas?.find((cell) => cell.id === id && cell.charted)
@@ -137,7 +139,7 @@ export function WorldGlobe({
     }
     window.addEventListener(GLOBE_FOCUS_EVENT, focus)
     return () => window.removeEventListener(GLOBE_FOCUS_EVENT, focus)
-  }, [view.atlas])
+  }, [view.atlas, veilwatch])
   const labels = projectGlobeTowns(view.atlas ?? [], camera, zoom)
   const veil = projectGlobePoint(UNCHARTED_VEIL_FOCUS, camera)
   const veilX = veil.x * zoom
@@ -162,13 +164,16 @@ export function WorldGlobe({
       : undefined
   }
   const currentPin = mapped && markerStyle(mapped)
-  const unchartedTerminal = markerStyle(UNCHARTED_FERRY_CHART_LOCATION)
+  const unchartedTerminal = markerStyle(veilwatch)
   const dockLocation = ports.find(({ dock }) => dock === FERRY_MAINLAND_DOCK)?.location
   const northernDeparture = ports.find(({ dock }) => dock === FERRY_NORTH_DOCK)?.location
   const northernArrival = ports.find(({ dock }) => dock === FERRY_ASTERWAKE_DOCK)?.location
   const clock = ferryTime?.serverNow === view.serverNow ? ferryTime.now : view.serverNow
   const vessels = [
-    { point: dockLocation && globeFerryPosition(clock, dockLocation), name: 'Ferry underway' },
+    {
+      point: dockLocation && globeFerryPosition(clock, dockLocation, undefined, veilwatch),
+      name: 'Ferry underway',
+    },
     {
       point:
         northernDeparture &&
