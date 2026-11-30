@@ -39,6 +39,9 @@ const islandRegions: Readonly<Record<string, string>> = {
 
 const regionNames = new Map(WORLD_REGIONS.map(({ id, name }) => [id, name]))
 const key = (column: number, row: number) => `${column}:${row}`
+const offshoreByAddress = new Map(
+  ARCHIPELAGO_OFFSHORE.map((site) => [key(site.column, site.row), site] as const),
+)
 
 export function archipelagoLocalTile(tile: ArchipelagoTile) {
   return {
@@ -217,19 +220,20 @@ export function buildArchipelagoAtlas() {
   const sectors: WorldSector[] = []
   for (let row = 0; row < ATLAS_ROWS; row++) {
     for (let column = 0; column < ATLAS_COLUMNS; column++) {
+      const address = key(column, row)
+      const offshore = offshoreByAddress.get(address)
+      const mask = archipelagoSectorLand(land, column, row)
+      const islandIndex = mask.find((surface) => surface !== 0)
+      const segment = decks.get(address)
+      if (!islandIndex && !segment) continue
+      // The painted land mask already includes Asterwake. Avoid constructing every
+      // legacy sector while walking thousands of empty Atlas addresses during the
+      // first Isola render; only resolve one after the address proves occupied.
       const islandSector = asterwakeSector(column, row)
       if (islandSector) {
         sectors.push(islandSector)
         continue
       }
-      const address = key(column, row)
-      const offshore = ARCHIPELAGO_OFFSHORE.find(
-        (site) => site.column === column && site.row === row,
-      )
-      const mask = archipelagoSectorLand(land, column, row)
-      const islandIndex = mask.find((surface) => surface !== 0)
-      const segment = decks.get(address)
-      if (!islandIndex && !segment) continue
       const bridge = segment?.bridge
       const island = ARCHIPELAGO_ISLANDS[(islandIndex ?? 0) - 1] ?? bridge?.islands[0]
       const template = templates.get(address)

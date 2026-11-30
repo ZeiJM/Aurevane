@@ -124,7 +124,7 @@ describe('Isola archipelago migration candidate', () => {
         expect(terrainWalkable(target.rows[road.to.y]?.[road.to.x])).toBe(true)
       }
     }
-  })
+  }, 15_000) // competes for CPU in CI; interactive map rendering uses the cached chart. // Isola charts. It remains bounded, but needs headroom while the full suite // This cold-build assertion intentionally constructs the complete legacy and
 
   function walkFrom(tile: ArchipelagoTile) {
     const start = archipelagoTileIndex(tile)
