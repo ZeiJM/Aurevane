@@ -13,7 +13,7 @@
   overscroll-behavior: contain;
   border: 1px solid var(--av-iris-edge);
   border-radius: var(--av-popup-radius);
-  background: radial-gradient(ellipse at top left, #3d3657 0%, #28243d 46%, #211d32 100%);
+  background: var(--av-popup-ink-background);
   box-shadow: 0 1rem 3.25rem rgb(1 8 12 / 56%);
   color: var(--av-iris-on);
   color-scheme: dark;

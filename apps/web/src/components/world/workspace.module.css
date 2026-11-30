@@ -686,10 +686,10 @@
   padding: 0.72rem;
   color: var(--console-ink);
   color-scheme: light;
-  background: var(--console-raised);
-  border: 1px solid #626b726b;
-  border-radius: 0.72rem;
-  box-shadow: 0 0.6rem 1.8rem #112934a0;
+  background: var(--av-popup-background);
+  border: 1px solid var(--av-mist-line);
+  border-radius: var(--av-popup-radius);
+  box-shadow: var(--av-popup-shadow);
   z-index: 9;
   max-height: calc(100% - 4rem);
   overflow-y: auto;

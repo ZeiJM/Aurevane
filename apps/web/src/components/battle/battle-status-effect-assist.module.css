@@ -24,11 +24,11 @@
 .dialog {
   width: min(25rem, calc(100vw - 2rem));
   padding: 1.1rem 1.15rem 1rem;
-  border: 1px solid rgba(205, 171, 102, 0.5);
-  border-radius: 0.85rem;
-  background: linear-gradient(145deg, rgba(28, 34, 43, 0.98), rgba(8, 13, 20, 0.99)), #0a0f16;
-  box-shadow: 0 1.25rem 4rem rgba(0, 0, 0, 0.55);
-  color: #eee7d8;
+  border: 1px solid var(--av-mist-line);
+  border-radius: var(--av-popup-radius);
+  background: var(--av-popup-background);
+  box-shadow: var(--av-popup-shadow);
+  color: var(--av-mist-ink);
 }
 
 .heading {
@@ -45,7 +45,7 @@
 }
 
 .heading span {
-  color: #cfad68;
+  color: var(--av-iris);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -65,10 +65,10 @@
   height: 2rem;
   padding: 0;
   place-items: center;
-  border: 1px solid rgba(205, 171, 102, 0.35);
+  border: 1px solid var(--av-iris-edge);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.03);
-  color: #d8c79f;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
   font-size: 0;
   line-height: 1;
   text-align: center;
@@ -96,7 +96,7 @@
 
 .dialog p {
   margin: 0;
-  color: #c9c4b9;
+  color: var(--av-mist-ink);
   font-size: 0.92rem;
   line-height: 1.55;
 }
@@ -105,8 +105,8 @@
   display: block;
   margin-top: 0.85rem;
   padding-top: 0.7rem;
-  border-top: 1px solid rgba(205, 171, 102, 0.18);
-  color: #9ea6af;
+  border-top: 1px solid var(--av-mist-line);
+  color: var(--av-mist-muted);
   font-size: 0.76rem;
   letter-spacing: 0.04em;
 }
