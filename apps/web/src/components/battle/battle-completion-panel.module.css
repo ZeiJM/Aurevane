@@ -43,7 +43,8 @@
   color: var(--av-text);
   border: 1px solid var(--av-mist-line);
   border-radius: 1rem;
-  background: var(--av-mist-paper);
+  background-color: var(--av-mist-paper);
+  background-image: linear-gradient(145deg, #fbfafc 0%, #f2f0f8 54%, #e5e3ef 100%);
   box-shadow: 0 1.5rem 4rem #22213854;
 }
 
