@@ -1819,6 +1819,7 @@
     overflow: hidden;
   }
   .workspace[data-world-view='sector']:not([data-world-drawer-layout]) {
+    --world-rail: min(35%, clamp(16rem, 29%, 27rem));
     --world-details-row: minmax(0, 0.7fr);
     --world-chat-row: minmax(0, 1.3fr);
     grid-template-rows: auto var(--world-details-row) var(--world-chat-row);
@@ -1846,6 +1847,7 @@
   .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .detailsRail {
     grid-area: 1 / 2 / 3;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
     min-width: 0;
