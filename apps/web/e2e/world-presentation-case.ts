@@ -243,6 +243,27 @@ export async function verifyWorldPresentation(
   const canvas = page.locator('canvas[data-world-stage]'),
     workspace = page.locator('[data-world-workspace]'),
     panel = page.getByRole('complementary', { name: 'World details', exact: true })
+  const conditions = workspace.locator('[data-world-day-phase]').locator('..')
+  await expect(conditions).toBeVisible()
+  const { background, ratios } = await conditions.evaluate((badge) => {
+    const luminance = (color: string) => {
+      const [r, g, b] = (color.match(/\d+/g) ?? []).map((part) => {
+        const channel = Number(part) / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const background = getComputedStyle(badge).backgroundColor
+    const surface = luminance(background)
+    const ratios = Array.from(badge.children, (label) => {
+      const text = luminance(getComputedStyle(label).color)
+      return (Math.max(surface, text) + 0.05) / (Math.min(surface, text) + 0.05)
+    })
+    return { background, ratios }
+  })
+  expect(background).toMatch(/^rgb\(/)
+  expect(ratios).toHaveLength(3)
+  expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')

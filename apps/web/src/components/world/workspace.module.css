@@ -146,10 +146,10 @@
   align-items: center;
   gap: 0.55rem;
   padding: 0.38rem 0.55rem;
-  border: 1px solid #c2d6e038;
+  border: 1px solid var(--av-mist-line);
   border-radius: 0.45rem;
-  background: #23394ea8;
-  color: #dfedf0;
+  background: var(--av-mist-raised);
+  color: var(--av-iris);
   font: 550 0.76rem / 1.1 var(--av-font-body, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -167,7 +167,6 @@
 .environment svg {
   width: 0.88rem;
   height: 0.88rem;
-  color: #c8ddea;
 }
 .body {
   display: grid;
@@ -1719,8 +1718,7 @@
   }
 }
 .header .location,
-.header .mapSwitch,
-.header .environment {
+.header .mapSwitch {
   color: var(--av-mist-ink);
 }
 .header .location {
@@ -1760,9 +1758,7 @@
   background: transparent;
 }
 .header .locationIcon,
-.header .mapSwitch,
-.header .environment,
-.header .environment svg {
+.header .mapSwitch {
   color: var(--av-iris);
 }
 .workspace .tabs button[aria-selected='true'] {
