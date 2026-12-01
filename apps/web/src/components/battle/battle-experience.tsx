@@ -1,7 +1,10 @@
 'use client'
 
+import Image from 'next/image'
+
 import { battlefieldSceneryId, battlefieldSceneryStyle } from '@/media/battlefield-scenery'
 import type { BattlefieldSceneryId } from '@/media/battlefield-scenery'
+import { brandMark } from '@/media/branding'
 
 import { BattlefieldWalkingToken } from './battlefield-walking-token'
 import { useBattlefieldWalks } from './battlefield-walks'
@@ -3104,10 +3107,11 @@ function BattleExperienceContent({
             data-unified-battle-economy="true"
           >
             {!desktopLayout ? (
-              <span
-                className={`brand__crest ${styles.battleCrest}`}
-                role="img"
-                aria-label="Aurevane"
+              <Image
+                {...brandMark}
+                className={styles.battleCrest}
+                alt="Aurevane"
+                unoptimized
                 data-battle-brand-crest="true"
               />
             ) : null}

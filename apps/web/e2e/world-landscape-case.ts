@@ -1,3 +1,4 @@
+import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { waitForWorldArt } from './world-art-readiness'
 import { openMapSettings, closeMapSettings } from './world-map-settings-helpers'
 import { createRequire } from 'node:module'
@@ -6,7 +7,9 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { atlasSectors, ATLAS_COLUMNS } from '../src/world/atlas'
 import { GRID_WIDTH, GRID_HEIGHT } from '../src/world/catalog'
 import { atlasNeighbor } from '../src/world/topology'
+import { samePosition } from '../src/world/travel'
 import type { WorldView, WorldPosition } from '../src/world/types'
+import { observeWorldRead } from './world-read-observation'
 
 const imageRuntime = createRequire(__filename)
 // Decode native screenshots outside the page; cross-origin public portraits
@@ -35,6 +38,11 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
       )!,
       road = sector.roads.find((r) => r.from.y === 4 && r.to.sectorId === 'atlas:0:32')!
     expect(road).toBeDefined()
+    const observePosition = (destination: WorldPosition) =>
+      observeWorldRead(
+        () => page.request.get('/api/world', { maxRetries: 1 }),
+        ({ position }) => samePosition(position, destination),
+      )
     place(initial.characterId, road.from.sectorId, road.from.x, road.from.y)
     await page.reload()
     const canvas = page.locator('canvas[data-world-stage]')
@@ -43,7 +51,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     expect((await world(page)).sectors.some((s) => s.id === road.to.sectorId)).toBe(true)
     // Real ground click: no atlas Travel action, teleport or intercepted response.
     await stageWalk(page, road.to)
-    await expect.poll(async () => (await world(page)).position, { timeout: 12000 }).toEqual(road.to)
+    await expect.poll(() => observePosition(road.to), { timeout: 12000 }).toBe(true)
     await expect
       .poll(async () => Number(await canvas.getAttribute('data-camera-x')), { timeout: 5000 })
       .toBe(start + 1)
@@ -54,9 +62,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await expect(canvas).toHaveAttribute('data-camera-x', String(start + 1))
     await capture(page, info, 'seam-globe-return-stable')
     await canvas.press('a')
-    await expect
-      .poll(async () => (await world(page)).position, { timeout: 12000 })
-      .toEqual(road.from)
+    await expect.poll(() => observePosition(road.from), { timeout: 12000 }).toBe(true)
     await expect
       .poll(async () => Number(await canvas.getAttribute('data-camera-x')), { timeout: 5000 })
       .toBe(start)
@@ -245,8 +251,8 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     ].map(([dx, dy]) => {
       const x = 59 * GRID_WIDTH + dx! - projection.cameraX,
         y = 29 * GRID_HEIGHT + dy! - projection.cameraY,
-        screenX = projection.width / 2 + (x - y) * projection.tile * 0.85,
-        screenY = projection.height / 2 + (x + y) * projection.tile * 0.44,
+        screenX = projection.width / 2 + x * projection.tile * MAP_X,
+        screenY = projection.height / 2 + y * projection.tile * MAP_Y,
         pixelX = Math.round((screenX * raster.width) / projection.width),
         pixelY = Math.round((screenY * raster.height) / projection.height),
         offset = (pixelY * raster.width + pixelX) * raster.channels
@@ -317,7 +323,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await page.getByRole('button', { name: /Open world atlas/ }).click()
     const towns = page.getByRole('combobox', { name: 'Key locations', exact: true })
     if (!(await towns.isVisible()))
-      await page.getByRole('tab', { name: 'World Atlas', exact: true }).click()
+      await page.getByRole('tab', { name: 'Locations', exact: true }).click()
     await expect(towns).toBeVisible()
     expect(await towns.locator('option').count()).toBeGreaterThanOrEqual(9)
     const destination = page.getByRole('region', { name: 'Selected destination', exact: true })
@@ -336,7 +342,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Travel here', exact: true })).toBeEnabled()
     await capture(page, info, 'accurate-globe-main-towns')
-    const atlasTab = page.getByRole('tab', { name: 'World Atlas', exact: true })
+    const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
     if (await towns.isVisible()) await atlasTab.click()
     const verdant = page.getByRole('button', { name: 'Select Verdant Expanse town', exact: true })
     const marker = await verdant.boundingBox()

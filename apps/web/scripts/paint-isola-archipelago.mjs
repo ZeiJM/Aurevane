@@ -48,7 +48,7 @@ const { data: materials, info } = await sharp(
   .raw()
   .toBuffer({ resolveWithObject: true })
 const material = geo.globeMaterials({ pixels: materials, width: info.width, height: info.height })
-const veil = geo.globeVeilTexture()
+const veil = geo.globeVeilTexture(undefined, true)
 const { data: uncharted, info: unchartedInfo } = await sharp(
   resolve(art, 'archipelago/uncharted-slate-plateaus-v01.webp'),
 )
@@ -97,6 +97,7 @@ const rgb = [0, 0, 0]
 const crown = [0, 0, 0]
 const raw = Buffer.alloc(textureWidth * textureHeight * 3)
 const sand = [196, 189, 153]
+const clampImageCoordinate = (value, size) => Math.max(0, Math.min(size - 1, Math.floor(value)))
 const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)))
 for (let py = 0; py < textureHeight; py++) {
   const y = (py + 0.5) / scale
@@ -150,12 +151,20 @@ for (let py = 0; py < textureHeight; py++) {
     // The private traversable map and discovery data are never read by this script.
     const sx = Math.floor((px * veil.width) / textureWidth)
     const sy = Math.floor((py * veil.height) / textureHeight)
-    const illustration = veil.pixels[(sy * veil.width + sx) * 4 + 3] / 255
-    const ux = (sx + (unchartedInfo.width >> 1)) % unchartedInfo.width
+    const illustration =
+      (veil.pixels[(sy * veil.width + sx) * 4 + 3] / 255) * geo.globeSmooth(5, 10, toLand[index])
+    const ux = clampImageCoordinate(
+      unchartedInfo.width * (0.5 + (((sx + 512) % 1024) - 512) / 150),
+      unchartedInfo.width,
+    )
+    const uy = clampImageCoordinate(
+      unchartedInfo.height * (0.5 + (sy - 429) / 68),
+      unchartedInfo.height,
+    )
     for (let channel = 0; channel < 3; channel++) {
       const paintedSea =
         water[channel] * (1 - illustration) +
-        uncharted[(sy * unchartedInfo.width + ux) * 3 + channel] * illustration
+        uncharted[(uy * unchartedInfo.width + ux) * 3 + channel] * illustration
       raw[(py * textureWidth + px) * 3 + channel] = clamp(
         rgb[channel] * coast + paintedSea * (1 - coast),
       )
@@ -164,4 +173,4 @@ for (let py = 0; py < textureHeight; py++) {
 }
 await sharp(raw, { raw: { width: textureWidth, height: textureHeight, channels: 3 } })
   .webp({ quality: 86 })
-  .toFile(resolve(art, 'archipelago/isola-globe-v01.webp'))
+  .toFile(resolve(art, 'archipelago/isola-globe-v02.webp'))

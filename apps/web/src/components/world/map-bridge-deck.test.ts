@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { bridgeDeckPoint, type BridgeDeck } from './map-bridge-deck'
+import { bridgeDeckContains, type BridgeDeck } from './map-bridge-deck'
 
 it.each(['footbridge', 'timber', 'stone', 'causeway'] as const)(
-  'walks continuously from bank to bank and picks the original lane on the %s',
+  'keeps the canonical lanes connected bank to bank on the %s',
   (profile) => {
     for (const along of ['x', 'y'] as const) {
       const deck: BridgeDeck = {
@@ -19,15 +19,12 @@ it.each(['footbridge', 'timber', 'stone', 'causeway'] as const)(
           const ground = { ...deck.point }
           ground[along] += step / 8 - 3
           ground[across] += offset
-          const tread = bridgeDeckPoint(deck, ground)!
-          const picked = bridgeDeckPoint(deck, tread, true)!
-          expect(picked.x).toBeCloseTo(ground.x, 8)
-          expect(picked.y).toBeCloseTo(ground.y, 8)
-          if (step === 0 || step === 48) expect(tread).toEqual(ground)
-          else if (step === 24 && offset === 0) expect(tread[along]).toBeLessThan(ground[along])
+          expect(bridgeDeckContains(deck, ground)).toBe(true)
         }
       }
-      expect(bridgeDeckPoint(deck, { ...deck.point, [across]: deck.point[across] + 1 })).toBeNull()
+      expect(bridgeDeckContains(deck, { ...deck.point, [across]: deck.point[across] + 1 })).toBe(
+        false,
+      )
     }
   },
 )

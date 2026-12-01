@@ -1,3 +1,4 @@
+import { MAP_X, MAP_Y } from '@/components/world/map-projection'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import {
@@ -238,10 +239,10 @@ describe('world authority and spoiler projection', () => {
       cy = current.atlasRow! * 9 + state.position.y + 0.5
     for (const px of [0, width / 4, width / 2, (width * 3) / 4, width])
       for (const py of [0, height / 4, height / 2, (height * 3) / 4, height]) {
-        const a = (px - width / 2) / (tile * 0.85),
-          b = (py - height / 2) / (tile * 0.44),
-          column = wrapAtlasColumn(Math.floor((cx + (a + b) / 2) / 13)),
-          row = Math.floor((cy + (b - a) / 2) / 9),
+        const a = (px - width / 2) / (tile * MAP_X),
+          b = (py - height / 2) / (tile * MAP_Y),
+          column = wrapAtlasColumn(Math.floor((cx + a) / 13)),
+          row = Math.floor((cy + b) / 9),
           sector = atlas.get(`${column}:${row}`)
         if (sector?.charted) expect(ids.has(sector.id), `${px},${py} needs ${sector.id}`).toBe(true)
       }
@@ -278,10 +279,10 @@ describe('world authority and spoiler projection', () => {
           cy = sector.row * 9 + position.y + 0.5
         for (let ix = 0; ix <= 8; ix++)
           for (let iy = 0; iy <= 8; iy++) {
-            const a = ((width * ix) / 8 - width / 2) / (tile * 0.85)
-            const b = ((height * iy) / 8 - height / 2) / (tile * 0.44)
-            const column = wrapAtlasColumn(Math.floor((cx + (a + b) / 2) / 13))
-            const row = Math.floor((cy + (b - a) / 2) / 9)
+            const a = ((width * ix) / 8 - width / 2) / (tile * MAP_X)
+            const b = ((height * iy) / 8 - height / 2) / (tile * MAP_Y)
+            const column = wrapAtlasColumn(Math.floor((cx + a) / 13))
+            const row = Math.floor((cy + b) / 9)
             const needed = atlas.get(`${column}:${row}`)
             if (needed?.charted)
               expect(supplied.has(needed.id), `${elapsed}ms ${ix},${iy} needs ${needed.id}`).toBe(

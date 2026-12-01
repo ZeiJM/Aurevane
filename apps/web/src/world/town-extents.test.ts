@@ -108,7 +108,8 @@ it('carries outskirts through distant scenery and invalidates retained compositi
       sector.atlasColumn === district.atlasColumn! + 3 && sector.atlasRow === district.atlasRow,
   )!
   const state = { ...newWorldState(), position: { sectorId: origin.id, x: 6, y: 4 } }
-  const view = projectWorld(state, [], 1000, undefined, undefined, { width: 1920, height: 1080 })
+  // This district is outside the authority window but visible from a wide desktop.
+  const view = projectWorld(state, [], 1000, undefined, undefined, { width: 2560, height: 1440 })
   expect(view.sectors.some((sector) => sector.id === district.id)).toBe(false)
   expect(view.scenery!.some(([id]) => id === district.id)).toBe(true)
   const painted = worldRenderTerrain(view)

@@ -1,3 +1,4 @@
+import { MAP_X } from './map-projection'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { projectWorld } from '@/server/world/world-service'
@@ -562,8 +563,11 @@ it('keeps ocean detail world anchored through camera translation and freezes amb
   expect(a.moveTo.mock.calls.length).toBeGreaterThan(0)
   expect(a.moveTo.mock.calls.length).toBe(b.moveTo.mock.calls.length)
   for (let i = 0; i < a.moveTo.mock.calls.length; i++) {
-    expect(b.moveTo.mock.calls[i]![0] - a.moveTo.mock.calls[i]![0]).toBeCloseTo(-0.1 * 48 * 0.85, 9)
-    expect(b.moveTo.mock.calls[i]![1] - a.moveTo.mock.calls[i]![1]).toBeCloseTo(-0.1 * 48 * 0.44, 9)
+    expect(b.moveTo.mock.calls[i]![0] - a.moveTo.mock.calls[i]![0]).toBeCloseTo(
+      -0.1 * 48 * MAP_X,
+      9,
+    )
+    expect(b.moveTo.mock.calls[i]![1] - a.moveTo.mock.calls[i]![1]).toBeCloseTo(0, 9)
   }
   expect(a.bezierCurveTo.mock.calls).toEqual(later.bezierCurveTo.mock.calls)
   expect(a.ellipse.mock.calls).toEqual(later.ellipse.mock.calls)

@@ -94,6 +94,7 @@ beforeAll(async () => {
     },
   ])
   await db.exec(migration('20261129224357_world_isola_archipelago_ferries'))
+  await db.exec(migration('20261130215000_world_ferry_timetable_and_cancellation'))
 }, 30_000)
 beforeEach(async () => {
   await db.exec(`
@@ -531,5 +532,91 @@ describe('Isola regional sailings', () => {
         has_table_privilege('authenticated','app_private.world_isola_ferry_services','select') as catalog
     `)
     expect(rows).toEqual([{ anon: false, player: false, service: true, catalog: false }])
+  })
+})
+
+describe('combined release ferry timetable and cancellations', () => {
+  const reservedAt = departure + 90_000
+  const regionalAt = departure + 150_000
+  const regionalDirection = 'isola:crown-to-starfall:forward'
+  const newBooking = 'AAAAAAAA-2222-4222-8222-222222222222'
+  const cancellation = 'AAAAAAAA-3333-4333-8333-333333333333'
+
+  async function legacy(kind: string, version: number, id: string, at = reservedAt) {
+    return (
+      await db.query<{ state: unknown }>(
+        'select public.commit_world_ferry_v4($1,$2,$3,$4,$5,$6,$7) as state',
+        [user, player, version, id, kind, id, at],
+      )
+    ).rows[0]?.state
+  }
+
+  async function cancel(version: number, direction: string, at: number, actor = user) {
+    return (
+      await db.query<{ state: unknown }>(
+        'select public.cancel_world_ferry_booking_v1($1,$2,$3,$4,$5,$6,$7) as state',
+        [actor, player, version, cancellation, cancellation, direction, at],
+      )
+    ).rows[0]?.state
+  }
+
+  it('boards the private crossing at five minutes and travels for five minutes', async () => {
+    await clock(reservedAt - 300_001)
+    await legacy('buy-ferry-boarding', 1, command)
+    await expect(legacy('board-ferry', 2, disembark)).rejects.toThrow('WORLD_FERRY_BOARDING_CLOSED')
+    await clock(reservedAt - 300_000)
+    await expect(legacy('board-ferry', 2, disembark)).resolves.toMatchObject({
+      ferry: { departureAt: reservedAt, arrivalAt: reservedAt + 300_000 },
+    })
+    await expect(cancel(3, 'outbound', reservedAt)).rejects.toThrow(
+      'WORLD_FERRY_CANCEL_UNAVAILABLE',
+    )
+  })
+
+  it('keeps the previous timetable available for the deployed app and honors its unboarded tickets', async () => {
+    await clock(currentDeparture - 600_000)
+    await db.query('select public.commit_world_ferry_v3($1,$2,$3,$4,$5,$6,$7)', [
+      user,
+      player,
+      1,
+      command,
+      'buy-ferry-boarding',
+      command,
+      currentDeparture,
+    ])
+    await expect(legacy('board-ferry', 2, disembark, currentDeparture)).resolves.toMatchObject({
+      ferry: { departureAt: currentDeparture, arrivalAt: currentDeparture + 1_500_000 },
+    })
+  })
+
+  it('cancels only the named booking and allows a different service to be booked', async () => {
+    await clock(regionalAt - 120_001)
+    await legacy('buy-ferry-boarding', 1, command)
+    await expect(cancel(2, 'outbound', reservedAt, second)).rejects.toThrow('WORLD_NOT_OWNED')
+    await expect(cancel(2, 'return', reservedAt)).rejects.toThrow('WORLD_FERRY_CANCEL_UNAVAILABLE')
+    await expect(cancel(2, 'outbound', reservedAt)).resolves.toEqual({ ...state, version: 3 })
+    await expect(cancel(2, 'outbound', reservedAt)).resolves.toEqual({ ...state, version: 3 })
+    const port = { sectorId: 'atlas:42:30', x: 10, y: 3 }
+    await db.query(
+      "update app_private.character_world_state set state=jsonb_set(state,'{position}',$2::jsonb) where character_id=$1",
+      [player, JSON.stringify(port)],
+    )
+    const runRegional = async (version: number, kind: string, id: string) =>
+      (
+        await db.query<{ state: unknown }>(
+          'select public.commit_world_isola_ferry_v2($1,$2,$3,$4,$5,$6,$7,$8) as state',
+          [user, player, version, id, kind, id, 'crown-to-starfall', regionalAt],
+        )
+      ).rows[0]?.state
+    await expect(runRegional(3, 'buy-ferry-boarding', newBooking)).resolves.toMatchObject({
+      ferryTicket: { direction: regionalDirection, departureAt: regionalAt },
+    })
+    await expect(runRegional(4, 'board-ferry', disembark)).rejects.toThrow(
+      'WORLD_FERRY_BOARDING_CLOSED',
+    )
+    await clock(regionalAt - 120_000)
+    await expect(runRegional(4, 'board-ferry', disembark)).resolves.toMatchObject({
+      ferry: { departureAt: regionalAt, arrivalAt: regionalAt + 180_000 },
+    })
   })
 })

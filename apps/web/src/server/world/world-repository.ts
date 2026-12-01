@@ -126,7 +126,12 @@ export function worldRpcError(error: { message?: string; code?: string }): never
   if (message.includes('WORLD_FERRY_TICKET_ACTIVE'))
     throw new AurevaneError('INVALID_REQUEST', 'You already have boarding for another sailing.')
   if (message.includes('WORLD_FERRY_BOARDING_CLOSED'))
-    throw new AurevaneError('INVALID_REQUEST', 'Boarding opens ten minutes before departure.')
+    throw new AurevaneError('INVALID_REQUEST', 'Boarding has not opened for this sailing.')
+  if (message.includes('WORLD_FERRY_CANCEL_UNAVAILABLE'))
+    throw new AurevaneError(
+      'INVALID_REQUEST',
+      'That unboarded reservation is no longer available to cancel.',
+    )
   if (message.includes('WORLD_FERRY_WINDOW'))
     throw new AurevaneError('INVALID_REQUEST', 'This sailing has departed.')
   if (message.includes('WORLD_FERRY_UNDERWAY'))
@@ -475,6 +480,19 @@ export async function commitWorldCommand(
       }),
     )
     .digest('hex')
+  if (command.intent.kind === 'cancel-ferry-booking') {
+    const { error } = await createSupabaseAdminClient().rpc('cancel_world_ferry_booking_v1', {
+      p_user_id: userId,
+      p_character_id: characterId,
+      p_expected_version: command.expectedVersion,
+      p_command_id: command.commandId,
+      p_request_fingerprint: fingerprint,
+      p_direction: command.intent.direction,
+      p_departure_at: command.intent.departureAt,
+    })
+    if (error) worldRpcError(error)
+    return (await readWorld(userId, characterId)).view
+  }
   if (
     command.intent.kind === 'buy-ferry-boarding' ||
     command.intent.kind === 'board-ferry' ||
@@ -487,7 +505,7 @@ export async function commitWorldCommand(
     if (regional && !isolaGeography)
       throw new AurevaneError('INVALID_REQUEST', 'That ferry service is unavailable.')
     const { error } = await createSupabaseAdminClient().rpc(
-      regional ? 'commit_world_isola_ferry_v1' : 'commit_world_ferry_v3',
+      regional ? 'commit_world_isola_ferry_v2' : 'commit_world_ferry_v4',
       {
         p_user_id: userId,
         p_character_id: characterId,

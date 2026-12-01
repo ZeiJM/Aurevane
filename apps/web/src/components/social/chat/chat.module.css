@@ -719,9 +719,9 @@
 
 [data-chat-layout='docked'] :is(.menu, .popover) {
   border-color: var(--chat-control-edge);
-  border-radius: 0.6rem;
-  background: #f6e6ce;
-  box-shadow: 0 0.45rem 1.5rem #48291c53;
+  border-radius: var(--av-popup-radius);
+  background: linear-gradient(145deg, #fff4e8, #f3e2ce);
+  box-shadow: var(--av-popup-shadow);
 }
 
 [data-chat-layout='docked'] .menu {

@@ -105,7 +105,7 @@ test('Passive Training requires an explicit plan and freezes a server-timed rewa
     .getByRole('navigation', { name: 'Primary game navigation', exact: true })
     .getByRole('link', { name: /Arena/ })
     .click()
-  await expect(page.getByRole('heading', { name: 'Choose your arena.' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'AI arenas', exact: true })).toBeVisible()
   const battleMode = page.getByLabel('Battle mode')
   await expect(battleMode).toHaveValue('recruit-sparring')
   await expect(page.getByRole('button', { name: 'Enter Battle' })).toBeEnabled()

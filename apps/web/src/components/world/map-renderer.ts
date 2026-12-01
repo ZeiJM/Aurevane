@@ -10,7 +10,7 @@ import {
   snapshotStaticRaster,
   type StaticMapRaster,
 } from './map-static-raster'
-import { bridgeDeckArt, bridgeDeckPoint, type BridgeDeck } from './map-bridge-deck'
+import { bridgeDeckContains, paintNorthUpBridge, type BridgeDeck } from './map-bridge-deck'
 import { ARCHIPELAGO_BRIDGES } from '@/world/archipelago-bridges'
 import { paintArchipelagoBridge } from './map-archipelago-bridge'
 import { mapSceneDomain } from './map-scene-domain'
@@ -402,13 +402,13 @@ interface Scenery {
   deck?: BridgeDeck
   waterfall?: boolean
   waterfallStyle?: 'water' | 'grand' | 'lava'
-  grandBridge?: boolean
   forge?: boolean
   chimney?: Chimney
   voidGlimmer?: string
   townLight?: 'town-centres-north' | 'town-centres-south'
   windFlex?: number
   windSeed?: number
+  wall?: { axis: 'x' | 'y'; length: number }
   grandFeature?: boolean
   arenaFloor?: { cx: number; cy: number; rx: number; ry: number }
   oceanFeature?: boolean
@@ -443,7 +443,7 @@ type MapSceneryArt = HTMLImageElement | DecodedSceneryArt
 const scenerySource = (image: MapSceneryArt) => ('bitmap' in image ? image.bitmap : image)
 
 function usesCompactScenery(item: Scenery) {
-  return !item.underpass && !item.mirror && !item.waterfall && !item.oceanFeature
+  return !item.wall && !item.underpass && !item.mirror && !item.waterfall && !item.oceanFeature
 }
 // Inspected biomes-v02 floor contacts, excluding empty cell padding. Preserve
 // the original painted scale; anchor the rubble floor rather than the cell edge.
@@ -602,7 +602,11 @@ function indexFeaturePlacements(sectors: readonly WorldSectorView[]) {
           const left = point[across] - bounds[across]
           placements.set(landmark.id, {
             point,
-            ...bridgeDeckArt(span, 'footbridge'),
+            width: axis === 0 ? span * MAP_X : bounds.width * MAP_X + 0.5,
+            height: (axis === 1 ? span : bounds.height) * MAP_Y + 0.5,
+            anchorX: 0.5,
+            anchorY: 0.5,
+            mirror: false,
             deck: {
               point,
               span,
@@ -611,7 +615,6 @@ function indexFeaturePlacements(sectors: readonly WorldSectorView[]) {
               left,
               right: bounds[axis === 0 ? 'height' : 'width'] - left,
             },
-            mirror: axis === 0,
             source: [950 / 1774, 60 / 887, 460 / 1774, 380 / 887],
             underpass: crossing(x, y)!.terrain === 'l' ? 'lava' : 'water',
             bridgeStrips,
@@ -840,6 +843,8 @@ export function createMapRenderer(
     frame = 0,
     last = 0,
     lastPaintRaf = -Infinity,
+    nextBalancedWalkPaint = -Infinity,
+    paintCost = 0,
     drawn = 0,
     dirty = true,
     wasMoving = false,
@@ -848,6 +853,7 @@ export function createMapRenderer(
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
   const heldKeys = new Map<string, MapDirection>()
+  const pendingArtRefreshes = new Set<string>()
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
@@ -909,7 +915,6 @@ export function createMapRenderer(
     tile: number
     width: number
     height: number
-    decks: BridgeDeck[]
     rowScale: number
   }
   const paintedProjections: PaintedProjection[] = []
@@ -1172,38 +1177,45 @@ export function createMapRenderer(
     clearStationaryGround()
     clearStationaryScenery()
   }
+  const applyArtRefresh = (name: string) => {
+    if (name === 'nature') wildlifeParts.clear()
+    if (
+      [
+        'nature',
+        'beauties',
+        'biomes',
+        'living-trees',
+        'forest-variety',
+        'asterwake-woodland',
+      ].includes(name)
+    )
+      woodland = new WeakMap()
+    if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow') clearCache()
+    else {
+      // Late specialty art affects only the sectors that painted its fallback.
+      // Rebuilding every dry sector on a lake/floor decode stalls the whole viewport.
+      for (const [id, entry] of cache) {
+        if (!entry.pendingMaterials.includes(name)) continue
+        cachedPixels -= entry.pixels
+        releaseStaticRaster(entry.ground)
+        for (const surface of entry.surfaces.values()) releaseStaticRaster(surface.canvas)
+        cache.delete(id)
+        clearStationaryGround()
+      }
+      clearStationaryScenery()
+    }
+  }
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
     if (name === 'terrain' || name === 'regional-ground' || name === 'water-materials')
       image.fetchPriority = 'high'
     const ready = () => {
-      if (name === 'nature') wildlifeParts.clear()
-      if (
-        [
-          'nature',
-          'beauties',
-          'biomes',
-          'living-trees',
-          'forest-variety',
-          'asterwake-woodland',
-        ].includes(name)
-      )
-        woodland = new WeakMap()
-      if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow')
-        clearCache()
-      else {
-        // Late specialty art affects only the sectors that painted its fallback.
-        // Rebuilding every dry sector on a lake/floor decode stalls the whole viewport.
-        for (const [id, entry] of cache) {
-          if (!entry.pendingMaterials.includes(name)) continue
-          cachedPixels -= entry.pixels
-          releaseStaticRaster(entry.ground)
-          for (const surface of entry.surfaces.values()) releaseStaticRaster(surface.canvas)
-          cache.delete(id)
-          clearStationaryGround()
-        }
-        clearStationaryScenery()
-      }
+      // A late image decode can otherwise evict and rebuild several visible
+      // rasters inside an active walk. Keep the completed art available, but
+      // replace fallback caches only after local and remote motion settle.
+      if (heldKeys.size || heldDirection || wasMoving || wasRemoteMoving)
+        pendingArtRefreshes.add(name)
+      else applyArtRefresh(name)
       requestDraw()
     }
     image.onload = ready
@@ -1896,7 +1908,7 @@ export function createMapRenderer(
     }
     if (warped) {
       // Composite the translucent tint once so touching dry cells cannot create
-      // darker overlaps or antialiased seams under isometric projection.
+      // darker overlaps or antialiased seams under the pitched projection.
       c.beginPath()
       for (const cell of sector.cells)
         if (!isWaterTerrain(cell.terrain) && cell.terrain !== 'l')
@@ -2389,8 +2401,8 @@ export function createMapRenderer(
       }
       target.setTransform(
         ratio * MAP_X,
-        ratio * MAP_Y,
-        -ratio * MAP_X,
+        0,
+        0,
         ratio * MAP_Y,
         p.x * ratio + padding,
         p.y * ratio + padding,
@@ -2457,7 +2469,10 @@ export function createMapRenderer(
     let phaseAt = start
     last = now
     lastPaintRaf = rafAt
-    const follow = 1 - Math.exp(-delta / (sample.moving ? 90 : 60))
+    // A delayed frame must not prolong easing after the traveller has stopped.
+    // Keep the capped follow step for a moving target.
+    const followElapsed = sample.moving || !previousFrame ? delta : now - previousFrame
+    const follow = 1 - Math.exp(-followElapsed / (sample.moving ? 90 : 60))
     camera = {
       x: camera.x + (sample.point.x - camera.x) * follow,
       y: camera.y + (sample.point.y - camera.y) * follow,
@@ -2470,14 +2485,14 @@ export function createMapRenderer(
     if (
       Math.hypot(cameraDx, cameraDy) < 0.001 ||
       (!sample.moving &&
-        Math.hypot((cameraDx - projectedDy) * MAP_X, (cameraDx + projectedDy) * MAP_Y) *
-          tile *
-          identityRatio <=
-          0.5)
+        Math.hypot(cameraDx * MAP_X, projectedDy * MAP_Y) * tile * identityRatio <= 0.5)
     )
       camera = sample.point
     const cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
     const movementActive = cameraMoving || remoteMoving
+    // Keyboard intent stays active through the gap between approved steps.
+    // Keep cold ground work out of that gap, even if the camera has caught up.
+    const deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
@@ -2553,10 +2568,10 @@ export function createMapRenderer(
     const visible = renderSectors.filter((sector) => {
       const p = screen(sectorOrigin(sector))
       return (
-        p.x - GRID_HEIGHT * tile * MAP_X < width + tile * 4 &&
+        p.x < width + tile * 4 &&
         p.y < height + tile * 4 &&
         p.x + GRID_WIDTH * tile * MAP_X > -tile * 4 &&
-        p.y + (GRID_WIDTH + GRID_HEIGHT) * tile * MAP_Y > -tile * 4
+        p.y + GRID_HEIGHT * tile * MAP_Y > -tile * 4
       )
     })
     // Scene receipts slide a much larger supplied terrain window around the
@@ -2605,7 +2620,7 @@ export function createMapRenderer(
     visibleGroundIds = new Set(visible.map((sector) => sector.id))
     // Reuse the sharper existing rasters while the camera moves. Resampling
     // them to fit a new viewport density can wait for the settled frame.
-    if (!cameraMoving) fitCachedGround()
+    if (!deferGroundRefinement) fitCachedGround()
     const backingPixels = canvas.width * canvas.height
     const cacheStationaryGround =
       !ferryFrame &&
@@ -2627,12 +2642,11 @@ export function createMapRenderer(
       const bleed = 2 / ratio
       return (
         p.x + GRID_WIDTH * tile * MAP_X > -bleed &&
-        p.x - GRID_HEIGHT * tile * MAP_X < width + bleed &&
-        p.y + (GRID_WIDTH + GRID_HEIGHT) * tile * MAP_Y > -bleed &&
+        p.x < width + bleed &&
+        p.y + GRID_HEIGHT * tile * MAP_Y > -bleed &&
         p.y < height + bleed
       )
     }
-    const refiningGround = pendingGroundRefinement && !cameraMoving
     // Newly visible ground can require an entire sector raster. Keep available
     // detail during movement and use the existing public chart for cold sectors.
     // Once the camera settles, restore the same detailed ground nearest first.
@@ -2640,7 +2654,9 @@ export function createMapRenderer(
     let groundRefinedThisFrame = false
     if (
       current?.charted &&
-      (cameraMoving || refiningGround || (width >= 600 && tile < 32 && visible.length >= 16))
+      (deferGroundRefinement ||
+        pendingGroundRefinement ||
+        (width >= 600 && tile < 32 && visible.length >= 16))
     ) {
       const waiting: { id: string; chart: WorldAtlasCell; distance: number }[] = []
       for (const sector of visible) {
@@ -2648,15 +2664,16 @@ export function createMapRenderer(
         const chart = chartedTerrain.get(`${sector.atlasColumn}:${sector.atlasRow}`)
         const p = screen(sectorOrigin(sector))
         if (!chart || !groundInView(p)) continue
-        const dx = p.x + ((GRID_WIDTH - GRID_HEIGHT) * tile * MAP_X) / 2 - width / 2
-        const dy = p.y + ((GRID_WIDTH + GRID_HEIGHT) * tile * MAP_Y) / 2 - height / 2
+        const dx = p.x + (GRID_WIDTH * tile * MAP_X) / 2 - width / 2
+        const dy = p.y + (GRID_HEIGHT * tile * MAP_Y) / 2 - height / 2
         waiting.push({ id: sector.id, chart, distance: dx * dx + dy * dy })
       }
-      if (!cameraMoving) {
+      if (!deferGroundRefinement) {
         waiting.sort((a, b) => a.distance - b.distance)
         groundRefinedThisFrame = waiting.length > 0
       }
-      for (const { id, chart } of waiting.slice(cameraMoving ? 0 : 1)) pendingDetail.set(id, chart)
+      for (const { id, chart } of waiting.slice(deferGroundRefinement ? 0 : 1))
+        pendingDetail.set(id, chart)
     }
     pendingGroundRefinement = pendingDetail.size > 0 || groundRefinedThisFrame
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -2707,10 +2724,8 @@ export function createMapRenderer(
     // A route/read can briefly outpace full scenery. The public chart can paint
     // dry ground immediately without changing collision, fog, or real water.
     if (chartedFrame && chartedTerrain.size) {
-      const left = unprojectMapPoint({ x: 0, y: 0 }, camera, pan, tile, width, height)
-      const right = unprojectMapPoint({ x: width, y: height }, camera, pan, tile, width, height)
-      const top = unprojectMapPoint({ x: width, y: 0 }, camera, pan, tile, width, height)
-      const bottom = unprojectMapPoint({ x: 0, y: height }, camera, pan, tile, width, height)
+      const topLeft = world(0, 0)
+      const bottomRight = world(width, height)
       const completeIds = visible.every(
         (sector) => sector.cells.length === GRID_WIDTH * GRID_HEIGHT,
       )
@@ -2720,10 +2735,10 @@ export function createMapRenderer(
               .filter((sector) => sector.cells.length === GRID_WIDTH * GRID_HEIGHT)
               .map((sector) => sector.id),
           )
-      for (let row = Math.floor(top.y / GRID_HEIGHT); row <= bottom.y / GRID_HEIGHT; row++)
+      for (let row = Math.floor(topLeft.y / GRID_HEIGHT); row <= bottomRight.y / GRID_HEIGHT; row++)
         for (
-          let column = Math.floor(left.x / GRID_WIDTH);
-          column <= right.x / GRID_WIDTH;
+          let column = Math.floor(topLeft.x / GRID_WIDTH);
+          column <= bottomRight.x / GRID_WIDTH;
           column++
         ) {
           const key = `${wrapAtlasColumn(column)}:${row}`
@@ -2731,14 +2746,14 @@ export function createMapRenderer(
           if (!sector || completeIds.has(sector.id)) continue
           const p = screen({ x: column * GRID_WIDTH, y: row * GRID_HEIGHT })
           if (
-            p.x - GRID_HEIGHT * tile * MAP_X > width + 1 ||
+            p.x > width + 1 ||
             p.x + GRID_WIDTH * tile * MAP_X < -1 ||
             p.y > height + 1 ||
-            p.y + (GRID_WIDTH + GRID_HEIGHT) * tile * MAP_Y < -1
+            p.y + GRID_HEIGHT * tile * MAP_Y < -1
           )
             continue
           ctx.save()
-          ctx.transform(MAP_X, MAP_Y, -MAP_X, MAP_Y, p.x, p.y)
+          ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
           let edges = chartCoasts.get(sector.id)
           if (!edges) {
             edges =
@@ -2781,7 +2796,7 @@ export function createMapRenderer(
     }
     const projection =
       cacheStationaryGround && !groundRefinedThisFrame
-        ? stationaryGroundLayer(visible, ambient, movementActive)
+        ? stationaryGroundLayer(visible, ambient, deferGroundRefinement || remoteMoving)
         : null
     if (timing) {
       timing.projectedGroundSectors = projection?.layer ? projection.end - projection.start : 0
@@ -2990,7 +3005,7 @@ export function createMapRenderer(
         }
       } else {
         ctx.save()
-        ctx.transform(MAP_X, MAP_Y, -MAP_X, MAP_Y, p.x, p.y)
+        ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
         // The cached Asterwake shore carries its own shallows through the inlets.
         if (sector.regionId !== ASTERWAKE_REGION_ID)
           coastEdges += paintCoastSea(
@@ -3301,14 +3316,15 @@ export function createMapRenderer(
             addScenery({
               x: origin.x + segment.x,
               y: origin.y + segment.y,
-              width: tile * segment.widthTiles,
-              height: tile * segment.heightTiles,
+              width: tile * (segment.axis === 'x' ? segment.length * MAP_X : 0.3),
+              height: tile * (segment.axis === 'y' ? segment.length * MAP_Y + 0.65 : 0.85),
+              wall: segment,
               image,
               index: wall.index,
               columns: wall.columns,
               rows: wall.rows,
-              anchorX: wall.anchorX,
-              anchorY: wall.anchorY,
+              anchorX: 0.5,
+              anchorY: segment.axis === 'x' ? 0.87 : 0.58,
               tree: false,
             })
           }
@@ -3608,7 +3624,6 @@ export function createMapRenderer(
             placement?.deck && (discoveryReady || grandReady)
               ? {
                   ...placement,
-                  ...bridgeDeckArt(placement.deck.span, deckProfile),
                   source: undefined,
                 }
               : placement && fallsReady
@@ -3621,6 +3636,12 @@ export function createMapRenderer(
                     source: undefined,
                   }
                 : placement
+          const deck = adjusted?.deck && {
+            ...adjusted.deck,
+            profile: (discoveryReady || grandReady
+              ? deckProfile
+              : 'footbridge') as BridgeDeck['profile'],
+          }
           const contact =
             !adjusted && asset === props ? legacyStructureContact('props', index) : undefined
           addScenery({
@@ -3643,10 +3664,7 @@ export function createMapRenderer(
                   underpass: adjusted.underpass,
                   underpassSurface: cache.get(sector.id)?.surfaces.get(landmark.id),
                   bridgeStrips: adjusted.bridgeStrips,
-                  deck: adjusted.deck && {
-                    ...adjusted.deck,
-                    profile: discoveryReady || grandReady ? deckProfile : 'footbridge',
-                  },
+                  deck,
                 }
               : contact
                 ? { anchorX: contact[0], anchorY: contact[1] }
@@ -3664,7 +3682,6 @@ export function createMapRenderer(
             tree: false,
             waterfall: landmark.sceneryIndex === 4,
             waterfallStyle: fallsReady ? (lavaFalls ? 'lava' : 'grand') : 'water',
-            grandBridge: Boolean(grandReady || discoveryReady),
           })
         }
       if (!cachedScenery) {
@@ -3700,7 +3717,7 @@ export function createMapRenderer(
             waterCells++
             const liquidWorldX = origin.x + cell.x
             ctx.save()
-            ctx.transform(MAP_X, MAP_Y, -MAP_X, MAP_Y, point.x, point.y)
+            ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
             if (isWaterTerrain(cell.terrain)) {
               const profile = waterField.get(sector.id)?.cells.get(`${cell.x}:${cell.y}`)
               if (profile)
@@ -3782,15 +3799,33 @@ export function createMapRenderer(
           continue
         const artwork = images.get(bridge.id)
         if (!artwork) load(bridge.id, 'v01')
-        else if (artwork.complete && artwork.naturalWidth)
-          paintArchipelagoBridge(
+        const artReady = artwork?.complete && artwork.naturalWidth
+        if (start.x === end.x || !artReady) {
+          const halfWidth = (tile * (start.x === end.x ? MAP_X : MAP_Y)) / 2
+          paintNorthUpBridge(
             ctx,
-            artwork,
             start,
             end,
+            halfWidth,
+            halfWidth,
             tile,
-            bridge.id === 'wisteria-span' ? 0.33 : 0.26,
+            'causeway',
+            artReady
+              ? (length, top, cross) =>
+                  ctx.drawImage(
+                    artwork,
+                    0,
+                    artwork.naturalHeight * 0.27,
+                    artwork.naturalWidth,
+                    artwork.naturalHeight * 0.12,
+                    0,
+                    top,
+                    length,
+                    cross,
+                  )
+              : undefined,
           )
+        } else paintArchipelagoBridge(ctx, artwork, start, end, tile, 0.26)
       }
     }
     if (cacheScenery && !cachedScenery) stationaryScenery = scenery
@@ -3829,7 +3864,7 @@ export function createMapRenderer(
           wildlifeCount++
           if (!animal.flying && pose.moving) wildlifeWalking++
           animals.push({
-            y: point.x + point.y + (animal.flying ? 5 : 0),
+            y: point.y + (animal.flying ? 5 : 0),
             type: 'animal',
             animal,
             point,
@@ -3899,7 +3934,7 @@ export function createMapRenderer(
     const objects = [
       ...animals,
       ...scenery.map((item, ordinal) => ({
-        y: item.x + item.y,
+        y: item.y,
         type: 'scenery' as const,
         item,
         ordinal,
@@ -3960,15 +3995,17 @@ export function createMapRenderer(
       if (!asset) return null
       requestedActors++
       const atlas = visibleImage(asset.motionAtlas)
-      if (!atlas) return null
-      embodiedActors++
       const previous = previousActorPositions.get(id)
       const dx = previous ? wrappedMapX(point.x, previous.point.x) - previous.point.x : 0
       const dy = previous ? point.y - previous.point.y : 0
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
-      const walkingSince = !reduced && animate && moving ? (previous?.walkingSince ?? now) : null
+      const walking = self ? sample.moving : moving
+      const walkingSince = !reduced && animate && walking ? (previous?.walkingSince ?? now) : null
       actorPositions.set(id, { point, facing, walkingSince })
+      if (self) canvas.dataset.travellerFacing = facing
+      if (!atlas) return null
+      embodiedActors++
       return {
         atlas,
         ...appearanceMotionFrameIndex(
@@ -4369,6 +4406,26 @@ export function createMapRenderer(
         continue
       }
       ctx.save()
+      if (item.wall) {
+        const { axis, length } = item.wall
+        const height = tile * 0.68
+        const top = p.y - height
+        const span = length * tile * (axis === 'x' ? MAP_X : MAP_Y)
+        const x = p.x - (axis === 'x' ? span / 2 : tile * 0.14)
+        const y = top - (axis === 'y' ? span / 2 : 0)
+        const wallWidth = axis === 'x' ? span + 0.5 : tile * 0.28
+        const wallHeight = axis === 'x' ? height : span + height
+        ctx.fillStyle = '#6e6c5b'
+        ctx.fillRect(x, y, wallWidth, wallHeight)
+        ctx.globalAlpha = 0.65
+        sprite(ctx, item.image, item.index, item.columns, item.rows, x, y, wallWidth, wallHeight)
+        ctx.globalAlpha = 1
+        ctx.fillStyle = '#9f9883'
+        if (axis === 'x') ctx.fillRect(x, y, wallWidth, tile * 0.13)
+        else ctx.fillRect(x, y, tile * 0.12, span + 0.5)
+        ctx.restore()
+        continue
+      }
       if (item.rock) {
         ctx.save()
         ctx.translate(p.x, p.y)
@@ -4409,40 +4466,17 @@ export function createMapRenderer(
           corners.forEach(([x, y], i) => {
             const dx = (wrappedMapX(x, item.x) - item.x) * tile,
               dy = (y - item.y) * tile
-            const sx = (dx - dy) * MAP_X * (item.mirror ? -1 : 1),
-              sy = (dx + dy) * MAP_Y
+            const sx = dx * MAP_X,
+              sy = dy * MAP_Y
             if (i === 0) ctx.moveTo(sx, sy)
             else ctx.lineTo(sx, sy)
           })
           ctx.closePath()
         }
         ctx.clip()
-        const ax = item.anchorX ?? 0.5,
-          ay = item.anchorY ?? 1
-        if (!item.grandBridge) {
-          // Follow the actual props-v02 inner arch, then continue through its
-          // transparent lower opening. The proved strip still cuts off dry banks.
-          const opening = (sourceX: number, sourceY: number) =>
-            [
-              ((sourceX - 950) / 460 - ax) * item.width,
-              ((sourceY - 60) / 380 - ay) * item.height,
-            ] as const
-          ctx.beginPath()
-          ctx.moveTo(...opening(1186, 1000))
-          ctx.lineTo(...opening(1186, 390))
-          ctx.bezierCurveTo(...opening(1188, 316), ...opening(1226, 254), ...opening(1260, 255))
-          ctx.bezierCurveTo(...opening(1288, 256), ...opening(1322, 281), ...opening(1338, 305))
-          // The open outlet continues beyond the sprite crop; the terrain strip
-          // owns its endpoint, preventing a crop-shaped edge across the river.
-          ctx.lineTo(...opening(2000, 305))
-          ctx.lineTo(...opening(2000, 1000))
-          ctx.closePath()
-          ctx.clip()
-        }
         const surface = item.underpassSurface
         if (surface) {
-          const sign = item.mirror ? -1 : 1
-          ctx.transform(MAP_X * sign, MAP_Y, -MAP_X * sign, MAP_Y, 0, 0)
+          ctx.transform(MAP_X, 0, 0, MAP_Y, 0, 0)
           ctx.drawImage(
             surface.canvas,
             (wrappedMapX(surface.x, item.x) - item.x) * tile,
@@ -4470,6 +4504,38 @@ export function createMapRenderer(
             }
         }
         ctx.restore()
+      }
+      if (item.deck) {
+        const deck = item.deck
+        const vertical = deck.along === 'y'
+        const halfSpan = (deck.span * tile * (vertical ? MAP_Y : MAP_X)) / 2
+        const across = tile * (vertical ? MAP_X : MAP_Y)
+        paintNorthUpBridge(
+          ctx,
+          vertical ? { x: 0, y: -halfSpan } : { x: -halfSpan, y: 0 },
+          vertical ? { x: 0, y: halfSpan } : { x: halfSpan, y: 0 },
+          deck.left * across,
+          deck.right * across,
+          tile,
+          deck.profile,
+          (length, top, cross) => {
+            if (!item.image.complete || !item.image.naturalWidth) return
+            sprite(
+              ctx,
+              item.image,
+              item.index,
+              item.columns,
+              item.rows,
+              0,
+              top,
+              length,
+              cross,
+              item.source,
+            )
+          },
+        )
+        ctx.restore()
+        continue
       }
       const spriteX = (movingTree || anchored ? 0 : p.x) - item.width * (item.anchorX ?? 0.5)
       const spriteY = (movingTree || anchored ? 0 : p.y) - item.height * (item.anchorY ?? 1)
@@ -4623,7 +4689,7 @@ export function createMapRenderer(
     })) {
       const point = screen({ x: ripple.worldx, y: ripple.worldy })
       ctx.save()
-      ctx.transform(MAP_X, MAP_Y, -MAP_X, MAP_Y, point.x, point.y)
+      ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
       ctx.globalAlpha = ripple.alpha
       ctx.strokeStyle = '#d5ece2'
       ctx.lineWidth = Math.max(0.65, tile * 0.012)
@@ -4695,7 +4761,7 @@ export function createMapRenderer(
             p.x < left + item.width &&
             p.y > top &&
             p.y < top + item.height &&
-            origin.x + landmark.x + origin.y + landmark.y + 1 < item.x + item.y
+            origin.y + landmark.y + 0.5 < item.y
           )
         })
         if (occludedByMajor) {
@@ -4840,7 +4906,7 @@ export function createMapRenderer(
         if (!visibleIds.has(sector.id)) continue
         const point = screen(sectorOrigin(sector))
         ctx.save()
-        ctx.transform(MAP_X, MAP_Y, -MAP_X, MAP_Y, point.x, point.y)
+        ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
         ctx.fillStyle = 'rgba(129,38,122,.56)'
         ctx.beginPath()
         for (const cell of sector.cells)
@@ -4914,19 +4980,10 @@ export function createMapRenderer(
     }
     let identityOccluderChecks = 0
     const identities = Array.from(stacks.values())
-      .sort((a, b) => a.point.x + a.point.y - b.point.x - b.point.y)
+      .sort((a, b) => a.point.y - b.point.y)
       .flatMap((stack) => {
-        let deck: BridgeDeck | undefined
-        let feet = stack.point
-        for (const candidate of decks) {
-          const onDeck = bridgeDeckPoint(candidate, stack.point)
-          if (onDeck) {
-            feet = onDeck
-            deck = candidate
-            break
-          }
-        }
-        const p = screen(feet)
+        const deck = decks.find((candidate) => bridgeDeckContains(candidate, stack.point))
+        const p = screen(stack.point)
         const x = Math.round((p.x - radius) * identityRatio) / identityRatio + radius
         const y = Math.round(p.y * identityRatio) / identityRatio
         if (x < -40 || x > width + 40 || y < -60 || y > height + 60) return []
@@ -4951,7 +5008,7 @@ export function createMapRenderer(
             identityOccluderChecks++
             return (
               (!deck || item.deck !== deck) &&
-              stack.point.x + stack.point.y < item.x + item.y &&
+              stack.point.y < item.y &&
               p.x > left &&
               p.x < right &&
               p.y > top &&
@@ -5046,6 +5103,8 @@ export function createMapRenderer(
         ? { direction: heldDirection, landing: motion.nextLanding(now), point: selfPoint }
         : null
     canvas.dataset.tileSize = String(tile)
+    canvas.dataset.mapScaleX = String(MAP_X)
+    canvas.dataset.mapScaleY = String(MAP_Y * deckRowScale())
     canvas.dataset.embodiedActors = String(embodiedActors)
     canvas.dataset.frameNow = String(now)
     canvas.dataset.frameStarted = String(start)
@@ -5163,7 +5222,6 @@ export function createMapRenderer(
       tile,
       width,
       height,
-      decks,
       rowScale: deckRowScale(),
     })
     if (paintedProjections.length > 64) paintedProjections.shift()
@@ -5216,7 +5274,9 @@ export function createMapRenderer(
         }
       }
     } else if (canvas.dataset.paintedGroundIds !== undefined) delete canvas.dataset.paintedGroundIds
-    frameTimes.push(ended - start)
+    const cost = ended - start
+    paintCost += (cost - paintCost) * 0.2
+    frameTimes.push(cost)
     if (frameTimes.length > 120) frameTimes.shift()
     drawn++
     // Native throughput checks need completed frames, not the rounded batch
@@ -5253,21 +5313,34 @@ export function createMapRenderer(
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
+      deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
+    if (!deferGroundRefinement && !remoteMoving && pendingArtRefreshes.size) {
+      for (const name of pendingArtRefreshes) applyArtRefresh(name)
+      pendingArtRefreshes.clear()
+      dirty = true
+    }
+    const balancedWalking = quality === 'balanced' && cameraMoving,
       interval =
         cameraMoving || remoteMoving
-          ? 1000 / (quality === 'balanced' && cameraMoving ? 40 : 60)
+          ? 1000 / (balancedWalking ? (paintCost > 13 ? 30 : 40) : 60)
           : animate && !reduced
             ? 1000 / mapQualityBudgets[quality].idleFps
             : 250
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       dirty ||
-      (pendingGroundRefinement && !cameraMoving) ||
+      (pendingGroundRefinement && !deferGroundRefinement) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
-      rafAt - lastPaintRaf >= interval - 1
+      (balancedWalking ? rafAt >= nextBalancedWalkPaint - 1 : rafAt - lastPaintRaf >= interval - 1)
     ) {
       draw(now, rafAt, remoteMoving)
+      // Carry the fractional interval through a 60 Hz refresh cycle. Using
+      // the last actual paint as the new deadline rounds 40 fps down to 30.
+      // A stalled frame never causes a burst of catch-up paints.
+      nextBalancedWalkPaint = balancedWalking
+        ? Math.max(nextBalancedWalkPaint + interval, rafAt + Math.min(interval, 1000 / 60))
+        : -Infinity
       dirty = false
     }
     wasMoving = sample.moving
@@ -5279,6 +5352,7 @@ export function createMapRenderer(
       sample.point.y !== camera.y ||
       rasterZoomAt !== null ||
       pendingGroundRefinement ||
+      (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
       (animate && !reduced)
     )
       frame = requestAnimationFrame(loop)
@@ -5298,6 +5372,7 @@ export function createMapRenderer(
     if (!disposed && !paused && document.visibilityState === 'visible') {
       last = 0
       lastPaintRaf = -Infinity
+      nextBalancedWalkPaint = -Infinity
       dirty = true
       frame = requestAnimationFrame(loop)
     }
@@ -5363,18 +5438,7 @@ export function createMapRenderer(
       // submits intent there; only supplied navigation can preview the route,
       // and the server still validates the destination and every traversed cell.
       position: (() => {
-        const decks = projection?.decks ?? paintedProjections.at(-1)?.decks ?? []
-        let target = ground
-        for (const deck of decks) {
-          const onDeck = bridgeDeckPoint(deck, ground, true)
-          if (onDeck) {
-            target = onDeck
-            break
-          }
-          // The deck's former footprint can show open water beneath the arch.
-          if (bridgeDeckPoint(deck, ground) && !pick(ground, renderSectors)) return null
-        }
-        const position = pick(target, renderSectors, projection?.camera.x ?? camera.x, true)
+        const position = pick(ground, renderSectors, projection?.camera.x ?? camera.x, true)
         if (
           !position ||
           (!position.sectorId.startsWith('void:') && !position.sectorId.startsWith('uncharted-'))

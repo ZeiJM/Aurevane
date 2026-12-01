@@ -29,8 +29,8 @@ export async function clickWorldGroundSequence(
             Math.round((camera.x - target.x) / target.mapWidth) * target.mapWidth -
             camera.x
           const dy = target.y - camera.y
-          const x = el.clientWidth / 2 + (dx - dy) * tile * target.mapX
-          const y = el.clientHeight / 2 + (dx + dy) * tile * target.mapY
+          const x = el.clientWidth / 2 + dx * tile * target.mapX
+          const y = el.clientHeight / 2 + dy * tile * target.mapY
           if (
             !Number.isFinite(x + y) ||
             tile <= 0 ||

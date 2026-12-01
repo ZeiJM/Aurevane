@@ -5,6 +5,7 @@ import { mergeWorldMovement, type WorldMovementReceipt } from '@/world/movement-
 import type { WorldIntent, WorldView } from '@/world/types'
 
 export class WorldConflict extends Error {}
+export class WorldTemporaryUnavailable extends Error {}
 class WorldRequestTimeout extends Error {}
 type Receipt = { applied: boolean; view?: WorldView }
 type Job = {
@@ -17,6 +18,10 @@ const movement = (intent: WorldIntent) => ['walk', 'autopath', 'stop'].includes(
 const WORLD_REQUEST_TIMEOUT_MS = 5000
 const WORLD_READ_TIMEOUT_MS = 12000
 const WORLD_ACTION_TIMEOUT_MS = 15000
+const isTransient = (error: unknown) =>
+  error instanceof WorldRequestTimeout ||
+  error instanceof WorldTemporaryUnavailable ||
+  error instanceof TypeError
 
 async function requestWithDeadline<T>(
   request: (signal: AbortSignal) => Promise<T>,
@@ -57,6 +62,7 @@ export class WorldController {
         intent: WorldIntent,
         view: WorldView,
         signal: AbortSignal,
+        commandId: string,
       ) => Promise<WorldView | WorldAttackReceipt | WorldMovementReceipt>
       refresh: (signal?: AbortSignal, fullScene?: boolean) => Promise<WorldView>
       accept: (view: WorldView, reconcile: boolean) => void
@@ -72,6 +78,18 @@ export class WorldController {
   }
   get movementPending() {
     return [this.currentJob, ...this.queue].some((job) => job && movement(job.intent))
+  }
+  settleArrival() {
+    if (this.currentJob?.intent.kind === 'tick') return this.currentJob.promise
+    this.cancelIdleRead()
+    return this.send({ kind: 'tick' })
+  }
+  private cancelIdleRead() {
+    const read = this.idleRead
+    if (!read) return
+    this.idleRead = null
+    this.running = false
+    read.abort()
   }
   get pending() {
     return this.running || this.queue.length > 0
@@ -105,12 +123,7 @@ export class WorldController {
       )
       if (duplicate) return duplicate.promise
     }
-    if (intent.kind !== 'tick' && this.idleRead) {
-      const read = this.idleRead
-      this.idleRead = null
-      this.running = false
-      read.abort()
-    }
+    if (intent.kind !== 'tick') this.cancelIdleRead()
     if (intent.kind === 'attack') {
       // A new encounter intent supersedes unsent walking, but never a write
       // already in flight, an explicit Stop, or another action.
@@ -377,12 +390,7 @@ export class WorldController {
   }
   async refresh(resumeMovement = false, { quietTimeout = false } = {}) {
     if (this.disposed) return
-    if (resumeMovement && this.idleRead) {
-      const read = this.idleRead
-      this.idleRead = null
-      this.running = false
-      read.abort()
-    }
+    if (resumeMovement) this.cancelIdleRead()
     if (this.pending || this.disposed) return
     if (
       resumeMovement &&
@@ -411,7 +419,7 @@ export class WorldController {
         !this.disposed &&
         this.idleRead === read &&
         !read.signal.aborted &&
-        !(quietTimeout && error instanceof WorldRequestTimeout)
+        !(quietTimeout && isTransient(error))
       )
         this.transport.error(
           error instanceof Error ? error.message : 'The world could not be refreshed.',
@@ -439,15 +447,35 @@ export class WorldController {
       movement(job.intent) || job.intent.kind === 'tick'
         ? WORLD_REQUEST_TIMEOUT_MS
         : WORLD_ACTION_TIMEOUT_MS
+    const execute = async (source: WorldView) => {
+      const commandId = crypto.randomUUID()
+      const dispatch = () =>
+        requestWithDeadline(
+          (signal) => this.transport.command(job.intent, source, signal, commandId),
+          undefined,
+          timeout,
+        )
+      try {
+        return await dispatch()
+      } catch (error) {
+        // A lost reply may already have committed. Retry this same movement
+        // receipt once with the same id and expected version.
+        if (
+          !movement(job.intent) ||
+          !isTransient(error) ||
+          this.disposed ||
+          this.queue.length ||
+          job.sequence !== this.latestMovement
+        )
+          throw error
+        return dispatch()
+      }
+    }
     try {
       let receipt: WorldView | WorldAttackReceipt | WorldMovementReceipt,
         source = this.view
       try {
-        receipt = await requestWithDeadline(
-          (signal) => this.transport.command(job.intent, source, signal),
-          undefined,
-          timeout,
-        )
+        receipt = await execute(source)
       } catch (error) {
         if (!(error instanceof WorldConflict)) throw error
         this.accept(
@@ -463,11 +491,7 @@ export class WorldController {
           return
         }
         source = this.view
-        receipt = await requestWithDeadline(
-          (signal) => this.transport.command(job.intent, source, signal),
-          undefined,
-          timeout,
-        )
+        receipt = await execute(source)
       }
       let view: WorldView,
         acceptReceipt = true
@@ -502,8 +526,13 @@ export class WorldController {
         this.transport.confirmMovement?.(view)
       job.resolve({ applied: true, view })
     } catch (error) {
-      if (!this.disposed && (!movement(job.intent) || job.sequence === this.latestMovement)) {
-        this.transport.accept(this.view, true)
+      const transient = isTransient(error)
+      if (
+        !this.disposed &&
+        !(job.intent.kind === 'tick' && transient) &&
+        (!movement(job.intent) || job.sequence === this.latestMovement)
+      ) {
+        if (!transient) this.transport.accept(this.view, true)
         this.transport.error(
           error instanceof Error ? error.message : 'Travel is briefly unavailable.',
         )
