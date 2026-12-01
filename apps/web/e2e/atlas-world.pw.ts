@@ -1960,9 +1960,14 @@ test('the globe rotates by dragging and has a usable charted fallback without We
   await expect.poll(async () => (await fallback.screenshot()).equals(beforeRotation)).toBe(false)
   await capture(page, info, 'detailed-fallback-globe')
   await reviewSectorTravel(page, 'frostmere')
-  await expect.poll(async () => (await world(page)).route.length).toBeGreaterThan(0)
+  const routeMatches = (active: boolean) =>
+    observeWorldRead(
+      () => page.request.get('/api/world'),
+      (view) => Boolean(view.route.length) === active,
+    )
+  await expect.poll(() => routeMatches(true)).toBe(true)
   await page.locator('canvas[data-world-stage]').press('Escape')
-  await expect.poll(async () => (await world(page)).route.length).toBe(0)
+  await expect.poll(() => routeMatches(false)).toBe(true)
   await capture(page, info, 'fallback-route-return')
 })
 
