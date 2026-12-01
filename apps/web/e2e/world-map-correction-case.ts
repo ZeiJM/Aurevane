@@ -427,8 +427,13 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
     test.setTimeout(300000)
     const matrix = correctionScenes(),
       run = await setup(page)
+    const viewport = page.viewportSize()!
     try {
       for (const spec of [...matrix.landscapes, ...matrix.discoveries]) {
+        // The grand northern islet sits farther above shore in the north-up view.
+        // Preserve the project's width, input and density and frame the distant art vertically.
+        if (spec.expect === 'coast')
+          await page.setViewportSize({ ...viewport, height: Math.max(viewport.height, 1600) })
         const view = await run.load(spec)
         let captured = false
         if (spec.storm) {
@@ -540,6 +545,7 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
           await page.emulateMedia({ reducedMotion: 'no-preference' })
         } else if (!captured) await saveScene(page, info, `art-surfaces-correction-${spec.id}`)
         await run.record(spec.id, view, { footprint: spec.footprint, artTiles: spec.artTiles })
+        if (spec.expect === 'coast') await page.setViewportSize(viewport)
       }
     } finally {
       await run.finish(info)

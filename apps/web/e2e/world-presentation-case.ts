@@ -23,6 +23,8 @@ import {
   type GroundCoverageFrame,
 } from './world-ground-coverage'
 import { installWorldRenderTiming } from './world-render-diagnostics'
+import { observeWorldRead } from './world-read-observation'
+import { traceWorldBrowserTasks } from './world-browser-task-trace'
 import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { APPEARANCE_FRAME } from '../src/appearance/appearance-manifest'
@@ -674,26 +676,48 @@ export function registerWorldInputCases({
       const supplied = worldRenderTerrain(baseline)
       const displaced = baseline.sectors[24]!
       expect(displaced.charted).toBe(true)
-      const destinationSector = supplied
-        .filter(
-          (sector) =>
-            !baseline.sectors.some((known) => known.id === sector.id) &&
-            sector.cells.some((cell) => cell.x === 6 && cell.y === 4 && cell.walkable),
-        )
-        .sort((a, b) => {
-          const distance = (sector: typeof a) =>
-            (sector.atlasColumn! - displaced.atlasColumn!) ** 2 +
-            (sector.atlasRow! - displaced.atlasRow!) ** 2
-          return distance(a) - distance(b)
-        })[0]!
-      expect(destinationSector).toBeDefined()
-      const destination = { sectorId: destinationSector.id, x: 6, y: 4 }
       await openMapSettings(page)
       const zoom = page.getByRole('slider', { name: 'Zoom level', exact: true })
       await zoom.focus()
       await zoom.press('Home')
       await expect(zoom).toHaveValue('0')
       await closeMapSettings(page)
+      const viewport = await canvas.evaluate(
+        (element, minimumZoom) => ({
+          width: element.clientWidth,
+          height: element.clientHeight,
+          tile: (element.clientWidth < 600 ? 48 : 64) * minimumZoom,
+        }),
+        WORLD_MIN_ZOOM,
+      )
+      // Land just close enough to the replaced chunk to observe it even on
+      // the narrow north-up stage, while crossing into a scenery-only sector.
+      const known = new Set(baseline.sectors.map(({ id }) => id))
+      const candidates = supplied
+        .filter(({ id }) => !known.has(id))
+        .flatMap((sector) =>
+          sector.cells.flatMap(({ x, y, walkable }) => {
+            if (!walkable) return []
+            const targetX = sector.atlasColumn! * GRID_WIDTH + x + 0.5
+            const targetY = sector.atlasRow! * GRID_HEIGHT + y + 0.5
+            const visible =
+              missingPublicGround([displaced], {
+                ...viewport,
+                at: 0,
+                x: targetX,
+                y: targetY,
+                painted: [],
+              }).length > 0
+            return visible ? [{ sector, x, y, targetX, targetY }] : []
+          }),
+        )
+        .sort((a, b) => Math.hypot(a.x - 6, a.y - 4) - Math.hypot(b.x - 6, b.y - 4))
+      expect(
+        candidates.length,
+        'A legal outside-sector landing must keep the replaced ground on screen.',
+      ).toBeGreaterThan(0)
+      const { sector, x, y, targetX, targetY } = candidates[0]!
+      const destination = { sectorId: sector.id, x, y }
       await canvas.evaluate(installWorldRenderTiming)
       await canvas.evaluate(installWorldGroundCoverage)
       await expect.poll(() => canvas.getAttribute('data-painted-ground-ids')).not.toBeNull()
@@ -711,8 +735,6 @@ export function registerWorldInputCases({
       await expect
         .poll(async () => (await world(page)).position, { timeout: 30000 })
         .toEqual(destination)
-      const targetX = destinationSector.atlasColumn! * GRID_WIDTH + 6.5
-      const targetY = destinationSector.atlasRow! * GRID_HEIGHT + 4.5
       await expect
         .poll(() =>
           canvas.evaluate((element) => ({
@@ -1440,16 +1462,17 @@ export function registerWorldInputCases({
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
 
-    const settledAt = async (x: number, y: number) =>
+    const waitUntilSettled = async (ready: (view: WorldView) => boolean = () => true) =>
       await expect
         .poll(
-          async () => {
-            const view = await world(page)
-            return { position: view.position, remaining: view.route.length }
-          },
+          () =>
+            observeWorldRead(
+              () => page.request.get('/api/world', { maxRetries: 1 }),
+              (view) => view.route.length === 0 && ready(view),
+            ),
           { timeout: 12000 },
         )
-        .toEqual({ position: { sectorId, x, y }, remaining: 0 })
+        .toBe(true)
     for (const [key, dx, dy, facing] of [
       ['ArrowUp', 0, -1, 'north'],
       ['ArrowRight', 1, 0, 'east'],
@@ -1458,7 +1481,12 @@ export function registerWorldInputCases({
     ] as const) {
       const before = (await world(page)).position
       await page.keyboard.press(key)
-      await settledAt(before.x + dx, before.y + dy)
+      await waitUntilSettled(
+        ({ position }) =>
+          position.sectorId === sectorId &&
+          position.x === before.x + dx &&
+          position.y === before.y + dy,
+      )
       await expect(canvas).toHaveAttribute('data-traveller-facing', facing)
     }
 
@@ -1489,7 +1517,7 @@ export function registerWorldInputCases({
       } finally {
         await page.keyboard.up(key)
       }
-      await expect.poll(async () => (await world(page)).route.length).toBe(0)
+      await waitUntilSettled()
       const end = (await world(page)).position
       expect(end.sectorId).toBe(sectorId)
       expect(end[perpendicular]).toBe(perpendicular === 'x' ? 6 : 4)
@@ -1512,7 +1540,7 @@ export function registerWorldInputCases({
       await page.keyboard.up('w')
       await page.keyboard.up('d')
     }
-    await expect.poll(async () => (await world(page)).route.length).toBe(0)
+    await waitUntilSettled()
     const turned = (await world(page)).position
     expect(turned.sectorId).toBe(sectorId)
     expect(turned.x).toBeGreaterThan(6)
@@ -1844,93 +1872,117 @@ export function registerWorldInputCases({
           requestAnimationFrame(sample)
         }, hold)
         await canvas.focus()
-        await page.keyboard.down(hold.key)
-        await page.waitForTimeout(60100)
-        await page.keyboard.up(hold.key)
-        const released = await canvas.evaluate((element) => {
-          const stage = element as HTMLCanvasElement & {
-            __releaseLongHold?: {
-              release?: { x: number; y: number; cameraX: number; cameraY: number; heldMs: number }
-            }
-          }
-          const release = stage.__releaseLongHold?.release
-          if (!release) throw new Error('The held movement key did not release.')
-          return release
-        })
-        await expect.poll(async () => (await world(page)).route.length, { timeout: 12000 }).toBe(0)
-        await page.waitForTimeout(STEP_MS + 100)
-        const settled = await canvas.evaluate((element) => ({
-          x: Number(element.dataset.travellerX),
-          y: Number(element.dataset.travellerY),
-          cameraX: Number(element.dataset.cameraX),
-          cameraY: Number(element.dataset.cameraY),
-        }))
-        await page.waitForTimeout(600)
-        const afterSettle = await canvas.evaluate((element) => ({
-          x: Number(element.dataset.travellerX),
-          y: Number(element.dataset.travellerY),
-          cameraX: Number(element.dataset.cameraX),
-          cameraY: Number(element.dataset.cameraY),
-        }))
-        const state = await canvas.evaluate((element) => {
-          const stage = element as HTMLCanvasElement & {
-            __releaseLongHold?: Record<string, unknown> & {
-              firstReleasePaint?: { x: number; y: number }
-            }
-          }
-          return { ...stage.__releaseLongHold }
-        })
-        const forwardProgress =
-            hold.axis === 'x'
-              ? Number(state.endX) - Number(state.startX)
-              : Number(state.endY) - Number(state.startY),
-          // The camera eases behind the player. Measure the one-step release
-          // rule on the rendered sprite and retain the camera's follow separately.
-          releaseSettling = settled[hold.axis] - released[hold.axis],
-          firstReleaseAdvance = (state.firstReleasePaint?.[hold.axis] ?? NaN) - released[hold.axis],
-          postSettleDrift = Math.hypot(afterSettle.x - settled.x, afterSettle.y - settled.y),
-          cameraPostSettleDrift = Math.hypot(
-            afterSettle.cameraX - settled.cameraX,
-            afterSettle.cameraY - settled.cameraY,
-          ),
-          evidence = {
-            scenario: hold.name,
-            heldMs: released.heldMs,
-            forwardProgress,
-            releaseSettling,
-            firstReleaseAdvance,
-            postSettleDrift,
-            cameraPostSettleDrift,
-            releasePosition: released,
-            settledPosition: settled,
-            delayedResponses,
-            walkConflicts,
-            state,
-            final: (await world(page)).position,
-          }
-        const evidenceName = `held-minute-${hold.name}-continuity.json`
-        const evidencePath = info.outputPath(evidenceName)
-        await writeFile(evidencePath, JSON.stringify(evidence, null, 2))
-        await info.attach(evidenceName, {
-          path: evidencePath,
-          contentType: 'application/json',
-        })
-        expect(released.heldMs).toBeGreaterThanOrEqual(60000)
-        expect(forwardProgress).toBeGreaterThan(295)
-        expect(state.sectorTransitions).toBeGreaterThanOrEqual(hold.minimumTransitions)
-        expect(state.reversals).toBe(0)
-        expect(state.maxLateralDrift).toBeLessThan(0.01)
-        expect(state.renderedFrames).toBeGreaterThan(500)
-        expect(state.maxRafGapMs).toBeLessThan(100)
-        expect(state.maxRenderedGapMs).toBeLessThan(100)
-        expect(releaseSettling).toBeGreaterThanOrEqual(-0.001)
-        expect(releaseSettling).toBeLessThanOrEqual(1.000001)
-        expect(firstReleaseAdvance).toBeGreaterThanOrEqual(-0.001)
-        expect(firstReleaseAdvance).toBeLessThanOrEqual(releaseSettling + 0.001)
-        expect(postSettleDrift).toBeLessThan(0.001)
-        expect(cameraPostSettleDrift).toBeLessThan(0.001)
-        expect(delayedResponses).toBeGreaterThan(200)
-        expect(walkConflicts).toBe(0)
+        const timingSession = await page.context().newCDPSession(page)
+        await timingSession.send('Performance.enable')
+        const { metrics } = await timingSession.send('Performance.getMetrics')
+        const navigationStart = metrics.find(({ name }) => name === 'NavigationStart')?.value
+        await traceWorldBrowserTasks(
+          timingSession,
+          async (trace) => {
+            await writeFile(
+              info.outputPath('world-browser-tasks.json'),
+              JSON.stringify({ navigationStart, trace }),
+            )
+          },
+          async () => {
+            await page.keyboard.down(hold.key)
+            await page.waitForTimeout(60100)
+            await page.keyboard.up(hold.key)
+            const released = await canvas.evaluate((element) => {
+              const stage = element as HTMLCanvasElement & {
+                __releaseLongHold?: {
+                  release?: {
+                    x: number
+                    y: number
+                    cameraX: number
+                    cameraY: number
+                    heldMs: number
+                  }
+                }
+              }
+              const release = stage.__releaseLongHold?.release
+              if (!release) throw new Error('The held movement key did not release.')
+              return release
+            })
+            await expect
+              .poll(async () => (await world(page)).route.length, { timeout: 12000 })
+              .toBe(0)
+            await page.waitForTimeout(STEP_MS + 100)
+            const settled = await canvas.evaluate((element) => ({
+              x: Number(element.dataset.travellerX),
+              y: Number(element.dataset.travellerY),
+              cameraX: Number(element.dataset.cameraX),
+              cameraY: Number(element.dataset.cameraY),
+            }))
+            await page.waitForTimeout(600)
+            const afterSettle = await canvas.evaluate((element) => ({
+              x: Number(element.dataset.travellerX),
+              y: Number(element.dataset.travellerY),
+              cameraX: Number(element.dataset.cameraX),
+              cameraY: Number(element.dataset.cameraY),
+            }))
+            const state = await canvas.evaluate((element) => {
+              const stage = element as HTMLCanvasElement & {
+                __releaseLongHold?: Record<string, unknown> & {
+                  firstReleasePaint?: { x: number; y: number }
+                }
+              }
+              return { ...stage.__releaseLongHold }
+            })
+            const forwardProgress =
+                hold.axis === 'x'
+                  ? Number(state.endX) - Number(state.startX)
+                  : Number(state.endY) - Number(state.startY),
+              // The camera eases behind the player. Measure the one-step release
+              // rule on the rendered sprite and retain the camera's follow separately.
+              releaseSettling = settled[hold.axis] - released[hold.axis],
+              firstReleaseAdvance =
+                (state.firstReleasePaint?.[hold.axis] ?? NaN) - released[hold.axis],
+              postSettleDrift = Math.hypot(afterSettle.x - settled.x, afterSettle.y - settled.y),
+              cameraPostSettleDrift = Math.hypot(
+                afterSettle.cameraX - settled.cameraX,
+                afterSettle.cameraY - settled.cameraY,
+              ),
+              evidence = {
+                scenario: hold.name,
+                heldMs: released.heldMs,
+                forwardProgress,
+                releaseSettling,
+                firstReleaseAdvance,
+                postSettleDrift,
+                cameraPostSettleDrift,
+                releasePosition: released,
+                settledPosition: settled,
+                delayedResponses,
+                walkConflicts,
+                state,
+                final: (await world(page)).position,
+              }
+            const evidenceName = `held-minute-${hold.name}-continuity.json`
+            const evidencePath = info.outputPath(evidenceName)
+            await writeFile(evidencePath, JSON.stringify(evidence, null, 2))
+            await info.attach(evidenceName, {
+              path: evidencePath,
+              contentType: 'application/json',
+            })
+            expect(released.heldMs).toBeGreaterThanOrEqual(60000)
+            expect(forwardProgress).toBeGreaterThan(295)
+            expect(state.sectorTransitions).toBeGreaterThanOrEqual(hold.minimumTransitions)
+            expect(state.reversals).toBe(0)
+            expect(state.maxLateralDrift).toBeLessThan(0.01)
+            expect(state.renderedFrames).toBeGreaterThan(500)
+            expect(state.maxRafGapMs).toBeLessThan(100)
+            expect(state.maxRenderedGapMs).toBeLessThan(100)
+            expect(releaseSettling).toBeGreaterThanOrEqual(-0.001)
+            expect(releaseSettling).toBeLessThanOrEqual(1.000001)
+            expect(firstReleaseAdvance).toBeGreaterThanOrEqual(-0.001)
+            expect(firstReleaseAdvance).toBeLessThanOrEqual(releaseSettling + 0.001)
+            expect(postSettleDrift).toBeLessThan(0.001)
+            expect(cameraPostSettleDrift).toBeLessThan(0.001)
+            expect(delayedResponses).toBeGreaterThan(200)
+            expect(walkConflicts).toBe(0)
+          },
+        )
       } finally {
         await page.keyboard.up(hold.key).catch(() => {})
         await canvas
