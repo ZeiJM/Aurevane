@@ -6980,7 +6980,8 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     s.draws.length = 0
     s.frame(160)
     expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
-    expect(s.draws.some(({ image }) => image === initial.image)).toBe(false)
+    // A late artwork decode must not evict the translated composite mid-walk.
+    expect(s.draws.some(({ image }) => image === initial.image)).toBe(true)
     for (let at = 200; at < 1600 && s.frames.size; at += 40) s.frame(at)
     expect(
       s.draws.some(

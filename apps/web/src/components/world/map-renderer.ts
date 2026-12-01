@@ -850,6 +850,7 @@ export function createMapRenderer(
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
   const heldKeys = new Map<string, MapDirection>()
+  const pendingArtRefreshes = new Set<string>()
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
@@ -1174,38 +1175,45 @@ export function createMapRenderer(
     clearStationaryGround()
     clearStationaryScenery()
   }
+  const applyArtRefresh = (name: string) => {
+    if (name === 'nature') wildlifeParts.clear()
+    if (
+      [
+        'nature',
+        'beauties',
+        'biomes',
+        'living-trees',
+        'forest-variety',
+        'asterwake-woodland',
+      ].includes(name)
+    )
+      woodland = new WeakMap()
+    if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow') clearCache()
+    else {
+      // Late specialty art affects only the sectors that painted its fallback.
+      // Rebuilding every dry sector on a lake/floor decode stalls the whole viewport.
+      for (const [id, entry] of cache) {
+        if (!entry.pendingMaterials.includes(name)) continue
+        cachedPixels -= entry.pixels
+        releaseStaticRaster(entry.ground)
+        for (const surface of entry.surfaces.values()) releaseStaticRaster(surface.canvas)
+        cache.delete(id)
+        clearStationaryGround()
+      }
+      clearStationaryScenery()
+    }
+  }
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
     if (name === 'terrain' || name === 'regional-ground' || name === 'water-materials')
       image.fetchPriority = 'high'
     const ready = () => {
-      if (name === 'nature') wildlifeParts.clear()
-      if (
-        [
-          'nature',
-          'beauties',
-          'biomes',
-          'living-trees',
-          'forest-variety',
-          'asterwake-woodland',
-        ].includes(name)
-      )
-        woodland = new WeakMap()
-      if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow')
-        clearCache()
-      else {
-        // Late specialty art affects only the sectors that painted its fallback.
-        // Rebuilding every dry sector on a lake/floor decode stalls the whole viewport.
-        for (const [id, entry] of cache) {
-          if (!entry.pendingMaterials.includes(name)) continue
-          cachedPixels -= entry.pixels
-          releaseStaticRaster(entry.ground)
-          for (const surface of entry.surfaces.values()) releaseStaticRaster(surface.canvas)
-          cache.delete(id)
-          clearStationaryGround()
-        }
-        clearStationaryScenery()
-      }
+      // A late image decode can otherwise evict and rebuild several visible
+      // rasters inside an active walk. Keep the completed art available, but
+      // replace fallback caches only after local and remote motion settle.
+      if (heldKeys.size || heldDirection || wasMoving || wasRemoteMoving)
+        pendingArtRefreshes.add(name)
+      else applyArtRefresh(name)
       requestDraw()
     }
     image.onload = ready
@@ -5257,8 +5265,13 @@ export function createMapRenderer(
     }
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
-      cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
-      balancedWalking = quality === 'balanced' && cameraMoving,
+      cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
+    if (!cameraMoving && !remoteMoving && pendingArtRefreshes.size) {
+      for (const name of pendingArtRefreshes) applyArtRefresh(name)
+      pendingArtRefreshes.clear()
+      dirty = true
+    }
+    const balancedWalking = quality === 'balanced' && cameraMoving,
       interval =
         cameraMoving || remoteMoving
           ? 1000 / (balancedWalking ? (paintCost > 13 ? 30 : 40) : 60)
