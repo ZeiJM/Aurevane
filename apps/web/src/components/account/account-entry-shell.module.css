@@ -30,26 +30,6 @@
   background-image:
     linear-gradient(90deg, #c8cce5da, #dad9ed55 56%, transparent 76%), var(--av-aether-pasture);
 }
-.scenicName {
-  position: absolute;
-  inset: auto clamp(1rem, 4vw, 4rem) clamp(1rem, 4vw, 4rem) auto;
-  padding: 0.48rem 0.75rem;
-  border-radius: 0.6rem;
-  background: #424461da;
-  color: #f8f6ff;
-  font-size: 0.91rem;
-  font-weight: 680;
-}
-.scenicName small {
-  display: block;
-}
-.recoveryName,
-.main:has([data-account-mode='recover']) .entryName {
-  display: none;
-}
-.main:has([data-account-mode='recover']) .recoveryName {
-  display: inline;
-}
 .shell[data-approved-entry] .entryCard[data-account-concept] {
   display: grid;
   gap: 0.55rem;
@@ -235,9 +215,6 @@
   .main:has(:is([data-account-mode='recover'], [data-testid='password-reset-panel'])) .hero {
     background-image:
       linear-gradient(0deg, #dce1ee 12%, #dce1ee65 57%, #dce1ee0a 91%), var(--av-aether-pasture);
-  }
-  .scenicName {
-    inset: 0.65rem auto auto 0.65rem;
   }
   .shell[data-approved-entry] .entryCard[data-account-concept] {
     width: min(100%, 28rem);

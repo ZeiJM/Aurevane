@@ -19,7 +19,6 @@ for (const viewport of [
     const scene = page.locator('[data-account-scenery]')
     const card = page.locator('[data-account-concept="true"]')
     const submit = card.getByRole('button', { name: 'Enter AUREVANE', exact: true })
-    await expect(scene.getByText('Spellwater Flats', { exact: true })).toBeVisible()
     await expect(card.getByRole('heading', { name: 'Sign in to Aurevane' })).toBeVisible()
     await expect(scene).toHaveCSS('background-image', /mist-flats-v01\.webp/)
     for (const label of ['News', 'Manual', 'Rules']) {
@@ -33,11 +32,9 @@ for (const viewport of [
     const [art, form] = await Promise.all([scene.boundingBox(), card.boundingBox()])
     expect(art).not.toBeNull()
     expect(form).not.toBeNull()
-    const location = await scene.getByText('Spellwater Flats', { exact: true }).boundingBox()
-    expect(location).not.toBeNull()
     expect(art!.width).toBeGreaterThanOrEqual(form!.width)
-    if (viewport.width > 760) expect(location!.x).toBeGreaterThan(form!.x + form!.width)
-    else expect(location!.y + location!.height).toBeLessThan(form!.y)
+    await expect(scene).toBeEmpty()
+    if (viewport.width <= 760) expect(form!.y).toBeGreaterThan(art!.y)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1)
@@ -56,6 +53,7 @@ for (const viewport of [
     await card.getByRole('button', { name: 'Forgot password?' }).click()
     await expect(card.getByRole('heading', { name: 'Recover your account' })).toBeVisible()
     await expect(scene).toHaveCSS('background-image', /aether-pasture-v01\.webp/)
+    await expect(scene).toBeEmpty()
     await expect(card.getByRole('button', { name: 'Send reset link' })).toBeInViewport({ ratio: 1 })
   })
 }
