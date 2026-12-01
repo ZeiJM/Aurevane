@@ -98,7 +98,7 @@ it('places rare native-detail large sea landmarks only after proving their entir
       columns: 1,
       rows: 1,
       widthTiles: 18,
-      heightTiles: 12,
+      heightTiles: 13,
     })
     const obstruction = {
       ...atlas[0]!,
@@ -134,14 +134,13 @@ it('proves every normalized water-apron corner and shoreline clearance while all
     for (const y of [OCEAN_GRAND_WATER_APRON.top, OCEAN_GRAND_WATER_APRON.bottom]) {
       const sx = (x - p.anchorX) * p.widthTiles,
         sy = (y - p.anchorY) * p.heightTiles
-      const wx = p.worldx + (sx / MAP_X + sy / MAP_Y) / 2,
-        wy = p.worldy + (sy / MAP_Y - sx / MAP_X) / 2
+      const wx = p.worldx + sx / MAP_X,
+        wy = p.worldy + sy / MAP_Y
       expect(wx).toBeGreaterThanOrEqual(f.left)
       expect(wx).toBeLessThanOrEqual(f.left + f.width)
       expect(wy).toBeGreaterThanOrEqual(f.top)
       expect(wy).toBeLessThanOrEqual(f.top + f.height)
     }
-  const highPeakWorld =
-    p.worldy + (((0 - p.anchorY) * p.heightTiles) / MAP_Y - (p.widthTiles * 0.5) / MAP_X) / 2
+  const highPeakWorld = p.worldy - (p.anchorY * p.heightTiles) / MAP_Y
   expect(highPeakWorld).toBeLessThan(f.top)
 })

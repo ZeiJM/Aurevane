@@ -137,8 +137,6 @@ test('saved short World cycle and weather expiry reach the live refresh, map and
     stage = 'open-world'
     await page.goto('/game/world')
     await expect(page.locator('[data-world-workspace]')).toBeVisible()
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
     const canvas = page.locator('canvas[data-world-stage]').first()
     await expect(canvas).toBeVisible()
     stage = 'observe-natural-cycle-and-expiry'

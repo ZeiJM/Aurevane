@@ -32,10 +32,10 @@ export function projectUnchartedTerrain(
   const tile = (width < 600 ? 48 : 64) * 0.35
   // One full sector of halo covers art overhang and approved near-term movement.
   const halfWidth = width / tile / 2 + GRID_WIDTH * MAP_X
-  const halfHeight = height / tile / 2 + (GRID_WIDTH + GRID_HEIGHT) * MAP_Y
+  const halfHeight = height / tile / 2 + GRID_HEIGHT * MAP_Y
   const radius = Math.min(
     16,
-    Math.ceil((halfWidth / (2 * MAP_X) + halfHeight / (2 * MAP_Y)) / GRID_HEIGHT) + 2,
+    Math.ceil(Math.max(halfWidth / MAP_X / GRID_WIDTH, halfHeight / MAP_Y / GRID_HEIGHT)) + 2,
   )
   const ids = realm
     ? Array.from({ length: (radius * 2 + 1) ** 2 }, (_, index) => {
@@ -61,13 +61,13 @@ export function projectUnchartedTerrain(
     if (c === undefined || r === undefined) continue
     const dx = c * GRID_WIDTH - anchor.x
     const dy = r * GRID_HEIGHT - anchor.y
-    const x = (dx - dy) * MAP_X,
-      y = (dx + dy) * MAP_Y
+    const x = dx * MAP_X,
+      y = dy * MAP_Y
     if (
-      x - GRID_HEIGHT * MAP_X > halfWidth ||
+      x > halfWidth ||
       x + GRID_WIDTH * MAP_X < -halfWidth ||
       y > halfHeight ||
-      y + (GRID_WIDTH + GRID_HEIGHT) * MAP_Y < -halfHeight
+      y + GRID_HEIGHT * MAP_Y < -halfHeight
     )
       continue
     const sector = authored ?? resolveSector(id)

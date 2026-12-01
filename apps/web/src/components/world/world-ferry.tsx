@@ -3,6 +3,8 @@
 import { useEffect, useId, useState, type MouseEventHandler } from 'react'
 import {
   FERRY_CONVERSATION_ID,
+  FERRY_DIRECTIONS,
+  ferryTimetable,
   FERRYMAN_DECK_POSITION,
   FERRY_MAINLAND_DOCK,
   FERRY_NORTH_DOCK,
@@ -15,7 +17,6 @@ import {
   type WorldFerryView,
 } from '@/world/ferry'
 import type { WorldInteraction, WorldView } from '@/world/types'
-import { terrainWalkable } from '@/world/terrain'
 import { compileAppearanceManifest } from '@/appearance/appearance-manifest'
 import { authoredAppearance } from '@/appearance/appearance-authored-catalog'
 import styles from './world-ferry.module.css'
@@ -81,25 +82,19 @@ export function ferrymanTopic(
   serverNow: number,
 ): WorldInteraction | null {
   if (!ferry || (!ferry.port && !ferry.passage && !ferry.isolaServices?.length)) return null
-  const { passage, ticket, port } = ferry
+  const { passage, ticket } = ferry
   const crew = ferrymanIdentity(ferry)
-  const crossing =
-    port === 'north-shore'
-      ? 'The ferry to Asterwake takes 25 minutes.'
-      : port === 'asterwake'
-        ? 'The ferry to the North Shore takes 25 minutes.'
-        : 'The crossing takes 25 minutes.'
   const body = passage
     ? serverNow < passage.departureAt
       ? 'You’re aboard. You can step back onto the dock and reboard before we leave.'
       : 'We’re underway. You can walk the deck while we make the crossing.'
     : ticket && ticket.departureAt > serverNow
-      ? serverNow < ferryBoardingOpens(ticket.departureAt)
-        ? 'Your place is booked. Boarding opens ten minutes before departure.'
+      ? serverNow < ferryBoardingOpens(ticket.departureAt, ticket.direction)
+        ? 'Your place is booked. You can cancel it to choose another sailing.'
         : ticket.canBoard
           ? 'Boarding is open. Get aboard before the countdown ends.'
           : 'Boarding is open at your departure terminal. Return there before it sails.'
-      : `${crossing} Reserve a free place here. Boarding opens ten minutes before departure.`
+      : 'Choose a destination to reserve your place.'
   return {
     id: FERRY_CONVERSATION_ID,
     objectiveId: FERRY_CONVERSATION_ID,
@@ -130,7 +125,7 @@ export function ferryStatus(ferry: WorldFerryView, now: number) {
     return { label: 'Arriving…', at: null, action: null } as const
   }
   if (ferry.ticket && now < ferry.ticket.departureAt) {
-    const opensAt = ferryBoardingOpens(ferry.ticket.departureAt)
+    const opensAt = ferryBoardingOpens(ferry.ticket.departureAt, ferry.ticket.direction)
     if (now < opensAt) return { label: 'Boarding opens in', at: opensAt, action: null } as const
     return {
       label: ferry.ticket.canBoard ? 'Boarding open · departs in' : 'Reserved · departs in',
@@ -155,32 +150,20 @@ export function ferryStatus(ferry: WorldFerryView, now: number) {
   } as const
 }
 
-export function worldViewWithFerryman(view: WorldView): WorldView {
+export function worldViewWithFerryman(
+  view: WorldView,
+  positionSectorId = view.position.sectorId,
+): WorldView {
   const sector =
-    view.sectors.find(
-      (candidate) => candidate.id === view.position.sectorId && candidate.ferryDock,
-    ) ?? view.sectors.find((candidate) => candidate.ferryDock)
+    view.sectors.find((candidate) => candidate.id === positionSectorId && candidate.ferryDock) ??
+    view.sectors.find((candidate) => candidate.ferryDock)
   const dock = sector?.ferryDock
-  const berth =
-    sector && dock?.keeper
-      ? ([
-          [0, 1],
-          [1, 0],
-          [-1, 0],
-          [0, -1],
-        ].find(([dx, dy]) =>
-          sector.cells.some(
-            (cell) =>
-              cell.x === dock.x + dx! && cell.y === dock.y + dy! && terrainWalkable(cell.terrain),
-          ),
-        ) ?? [0, 0])
-      : [sector?.id === FERRY_MAINLAND_DOCK.sectorId ? -1 : 1, 0]
   const position = view.ferry?.passage
     ? { ...FERRYMAN_DECK_POSITION, sectorId: view.position.sectorId }
     : dock
       ? {
-          x: dock.x + berth[0]!,
-          y: dock.y + berth[1]!,
+          x: dock.x,
+          y: dock.y,
           sectorId: sector.id,
         }
       : null
@@ -288,57 +271,119 @@ export function FerryDialogueAction({
   const serviceId = isIsolaFerryDirection(ticket?.direction)
     ? ticket!.direction.split(':')[1]
     : undefined
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const options = [
+    ...(ferry.port && ferry.nextDepartureAt !== null
+      ? [
+          {
+            destination:
+              ferry.port === 'mainland'
+                ? 'Uncharted Lands · Veilwatch Ferry Terminal'
+                : FERRY_TERMINAL_NAMES[legacyDestinations[ferry.port]],
+            departureAt: ferry.nextDepartureAt,
+            direction: FERRY_DIRECTIONS[ferry.port],
+            serviceId: undefined,
+          },
+        ]
+      : []),
+    ...(ferry.isolaServices ?? []),
+  ]
+    .filter(({ departureAt }) => departureAt > now)
+    .sort((a, b) => a.departureAt - b.departureAt)
   return (
-    <>
+    <div className={styles.sailings}>
       <span className={styles.dialogueStatus}>
         {status.label}{' '}
         {status.at !== null ? <time>{formatFerryCountdown(status.at, now)}</time> : null}
       </span>
-      {status.action ? (
+      {status.action === 'board-ferry' || status.action === 'leave-ferry' ? (
         <button
           type="button"
           className={styles.primary}
           disabled={busy}
           onClick={() => {
-            if (status.action === 'leave-ferry') onCommand({ kind: status.action })
-            else if (status.action !== null && status.at !== null)
+            if (status.action === 'leave-ferry') onCommand({ kind: 'leave-ferry' })
+            else if (ticket)
               onCommand({
-                kind: status.action,
-                departureAt: status.at,
+                kind: 'board-ferry',
+                departureAt: ticket.departureAt,
                 ...(serviceId ? { serviceId } : {}),
               })
           }}
         >
-          {status.action === 'buy-ferry-boarding'
-            ? ferry.isolaServices?.length && ferry.port
-              ? `Reserve ${FERRY_TERMINAL_NAMES[legacyDestinations[ferry.port]]} (free)`
-              : 'Buy boarding (free)'
-            : status.action === 'board-ferry'
-              ? 'Board ferry'
-              : 'Disembark'}
+          {status.action === 'leave-ferry' ? 'Disembark' : 'Board ferry'}
         </button>
       ) : null}
-      {!booked && !ferry.passage
-        ? ferry.isolaServices
-            ?.filter((service) => service.departureAt > now)
-            .map((service) => (
-              <button
-                key={service.serviceId}
-                type="button"
-                className={styles.primary}
-                disabled={busy}
-                onClick={() =>
-                  onCommand({
-                    kind: 'buy-ferry-boarding',
-                    departureAt: service.departureAt,
-                    serviceId: service.serviceId,
-                  })
-                }
-              >
-                {service.destination} · {formatFerryCountdown(service.departureAt, now)}
-              </button>
-            ))
-        : null}
-    </>
+      {booked && ticket && !ferry.passage ? (
+        confirmCancel ? (
+          <div className={styles.cancelActions}>
+            <p>Cancel this booking? No refund will be issued.</p>
+            <button
+              className={styles.primary}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                onCommand({
+                  kind: 'cancel-ferry-booking',
+                  departureAt: ticket.departureAt,
+                  direction: ticket.direction,
+                })
+                setConfirmCancel(false)
+              }}
+            >
+              Confirm cancellation
+            </button>
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={() => setConfirmCancel(false)}
+            >
+              Keep booking
+            </button>
+          </div>
+        ) : (
+          <button
+            className={styles.secondary}
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirmCancel(true)}
+          >
+            Cancel booking
+          </button>
+        )
+      ) : null}
+      {!booked && !ferry.passage && options.length ? (
+        <ul className={styles.destinations} aria-label="Ferry destinations">
+          {options.map((option) => {
+            const timetable = ferryTimetable(option.direction)
+            return (
+              <li key={option.direction}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={styles.destination}
+                  onClick={() =>
+                    onCommand({
+                      kind: 'buy-ferry-boarding',
+                      departureAt: option.departureAt,
+                      ...(option.serviceId ? { serviceId: option.serviceId } : {}),
+                    })
+                  }
+                >
+                  <span>
+                    <strong>{option.destination}</strong>
+                    <small>
+                      {timetable.durationMs / 60_000} min crossing · {timetable.boardingMs / 60_000}{' '}
+                      min boarding
+                    </small>
+                  </span>
+                  <time>{formatFerryCountdown(option.departureAt, now)}</time>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+    </div>
   )
 }

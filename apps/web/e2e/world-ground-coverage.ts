@@ -1,3 +1,4 @@
+import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { GRID_HEIGHT, GRID_WIDTH } from '../src/world/catalog'
 import { wrappedMapX } from '../src/world/topology'
 import type { WorldSectorView } from '../src/world/types'
@@ -57,13 +58,12 @@ export function missingPublicGround(
       const row = sector.atlasRow
       if (column === undefined || row === undefined) return false
       const origin = wrappedMapX(column * GRID_WIDTH, frame.x)
-      // Cell centres prove that the sector body is on screen. Bounding boxes alone
-      // overlap empty triangles at the corners of the isometric footprint.
+      // Check the centres of supplied cells that are actually visible inside the stage.
       return sector.cells.some((cell) => {
         const dx = origin + cell.x + 0.5 - frame.x
         const dy = row * GRID_HEIGHT + cell.y + 0.5 - frame.y
-        const x = frame.width / 2 + (dx - dy) * frame.tile * 0.85
-        const y = frame.height / 2 + (dx + dy) * frame.tile * 0.44
+        const x = frame.width / 2 + dx * frame.tile * MAP_X
+        const y = frame.height / 2 + dy * frame.tile * MAP_Y
         return x > 8 && x < frame.width - 8 && y > 8 && y < frame.height - 8
       })
     })

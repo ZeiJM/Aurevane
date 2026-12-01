@@ -25,10 +25,10 @@ it('plots the northern ferry between its two public docks in both directions', (
   const coast = { longitude: -170, latitude: 50 }
   const departure = nextFerryDeparture('north-shore', 1_800_000_000_000)
   expect(globeFerryPosition(departure, dock, coast)).toEqual(dock)
-  expect(globeFerryPosition(departure + FERRY_RETURN_OFFSET_MS, dock, coast)).toEqual(coast)
-  expect(globeFerryPosition(departure + FERRY_DURATION_MS / 2, dock, coast)).toEqual({
+  expect(globeFerryPosition(departure + 300_000, dock, coast)).toEqual(coast)
+  expect(globeFerryPosition(departure + 90_000, dock, coast)).toEqual({
     longitude: -180,
     latitude: 30,
   })
-  expect(globeFerryPosition(departure + FERRY_DURATION_MS, dock, coast)).toBeNull()
+  expect(globeFerryPosition(departure + 180_000, dock, coast)).toBeNull()
 })

@@ -108,11 +108,15 @@ test('shared compact readers retain complete reports and consume the first armed
   const typography = await panels.evaluate((panel) => ({
     body: getComputedStyle(panel).fontSize,
     heading: getComputedStyle(panel.querySelector('header strong')!).fontSize,
+    corner: getComputedStyle(panel).borderTopLeftRadius,
+    surface: getComputedStyle(panel).backgroundImage,
     width: panel.getBoundingClientRect().width,
     availableWidth: document.documentElement.clientWidth,
   }))
   expect(typography.body).toBe('13px')
   expect(typography.heading).toBe('16px')
+  expect(parseFloat(typography.corner)).toBeGreaterThan(10)
+  expect(typography.surface).toContain('linear-gradient')
   await expect(panels).toHaveAttribute('data-battle-info-layout', 'compact')
   expect(typography.width).toBeLessThanOrEqual(Math.min(480, typography.availableWidth - 16))
   await page.keyboard.press('Space')

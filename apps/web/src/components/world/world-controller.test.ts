@@ -10,6 +10,51 @@ const deferred = <T = WorldView>() => {
   return { promise, resolve }
 }
 
+it('retries a lost movement reply with the same command id and authority', async () => {
+  const next = { ...view, version: 2 }
+  const requests: { version: number; commandId: string }[] = []
+  const accept = vi.fn()
+  const controller = new WorldController(view, {
+    command: async (_intent, source, _signal, commandId) => {
+      requests.push({ version: source.version, commandId })
+      if (requests.length === 1) throw new TypeError('Failed to fetch')
+      return next
+    },
+    refresh: async () => view,
+    accept,
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  await expect(controller.send({ kind: 'stop' })).resolves.toEqual({ applied: true, view: next })
+  expect(requests).toEqual([
+    { version: 1, commandId: expect.any(String) },
+    { version: 1, commandId: requests[0]!.commandId },
+  ])
+  expect(accept).toHaveBeenCalledExactlyOnceWith(next, true)
+})
+
+it('keeps the approved route when a background tick loses its response', async () => {
+  const current = {
+    ...view,
+    route: [{ position: { sectorId: 'a', x: 2, y: 4 }, durationMs: 200 }],
+  }
+  const accept = vi.fn(),
+    error = vi.fn()
+  const controller = new WorldController(current, {
+    command: async () => {
+      throw new TypeError('Failed to fetch')
+    },
+    refresh: async () => current,
+    accept,
+    error,
+    busy: vi.fn(),
+  })
+  await expect(controller.send({ kind: 'tick' })).resolves.toEqual({ applied: false })
+  expect(controller.view).toBe(current)
+  expect(accept).not.toHaveBeenCalled()
+  expect(error).not.toHaveBeenCalled()
+})
+
 it('keeps a ferry reservation pending past the movement deadline and accepts its single receipt', async () => {
   vi.useFakeTimers()
   try {
@@ -488,7 +533,12 @@ describe('world command ordering', () => {
           ? { kind, destination: { sectorId: 'a', x: 2, y: 2 } }
           : { kind, targetId: 'one' }
       const submitted = controller.send(intent)
-      expect(command).toHaveBeenCalledWith(intent, view, expect.any(AbortSignal))
+      expect(command).toHaveBeenCalledWith(
+        intent,
+        view,
+        expect.any(AbortSignal),
+        expect.any(String),
+      )
       expect(signal?.aborted).toBe(true)
       read.resolve({ ...view, version: 999 })
       await refreshing
@@ -558,9 +608,10 @@ describe('world command ordering', () => {
         { kind: 'autopath', objectiveId: 'last-survey' },
         segment,
         expect.any(AbortSignal),
+        expect.any(String),
       ),
     )
-    expect(controller.view.route.length).toBe(256)
+    await vi.waitFor(() => expect(controller.view.route.length).toBe(256))
     controller.dispose()
   })
   it('never resumes an interrupted, blocked or stopped journey from old destination metadata', async () => {

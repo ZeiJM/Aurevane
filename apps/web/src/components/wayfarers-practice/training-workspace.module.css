@@ -84,14 +84,14 @@
 }
 .window[data-active],
 .window:has(input:checked) {
-  border-color: #33827c9e;
-  background: #e8f5efc7;
+  border-color: var(--av-iris-edge, #9e93be);
+  background: var(--av-iris-quiet, #dddaef);
 }
 .window input {
   width: 1rem;
   height: 1rem;
   margin: 0;
-  accent-color: #386c60;
+  accent-color: var(--av-iris, #514c7c);
 }
 .windowBody {
   display: grid;
@@ -153,18 +153,27 @@
   margin-top: auto;
 }
 .panel .startButton {
-  border: 1px solid #9a6e58;
-  background: linear-gradient(#844b3e, #5e3027);
-  color: #f2e4cc;
+  border: 1px solid var(--av-iris-edge, #9e93be);
+  border-radius: 0.7rem;
+  background: linear-gradient(150deg, #655a90, var(--av-iris, #514c7c) 62%, #3f385e);
+  color: var(--av-iris-on, #f8f5ff);
+  font: 700 1rem / 1.2 var(--av-font-body, system-ui, sans-serif);
+  box-shadow:
+    inset 0 1px #e9dbff30,
+    0 4px 12px #362a6325;
 }
 .panel .startButton:hover:not(:disabled) {
-  background: linear-gradient(#98594a, #6f392f);
+  background: linear-gradient(150deg, #7569a1, #544a7b 62%, #433a67);
 }
 .panel .startButton:disabled {
-  border-color: #9da9a5;
-  color: #647274;
-  background: #d9ddda;
-  opacity: 1;
+  border-color: var(--av-mist-line, #c8ccda);
+  color: var(--av-mist-muted, #525c73);
+  background: var(--av-mist-raised, #e9eaf3);
+  box-shadow: none;
+}
+.panel .startButton:focus-visible {
+  outline: 2px solid var(--av-iris, #514c7c);
+  outline-offset: 3px;
 }
 .panel .stopButton {
   border-color: #9a6e64;

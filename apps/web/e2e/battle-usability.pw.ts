@@ -55,7 +55,7 @@ test('proves account keybinds, readable Duel Yard flow and authoritative Surrend
     .click()
   await expect(page).toHaveURL(/\/game\/battle$/)
 
-  await expect(page.getByRole('heading', { name: 'Choose your arena.' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'AI arenas', exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'PVP', exact: true }).click()
   await page.getByRole('button', { name: 'Create Lobby', exact: true }).click()

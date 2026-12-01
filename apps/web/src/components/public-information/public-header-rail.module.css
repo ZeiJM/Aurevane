@@ -16,22 +16,22 @@
   width: fit-content;
   min-height: 2.75rem;
   align-items: center;
-  gap: 0.55rem;
   color: inherit;
   border-radius: 0.5rem;
   text-decoration: none;
 }
 
-.mark {
-  width: 1.9rem;
-  height: 1.9rem;
-  flex: none;
-  color: #edbd80;
+.brandArtwork {
+  display: block;
+  width: clamp(7.5rem, 11.2vw, 9.5rem);
+  max-width: 100%;
+  filter: drop-shadow(0 1px 0 #32253680);
 }
 
-.wordmark {
-  font: 750 clamp(1.1rem, 1.6vw, 1.4rem) / 1 var(--av-font-body, system-ui, sans-serif);
-  letter-spacing: 0.02em;
+.brandArtwork img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .navigation {
@@ -79,14 +79,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .mark {
-    transition: transform 180ms ease;
-  }
-
-  .brand:hover .mark {
-    transform: rotate(12deg);
-  }
-
   .navigation a {
     transition:
       background-color 160ms ease,
@@ -122,8 +114,10 @@
 }
 
 @media (max-width: 520px) {
-  .wordmark {
-    display: none;
+  .brandArtwork {
+    width: 1.9rem;
+    overflow: hidden;
+    border-radius: 0.35rem;
   }
 
   .brand {
@@ -148,12 +142,6 @@
   background: linear-gradient(100deg, #dedfef, #ededf5 45%, #dddfee);
   color: var(--av-mist-ink);
   box-shadow: 0 4px 24px #47436a12;
-}
-.masthead .mark {
-  color: #5a548d;
-}
-.masthead .wordmark {
-  letter-spacing: -0.045em;
 }
 .masthead .navigation a {
   color: var(--av-mist-muted);
@@ -206,11 +194,5 @@
     height: var(--av-masthead-height) !important;
     min-height: var(--av-masthead-height) !important;
     padding-inline: 0.65rem !important;
-  }
-  .masthead[data-av-header-mode='game'] .brand {
-    width: auto;
-  }
-  .masthead[data-av-header-mode='game'] .wordmark {
-    display: inline;
   }
 }

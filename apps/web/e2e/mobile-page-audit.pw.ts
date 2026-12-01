@@ -1,3 +1,4 @@
+import { openWorldTab } from './world-map-settings-helpers'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { test, type Page } from '@playwright/test'
 
@@ -16,7 +17,7 @@ const PAGES: { name: string; path: string; prep?: (page: Page) => Promise<void> 
     name: 'world-details',
     path: '/game/world',
     prep: async (page) => {
-      await page.getByRole('button', { name: 'Details', exact: true }).click()
+      await openWorldTab(page, /^Nearby/)
     },
   },
   {

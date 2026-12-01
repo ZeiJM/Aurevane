@@ -62,8 +62,8 @@ describe('World peer sample timing', () => {
       { ...pose(0, 0), tileSize: 32 },
       { ...pose(16, 0.08), tileSize: 32 },
     )
-    expect(normal.projectionError).toBeGreaterThan(0.05)
-    expect(normal.projectionError).toBeLessThan(0.054)
+    expect(normal.projectionError).toBeGreaterThan(0.034)
+    expect(normal.projectionError).toBeLessThan(0.036)
     expect(dense.projectionError).toBeCloseTo(normal.projectionError / 2)
     expect(zoomed.projectionError).toBeCloseTo(normal.projectionError * 2)
     expect(normal.deltaX).toBeLessThan(normal.maximumDeltaX)

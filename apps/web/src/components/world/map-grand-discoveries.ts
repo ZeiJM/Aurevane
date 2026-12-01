@@ -79,7 +79,7 @@ const art = {
   },
 } as const
 
-/** Invert the isometric projection so a painted ground point sits on its actual world location. */
+/** Invert the local projection so a painted ground point sits on its actual world location. */
 function discoveryArtAnchor(site: GrandDiscoverySite) {
   const piece = art[site.id]
   const sourceY =
@@ -94,7 +94,7 @@ function discoveryArtAnchor(site: GrandDiscoverySite) {
   const groundY = site.top + (site.basinY ?? site.height / 2)
   const dx = ((piece.anchorX - 0.5) * piece.widthTiles) / MAP_X
   const dy = ((piece.anchorY - sourceY) * piece.heightTiles) / MAP_Y
-  return { worldx: groundX + (dx + dy) / 2, worldy: groundY + (dy - dx) / 2 }
+  return { worldx: groundX + dx, worldy: groundY + dy }
 }
 
 /** Fixed public sites never move. Server-proved public footprints may span beyond supplied local cells. */
@@ -330,7 +330,7 @@ export function oceanFeaturePlacements(
           worldx,
           worldy,
           widthTiles: 18,
-          heightTiles: 12,
+          heightTiles: 13,
           anchorX: 0.5,
           anchorY: 0.78,
           coastSide: edge.side,

@@ -5,6 +5,7 @@ export async function traceWorldBrowserTasks(
   session: CDPSession,
   save: (trace: unknown) => Promise<void>,
   movement: () => Promise<void>,
+  completionTimeoutMs = 5000,
 ) {
   const events: Record<string, string | number>[] = []
   let droppedEvents = 0
@@ -74,7 +75,10 @@ export async function traceWorldBrowserTasks(
       let complete!: () => void
       const done = new Promise<void>((resolve, reject) => {
         complete = resolve
-        timeout = setTimeout(() => reject(new Error('Native task trace did not complete.')), 5000)
+        timeout = setTimeout(
+          () => reject(new Error('Native task trace did not complete.')),
+          completionTimeoutMs,
+        )
         session.once('Tracing.tracingComplete', complete)
       })
       try {

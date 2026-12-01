@@ -1,28 +1,7 @@
 import { wrappedMapX } from '@/world/topology'
-import { MAP_X, MAP_Y } from './map-projection'
-import { GRAND_BRIDGE_BASE_CONTACTS } from './map-surface-art'
 import type { MapPoint } from './world-motion'
 
-// Painted tread centre sampled from the far bank to the near bank at quarter
-// spans. Coordinates use a 512-unit square for each source crop, including props.
-const profiles = {
-  footbridge: { farX: 415, nearX: 91, tread: [145, 158, 195, 273, 404], halfWidth: 49 },
-  timber: { farX: 425, nearX: 107, tread: [123, 153, 195, 247, 310], halfWidth: 23 },
-  stone: { farX: 425, nearX: 107, tread: [112, 147, 190, 239, 303], halfWidth: 24 },
-  causeway: {
-    farX: GRAND_BRIDGE_BASE_CONTACTS[0].x * 512,
-    nearX: GRAND_BRIDGE_BASE_CONTACTS[1].x * 512,
-    tread: [
-      GRAND_BRIDGE_BASE_CONTACTS[0].y * 512,
-      198,
-      247,
-      304,
-      GRAND_BRIDGE_BASE_CONTACTS[1].y * 512,
-    ],
-    halfWidth: 26,
-  },
-} as const
-type DeckProfile = keyof typeof profiles
+type DeckProfile = 'footbridge' | 'timber' | 'stone' | 'causeway'
 export interface BridgeDeck {
   point: MapPoint
   along: 'x' | 'y'
@@ -32,53 +11,77 @@ export interface BridgeDeck {
   right: number
 }
 
-export function bridgeDeckArt(span: number, kind: DeckProfile) {
-  const { farX, nearX, tread } = profiles[kind]
-  return {
-    width: (span * MAP_X * 512) / (farX - nearX),
-    height: (span * MAP_Y * 512) / (tread[4] - tread[0]),
-    anchorX: (farX + nearX) / 1024,
-    anchorY: (tread[0] + tread[4]) / 1024,
-  }
-}
-
-/** The same four tread segments project feet and invert clicks on the painted planks. */
-export function bridgeDeckPoint(
-  deck: BridgeDeck,
-  point: MapPoint,
-  inverse = false,
-): MapPoint | null {
-  const { along, span, left, right } = deck
-  const across = along === 'x' ? 'y' : 'x'
+/** The deck and its legal lanes use the same north-up ground coordinates. */
+export function bridgeDeckContains(deck: BridgeDeck, point: MapPoint) {
   const dx = wrappedMapX(point.x, deck.point.x) - deck.point.x
   const dy = point.y - deck.point.y
-  const distance = along === 'x' ? dx : dy
-  const lateral = along === 'x' ? dy : dx
-  const progress = distance / span + 0.5
-  if (progress < 0 || progress > 1) return null
-  const { tread, halfWidth } = profiles[deck.profile]
-  const rise = tread[4] - tread[0]
-  const liftAt = (index: number) => (index / 4 - (tread[index]! - tread[0]) / rise) / 2
-  let segment = 0
-  while (segment < 3 && progress > (segment + 1) / 4 - (inverse ? liftAt(segment + 1) : 0))
-    segment++
-  const startLift = liftAt(segment)
-  const endLift = liftAt(segment + 1)
-  const blend =
-    (progress - segment / 4 + (inverse ? startLift : 0)) /
-    (0.25 - (inverse ? endLift - startLift : 0))
-  const t = (segment + blend) / 4
-  // Raising a foot vertically on an isometric map subtracts the same amount
-  // from both ground axes. Taper several legal lanes onto the width of the art.
-  const lift = (startLift + (endLift - startLift) * blend) * span
-  const halfDeck = (halfWidth * span) / (2 * rise)
-  const approach = Math.min(1, 4 * t, 4 * (1 - t))
-  const side = (inverse ? lateral + lift : lateral) < 0 ? left : right
-  const widthScale = 1 - approach * (1 - Math.min(1, halfDeck / side))
-  const lane = inverse ? (lateral + lift) / widthScale : lateral
-  if (lane < -left || lane > right) return null
-  const result = { ...point }
-  result[along] += inverse ? lift : -lift
-  result[across] += inverse ? lane - lateral : lane * (widthScale - 1) - lift
-  return result
+  const along = deck.along === 'x' ? dx : dy
+  const across = deck.along === 'x' ? dy : dx
+  return Math.abs(along) <= deck.span / 2 && across >= -deck.left && across <= deck.right
+}
+
+/** Paint thickness and rails around a deck whose walkable tread stays on the ground plane. */
+export function paintNorthUpBridge(
+  ctx: CanvasRenderingContext2D,
+  start: MapPoint,
+  end: MapPoint,
+  left: number,
+  right: number,
+  tile: number,
+  profile: DeckProfile,
+  paintTread?: (length: number, top: number, width: number) => void,
+) {
+  const vertical = start.x === end.x
+  const length = vertical ? end.y - start.y : end.x - start.x
+  if (length <= 0) return
+  const wooden = profile === 'footbridge' || profile === 'timber'
+  const cross = left + right
+  const face = tile * (wooden ? 0.16 : 0.25)
+  ctx.save()
+  ctx.translate(start.x, start.y)
+  if (vertical) ctx.transform(0, 1, 1, 0, 0, 0)
+
+  ctx.fillStyle = wooden ? '#493527' : '#4a4941'
+  if (wooden) ctx.fillRect(0, right, length, face)
+  else {
+    ctx.beginPath()
+    ctx.moveTo(0, right)
+    ctx.lineTo(length, right)
+    ctx.lineTo(length, right + face)
+    ctx.lineTo(length * 0.72, right + face)
+    ctx.quadraticCurveTo(length / 2, right - face * 0.24, length * 0.28, right + face)
+    ctx.lineTo(0, right + face)
+    ctx.closePath()
+    ctx.fill()
+  }
+  const tread = ctx.createLinearGradient(0, -left, 0, right)
+  tread.addColorStop(0, wooden ? '#917052' : '#9d9a87')
+  tread.addColorStop(0.48, wooden ? '#b28e64' : '#b5af98')
+  tread.addColorStop(1, wooden ? '#7c5c43' : '#858576')
+  ctx.fillStyle = tread
+  ctx.fillRect(0, -left, length, cross)
+  if (paintTread) {
+    ctx.globalAlpha = 0.28
+    paintTread(length, -left, cross)
+    ctx.globalAlpha = 1
+  }
+
+  const seam = Math.max(tile * (wooden ? 0.14 : 0.23), length / 96)
+  ctx.fillStyle = wooden ? 'rgba(59,36,24,.32)' : 'rgba(57,57,49,.23)'
+  for (let at = seam; at < length; at += seam) {
+    ctx.fillRect(at, -left, Math.max(1, tile * 0.014), cross)
+    if (!wooden) ctx.fillRect(at - seam, (at / seam) % 2 < 1 ? 0 : cross * 0.22, seam, 1)
+  }
+
+  const rail = tile * (wooden ? 0.06 : 0.1)
+  ctx.fillStyle = wooden ? '#5f4431' : '#666655'
+  ctx.fillRect(tile * 0.1, -left, Math.max(0, length - tile * 0.2), rail)
+  ctx.fillRect(tile * 0.1, right - rail, Math.max(0, length - tile * 0.2), rail)
+  ctx.fillStyle = wooden ? '#a48260' : '#aaa38a'
+  const interval = Math.max(tile * 0.65, length / 96)
+  for (let at = tile * 0.15; at < length; at += interval) {
+    ctx.fillRect(at, -left - rail / 3, rail * 1.5, rail * 1.7)
+    ctx.fillRect(at, right - rail, rail * 1.5, rail * 1.7)
+  }
+  ctx.restore()
 }

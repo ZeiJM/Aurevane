@@ -1,9 +1,20 @@
 import type { WorldPosition } from './types'
 import { WORLD_MAP_WIDTH } from './topology'
 
-export const FERRY_CIRCUIT_MS = 70 * 60_000
-export const FERRY_BOARDING_MS = 10 * 60_000
-export const FERRY_DURATION_MS = 25 * 60_000
+export const REGULAR_FERRY_TIMETABLE = {
+  intervalMs: 600_000,
+  boardingMs: 120_000,
+  durationMs: 180_000,
+}
+export const UNCHARTED_FERRY_TIMETABLE = {
+  intervalMs: 1_200_000,
+  boardingMs: 300_000,
+  durationMs: 300_000,
+}
+// The Uncharted aliases are used by tests and the two-port voyage chart.
+export const FERRY_CIRCUIT_MS = UNCHARTED_FERRY_TIMETABLE.intervalMs
+export const FERRY_BOARDING_MS = UNCHARTED_FERRY_TIMETABLE.boardingMs
+export const FERRY_DURATION_MS = UNCHARTED_FERRY_TIMETABLE.durationMs
 export const FERRY_CONVERSATION_ID = 'world-ferryman'
 export const FERRYMAN_DECK_POSITION = { x: 4, y: 4 } as const
 export const FERRY_RETURN_OFFSET_MS = FERRY_DURATION_MS + FERRY_BOARDING_MS
@@ -39,6 +50,17 @@ export const FERRY_DIRECTIONS: Readonly<Record<FerryPort, LegacyFerryDirection>>
   asterwake: 'asterwake-return',
 }
 
+export function ferryTimetable(direction?: FerryDirection) {
+  return direction === 'outbound' || direction === 'return'
+    ? UNCHARTED_FERRY_TIMETABLE
+    : REGULAR_FERRY_TIMETABLE
+}
+
+/** The new timetable uses :30 departures so stored old voyages never share a trip ID. */
+export function ferryTicketBoardingMs(direction: FerryDirection, departureAt: number) {
+  return departureAt % 60_000 === 0 ? 600_000 : ferryTimetable(direction).boardingMs
+}
+
 export interface FerryPassage {
   direction: FerryDirection
   departureAt: number
@@ -55,6 +77,7 @@ export type FerryIntent =
   | { kind: 'buy-ferry-boarding'; departureAt: number; serviceId?: string }
   | { kind: 'board-ferry'; departureAt: number; serviceId?: string }
   | { kind: 'leave-ferry' }
+  | { kind: 'cancel-ferry-booking'; departureAt: number; direction: FerryDirection }
 
 export interface WorldFerryView {
   port: FerryPort | null
@@ -83,16 +106,18 @@ export interface IsolaFerryLane {
 }
 
 export function isolaFerryOffset(index: number, reverse = false) {
-  return (120_000 + index * 420_000 + (reverse ? FERRY_RETURN_OFFSET_MS : 0)) % FERRY_CIRCUIT_MS
+  const { intervalMs, durationMs, boardingMs } = REGULAR_FERRY_TIMETABLE
+  return (150_000 + index * 420_000 + (reverse ? durationMs + boardingMs : 0)) % intervalMs
 }
 
 export function projectIsolaVessel(lane: IsolaFerryLane, now: number) {
-  const forward = nextFerryDepartureAtOffset(now, lane.offset) - FERRY_CIRCUIT_MS
+  const { intervalMs, durationMs, boardingMs } = REGULAR_FERRY_TIMETABLE
+  const forward = nextFerryDepartureAtOffset(now, lane.offset) - intervalMs
   const reverse =
-    nextFerryDepartureAtOffset(now, (lane.offset + FERRY_RETURN_OFFSET_MS) % FERRY_CIRCUIT_MS) -
-    FERRY_CIRCUIT_MS
+    nextFerryDepartureAtOffset(now, (lane.offset + durationMs + boardingMs) % intervalMs) -
+    intervalMs
   const departureAt = Math.max(forward, reverse)
-  const fraction = (now - departureAt) / FERRY_DURATION_MS
+  const fraction = (now - departureAt) / durationMs
   if (fraction >= 1) return
   const segment = (departureAt === forward ? fraction : 1 - fraction) * (lane.tiles.length / 4 - 1)
   const start = Math.floor(segment)
@@ -125,46 +150,50 @@ export function isIsolaFerryDirection(value: string | undefined): value is Isola
   )
 }
 
+export function isFerryDirection(value: unknown): value is FerryDirection {
+  return (
+    typeof value === 'string' &&
+    (Object.values(FERRY_DIRECTIONS).some((direction) => direction === value) ||
+      isIsolaFerryDirection(value))
+  )
+}
+
 export function nextFerryDeparture(port: FerryPort, now: number): number {
-  // The one-minute offset keeps new sailings distinct from legacy trip IDs.
+  const { intervalMs, durationMs, boardingMs } = ferryTimetable(FERRY_DIRECTIONS[port])
+  const reverse = port === 'uncharted' || port === 'asterwake'
   const offset =
-    60_000 +
-    {
-      mainland: 0,
-      uncharted: FERRY_RETURN_OFFSET_MS,
-      'north-shore': 15 * 60_000,
-      asterwake: 15 * 60_000 + FERRY_RETURN_OFFSET_MS,
-    }[port]
-  return nextFerryDepartureAtOffset(now, offset)
+    (port === 'north-shore' || port === 'asterwake' ? 390_000 : 90_000) +
+    (reverse ? durationMs + boardingMs : 0)
+  return nextFerryDepartureAtOffset(now, offset % intervalMs, intervalMs)
 }
 
-export function nextFerryDepartureAtOffset(now: number, offset: number) {
-  const next = Math.floor((now - offset) / FERRY_CIRCUIT_MS) * FERRY_CIRCUIT_MS + offset
-  return next + FERRY_CIRCUIT_MS
+export function nextFerryDepartureAtOffset(
+  now: number,
+  offset: number,
+  intervalMs = REGULAR_FERRY_TIMETABLE.intervalMs,
+) {
+  return (Math.floor((now - offset) / intervalMs) + 1) * intervalMs + offset
 }
 
-export function ferryBoardingOpens(departureAt: number) {
-  return departureAt - FERRY_BOARDING_MS
+export function ferryBoardingOpens(departureAt: number, direction: FerryDirection) {
+  return departureAt - ferryTicketBoardingMs(direction, departureAt)
 }
 
-/** Public timetable for both ferry services. Globe routes use a masked cartographic endpoint. */
+/** Public timetable. The private crossing uses a masked cartographic endpoint. */
 export function projectWorldFerries(now: number): readonly FerryPassage[] {
   return (Object.keys(FERRY_DIRECTIONS) as FerryPort[]).flatMap((port) => {
-    const departureAt = nextFerryDeparture(port, now) - FERRY_CIRCUIT_MS
     const direction = FERRY_DIRECTIONS[port]
-    const arrivalAt = departureAt + FERRY_DURATION_MS
+    const { intervalMs, durationMs } = ferryTimetable(direction)
+    const departureAt = nextFerryDeparture(port, now) - intervalMs
+    const arrivalAt = departureAt + durationMs
     return now < arrivalAt ? [{ direction, departureAt, arrivalAt }] : []
   })
 }
 
 export function ferryAtPort(port: FerryPort, now: number) {
-  const northern = port === 'north-shore' || port === 'asterwake'
-  const departurePort = northern ? 'north-shore' : 'mainland'
-  const cycleStart = nextFerryDeparture(departurePort, now) - FERRY_CIRCUIT_MS
-  const elapsed = now - cycleStart
-  return port === departurePort
-    ? elapsed >= FERRY_RETURN_OFFSET_MS + FERRY_DURATION_MS
-    : elapsed >= FERRY_DURATION_MS && elapsed < FERRY_RETURN_OFFSET_MS
+  const direction = FERRY_DIRECTIONS[port]
+  const { boardingMs } = ferryTimetable(direction)
+  return nextFerryDeparture(port, now) - now <= boardingMs
 }
 
 export function isFerryTerminalLandmark(id: string) {

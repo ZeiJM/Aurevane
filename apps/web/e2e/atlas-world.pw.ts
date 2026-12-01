@@ -1,5 +1,10 @@
 import { sectorDisplayNumber } from '../src/world/coordinate-label'
-import { openMapSettings, closeMapSettings } from './world-map-settings-helpers'
+import {
+  openMapSettings,
+  closeMapSettings,
+  openWorldTab,
+  closeWorldDrawer,
+} from './world-map-settings-helpers'
 import { observeWorldRead, readWorldSnapshot } from './world-read-observation'
 import { cleanupWorldPresenceFixtures } from './world-presence-diagnostics'
 import { hashWorldBackingPixels, startWorldFrameCounting } from './world-render-diagnostics'
@@ -32,7 +37,7 @@ import type { WorldView } from '../src/world/types'
 import { verifyWorldPresentation, registerWorldInputCases } from './world-presentation-case'
 import { verifyWorldScenePresence, verifyWorldInstantActions } from './world-presence-case'
 import { sectorMapOrigin } from '../src/world/topology'
-import { projectMapPoint } from '../src/components/world/map-projection'
+import { FERRY_ROW_SCALE, projectMapPoint } from '../src/components/world/map-projection'
 import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
 import { registerWorldLandscapeCases } from './world-landscape-case'
 import { registerWorldArtReviewCases } from './world-art-review-case'
@@ -311,9 +316,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 async function openJournal(page: Page) {
   // The Missions tab of the right-hand panel shows the former Journal.
-  const details = page.getByRole('button', { name: 'Details', exact: true })
-  if (await details.isVisible()) await details.click()
-  await page.getByRole('tab', { name: /Missions/ }).click()
+  await openWorldTab(page, /Missions/)
   await expect(page.getByRole('tabpanel', { name: /Missions/ })).toBeVisible()
 }
 async function reloadWorld(page: Page) {
@@ -332,7 +335,7 @@ async function reviewSectorTravel(page: Page, sectorId: string) {
   const sectorNumber = sectorDisplayNumber(charted)!
   const field = page.getByRole('textbox', { name: 'Sector number', exact: true })
   if (!(await field.isVisible()))
-    await page.getByRole('tab', { name: 'World Atlas', exact: true }).click()
+    await page.getByRole('tab', { name: 'Locations', exact: true }).click()
   await expect(field).toBeVisible()
   await field.fill(String(sectorNumber))
   await field.press('Enter')
@@ -356,6 +359,7 @@ async function stageWalk(
   }
   const canvas = page.locator('canvas[data-world-stage]')
   await expect(canvas).toHaveAttribute('data-tile-size', /\d/)
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
   const box = (await canvas.boundingBox())!
   const metrics = await canvas.evaluate((el) => ({
     x: Number(el.dataset.cameraX),
@@ -363,10 +367,15 @@ async function stageWalk(
     tile: Number(el.dataset.tileSize),
   }))
   const origin = sectorMapOrigin(sector, metrics.x)
-  const dx = origin.x + destination.x + 0.5 - metrics.x
-  const dy = origin.y + destination.y + 0.5 - metrics.y
-  const x = box.width / 2 + (dx - dy) * metrics.tile * 0.85
-  const y = box.height / 2 + (dx + dy) * metrics.tile * 0.44
+  const { x, y } = projectMapPoint(
+    { x: origin.x + destination.x + 0.5, y: origin.y + destination.y + 0.5 },
+    metrics,
+    { x: 0, y: 0 },
+    metrics.tile,
+    box.width,
+    box.height,
+    sector.id.startsWith('ferry:') ? FERRY_ROW_SCALE : 1,
+  )
   if (x <= 0 || x >= box.width || y <= 0 || y >= box.height) {
     await page.getByRole('button', { name: /Open world atlas/ }).click()
     await reviewSectorTravel(page, destination.sectorId)
@@ -379,7 +388,8 @@ async function stageWalk(
   // The camera follows the traveller every frame. Locator.click's actionability
   // wait can age these measured coordinates by several tiles during a replan.
   // The canvas is already visible/bounded above; send the real mouse click now.
-  await page.mouse.click(box.x + x, box.y + y)
+  if (touch) await page.touchscreen.tap(box.x + x, box.y + y)
+  else await page.mouse.click(box.x + x, box.y + y)
 }
 
 test('the World page is the scenic map stage inside the shared shell, with Missions panel and globe', async ({
@@ -437,11 +447,26 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
   await expect(page.getByRole('tab', { name: /^Nearby/ })).toBeVisible()
   const chat = page.locator('[data-world-chat]')
   if (info.project.name === 'mobile-chromium') {
+    await expect(
+      page.getByRole('button', { name: /^(Details|Close details|Close chat)$/ }),
+    ).toHaveCount(0)
+    for (const name of [/^Nearby/, /^Places$/, /^Missions/]) {
+      await openWorldTab(page, name)
+      const tab = page.getByRole('tab', { name })
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected', 'false')
+      await expect(page.locator('#world-panel')).toBeHidden()
+    }
     const chatAction = page.getByRole('tab', { name: 'Chat', exact: true })
     const actionBox = (await chatAction.boundingBox())!
     const dock = (await rail.boundingBox())!
     expect(actionBox.y).toBeGreaterThan(page.viewportSize()!.height / 2)
     expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(dock.y)
+    await expect(chat).toBeHidden()
+    await chatAction.click()
+    await expect(chat.getByRole('log')).toBeVisible()
+    await chatAction.click()
     await expect(chat).toBeHidden()
     await chatAction.click()
     await expect(chat.getByRole('log')).toBeVisible()
@@ -465,8 +490,7 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
   }
   await expect(page.getByText('Protected settlement', { exact: true })).toHaveCount(0)
   await expect(page.locator('[data-world-workspace] footer')).toHaveCount(0)
-  if (info.project.name === 'mobile-chromium')
-    await page.getByRole('button', { name: 'Close details', exact: true }).click()
+  if (info.project.name === 'mobile-chromium') await closeWorldDrawer(page)
   const stageBox = (await page.locator('[data-world-stage]').boundingBox())!
   expect(stageBox.height).toBeGreaterThan(300)
   expect(
@@ -1548,6 +1572,19 @@ test('Nearby Approach stops beside the watch officer and opens Talk with a compa
     expect(arrived.position.sectorId).toBe('verdant-expanse')
     expect(Math.abs(arrived.position.x - 2) + Math.abs(arrived.position.y - 4)).toBe(1)
     expect(arrived.route).toEqual([])
+    await page.keyboard.press('Escape')
+    const quickTalk = page
+      .locator('[data-world-quick-action]')
+      .and(page.getByRole('button', { name: 'Talk to Tamsin Reed (Watch Officer)' }))
+    await expect(quickTalk).toBeVisible()
+    await stageWalk(page, { ...arrived.position, x: 6, y: 4 }, arrived)
+    await expect(quickTalk).toHaveCount(0)
+    await expect.poll(async () => (await world(page)).position.x).toBe(6)
+    if (info.project.name === 'mobile-chromium')
+      await page.getByRole('tab', { name: /Nearby/ }).click()
+    await expect(
+      npc.getByRole('button', { name: 'Approach Tamsin Reed (Watch Officer)' }),
+    ).toBeVisible()
   } finally {
     await page.unroute('**/api/world', stripArrivalTopic)
   }
@@ -1619,7 +1656,7 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
   await enter(page)
   const initial = await world(page)
   const canvas = page.locator('canvas[data-world-stage]')
-  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await openWorldTab(page, /^Nearby/)
   await openMapSettings(page)
   await page.getByRole('slider', { name: 'Zoom level', exact: true }).press('Home')
   await closeMapSettings(page)
@@ -1837,7 +1874,6 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
   expect(metrics.waterCells).toBeLessThanOrEqual(60)
   expect(metrics.frameP95Ms).toBeLessThan(80)
   await capture(page, info, 'synthetic-100-mobile')
-  await page.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Places', exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Places', exact: true }).click()
   await expect(page.getByRole('tabpanel', { name: 'Places', exact: true })).toContainText(
@@ -1848,7 +1884,7 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
   ).toBe(true)
   await capture(page, info, 'mobile-places-panel')
-  await page.getByRole('button', { name: 'Close details', exact: true }).click()
+  await closeWorldDrawer(page)
   await page.getByRole('button', { name: /Open world atlas/ }).click()
   await expect(page.getByRole('group', { name: /World globe/ })).toBeVisible()
   await capture(page, info, 'mobile-globe')
@@ -1880,19 +1916,17 @@ test('the mobile map stays usable after rotating to landscape', async ({ page },
     ),
   ).toBe(true)
   await capture(page, info, 'mobile-landscape-map')
-  await page.getByRole('button', { name: 'Details', exact: true }).click()
-  await page.getByRole('tab', { name: 'Places', exact: true }).click()
+  await openWorldTab(page, 'Places')
   await expect(page.getByRole('tabpanel', { name: 'Places', exact: true })).toContainText(
     'Marketplace',
   )
   await verifyPlacePortraits(page)
   await capture(page, info, 'mobile-landscape-places')
-  const close = page.getByRole('button', { name: 'Close details', exact: true })
-  await expect(close).toBeInViewport({ ratio: 1 })
-  const closeBounds = (await close.boundingBox())!,
-    headerBounds = (await page.locator('[data-world-workspace] > header').boundingBox())!
-  expect(closeBounds.x + closeBounds.width).toBeLessThanOrEqual(headerBounds.x + headerBounds.width)
-  await close.click()
+  const places = page.getByRole('tab', { name: 'Places', exact: true })
+  await expect(places).toBeInViewport({ ratio: 1 })
+  await places.click()
+  await expect(places).toHaveAttribute('aria-selected', 'false')
+  await expect(page.locator('#world-panel')).toBeHidden()
   await page.getByRole('button', { name: /Open world atlas/ }).click()
   await expect(page.getByRole('group', { name: /World globe/ })).toBeVisible()
   await capture(page, info, 'mobile-landscape-globe')
@@ -1941,9 +1975,14 @@ test('the globe rotates by dragging and has a usable charted fallback without We
   await expect.poll(async () => (await fallback.screenshot()).equals(beforeRotation)).toBe(false)
   await capture(page, info, 'detailed-fallback-globe')
   await reviewSectorTravel(page, 'frostmere')
-  await expect.poll(async () => (await world(page)).route.length).toBeGreaterThan(0)
+  const routeMatches = (active: boolean) =>
+    observeWorldRead(
+      () => page.request.get('/api/world'),
+      (view) => Boolean(view.route.length) === active,
+    )
+  await expect.poll(() => routeMatches(true)).toBe(true)
   await page.locator('canvas[data-world-stage]').press('Escape')
-  await expect.poll(async () => (await world(page)).route.length).toBe(0)
+  await expect.poll(() => routeMatches(false)).toBe(true)
   await capture(page, info, 'fallback-route-return')
 })
 
@@ -1962,7 +2001,7 @@ test('alphabetical Key locations select a destination dot without submitting tra
   await page.getByRole('button', { name: /Open world atlas/ }).click()
   const locationPicker = page.getByRole('combobox', { name: 'Key locations' })
   if (!(await locationPicker.isVisible()))
-    await page.getByRole('tab', { name: 'World Atlas', exact: true }).click()
+    await page.getByRole('tab', { name: 'Locations', exact: true }).click()
   const commands: string[] = []
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/world' && request.method() === 'POST')
@@ -2149,23 +2188,23 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
   await enter(page)
   const { characterId } = await world(page)
   const showNearby = async () => {
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
-    await page.getByRole('tab', { name: /Nearby/ }).click()
+    await openWorldTab(page, /Nearby/)
     return page.locator('[data-world-nearby-npc="world-ferryman"]')
   }
   place(characterId, FERRY_MAINLAND_DOCK.sectorId, FERRY_MAINLAND_DOCK.x, FERRY_MAINLAND_DOCK.y - 2)
   await reloadWorld(page)
   expect((await world(page)).ferry).toBeUndefined()
   const outside = await showNearby()
+  await capture(page, info, 'coastal-ferry-terminal')
   await outside.getByRole('button', { name: 'Approach Krane (Ferryman)' }).click()
   const talk = outside.getByRole('button', { name: 'Talk to Krane (Ferryman)' })
   await expect(talk).toBeVisible({ timeout: 12_000 })
-  expect((await world(page)).ferry?.port).toBe('mainland')
-  await capture(page, info, 'coastal-ferry-terminal')
   await talk.click()
   const dialogue = page.getByRole('dialog', { name: 'Krane (Ferryman)' })
-  const { position } = await world(page)
+  await expect(dialogue).toBeVisible()
+  // Talk appears at the approved visual landing. The dialogue waits for the committed position.
+  const { position, ferry } = await world(page)
+  expect(ferry?.port).toBe('mainland')
   expect(position.sectorId).toBe(FERRY_MAINLAND_DOCK.sectorId)
   expect(
     Math.abs(position.x - FERRY_MAINLAND_DOCK.x) + Math.abs(position.y - FERRY_MAINLAND_DOCK.y),

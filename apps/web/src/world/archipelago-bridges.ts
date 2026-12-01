@@ -12,6 +12,16 @@ export const ARCHIPELAGO_BRIDGES = [
     art: '/media/art/world/archipelago/wisteria-span-v01.webp',
   },
   {
+    id: 'sandglass-span',
+    name: 'The Sandglass Span',
+    islands: ['glasswind', 'hollow'],
+    start: { x: 497, y: 455 },
+    end: { x: 701, y: 455 },
+    ferryService: 'verdant-to-hollow',
+    underpass: { x: 599, y: 455 },
+    art: '/media/art/world/archipelago/moontide-crossing-v01.webp',
+  },
+  {
     id: 'moontide-crossing',
     name: 'The Moontide Crossing',
     islands: ['hollow', 'umbral'],

@@ -122,7 +122,7 @@ it.each(['camera movement', 'viewport expansion', 'same-version viewport expansi
             change === 'camera movement'
               ? {
                   sectorId: nextDistrict.id,
-                  x: 8,
+                  x: 12,
                   y: 4,
                 }
               : state.position,

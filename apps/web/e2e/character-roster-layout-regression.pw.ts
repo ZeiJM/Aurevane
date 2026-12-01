@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
+import { brandMark, brandWordmark } from '../src/media/branding'
 
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
 
@@ -73,7 +74,14 @@ for (const longName of [false, true]) {
     await expect(
       page.locator('[data-av-site-header] a').filter({ hasText: 'News' }),
     ).toHaveAttribute('href', '/news')
-    await expect(page.locator('[data-character-select-page] > header img')).toHaveCount(0)
+    const masthead = page.locator('[data-character-select-page] > header')
+    await expect(masthead.locator('img')).toHaveCount(1)
+    const brand = masthead.locator('picture[data-av-brand-mark]')
+    await expect(brand.locator('img')).toHaveAttribute('src', brandWordmark.src)
+    await expect(brand.locator('source[media="(max-width: 520px)"]')).toHaveAttribute(
+      'srcset',
+      brandMark.src,
+    )
     await expect(page.getByRole('button', { name: 'Switch account', exact: true })).toHaveCount(0)
     const board = page.locator('[data-character-slot-board]')
     const cards = board.locator(':scope > article')

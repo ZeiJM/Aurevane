@@ -1,3 +1,4 @@
+import { openWorldTab } from './world-map-settings-helpers'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import type { WorldView } from '../src/world/types'
@@ -460,9 +461,7 @@ async function completeAuthoredStoryJourney(
   }
   await page.goto('/game/world')
   const openMissions = async () => {
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
-    await page.getByRole('tab', { name: /Missions/ }).click()
+    await openWorldTab(page, /Missions/)
   }
   const move = async (x: number) => {
     const state = await readWorld()
@@ -1049,9 +1048,7 @@ async function completeCinderwakeRestoration(
   `)
 
   const openMissions = async () => {
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
-    await page.getByRole('tab', { name: /Missions/ }).click()
+    await openWorldTab(page, /Missions/)
   }
   const move = async (destination: typeof position) => {
     const state = await readWorld()
@@ -1372,9 +1369,7 @@ test('an authored Alder Venn wolf hunt credits five World victories and starts c
   `)
 
   const openMissions = async () => {
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
-    await page.getByRole('tab', { name: /Missions/ }).click()
+    await openWorldTab(page, /Missions/)
   }
   const move = async (destination: typeof origin) => {
     const current = await readWorld()
@@ -1625,9 +1620,7 @@ test('an authored Ashen Sentinel discovery unlocks one private challenge after f
   `)
 
   const openMissions = async () => {
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
-    await page.getByRole('tab', { name: /Missions/ }).click()
+    await openWorldTab(page, /Missions/)
   }
   const move = async (destination: typeof championPosition) => {
     const current = await readWorld()
@@ -1974,9 +1967,7 @@ async function completeMentorChallenge(
   `)
 
   const openMissions = async () => {
-    const details = page.getByRole('button', { name: 'Details', exact: true })
-    if (await details.isVisible()) await details.click()
-    await page.getByRole('tab', { name: /Missions/ }).click()
+    await openWorldTab(page, /Missions/)
   }
   await page.goto('/game/world')
   await openMissions()
@@ -2139,9 +2130,7 @@ test('@npc-dialogue rehearses and publishes branching NPC dialogue, then follows
   expect(JSON.stringify(start)).not.toContain(watchReport)
   expect(JSON.stringify(start)).not.toContain(trailReport)
   await page.goto('/game/world')
-  const details = page.getByRole('button', { name: 'Details', exact: true })
-  if (await details.isVisible()) await details.click()
-  await page.getByRole('tab', { name: /^Nearby/ }).click()
+  await openWorldTab(page, /^Nearby/)
   const talk = page
     .locator(`[data-world-nearby-npc="${npcId}"]`)
     .getByRole('button', { name: `Talk to ${name} (Resident)` })

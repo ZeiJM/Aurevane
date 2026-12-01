@@ -279,7 +279,7 @@ function isBattleCreateResponse(response: Response): boolean {
 
 async function launchRecruitBattle(page: Page): Promise<unknown> {
   await page.goto('/game/battle')
-  await expect(page.getByRole('heading', { name: 'Choose your arena.' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'AI arenas', exact: true })).toBeVisible()
   await page.getByLabel('Battle mode').selectOption('recruit-sparring')
   await page.getByLabel('AI sparring arena', { exact: true }).selectOption('duel-yard')
 

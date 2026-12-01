@@ -234,14 +234,14 @@ describe('World page', () => {
     expect(markup).not.toContain('Weathered Observatory')
     expect(markup).not.toContain('View 360')
   })
-  it('keeps the World header to a text-free Details toggle without a duplicate gear or online count', () => {
+  it('keeps the World header free of redundant drawer controls and online counts', () => {
     const markup = renderToStaticMarkup(
       createElement(WorldWorkspace, {
         initialView: projectWorld(newWorldState(), [], 1000),
         character: { name: 'Traveller', portrait: '/portrait.webp' },
       }),
     )
-    expect(markup).toContain('aria-label="Details"')
+    expect(markup).not.toContain('aria-label="Details"')
     expect(markup).not.toContain('Online Users')
     expect(markup).not.toContain('mobileSettings')
   })

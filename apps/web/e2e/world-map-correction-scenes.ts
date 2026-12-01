@@ -56,9 +56,15 @@ export function correctionScenes() {
   const sectors = atlasSectors(),
     views = sectors.map(canonicalPublicView)
   const byId = new Map(sectors.map((sector) => [sector.id, sector]))
-  const point = (sector: WorldSector, preferred?: { x: number; y: number }): WorldPosition => {
+  const point = (
+    sector: WorldSector,
+    preferred?: { x: number; y: number },
+    within?: (x: number, y: number) => boolean,
+  ): WorldPosition => {
     const candidates = sector.rows.flatMap((row, y) =>
-      [...row].flatMap((_, x) => (isWalkable(sector, { x, y }) ? [{ x, y }] : [])),
+      [...row].flatMap((_, x) =>
+        (!within || within(x, y)) && isWalkable(sector, { x, y }) ? [{ x, y }] : [],
+      ),
     )
     candidates.sort(
       (a, b) =>
@@ -198,8 +204,8 @@ export function correctionScenes() {
     if (geometry.arenaFloor) {
       const sx = (geometry.arenaFloor.cx - geometry.anchorX) * geometry.widthTiles
       const sy = (geometry.arenaFloor.cy - geometry.anchorY) * geometry.heightTiles
-      gx = Math.floor(geometry.worldx + (sx / 0.85 + sy / 0.44) / 2)
-      gy = Math.floor(geometry.worldy + (sy / 0.44 - sx / 0.85) / 2)
+      gx = Math.floor(geometry.worldx + sx / MAP_X)
+      gy = Math.floor(geometry.worldy + sy / MAP_Y)
     }
     const sector = sectors.find(
       (s) => s.atlasColumn === Math.floor(gx / 13) && s.atlasRow === Math.floor(gy / 9),
@@ -212,19 +218,40 @@ export function correctionScenes() {
       const focus = site.id === 'remote-colosseum' ? { u: 0.5, v: 0.2 } : { u: 0.63, v: 0.58 }
       const dx = ((focus.u - geometry.anchorX) * geometry.widthTiles) / MAP_X
       const dy = ((focus.v - geometry.anchorY) * geometry.heightTiles) / MAP_Y
-      const x = Math.floor(geometry.worldx + (dx + dy) / 2)
-      const y = Math.floor(geometry.worldy + (dy - dx) / 2)
+      const x = Math.max(
+        site.left,
+        Math.min(site.left + site.width - 1, Math.floor(geometry.worldx + dx)),
+      )
+      const y = Math.max(
+        site.top,
+        Math.min(site.top + site.height - 1, Math.floor(geometry.worldy + dy)),
+      )
       const detailSector = sectors.find(
         (s) => s.atlasColumn === Math.floor(x / 13) && s.atlasRow === Math.floor(y / 9),
       )
       if (!detailSector) throw new Error(`No public detail review sector for ${site.id}`)
-      detailPosition = point(detailSector, { x: x % 13, y: y % 9 })
+      const sectorLeft = detailSector.atlasColumn! * GRID_WIDTH
+      const sectorTop = detailSector.atlasRow! * GRID_HEIGHT
+      detailPosition = point(
+        detailSector,
+        { x: x - sectorLeft, y: y - sectorTop },
+        (localX, localY) => {
+          const worldX = sectorLeft + localX
+          const worldY = sectorTop + localY
+          return (
+            worldX >= site.left &&
+            worldX < site.left + site.width &&
+            worldY >= site.top &&
+            worldY < site.top + site.height
+          )
+        },
+      )
       if (site.id === 'remote-colosseum')
         detailSides = [-5, 5].map((offset) => {
-          // Step forward on the right to sample the arena floor as well as the left rear wall.
-          const forward = offset > 0 ? 10 : 0
-          const wx = x + offset + forward,
-            wy = y - offset + forward
+          // The right viewpoint is inside the clear floor and the left is
+          // behind the rear wall, with both views centred on the actual site.
+          const wx = x + offset,
+            wy = offset > 0 ? gy : y + 2
           const sector = sectors.find(
             (s) => s.atlasColumn === Math.floor(wx / 13) && s.atlasRow === Math.floor(wy / 9),
           )
@@ -298,10 +325,10 @@ export function canonicalOcclusionWalks() {
         if (!cell.walkable || cell.terrain === 'w' || !adjacent(sector, cell)) return false
         const dx = cell.x + 0.5 - foot.x,
           dy = cell.y + 0.5 - foot.y
-        const sx = (dx - dy) * 0.85,
-          sy = (dx + dy) * 0.44
+        const sx = dx * MAP_X,
+          sy = dy * MAP_Y
         return (
-          dx + dy < 0 &&
+          dy < 0 &&
           Math.abs(sx) < width * 0.3 &&
           sy > -width * art.anchorY * 0.85 &&
           sy < width * (1 - art.anchorY)

@@ -1,3 +1,4 @@
+import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { traceWorldBrowserTasks } from './world-browser-task-trace'
 import { profileWorldMovement } from './world-movement-profile'
 import {
@@ -711,8 +712,8 @@ export async function verifyWorldScenePresence(
         .flatMap((cell) => {
           const dx = (sector.atlasColumn ?? 0) * GRID_WIDTH + cell.x + 0.5 - metrics.x,
             dy = (sector.atlasRow ?? 0) * GRID_HEIGHT + cell.y + 0.5 - metrics.y,
-            sx = (dx - dy) * metrics.tile * 0.85,
-            sy = (dx + dy) * metrics.tile * 0.44,
+            sx = dx * metrics.tile * MAP_X,
+            sy = dy * metrics.tile * MAP_Y,
             offscreen = Math.abs(sx) > box.width / 2 + 35 || Math.abs(sy) > box.height / 2 + 55,
             zoomedInside =
               Math.abs(sx * WORLD_MIN_ZOOM) < box.width / 2 - 40 &&
@@ -918,10 +919,11 @@ export async function verifyWorldInstantActions(
       await expect(page.locator('[data-world-zone]')).toHaveText('Safe Zone')
       await expect(primary).toHaveCSS('background-color', 'rgb(199, 199, 190)')
       const themedArrow = /url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/
+      const themedHand = /url\(".*\/cursors\/stone-hand\.png"\) 10 3, pointer$/
       await expect(primary).toHaveCSS('cursor', themedArrow)
       await expect(row.getByRole('button', { name: 'Talk', exact: true })).toHaveCSS(
         'cursor',
-        themedArrow,
+        themedHand,
       )
       await expect
         .poll(async () => (await helpers.world(page)).position, { timeout: 12000 })
@@ -929,7 +931,7 @@ export async function verifyWorldInstantActions(
       const after = (await primary.boundingBox())!
       expect(after.width).toBe(before.width)
       expect(after.height).toBe(before.height)
-      await expect(row.getByRole('button', { name: 'Talk', exact: true })).toBeDisabled()
+      await expect(row.getByRole('button', { name: 'Talk', exact: true })).toBeEnabled()
       expect(
         (await row.getByRole('button', { name: 'Talk', exact: true }).boundingBox())!.x,
       ).toBeLessThan(after.x)

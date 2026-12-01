@@ -35,18 +35,11 @@ export function worldSceneCoversViewport(
   if (!current) return false
   const halfWidth = viewport.width / viewport.tile / 2
   const halfHeight = viewport.height / viewport.tile / 2
-  const extent = (halfWidth / MAP_X + halfHeight / MAP_Y) / 2
-  if (!Number.isFinite(extent)) return false
-  const intersects = (dx: number, dy: number) => {
-    const x = (dx - dy) * MAP_X,
-      y = (dx + dy) * MAP_Y
-    return (
-      x - GRID_HEIGHT * MAP_X <= halfWidth &&
-      x + GRID_WIDTH * MAP_X >= -halfWidth &&
-      y <= halfHeight &&
-      y + (GRID_WIDTH + GRID_HEIGHT) * MAP_Y >= -halfHeight
-    )
-  }
+  const extentX = halfWidth / MAP_X
+  const extentY = halfHeight / MAP_Y
+  if (!Number.isFinite(extentX + extentY)) return false
+  const intersects = (dx: number, dy: number) =>
+    dx <= extentX && dx + GRID_WIDTH >= -extentX && dy <= extentY && dy + GRID_HEIGHT >= -extentY
   const terrain = worldRenderTerrain(view).filter(
     (sector) => sector.cells.length === GRID_WIDTH * GRID_HEIGHT,
   )
@@ -62,13 +55,13 @@ export function worldSceneCoversViewport(
         .map((sector) => `${sector.sceneColumn}:${sector.sceneRow}`),
     )
     for (const point of points) {
-      const minColumn = Math.max(0, Math.floor((point.x - extent) / GRID_WIDTH))
+      const minColumn = Math.max(0, Math.floor((point.x - extentX) / GRID_WIDTH))
       const maxColumn = Math.min(
         VOID_REALM_COLUMNS - 1,
-        Math.floor((point.x + extent) / GRID_WIDTH),
+        Math.floor((point.x + extentX) / GRID_WIDTH),
       )
-      const minRow = Math.max(0, Math.floor((point.y - extent) / GRID_HEIGHT))
-      const maxRow = Math.min(VOID_REALM_ROWS - 1, Math.floor((point.y + extent) / GRID_HEIGHT))
+      const minRow = Math.max(0, Math.floor((point.y - extentY) / GRID_HEIGHT))
+      const maxRow = Math.min(VOID_REALM_ROWS - 1, Math.floor((point.y + extentY) / GRID_HEIGHT))
       for (let row = minRow; row <= maxRow; row++)
         for (let column = minColumn; column <= maxColumn; column++)
           if (
@@ -86,17 +79,11 @@ export function worldSceneCoversViewport(
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue
     // Include each projected sector's own footprint before applying the exact
     // intersection test. Longitude wraps and latitude ends at the chart edge.
-    const minColumn = Math.floor((point.x - extent - GRID_WIDTH - GRID_HEIGHT / 2) / GRID_WIDTH)
-    const maxColumn = Math.ceil((point.x + extent + GRID_HEIGHT / 2) / GRID_WIDTH)
+    const minColumn = Math.floor((point.x - extentX) / GRID_WIDTH)
+    const maxColumn = Math.ceil((point.x + extentX) / GRID_WIDTH)
     const columns = Math.min(ATLAS_COLUMNS, maxColumn - minColumn + 1)
-    const minRow = Math.max(
-      0,
-      Math.floor((point.y - extent - GRID_HEIGHT - GRID_WIDTH / 2) / GRID_HEIGHT),
-    )
-    const maxRow = Math.min(
-      ATLAS_ROWS - 1,
-      Math.ceil((point.y + extent + GRID_WIDTH / 2) / GRID_HEIGHT),
-    )
+    const minRow = Math.max(0, Math.floor((point.y - extentY) / GRID_HEIGHT))
+    const maxRow = Math.min(ATLAS_ROWS - 1, Math.ceil((point.y + extentY) / GRID_HEIGHT))
     for (let row = minRow; row <= maxRow; row++) {
       for (let offset = 0; offset < columns; offset++) {
         const sector = charted.get(row * ATLAS_COLUMNS + wrapAtlasColumn(minColumn + offset))

@@ -4,7 +4,7 @@ import { mountainFrontierAt } from '@/world/mountain-frontier'
 import { hashString } from '@/world/terrain-gen'
 import { sectorMapOrigin, wrappedMapX, wrapAtlasColumn } from '@/world/topology'
 import type { WorldSectorView } from '@/world/types'
-import { MAP_X, MAP_Y } from './map-projection'
+import { ART_MAP_X, ART_MAP_Y } from './map-projection'
 import { mapSceneDomain } from './map-scene-domain'
 
 export interface MountainPlacement {
@@ -201,9 +201,10 @@ export function indexMountainPlacements(sectors: readonly WorldSectorView[]) {
         for (let cx = Math.floor(x) - 5; cx <= Math.floor(x) + 5; cx++) {
           const dx = cx + 0.5 - x,
             dy = cy + 0.5 - y
-          const width = (MAP_X * (dx - dy)) / (feature.widthTiles * 0.45 + 0.3)
+          const width = (ART_MAP_X * (dx - dy)) / (feature.widthTiles * 0.45 + 0.3)
           const depth =
-            (MAP_Y * (dx + dy) + feature.heightTiles * 0.045) / (feature.heightTiles * 0.095 + 0.18)
+            (ART_MAP_Y * (dx + dy) + feature.heightTiles * 0.045) /
+            (feature.heightTiles * 0.095 + 0.18)
           if (width * width + depth * depth > 1) continue
           const surface = terrainAt(domain, cx, cy)
           if (surface !== '#' && surface !== 't' && surface !== '.') return false
@@ -213,8 +214,8 @@ export function indexMountainPlacements(sectors: readonly WorldSectorView[]) {
         if (site.domain !== domain) return false
         const dx = domain === 'atlas' ? wrappedMapX(site.x, x) - x : site.x - x
         const dy = site.y - y
-        const horizontal = Math.abs(MAP_X * (dx - dy))
-        const vertical = MAP_Y * (dx + dy)
+        const horizontal = Math.abs(ART_MAP_X * (dx - dy))
+        const vertical = ART_MAP_Y * (dx + dy)
         return (
           horizontal < feature.widthTiles * 0.46 + 0.65 &&
           vertical < 0.8 &&
