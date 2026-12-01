@@ -55,6 +55,57 @@ it('keeps the approved route when a background tick loses its response', async (
   expect(error).not.toHaveBeenCalled()
 })
 
+it('refreshes after a pending move when the browser reconnects', async () => {
+  const initial = { ...view, route: [] }
+  const moved = { ...initial, version: 2 }
+  const fresh = { ...initial, version: 3 }
+  const held = deferred()
+  const refresh = vi.fn().mockResolvedValue(fresh)
+  const controller = new WorldController(initial, {
+    command: () => held.promise,
+    refresh,
+    accept: vi.fn(),
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  const movement = controller.send({ kind: 'stop' })
+  expect(controller.pendingMovementReceipt()).toBe(movement)
+  controller.reconnect()
+  controller.reconnect()
+  expect(refresh).not.toHaveBeenCalled()
+  held.resolve(moved)
+  await expect(movement).resolves.toEqual({ applied: true, view: moved })
+  await vi.waitFor(() => expect(controller.view).toBe(fresh))
+  expect(refresh).toHaveBeenCalledOnce()
+  controller.dispose()
+})
+
+it('clears a temporary connection warning after a successful retry', async () => {
+  const current = { ...view, route: [] }
+  const refresh = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValue(current)
+  const connection = vi.fn()
+  const error = vi.fn()
+  const controller = new WorldController(current, {
+    command: async () => current,
+    refresh,
+    accept: vi.fn(),
+    error,
+    connection,
+    busy: vi.fn(),
+  })
+  await controller.refresh()
+  await controller.refresh()
+  expect(connection.mock.calls).toEqual([[true]])
+  await controller.refresh()
+  expect(connection.mock.calls).toEqual([[true], [false]])
+  expect(error).not.toHaveBeenCalled()
+  controller.dispose()
+})
+
 it('keeps a ferry reservation pending past the movement deadline and accepts its single receipt', async () => {
   vi.useFakeTimers()
   try {

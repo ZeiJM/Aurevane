@@ -431,8 +431,7 @@ export class WorldMotion {
   }
   /** Display actions on the painted landing of an approved route. A click
    * still uses the due-step clock and the server's current position. */
-  interactionPosition(now: number): WorldPosition | null {
-    const visible = this.sample(now).position
+  interactionPosition(now: number, visible = this.sample(now).position): WorldPosition | null {
     if (samePosition(visible, this.approvedPosition(now))) return visible
     if (this.approvedFirstAt === null) return null
     let deadline = this.approvedFirstAt

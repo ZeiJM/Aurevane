@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 import { describe, expect, it } from 'vitest'
@@ -23,6 +24,7 @@ const sha256 = (data: string) => createHash('sha256').update(data).digest('hex')
 
 it('round trips both authored variants and serves their own expression and sprite assets', async () => {
   const request = new Request('https://aurevane.invalid')
+  const { width, height, columns, rows } = appearance.APPEARANCE_MOTION_FRAME
   for (const character of AUTHORED_CHARACTERS) {
     for (const variant of [1, 2]) {
       const blueprint = authoredAppearance(character.key, variant)
@@ -31,6 +33,15 @@ it('round trips both authored variants and serves their own expression and sprit
       expect(appearance.appearanceManifestFromImageUrl(manifest.neutralUrl)).toEqual(manifest)
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
+      const motionFile = fileURLToPath(
+        new URL(`../../public${manifest.motionAtlas}`, import.meta.url),
+      )
+      expect(await sharp(motionFile).metadata(), manifest.id).toMatchObject({
+        format: 'webp',
+        width: columns * width * 2,
+        height: rows * height * 2,
+        hasAlpha: true,
+      })
       for (const asset of ['icon', ...appearance.APPEARANCE_EXPRESSIONS]) {
         const response = await GET(request, {
           params: Promise.resolve({

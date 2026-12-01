@@ -24,6 +24,7 @@ import {
   test,
   type APIResponse,
   type Page,
+  type Route,
   type Response as BrowserResponse,
   type TestInfo,
 } from '@playwright/test'
@@ -1587,6 +1588,54 @@ test('Nearby Approach stops beside the watch officer and opens Talk with a compa
     ).toBeVisible()
   } finally {
     await page.unroute('**/api/world', stripArrivalTopic)
+  }
+})
+
+test('Talk appears on the painted adjacent tile before the movement reply', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Exercise a delayed Talk click once.')
+  await enter(page)
+  const initial = await world(page)
+  place(initial.characterId, 'verdant-expanse', 4, 4, true)
+  await reloadWorld(page)
+  const before = await world(page)
+  const sector = before.sectors.find(({ id }) => id === before.position.sectorId)!
+  const canvas = page.locator('canvas[data-world-stage]')
+  await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
+  const talk = page
+    .locator('[data-world-quick-action]')
+    .and(page.getByRole('button', { name: 'Talk to Tamsin Reed (Watch Officer)' }))
+  const dialogue = page.getByRole('dialog', { name: 'Tamsin Reed (Watch Officer)' })
+  await expect(talk).toHaveCount(0)
+  let delayed = false
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const holdWalk = async (route: Route) => {
+    const request = route.request()
+    if (delayed || request.method() !== 'POST' || request.postDataJSON()?.intent?.kind !== 'walk')
+      return await route.continue()
+    delayed = true
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({ response })
+  }
+  await page.route('**/api/world', holdWalk)
+  try {
+    await clickWorldGroundSequence(page, sector, [{ ...before.position, x: 3 }])
+    await expect.poll(() => delayed).toBe(true)
+    await expect(talk).toBeVisible({ timeout: 1500 })
+    await talk.click()
+    await expect(dialogue).toHaveCount(0)
+    release()
+    await expect(dialogue.getByRole('button', { name: 'Accept objective' })).toBeVisible()
+    const arrived = await world(page)
+    expect(arrived.position).toEqual({ sectorId: 'verdant-expanse', x: 3, y: 4 })
+  } finally {
+    release()
+    await page.unroute('**/api/world', holdWalk)
   }
 })
 

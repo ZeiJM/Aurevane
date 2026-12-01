@@ -4,6 +4,7 @@ import { colosseumDetailArt } from './map-colosseum-detail-art'
 import { asterwakeOceanFringes, asterwakeShore, paintAsterwakeShore } from './asterwake-shore'
 import { createMapPortraitCrops } from './map-portrait-crops'
 import { createMapActorFrames } from './map-actor-frames'
+import { worldWalkPhase } from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
   releaseStaticRaster,
@@ -947,7 +948,7 @@ export function createMapRenderer(
   const actorAssets = new Map<string, ReturnType<typeof appearanceManifestFromImageUrl>>()
   let actorPositions = new Map<
     string,
-    { point: MapPoint; facing: AppearanceFacing; walkingSince: number | null }
+    { point: MapPoint; facing: AppearanceFacing; walkPhase: number | null }
   >()
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
@@ -2549,20 +2550,6 @@ export function createMapRenderer(
           ambient,
         )
       : null
-    const visibleIds = view.players
-      .filter((player) => {
-        const point = remoteMotion.sample(player.characterId, now, camera)
-        if (!point) return false
-        const p = screen(point)
-        return p.x > -21 && p.x < width + 21 && p.y > -4 && p.y < height + 38
-      })
-      .map((player) => player.characterId)
-      .sort()
-    const nextPlayerKey = JSON.stringify(visibleIds)
-    if (visiblePlayerKey !== nextPlayerKey) {
-      visiblePlayerKey = nextPlayerKey
-      onVisiblePlayers(visibleIds)
-    }
     const visible = renderSectors.filter((sector) => {
       const p = screen(sectorOrigin(sector))
       return (
@@ -3896,9 +3883,18 @@ export function createMapRenderer(
         }[]
       }
     >()
+    const visibleIds: string[] = []
     for (const player of view.players) {
       const point = remoteMotion.sample(player.characterId, now, camera)
       if (!point) continue
+      const projected = screen(point)
+      if (
+        projected.x > -21 &&
+        projected.x < width + 21 &&
+        projected.y > -4 &&
+        projected.y < height + 38
+      )
+        visibleIds.push(player.characterId)
       const key = `${point.x}:${point.y}`,
         stack = stacks.get(key) ?? { point, people: [] }
       stack.people.push({
@@ -3908,6 +3904,12 @@ export function createMapRenderer(
         self: false,
       })
       stacks.set(key, stack)
+    }
+    visibleIds.sort()
+    const nextPlayerKey = JSON.stringify(visibleIds)
+    if (visiblePlayerKey !== nextPlayerKey) {
+      visiblePlayerKey = nextPlayerKey
+      onVisiblePlayers(visibleIds)
     }
     for (const npc of view.npcs ?? []) {
       if (!view.sectors.some((sector) => sector.id === npc.position.sectorId)) continue
@@ -4009,8 +4011,9 @@ export function createMapRenderer(
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
       const walking = self ? sample.moving : moving
-      const walkingSince = !reduced && animate && walking ? (previous?.walkingSince ?? now) : null
-      actorPositions.set(id, { point, facing, walkingSince })
+      const walkPhase =
+        !reduced && animate && walking ? worldWalkPhase(previous?.walkPhase, dx, dy) : null
+      actorPositions.set(id, { point, facing, walkPhase })
       if (self) canvas.dataset.travellerFacing = facing
       if (!atlas) return null
       embodiedActors++
@@ -4018,12 +4021,12 @@ export function createMapRenderer(
         atlas,
         ...appearanceMotionFrameIndex(
           facing,
-          walkingSince === null ? 'idle' : 'walk',
-          walkingSince === null
+          walkPhase === null ? 'idle' : 'walk',
+          walkPhase === null
             ? npc && ambient
               ? Math.floor((now + (hashString(id) % 2600)) / 240) % APPEARANCE_MOTION_FRAME.frames
               : 0
-            : appearanceWalkFrame(now - walkingSince),
+            : appearanceWalkFrame(walkPhase),
         ),
         still: false,
         frameScale: asset.blueprint.v === 7 ? 2 : 1,

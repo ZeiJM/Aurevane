@@ -55,6 +55,8 @@ export class WorldController {
   private pendingMovementScene = false
   private lastSceneAt = -Infinity
   private lastSceneSector: string | null = null
+  private reconnectPending = false
+  private connectionDegraded = false
   constructor(
     public view: WorldView,
     private transport: {
@@ -70,6 +72,7 @@ export class WorldController {
       presentation?: (view: WorldView) => void
       sceneCovered?: (view: WorldView) => boolean
       error: (message: string) => void
+      connection?: (degraded: boolean) => void
       busy: (intent: WorldIntent | null) => void
     },
   ) {}
@@ -78,6 +81,23 @@ export class WorldController {
   }
   get movementPending() {
     return [this.currentJob, ...this.queue].some((job) => job && movement(job.intent))
+  }
+  pendingMovementReceipt() {
+    return (
+      this.queue.findLast((job) => movement(job.intent)) ??
+      (this.currentJob && movement(this.currentJob.intent) ? this.currentJob : null)
+    )?.promise
+  }
+  reconnect() {
+    if (this.disposed) return
+    this.reconnectPending = true
+    this.cancelIdleRead()
+    void this.drain()
+  }
+  private setConnectionDegraded(degraded: boolean) {
+    if (this.disposed || this.connectionDegraded === degraded) return
+    this.connectionDegraded = degraded
+    this.transport.connection?.(degraded)
   }
   settleArrival() {
     if (this.currentJob?.intent.kind === 'tick') return this.currentJob.promise
@@ -158,6 +178,7 @@ export class WorldController {
   }
   private accept(view: WorldView, reconcile: boolean) {
     if (this.disposed || view.version < this.view.version) return
+    this.setConnectionDegraded(false)
     this.view = view
     this.transport.accept(
       view,
@@ -415,12 +436,10 @@ export class WorldController {
       )
       if (this.idleRead === read && !read.signal.aborted) this.accept(view, true)
     } catch (error) {
-      if (
-        !this.disposed &&
-        this.idleRead === read &&
-        !read.signal.aborted &&
-        !(quietTimeout && isTransient(error))
-      )
+      if (this.disposed || this.idleRead !== read || read.signal.aborted) return
+      const transient = isTransient(error)
+      if (transient) this.setConnectionDegraded(true)
+      if (!transient || (!quietTimeout && !this.transport.connection))
         this.transport.error(
           error instanceof Error ? error.message : 'The world could not be refreshed.',
         )
@@ -438,6 +457,10 @@ export class WorldController {
     const job = this.queue.shift()
     if (!job) {
       this.transport.busy(null)
+      if (this.reconnectPending) {
+        this.reconnectPending = false
+        void this.refresh(true, { quietTimeout: true })
+      }
       return
     }
     this.running = true
@@ -514,6 +537,7 @@ export class WorldController {
           acceptReceipt = false
         } else view = current === source ? validated : mergeWorldMovement(current, receipt)
       } else view = receipt as WorldView
+      this.setConnectionDegraded(false)
       const reconcile = !movement(job.intent) || job.sequence === this.latestMovement
       if (acceptReceipt)
         this.accept(view, reconcile && !this.queue.some((next) => movement(next.intent)))
@@ -527,15 +551,17 @@ export class WorldController {
       job.resolve({ applied: true, view })
     } catch (error) {
       const transient = isTransient(error)
+      if (transient) this.setConnectionDegraded(true)
       if (
         !this.disposed &&
         !(job.intent.kind === 'tick' && transient) &&
         (!movement(job.intent) || job.sequence === this.latestMovement)
       ) {
         if (!transient) this.transport.accept(this.view, true)
-        this.transport.error(
-          error instanceof Error ? error.message : 'Travel is briefly unavailable.',
-        )
+        if (!transient || !this.transport.connection)
+          this.transport.error(
+            error instanceof Error ? error.message : 'Travel is briefly unavailable.',
+          )
       }
       job.resolve({ applied: false })
     } finally {

@@ -234,6 +234,50 @@ it('renews the authorized subscription through a bounded background read', async
   f.live.dispose()
 })
 
+it('frees a stalled presence request and reads the queued invalidation', async () => {
+  const f = fixture()
+  f.read.mockImplementationOnce(
+    (_view, signal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      }),
+  )
+  f.live.update(initial)
+  const changed = f.events.get('world-scene:scene-a')!
+  changed()
+  await vi.advanceTimersByTimeAsync(100)
+  changed()
+  await vi.advanceTimersByTimeAsync(5100)
+  expect(f.read.mock.calls[0]![1].aborted).toBe(true)
+  expect(f.read).toHaveBeenCalledTimes(2)
+  expect(f.accept).toHaveBeenCalledOnce()
+  f.live.dispose()
+})
+
+it('refreshes peer presence immediately when the connection returns', async () => {
+  const f = fixture()
+  const held = deferred<Awaited<ReturnType<typeof f.read>>>()
+  f.read.mockImplementationOnce(() => held.promise)
+  f.live.update(initial)
+  f.events.get('world-scene:scene-a')!()
+  await vi.advanceTimersByTimeAsync(100)
+  f.live.reconnect()
+  expect(f.read.mock.calls[0]![1].aborted).toBe(true)
+  expect(f.read).toHaveBeenCalledTimes(2)
+  held.resolve({
+    characterId: 'owner',
+    version: 4,
+    serverNow: 1300,
+    sceneSectorIds: ['scene-a'],
+    players: [],
+    registered: true,
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(f.accept).toHaveBeenCalledOnce()
+  expect(f.accept.mock.calls[0]![1].serverNow).toBe(1200)
+  f.live.dispose()
+})
+
 it('continues accepting peer changes throughout sustained 200ms movement with 400ms replies', async () => {
   const f = fixture()
   f.read.mockImplementation(async (source) => {
