@@ -762,13 +762,9 @@ export function BattleLaunch({
         >
           <div className={styles.workspaceBody} data-hall-scroll-body="true">
             <figure className={styles.spectateVista}>
-              <AurevaneImage
-                assetId="environment.battle-hall.courtyard"
-                sizes="(max-width: 900px) 100vw, 64vw"
-              />
               <figcaption>
-                <strong>Real strategy lives in every battle.</strong>
-                <span>Observe. Learn. Improve.</span>
+                <h2>Spectate a battle</h2>
+                <p>Use a Battle Key to watch a live match.</p>
               </figcaption>
             </figure>
 

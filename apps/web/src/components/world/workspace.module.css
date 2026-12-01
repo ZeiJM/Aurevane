@@ -189,6 +189,9 @@
 .body[data-world-details-size='expanded'] {
   grid-template-rows: auto minmax(0, 0.98fr) minmax(0, 1.02fr);
 }
+.detailsRail {
+  display: contents;
+}
 .stageArea {
   grid-area: map;
   position: relative;
@@ -1814,6 +1817,51 @@
     border: 1px solid #c5aeb7;
     border-radius: 0.92rem;
     overflow: hidden;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) {
+    --world-rail: min(35%, clamp(16rem, 29%, 27rem));
+    --world-details-row: minmax(0, 0.7fr);
+    --world-chat-row: minmax(0, 1.3fr);
+    grid-template-rows: auto var(--world-details-row) var(--world-chat-row);
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]):has(
+      > .body[data-world-details-size='compact']
+    ) {
+    --world-details-row: minmax(0, min(8.25rem, 31%));
+    --world-chat-row: minmax(0, 1fr);
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]):has(
+      > .body[data-world-details-size='expanded']
+    ) {
+    --world-details-row: minmax(0, 0.9fr);
+    --world-chat-row: minmax(0, 1.1fr);
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) > .header {
+    grid-area: 1 / 1;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) > .body {
+    grid-area: 1 / 1 / -1;
+    grid-template-areas: none;
+    grid-template-rows: subgrid;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .detailsRail {
+    grid-area: 1 / 2 / 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout])
+    .detailsRail
+    > :is(.tabs, .sidebar) {
+    grid-area: auto;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .stageArea {
+    grid-area: 2 / 1 / 4;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .chatHost {
+    grid-area: 3 / 2;
   }
 }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
