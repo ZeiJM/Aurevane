@@ -135,8 +135,8 @@ export function installWorldPeerDrawCapture(
     if (state.paintedLabel && state.samples.at(-1)?.frameAt !== Number(canvas.dataset.frameNow)) {
       const { x, y } = state.paintedLabel
       const tile = Number(canvas.dataset.tileSize)
-      const east = (x - identity.clientWidth / 2) / (tile * 0.85)
-      const north = (y - identity.clientHeight / 2) / (tile * 0.44)
+      const east = (x - identity.clientWidth / 2) / (tile * Number(canvas.dataset.mapScaleX))
+      const south = (y - identity.clientHeight / 2) / (tile * Number(canvas.dataset.mapScaleY))
       // The nameplate offset is fixed; it cancels between same-projection draws.
       state.samples.push({
         at: performance.now(),
@@ -146,8 +146,8 @@ export function installWorldPeerDrawCapture(
         identityRatio: identity.width / identity.clientWidth,
         screenX: x,
         screenY: y,
-        x: Number(canvas.dataset.cameraX) + (east + north) / 2,
-        y: Number(canvas.dataset.cameraY) + (north - east) / 2,
+        x: Number(canvas.dataset.cameraX) + east,
+        y: Number(canvas.dataset.cameraY) + south,
       })
       if (state.samples.length > state.options.limit) state.samples.shift()
     }

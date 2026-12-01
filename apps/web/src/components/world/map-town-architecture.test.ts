@@ -93,8 +93,7 @@ describe('regional architectural art registration', () => {
         artIndex: 9,
         wallFacing,
       }
-      const art = crownWallArt(wall)!,
-        pieces = crownWallSegments(wall)
+      const pieces = crownWallSegments(wall)
       expect(pieces.length).toBe(wallFacing === 'east' ? 3 : 5)
       expect(pieces.reduce((total, piece) => total + piece.length, 0)).toBeCloseTo(
         wallFacing === 'east' ? 9 : 13,
@@ -102,8 +101,8 @@ describe('regional architectural art registration', () => {
       expect(pieces.every((piece) => piece.length <= 3)).toBe(true)
       let offset = 0
       for (const piece of pieces) {
-        const centre = projectMapPoint(piece, origin, origin, 1, 0, 0)
-        for (const [i, contact] of art.baseContacts.entries()) {
+        expect(piece.axis).toBe(wallFacing === 'east' ? 'y' : 'x')
+        for (const i of [0, 1]) {
           const end = offset + (i === 1 ? piece.length : 0)
           const expected = projectMapPoint(
             {
@@ -116,11 +115,11 @@ describe('regional architectural art registration', () => {
             0,
             0,
           )
-          expect(centre.x + (contact.x - art.anchorX) * piece.widthTiles).toBeCloseTo(expected.x, 8)
-          expect(centre.y + (contact.y - art.anchorY) * piece.heightTiles).toBeCloseTo(
-            expected.y,
-            8,
-          )
+          const endpoint = { x: piece.x, y: piece.y }
+          endpoint[piece.axis] += (i === 1 ? 0.5 : -0.5) * piece.length
+          const actual = projectMapPoint(endpoint, origin, origin, 1, 0, 0)
+          expect(actual.x).toBeCloseTo(expected.x, 8)
+          expect(actual.y).toBeCloseTo(expected.y, 8)
         }
         offset += piece.length
       }

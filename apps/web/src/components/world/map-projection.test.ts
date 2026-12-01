@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { mapWalkFacing, projectMapPoint, unprojectMapPoint } from './map-projection'
+import {
+  FERRY_ROW_SCALE,
+  mapWalkFacing,
+  projectMapPoint,
+  unprojectMapPoint,
+} from './map-projection'
 it('round-trips the painted perspective after camera movement, dragging and zoom', () => {
   for (const tile of [33.6, 64, 89.6])
     for (const point of [
@@ -17,14 +22,24 @@ it('round-trips the painted perspective after camera movement, dragging and zoom
 })
 
 it.each([
-  [1, 1, 'south'],
-  [-1, -1, 'north'],
-  [1, -1, 'east'],
-  [-1, 1, 'west'],
   [1, 0, 'east'],
-  [0, 1, 'west'],
+  [0, 1, 'south'],
   [-1, 0, 'west'],
-  [0, -1, 'east'],
-] as const)('faces a rendered map step of (%s, %s) %s', (dx, dy, facing) => {
+  [0, -1, 'north'],
+] as const)('projects a (%s, %s) step straight %s on land and aboard ferries', (dx, dy, facing) => {
+  const camera = { x: 416.5, y: 220.5 }
+  const origin = { x: 0, y: 0 }
+  const target = { x: camera.x + dx, y: camera.y + dy }
+  for (const rowScale of [1, FERRY_ROW_SCALE]) {
+    const point = projectMapPoint(target, camera, origin, 64, 900, 600, rowScale)
+    if (dx) {
+      expect(point.y).toBe(300)
+      expect(Math.sign(point.x - 450)).toBe(dx)
+    } else {
+      expect(point.x).toBe(450)
+      expect(Math.sign(point.y - 300)).toBe(dy)
+    }
+    expect(unprojectMapPoint(point, camera, origin, 64, 900, 600, rowScale)).toEqual(target)
+  }
   expect(mapWalkFacing(dx, dy)).toBe(facing)
 })

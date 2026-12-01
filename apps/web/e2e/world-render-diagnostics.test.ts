@@ -274,6 +274,8 @@ describe('native peer draw capture', () => {
     const canvas = { dataset: observedDataset() } as HTMLCanvasElement
     Object.assign(canvas.dataset, {
       tileSize: '64',
+      mapScaleX: '0.96',
+      mapScaleY: '0.82',
       frameNow: '100',
       frameStarted: '100',
       cameraX: '10',
@@ -283,7 +285,7 @@ describe('native peer draw capture', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(110)
     try {
       installWorldPeerDrawCapture(canvas, { name: 'Peer', sampleKey: 'testRemoteDraws', limit: 20 })
-      context.fillText('Peer', 454.4, 328.16)
+      context.fillText('Peer', 461.44, 300)
       await Promise.resolve()
       // Identical relative positions retain the actual painted label. World x
       // still advances with the camera, even though fillText is never repeated.
@@ -317,6 +319,8 @@ describe('native peer draw capture', () => {
     const canvas = {
       dataset: Object.assign(observedDataset(), {
         tileSize: '64',
+        mapScaleX: '0.96',
+        mapScaleY: '0.82',
         frameNow: '100',
         frameStarted: '190',
         cameraX: '10',
@@ -327,11 +331,11 @@ describe('native peer draw capture', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(200)
     try {
       installWorldPeerDrawCapture(canvas, { name: 'Peer', sampleKey: 'testRemoteDraws', limit: 2 })
-      context.fillText('Peer', 454.4, 328.16)
+      context.fillText('Peer', 461.44, 300)
       canvas.dataset.frameNow = '116.7'
       canvas.dataset.cameraX = '10.5'
       clock.mockReturnValue(210)
-      context.fillText('Peer', 427.2, 314.08, 100)
+      context.fillText('Peer', 430.72, 300, 100)
       const samples = readWorldPeerDrawCapture(canvas)
       expect(samples).toHaveLength(2)
       for (const sample of samples) {
@@ -343,12 +347,12 @@ describe('native peer draw capture', () => {
       expect(samples.map((sample) => sample.frameAt)).toEqual([100, 116.7])
       expect(samples.map((sample) => sample.at)).toEqual([200, 210])
       expect(draw.mock.calls).toEqual([
-        ['Peer', 454.4, 328.16],
-        ['Peer', 427.2, 314.08, 100],
+        ['Peer', 461.44, 300],
+        ['Peer', 430.72, 300, 100],
       ])
       context.fillText('Other', 1, 2)
       expect(readWorldPeerDrawCapture(canvas)).toHaveLength(2)
-      context.fillText('Peer', 427.2, 314.08)
+      context.fillText('Peer', 430.72, 300)
       expect(readWorldPeerDrawCapture(canvas)).toHaveLength(2)
       expect(JSON.stringify(readWorldPeerDrawCapture(canvas))).not.toContain('Peer')
     } finally {

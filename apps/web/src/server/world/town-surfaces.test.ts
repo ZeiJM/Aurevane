@@ -64,7 +64,7 @@ it.each(['frostmere', 'emberreach'])(
       1000,
       undefined,
       undefined,
-      { width: 1920, height: 1080 },
+      { width: 2560, height: 1080 },
     )
     expect(distantView.sectors.some((sector) => sector.id === formerPool.id)).toBe(false)
     expect(distantView.scenery!.some(([id]) => id === formerPool.id)).toBe(true)

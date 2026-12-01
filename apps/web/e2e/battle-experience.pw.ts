@@ -41,7 +41,7 @@ test('resolves Guided Fundamentals through authoritative battle criteria', async
   await battleHallLink.press('Enter')
 
   await expect(page).toHaveURL(/\/game\/battle$/)
-  await expect(page.getByRole('heading', { name: 'Choose your arena.' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'AI arenas', exact: true })).toBeVisible()
   expect(await hasHorizontalOverflow(page)).toBe(false)
 
   await page.getByLabel('Battle mode').selectOption('recruit-sparring')
@@ -78,7 +78,7 @@ test('resolves Guided Fundamentals through authoritative battle criteria', async
   await expect(page.getByRole('heading', { name: 'Defeat' })).toBeVisible()
   await page.getByRole('button', { name: 'Return to Battle Hall' }).click()
   await expect(page).toHaveURL(/\/game\/battle$/)
-  await expect(page.getByRole('heading', { name: 'Choose your arena.' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'AI arenas', exact: true })).toBeVisible()
 
   await page.getByLabel('Battle mode').selectOption('guided-fundamentals')
   await page.getByRole('button', { name: 'Enter Battle' }).click()

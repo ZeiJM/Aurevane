@@ -51,6 +51,7 @@ await fs.writeFile(
       'profile-ui-readability-pass',
       'sitewide-layout-v2',
       'approved-adventure',
+      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)
@@ -108,7 +109,7 @@ try {
         errors.push(error.message)
         console.error(`${mode} ${viewport.width}: ${error.message}`)
       })
-      await page.goto(server.resolvedUrls.local[0] + `?mode=${mode}`)
+      await page.goto(server.resolvedUrls.local[0] + `?mode=${mode}`, { timeout: 30_000 })
       const local = page.locator('[data-battle-combatant-card="local"]')
       const enemy = page.locator('[data-battle-combatant-card="selected"]')
       const tile = (name) =>
@@ -276,8 +277,13 @@ try {
         'Map inspection updates rail without intercepting click',
       )
       await local.getByRole('button', { name: 'Inspect Ally 1', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Ally 1 battle details', exact: true }).waitFor()
-      assert.match(await page.getByRole('dialog').innerText(), /90\/100/)
+      const inspector = page.getByRole('dialog', { name: 'Ally 1 battle details', exact: true })
+      await inspector.waitFor()
+      assert.match(await inspector.innerText(), /90\/100/)
+      assert.match(
+        await inspector.evaluate((element) => getComputedStyle(element).backgroundImage),
+        /rgb\(61, 54, 87\)/,
+      )
       await page.keyboard.press('Escape')
       await expectName(local, 'Zei')
       await page.waitForFunction(() =>

@@ -73,6 +73,18 @@ describe('bounded weather motion', () => {
     expect(laterSnow.x).not.toBe(snow.x)
     expect(precipitationParticle('snow', 5, 800, 600, 1000).radius).not.toBe(snow.radius)
   })
+  it('stagger drops of the same layer without changing their repeatable trajectories', () => {
+    const sample = (now: number) =>
+      [0, 3, 6, 9, 12, 15].map((index) => precipitationParticle('rain', index, 800, 600, now))
+    const start = sample(0)
+    expect(start).toEqual(sample(0))
+    const next = sample(10)
+    const distances = next.map((drop, index) =>
+      Math.round(((drop.y - start[index]!.y + 648) % 648) * 100),
+    )
+    expect(new Set(distances).size).toBeGreaterThan(3)
+    expect(new Set(start.map((drop) => Math.round(drop.length * 100))).size).toBeGreaterThan(3)
+  })
   it('renders storms with denser directional spindrift than normal snowfall', () => {
     const drawing = {
       save: vi.fn(),

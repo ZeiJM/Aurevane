@@ -169,9 +169,6 @@
   height: 0.88rem;
   color: #c8ddea;
 }
-.header .panelToggle {
-  display: none;
-}
 .body {
   display: grid;
   grid-template:
@@ -689,10 +686,10 @@
   padding: 0.72rem;
   color: var(--console-ink);
   color-scheme: light;
-  background: var(--console-raised);
-  border: 1px solid #626b726b;
-  border-radius: 0.72rem;
-  box-shadow: 0 0.6rem 1.8rem #112934a0;
+  background: var(--av-popup-background);
+  border: 1px solid var(--av-mist-line);
+  border-radius: var(--av-popup-radius);
+  box-shadow: var(--av-popup-shadow);
   z-index: 9;
   max-height: calc(100% - 4rem);
   overflow-y: auto;
@@ -712,25 +709,46 @@
   cursor: default;
   touch-action: none;
 }
-.errorNotice {
+.stageNotices {
   position: absolute;
-  left: 14px;
-  bottom: 14px;
-  max-width: min(420px, calc(75% - 28px));
+  inset: auto 0.65rem 0.65rem;
+  z-index: 7;
+  display: grid;
+  justify-items: end;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+.errorNotice {
+  justify-self: start;
+  box-sizing: border-box;
+  max-width: min(26rem, 100%);
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid #d0ac66;
-  background: #08232df5;
-  box-shadow: 0 4px 18px #010b1180;
-  font-size: 12px;
-  line-height: 1.5;
+  gap: 0.45rem;
+  padding: 0.35rem 0.45rem 0.35rem 0.75rem;
+  border: 1px solid var(--av-mist-line);
+  border-inline-start: 3px solid var(--av-copper);
+  border-radius: var(--av-popup-radius);
+  background: var(--av-popup-background);
+  color: var(--av-mist-ink);
+  box-shadow: var(--av-popup-shadow);
+  font-size: 0.83rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
-  z-index: 4;
+  pointer-events: auto;
 }
-.errorNotice button {
+.workspace .errorNotice button {
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.65rem;
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
+  font-size: 1.15rem;
 }
 .zoomSetting input {
   min-width: 0;
@@ -1123,15 +1141,6 @@
     width: 0.73rem;
     height: 0.73rem;
   }
-  .header .panelToggle {
-    display: grid;
-    flex: none;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    place-items: center;
-    padding: 0;
-    color: #dff5f0;
-  }
   .body {
     display: block;
   }
@@ -1206,9 +1215,6 @@
     bottom: 4rem;
     max-height: calc(100% - 7.5rem);
   }
-  .errorNotice {
-    max-width: calc(100% - 28px);
-  }
   .globeCaption {
     bottom: 9px;
     font-size: 9px;
@@ -1235,10 +1241,6 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  .header .panelToggle {
-    flex-shrink: 0;
-    white-space: nowrap;
   }
   .globeCaption {
     bottom: 5px;
@@ -1459,10 +1461,6 @@
 
   .chatHost {
     border-color: #e4b583cc;
-  }
-
-  .errorNotice {
-    bottom: 4.5rem;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -1764,11 +1762,6 @@
 .header .locationIcon,
 .header .mapSwitch,
 .header .environment,
-.header .panelToggle {
-  border-color: var(--av-mist-line);
-  background: #edeaf4e8;
-  color: var(--av-iris);
-}
 .header .environment svg {
   color: var(--av-iris);
 }
@@ -1893,8 +1886,10 @@
     padding-inline-start: 0;
   }
   .workspace[data-world-view='globe'] .tabs {
+    left: 50%;
     right: auto;
     width: min(14rem, calc(100% - 0.9rem));
+    transform: translateX(-50%);
   }
   .globeTown > span,
   .globeVeilLabel {
@@ -1924,17 +1919,14 @@
   font-size: 0.82rem;
 }
 .workspace .quickInteract {
-  position: absolute;
-  z-index: 5;
-  inset-inline-end: 0.65rem;
-  inset-block-end: 0.65rem;
   display: inline-flex;
   align-items: stretch;
-  max-width: min(18rem, calc(100% - 1.3rem));
+  max-width: min(18rem, 100%);
   border: 1px solid #e5dff7aa;
   border-radius: 0.7rem;
   background: #302846d6;
   box-shadow: 0 3px 14px #14102255;
+  pointer-events: auto;
 }
 .workspace .quickInteract button {
   display: flex;
@@ -1981,7 +1973,7 @@
   height: 1.15rem;
 }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  .workspace .quickInteract {
+  .stageNotices {
     inset-block-end: 4.5rem;
   }
 }

@@ -78,7 +78,7 @@ test('keeps A1 surfaces readable and within viewport', async ({ page }, testInfo
   const sharedChrome = await readAuthenticatedShellChrome(page)
 
   await page.goto('/game/battle')
-  await expect(page.getByRole('heading', { name: 'Choose your arena.' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'AI arenas', exact: true })).toBeVisible()
   await expectAuthenticatedShellChrome(page, sharedChrome, 'Battle Hall')
   await expectInitialViewportFit(page, 'Battle Hall', { allowVerticalScroll: true })
 

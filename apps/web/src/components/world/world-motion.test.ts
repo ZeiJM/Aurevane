@@ -44,6 +44,16 @@ describe('world visual motion', () => {
     route: steps,
     ...overrides,
   })
+  it('switches interaction presentation at visible approved landings without accepting an unapproved preview', () => {
+    const motion = new WorldMotion(receipt([]), 0)
+    motion.plan(forward, sectors, 0)
+    expect(motion.interactionPosition(200)).toBeNull()
+    motion.reconcile(receipt(forward, { serverNow: 1050, nextStepAt: 1250 }), 100)
+    expect(motion.interactionPosition(199)).toEqual(position)
+    expect(motion.interactionPosition(200)).toEqual(forward[0]!.position)
+    expect(motion.approvedPosition(200)).toEqual(position)
+    expect(motion.nextInteractionTransitionDelay(199)).toBeCloseTo(1)
+  })
   it('retains the held visual point when a canonical receipt arrives while the tab is hidden', () => {
     const motion = new WorldMotion(receipt(), 5000)
     const before = motion.sample(5100)

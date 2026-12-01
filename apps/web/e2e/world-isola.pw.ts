@@ -28,7 +28,7 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     characterName: `Isola ${suffix}`,
   })
   const globe = page.waitForResponse(
-    (response) => response.url().endsWith('/isola-globe-v01.webp') && response.ok(),
+    (response) => response.url().endsWith('/isola-globe-v02.webp') && response.ok(),
   )
   await page.goto('/game/world')
   await expect(page.locator('[data-world-workspace]')).toBeVisible()
@@ -106,6 +106,19 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
   expect(purchase.ok(), await purchase.text()).toBe(true)
   const reserved = await read()
   expect(reserved.ferry?.ticket).toMatchObject({ direction: 'isola:crown-to-starfall:forward' })
+  await page.reload()
+  await page.getByRole('region', { name: 'Ferry station' }).getByRole('button').click()
+  const ferryman = page.getByRole('dialog', { name: 'Caro Vale (Ferryman)' })
+  await ferryman.getByRole('button', { name: 'Cancel booking', exact: true }).click()
+  await expect(ferryman).toContainText('No refund will be issued.')
+  await ferryman.getByRole('button', { name: 'Confirm cancellation' }).click()
+  const destinations = ferryman.getByRole('list', { name: 'Ferry destinations' })
+  await expect(destinations).toContainText('3 min crossing · 2 min boarding')
+  expect((await read()).ferry?.ticket).toBeUndefined()
+  await destinations.getByRole('button', { name: /Glasswind Quay/ }).click()
+  await expect
+    .poll(async () => (await read()).ferry?.ticket?.direction)
+    .toBe('isola:crown-to-glasswind:forward')
   await page.screenshot({ path: info.outputPath('isola-ferry-terminal.png') })
   expect(errors).toEqual([])
 })

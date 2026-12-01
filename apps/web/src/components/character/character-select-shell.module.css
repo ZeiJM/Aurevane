@@ -633,11 +633,11 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: clamp(1rem, 3vw, 1.5rem);
-  border: 1px solid var(--av-gold-rule);
-  border-radius: 0.25rem;
-  color: var(--av-charcoal);
-  background: var(--av-moonstone);
-  box-shadow: var(--av-shadow-deep);
+  border: 1px solid var(--av-mist-line);
+  border-radius: var(--av-popup-radius);
+  color: var(--av-mist-ink);
+  background: var(--av-popup-background);
+  box-shadow: var(--av-popup-shadow);
 }
 
 .modal > span {
@@ -647,13 +647,13 @@
 
 .modal h2 {
   margin: 0.65rem 0;
-  color: var(--av-charcoal);
+  color: var(--av-mist-ink);
   font: 500 1.75rem/1.15 var(--av-font-display);
   overflow-wrap: anywhere;
 }
 
 .modal p {
-  color: var(--av-charcoal-muted);
+  color: var(--av-mist-muted);
   font-size: 0.9375rem;
   line-height: 1.5;
 }
@@ -665,7 +665,7 @@
 }
 
 .modal label span {
-  color: var(--av-charcoal);
+  color: var(--av-mist-ink);
   font-size: 0.875rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -676,9 +676,10 @@
   min-width: 0;
   min-height: 2.75rem;
   padding: 0.65rem;
-  border: 1px solid #8f9b9f;
-  color: var(--av-charcoal);
-  background: var(--av-moonstone-elevated);
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.55rem;
+  color: var(--av-mist-ink);
+  background: var(--av-mist-paper);
   font-size: 1rem;
 }
 
@@ -694,10 +695,10 @@
   min-width: 0;
   min-height: 2.75rem;
   padding: 0.65rem 0.8rem;
-  border: 1px solid #8f9b9f;
-  border-radius: 0.15rem;
-  color: var(--av-charcoal);
-  background: transparent;
+  border: 1px solid var(--av-iris-edge);
+  border-radius: 0.55rem;
+  color: var(--av-iris);
+  background: var(--av-iris-quiet);
   font-size: 0.9375rem;
   line-height: 1.35;
   cursor: pointer;

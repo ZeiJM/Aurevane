@@ -87,6 +87,16 @@ export function advanceSurfaceRain(previous: number, target: number, elapsedMs: 
   return previous + (target - previous) * (1 - Math.exp(-elapsedMs / 780))
 }
 
+// Independent, precomputed phases avoid the regular diagonal bands of a linear seed.
+const rainSeeds = Array.from({ length: 192 }, (_, index) => {
+  const sample = (salt: number) => {
+    const value = Math.imul(index + salt, 0x9e3779b1)
+    const mixed = Math.imul(value ^ (value >>> 16), 0x85ebca6b)
+    return ((mixed ^ (mixed >>> 13)) >>> 0) / 0x100000000
+  }
+  return { x: sample(137), y: sample(421), speed: sample(713), length: sample(1061) }
+})
+
 export function precipitationParticle(
   kind: Precipitation,
   index: number,
@@ -95,13 +105,24 @@ export function precipitationParticle(
   now: number,
   windOffset = now * 0.018,
 ) {
+  if (kind === 'rain') {
+    const depth = index % 3
+    const seed = rainSeeds[index % rainSeeds.length]!
+    const speed = 0.3 + depth * 0.095 + seed.speed * 0.16
+    const travel = height + 48
+    return {
+      x: wrap(seed.x * (width + 80) + windOffset * (0.75 + seed.speed * 0.5), width + 80) - 40,
+      y: wrap(seed.y * travel + now * speed, travel) - 24,
+      radius: 0.9 + depth * 0.6,
+      length: 6 + depth * 4 + seed.length * 5,
+      alpha: 0.16 + depth * 0.1,
+    }
+  }
   const depth = index % 3,
-    speed = kind === 'snow' ? 0.035 + depth * 0.017 : 0.34 + depth * 0.11,
+    speed = 0.035 + depth * 0.017,
     y = wrap(index * 113.71 + now * speed, height + 48) - 24,
     drift =
-      kind === 'snow'
-        ? windOffset * (0.7 + depth * 0.12) + Math.sin(now / (1900 + index * 23) + index * 1.7) * 8
-        : windOffset,
+      windOffset * (0.7 + depth * 0.12) + Math.sin(now / (1900 + index * 23) + index * 1.7) * 8,
     x = wrap(index * 193.31 + drift, width + 80) - 40
   return { x, y, radius: 0.9 + depth * 0.6, length: 7 + depth * 4, alpha: 0.16 + depth * 0.1 }
 }

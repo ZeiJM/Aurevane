@@ -72,17 +72,21 @@ const FEED_POLL_MS = 2500
 export function ChatPanel({
   selfName,
   lockedChannel,
+  initialWhisper,
   active = true,
   docked = false,
 }: {
   selfName: string
   /** Lobby chat pins the panel to one channel and hides the switcher. */
   lockedChannel?: ChannelId
+  initialWhisper?: { characterId: string; name: string }
   active?: boolean
   docked?: boolean
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
-  const [channel, setChannel] = useState<ChannelId>(lockedChannel ?? 'world')
+  const [channel, setChannel] = useState<ChannelId>(
+    lockedChannel ?? (initialWhisper ? `whisper:${initialWhisper.characterId}` : 'world'),
+  )
   const [view, setView] = useState<View>('chat')
   const [menuOpen, setMenuOpen] = useState(false)
   const [inbox, setInbox] = useState<ChatInbox | null>(null)
@@ -127,7 +131,7 @@ export function ChatPanel({
       .settings()
       .then(({ settings: loaded }) => {
         setSettings(loaded)
-        if (lockedChannel) return
+        if (lockedChannel || initialWhisper) return
         // World is the default; the last channel the player chose wins over it on return.
         const initial = readRememberedChannel(selfName) ?? loaded.defaultChannel
         if (initial !== 'world') {
@@ -136,7 +140,7 @@ export function ChatPanel({
         }
       })
       .catch(() => undefined)
-  }, [lockedChannel, selfName])
+  }, [initialWhisper, lockedChannel, selfName])
 
   const refreshInbox = useCallback(async () => {
     setInbox(await chatApi.inbox())
@@ -323,7 +327,13 @@ export function ChatPanel({
   const unread = inbox?.unreadTotal ?? 0
   const inviteCount = inbox?.groupInvites.length ?? 0
   const title =
-    view === 'chat' ? channelTitle(channel, inbox) : view === 'friends' ? 'Friends' : 'Settings'
+    view === 'chat'
+      ? initialWhisper && channel === `whisper:${initialWhisper.characterId}`
+        ? initialWhisper.name
+        : channelTitle(channel, inbox)
+      : view === 'friends'
+        ? 'Friends'
+        : 'Settings'
   const roomScope = docked && view === 'chat' ? channelScope(channel, inbox) : undefined
 
   return (

@@ -183,14 +183,8 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
   if (ticket && now < ticket.departureAt) {
     const canBoardHere = isIsolaFerryDirection(ticket.direction)
       ? state.position.sectorId === ticket.sectorId &&
-        services.some(
-          (service) =>
-            service.direction === ticket.direction && service.departureAt === ticket.departureAt,
-        )
-      : !!port &&
-        FERRY_DIRECTIONS[port] === ticket.direction &&
-        dock?.sectorId === ticket.sectorId &&
-        nextDepartureAt === ticket.departureAt
+        services.some((service) => service.direction === ticket.direction)
+      : !!port && FERRY_DIRECTIONS[port] === ticket.direction && dock?.sectorId === ticket.sectorId
     return {
       port,
       nextDepartureAt,
@@ -199,7 +193,7 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
       ticket: {
         direction: ticket.direction,
         departureAt: ticket.departureAt,
-        canBoard: canBoardHere && now >= ferryBoardingOpens(ticket.departureAt),
+        canBoard: canBoardHere && now >= ferryBoardingOpens(ticket.departureAt, ticket.direction),
       },
     }
   }

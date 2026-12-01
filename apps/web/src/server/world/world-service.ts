@@ -216,7 +216,9 @@ export function resolveWorldIntent(
   state: WorldState,
   intent: Exclude<
     WorldIntent,
-    { kind: 'attack' | 'buy-ferry-boarding' | 'board-ferry' | 'leave-ferry' }
+    {
+      kind: 'attack' | 'buy-ferry-boarding' | 'board-ferry' | 'leave-ferry' | 'cancel-ferry-booking'
+    }
   >,
   now: number,
   objectives: readonly WorldObjective[] = WORLD_OBJECTIVES,
@@ -718,13 +720,13 @@ export function projectWorld(
               sceneryAnchors.some((anchor) => {
                 const dx = wrappedMapX(address.column * GRID_WIDTH, anchor.x) - anchor.x,
                   dy = address.row * GRID_HEIGHT - anchor.y,
-                  x = (dx - dy) * MAP_X,
-                  y = (dx + dy) * MAP_Y
+                  x = dx * MAP_X,
+                  y = dy * MAP_Y
                 return (
-                  x - GRID_HEIGHT * MAP_X <= sceneryHalfWidth &&
+                  x <= sceneryHalfWidth &&
                   x + GRID_WIDTH * MAP_X >= -sceneryHalfWidth &&
                   y <= sceneryHalfHeight &&
-                  y + (GRID_WIDTH + GRID_HEIGHT) * MAP_Y >= -sceneryHalfHeight
+                  y + GRID_HEIGHT * MAP_Y >= -sceneryHalfHeight
                 )
               })
             )

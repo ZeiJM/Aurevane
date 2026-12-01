@@ -5,11 +5,14 @@ import type { GlobeLocation } from '@/world/globe-math'
 export const UNCHARTED_FERRY_CHART_ID = 'charted-veilwatch-harbor'
 export const UNCHARTED_FERRY_CHART_LOCATION = { longitude: 163, latitude: -25.65 } as const
 
+export const ISOLA_VEILWATCH_CHART_LOCATION = { longitude: 177, latitude: -52 } as const
+
 /** A chart approximation only. Never takes or exposes a private dock coordinate. */
 export function globeFerryPosition(
   now: number,
   dock: GlobeLocation,
   remote?: GlobeLocation,
+  veilwatch: GlobeLocation = UNCHARTED_FERRY_CHART_LOCATION,
 ): GlobeLocation | null {
   const passage = projectWorldFerries(now).find(
     ({ direction }) => direction.startsWith('asterwake-') === !!remote,
@@ -17,7 +20,7 @@ export function globeFerryPosition(
   if (!passage) return null
   const fraction = (now - passage.departureAt) / (passage.arrivalAt - passage.departureAt)
   const distance = passage.direction.endsWith('outbound') ? fraction : 1 - fraction
-  const destination = remote ?? UNCHARTED_FERRY_CHART_LOCATION
+  const destination = remote ?? veilwatch
   const delta = ((destination.longitude - dock.longitude + 540) % 360) - 180
   return {
     longitude: ((dock.longitude + distance * delta + 540) % 360) - 180,

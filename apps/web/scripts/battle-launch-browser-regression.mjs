@@ -119,6 +119,7 @@ try {
     { width: 1366, height: 768 },
     { width: 1536, height: 614 },
     { width: 1100, height: 650 },
+    { width: 1024, height: 576 },
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
     { width: 320, height: 740 },
@@ -207,6 +208,16 @@ try {
       assert.ok(overflow.x <= 1, `${stem}: no horizontal workspace scrolling`)
       if (viewport.width > 760)
         assert.ok(overflow.y <= 1, `${stem}: no vertical workspace scrolling`)
+    }
+    if (viewport.width > 760) {
+      const actionFits = await page
+        .getByRole('button', { name: 'Enter Battle', exact: true })
+        .evaluate((button) => {
+          const action = button.getBoundingClientRect()
+          const workspace = button.closest('[data-hall-scroll-body]').getBoundingClientRect()
+          return action.top >= workspace.top && action.bottom <= workspace.bottom + 1
+        })
+      assert.ok(actionFits, `${stem}: Enter Battle fits inside the workspace`)
     }
     for (const count of [0, 1, 2]) {
       await allies.selectOption('0')
@@ -387,7 +398,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    `Battle Hall: all 7 sizes keep Allies/Enemies within Arena; six-participant options preserved. Evidence: ${output}`,
+    `Battle Hall: all ${report.length} sizes keep Allies/Enemies within Arena; six-participant options preserved. Evidence: ${output}`,
   )
 } finally {
   await browser.close()

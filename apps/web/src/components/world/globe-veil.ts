@@ -9,11 +9,12 @@ import {
 export const UNCHARTED_VEIL_FOCUS = { longitude: 180, latitude: -61 } as const
 let cached: { width: number; height: number; pixels: Uint8Array } | undefined
 let cachedPainting: GlobeMaterialPainting | undefined
+let cachedIsola = false
 
 /** Fictional dry relief beneath broken cloud banks. The illustration is fixed,
  * independent of player progress and authoritative hidden terrain. */
-export function globeVeilTexture(painting?: GlobeMaterialPainting) {
-  if (cached && cachedPainting === painting) return cached
+export function globeVeilTexture(painting?: GlobeMaterialPainting, isola = false) {
+  if (cached && cachedPainting === painting && cachedIsola === isola) return cached
   const material = painting ? globeMaterials(painting) : undefined,
     sample = [0, 0, 0]
   const width = 1024,
@@ -23,8 +24,9 @@ export function globeVeilTexture(painting?: GlobeMaterialPainting) {
     for (let x = 0; x < width; x++) {
       const longitude = ((x + 0.5) / width) * 360 - 180,
         latitude = 90 - ((y + 0.5) / height) * 180
-      const dx = (((longitude - UNCHARTED_VEIL_FOCUS.longitude + 540) % 360) - 180) / 127
-      const dy = (latitude - UNCHARTED_VEIL_FOCUS.latitude) / 34
+      const dx =
+        (((longitude - UNCHARTED_VEIL_FOCUS.longitude + 540) % 360) - 180) / (isola ? 24 : 127)
+      const dy = (latitude - UNCHARTED_VEIL_FOCUS.latitude) / (isola ? 11 : 34)
       if (Math.abs(dx) > 1.6 || Math.abs(dy) > 1.6) continue
       const coast =
         Math.min(
@@ -60,6 +62,7 @@ export function globeVeilTexture(painting?: GlobeMaterialPainting) {
       pixels[index + 3] = Math.round(alpha * 255)
     }
   cachedPainting = painting
+  cachedIsola = isola
   cached = { width, height, pixels }
   return cached
 }
