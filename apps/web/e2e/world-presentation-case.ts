@@ -27,6 +27,8 @@ import { observeWorldRead } from './world-read-observation'
 import { traceWorldBrowserTasks } from './world-browser-task-trace'
 import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
+import { samePosition } from '../src/world/travel'
+import type { WorldMovementReceipt } from '../src/world/movement-receipt'
 import { APPEARANCE_FRAME } from '../src/appearance/appearance-manifest'
 import { writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
@@ -660,7 +662,9 @@ export function registerWorldInputCases({
     }
     page.on('request', recordRequest)
     const holdScenes = (route: import('@playwright/test').Route) => {
-      if (route.request().method() !== 'GET') return route.continue()
+      const request = route.request()
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/world')
+        return route.continue()
       const pending = gate.then(() => route.continue())
       reads.push(pending)
       return pending
@@ -674,8 +678,18 @@ export function registerWorldInputCases({
       await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
       const baseline = await world(page)
       const supplied = worldRenderTerrain(baseline)
+      expect(baseline.sectors).toHaveLength(25)
       const displaced = baseline.sectors[24]!
       expect(displaced.charted).toBe(true)
+      // This real Atlas arrival is one row south of the displaced chunk, so
+      // it remains visible on the phone's north-up map as well as on desktop.
+      const destination = { sectorId: 'atlas:64:16', x: 6, y: 4 }
+      const landing = baseline.atlas?.find(({ id }) => id === destination.sectorId)
+      expect(landing?.charted).toBe(true)
+      const targetX = landing!.column * GRID_WIDTH + destination.x + 0.5
+      const targetY = landing!.row * GRID_HEIGHT + destination.y + 0.5
+      const known = new Set(baseline.sectors.map(({ id }) => id))
+      expect(known.has(destination.sectorId)).toBe(false)
       await openMapSettings(page)
       const zoom = page.getByRole('slider', { name: 'Zoom level', exact: true })
       await zoom.focus()
@@ -690,34 +704,16 @@ export function registerWorldInputCases({
         }),
         WORLD_MIN_ZOOM,
       )
-      // Land just close enough to the replaced chunk to observe it even on
-      // the narrow north-up stage, while crossing into a scenery-only sector.
-      const known = new Set(baseline.sectors.map(({ id }) => id))
-      const candidates = supplied
-        .filter(({ id }) => !known.has(id))
-        .flatMap((sector) =>
-          sector.cells.flatMap(({ x, y, walkable }) => {
-            if (!walkable) return []
-            const targetX = sector.atlasColumn! * GRID_WIDTH + x + 0.5
-            const targetY = sector.atlasRow! * GRID_HEIGHT + y + 0.5
-            const visible =
-              missingPublicGround([displaced], {
-                ...viewport,
-                at: 0,
-                x: targetX,
-                y: targetY,
-                painted: [],
-              }).length > 0
-            return visible ? [{ sector, x, y, targetX, targetY }] : []
-          }),
-        )
-        .sort((a, b) => Math.hypot(a.x - 6, a.y - 4) - Math.hypot(b.x - 6, b.y - 4))
       expect(
-        candidates.length,
-        'A legal outside-sector landing must keep the replaced ground on screen.',
-      ).toBeGreaterThan(0)
-      const { sector, x, y, targetX, targetY } = candidates[0]!
-      const destination = { sectorId: sector.id, x, y }
+        missingPublicGround([displaced], {
+          ...viewport,
+          at: 0,
+          x: targetX,
+          y: targetY,
+          painted: [],
+        }),
+        'The outside-sector arrival must keep the displaced ground on screen.',
+      ).toEqual([displaced.id])
       await canvas.evaluate(installWorldRenderTiming)
       await canvas.evaluate(installWorldGroundCoverage)
       await expect.poll(() => canvas.getAttribute('data-painted-ground-ids')).not.toBeNull()
@@ -727,14 +723,41 @@ export function registerWorldInputCases({
           new URL(response.url()).pathname === '/api/world' &&
           response.request().postDataJSON()?.intent?.kind === 'walk',
       )
+      const replaced = page.waitForResponse(async (response) => {
+        if (
+          response.request().method() !== 'POST' ||
+          new URL(response.url()).pathname !== '/api/world' ||
+          response.status() !== 200
+        )
+          return false
+        const receipt: WorldMovementReceipt = await response.json()
+        return (
+          receipt.kind === 'movement' &&
+          [receipt.currentSector, receipt.upcomingSector].some(
+            (sector) => sector && !known.has(sector.id),
+          )
+        )
+      })
+      // Avoid an unhandled rejection if the initial Atlas command itself fails.
+      void replaced.catch(() => {})
       await stageWalk(page, destination)
       // Globe-based travel replaces the map canvas. Its new paint recorder must
       // be enabled before inspecting the fully approved movement across sectors.
       await expect(canvas).toHaveAttribute('data-test-ground-coverage', /^\[/)
-      expect((await accepted).status()).toBe(200)
+      const approval = await accepted
+      expect(approval.status()).toBe(200)
+      expect(approval.request().postDataJSON()?.intent?.destination).toEqual(destination)
+      await replaced
       await expect
-        .poll(async () => (await world(page)).position, { timeout: 30000 })
-        .toEqual(destination)
+        .poll(
+          () =>
+            observeWorldRead(
+              () => page.request.get('/api/world', { maxRetries: 1 }),
+              ({ position }) => samePosition(position, destination),
+            ),
+          { timeout: 30000 },
+        )
+        .toBe(true)
       await expect
         .poll(() =>
           canvas.evaluate((element) => ({
@@ -1982,6 +2005,8 @@ export function registerWorldInputCases({
             expect(delayedResponses).toBeGreaterThan(200)
             expect(walkConflicts).toBe(0)
           },
+          // Chromium delivers a full minute of browser tasks after Tracing.end.
+          30000,
         )
       } finally {
         await page.keyboard.up(hold.key).catch(() => {})
