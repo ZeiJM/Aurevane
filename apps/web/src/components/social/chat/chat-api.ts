@@ -5,6 +5,7 @@ export interface ChatMessage {
   body: string
   createdAt: string
   senderCharacterId: string | null
+  senderPortraitUrl?: string
   senderName: string | null
   senderLevel: number | null
   replyTo: { id: number; senderName: string | null; body: string } | null

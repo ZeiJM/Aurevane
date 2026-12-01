@@ -359,7 +359,9 @@ createRoot(document.getElementById('root')).render(
     />
   ) : (
     <main style={{ maxWidth: 1400, margin: 'auto', background: '#101a22', minHeight: '100vh' }}>
-      <CharacterItems initialView={view} presentationId={presentationId} />
+      <section className={itemStyles.page} data-composition="correction">
+        <CharacterItems initialView={view} presentationId={presentationId} />
+      </section>
       <CharacterSkillBuildPanel
         characterId="native"
         initialBuildVersion={1}

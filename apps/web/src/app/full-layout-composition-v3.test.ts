@@ -55,9 +55,11 @@ describe('full layout composition v3', () => {
       for (const marker of markers) expect(componentSource).toContain(marker)
       expect(stylesheetSource).toContain('@media (max-width: 760px)')
       if (component.includes('offline-training-shell')) {
-        expect(componentSource).toContain('assetId="environment.adventure.whisper-coast"')
+        expect(source('./approved-mist.css')).toMatch(
+          /\[data-training-scene\][^{]*\{[^}]*var\(--av-aether-pasture\)/,
+        )
         expect(stylesheetSource).toContain('grid-template-rows: auto minmax(0, 1fr)')
-        expect(stylesheetSource).toContain('.heroMedia')
+        expect(stylesheetSource).toMatch(/\.hero\s*\{[^}]*padding:/)
         expect(componentSource).toContain('<PracticePlanCard')
         expect(componentSource).toContain('trainingReport={trainingReport}')
         expect(componentSource).not.toContain('<TrainingReportCard')

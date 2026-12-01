@@ -1,5 +1,10 @@
 import type { WorldAtlasCell } from '@/world/types'
-import { globeAtlasDetailPixels, readGlobePainting, type GlobePainting } from './globe-atlas'
+import {
+  globeAtlasDetailPixels,
+  loadGlobeImage,
+  readGlobePainting,
+  type GlobePainting,
+} from './globe-atlas'
 import { globeVeilTexture } from './globe-veil'
 /** A single full-screen triangle pair renders the atlas or the inside of a panorama. */
 export function createSphericalRenderer(
@@ -230,20 +235,23 @@ export function createSphericalRenderer(
     gl!.uniform1f(uniforms.hasAtlas!, hasAtlas ? 1 : 0)
     gl!.drawArrays(gl!.TRIANGLES, 0, 6)
   }
-  const art = new Image()
-  art.onload = () => {
-    if (disposed) return
-    gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art)
-    loaded = true
-    if (hasAtlas) {
-      painting = readGlobePainting(art)
-      uploadAtlas(atlasCells)
-    }
-    draw(last)
-  }
-  art.onerror = onFailure
-  art.src = src
+  let art: HTMLImageElement | null = null
+  void loadGlobeImage(src)
+    .then((image) => {
+      if (disposed) return
+      art = image
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art)
+      loaded = true
+      if (hasAtlas) {
+        painting = readGlobePainting(art)
+        uploadAtlas(atlasCells)
+      }
+      draw(last)
+    })
+    .catch(() => {
+      if (!disposed) onFailure()
+    })
   const observer = new ResizeObserver(() => draw(last))
   observer.observe(canvas)
   const lost = (event: Event) => {
@@ -266,7 +274,7 @@ export function createSphericalRenderer(
       hasAtlas = true
       // Art load owns the first upload; avoid building a large throwaway
       // untextured globe that cannot be drawn before the image is available.
-      if (!loaded) return
+      if (!loaded || !art) return
       if (!painting) painting = readGlobePainting(art)
       uploadAtlas(cells)
       draw(last)
@@ -274,8 +282,6 @@ export function createSphericalRenderer(
     dispose() {
       disposed = true
       observer.disconnect()
-      art.onload = null
-      art.onerror = null
       canvas.removeEventListener('webglcontextlost', lost)
       gl.deleteTexture(texture)
       gl.deleteTexture(atlasTexture)

@@ -119,21 +119,6 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
               })
             })
           }),
-          graphOverlap: [
-            ...sheet.querySelectorAll('[data-testid="profile-build-tendencies"] svg g'),
-          ].flatMap((group) => {
-            const texts = group.querySelectorAll('text')
-            if (texts.length !== 2) return []
-            return texts[0].getBoundingClientRect().bottom >
-              texts[1].getBoundingClientRect().top + 0.5
-              ? [texts[0].textContent]
-              : []
-          }),
-          graphControlTop: sheet
-            .querySelector('details:has([data-testid="profile-build-tendencies"]) > summary')!
-            .getBoundingClientRect().top,
-          metadataBottom: sheet.querySelector('[data-profile-facts]')!.getBoundingClientRect()
-            .bottom,
           clipped: [...controls]
             .filter((control) => {
               if (!control.checkVisibility()) return false
@@ -165,7 +150,6 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
       }
       expect(fit.statCount).toBe(19)
       expect(fit.textOverflow, `Profile broken or clipped words at ${width}×${height}`).toEqual([])
-      expect(fit.graphOverlap, `Profile overlapping graph labels at ${width}×${height}`).toEqual([])
       expect(fit.clipped, `Profile clipped controls at ${width}×${height}`).toEqual([])
       if (mobile) {
         await page.evaluate(() => window.scrollTo(0, 0))
@@ -266,55 +250,27 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
           )
           .toBe(true)
       }
-      expect(
-        fit.graphControlTop,
-        `Build Tendencies follows the character metadata at ${width}×${height}`,
-      ).toBeGreaterThanOrEqual(fit.metadataBottom - 1)
+      const appearance = await page
+        .locator('[data-profile-summary]')
+        .getByRole('link', { name: 'Appearance & Title' })
+        .boundingBox()
+      const combat = await page
+        .locator('[data-profile-summary]')
+        .getByRole('link', { name: 'Combat stats' })
+        .boundingBox()
+      expect(appearance!.y).toBeCloseTo(combat!.y, 0)
+      if (mobile) {
+        const masthead = await shell.locator(':scope > header').boundingBox()
+        const summary = await shell.locator('[data-profile-summary]').boundingBox()
+        expect(summary!.y).toBeGreaterThanOrEqual(masthead!.y + masthead!.height - 1)
+      }
     }
     await page.setViewportSize({ width: mobile ? 390 : 1366, height: mobile ? 844 : 900 })
   }
   await expect(
     page.getByRole('button', { name: 'About Build Tendencies', exact: true }),
   ).toHaveCount(0)
-  const tendencies = page.getByTestId('profile-build-tendencies')
-  await expect(tendencies).toBeHidden()
-  await shell.locator('details > summary').getByText('Build tendencies', { exact: true }).click()
-  await expect(tendencies).toBeVisible()
-  for (const label of ['Damage', 'Precision', 'Defense', 'Mobility', 'Arcane', 'Tenacity']) {
-    const axis = page.getByRole('button', { name: `About ${label} tendency`, exact: true })
-    await axis.locator('text').first().click()
-    await expect(statHelp.getByRole('heading', { name: label, exact: true })).toBeVisible()
-    const copy = await statHelp.locator('p').innerText()
-    expect(copy).toMatch(/^Favors .+\.$/)
-    expect(copy.length).toBeLessThan(130)
-    const helpBox = await statHelp.boundingBox()
-    expect(helpBox!.y).toBeGreaterThanOrEqual(0)
-    expect(helpBox!.y + helpBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
-    expect(helpBox!.x).toBeGreaterThanOrEqual(12)
-    expect(helpBox!.x + helpBox!.width).toBeLessThanOrEqual(
-      await page.evaluate(() => document.documentElement.clientWidth - 12),
-    )
-    expect(
-      await statHelp.evaluate((node) => {
-        const box = node.getBoundingClientRect()
-        return [
-          [8, 8],
-          [box.width - 8, 8],
-          [8, box.height - 8],
-          [box.width - 8, box.height - 8],
-        ].every(([x, y]) => node.contains(document.elementFromPoint(box.x + x, box.y + y)))
-      }),
-    ).toBe(true)
-    await page.locator('[data-profile-dossier]').getByRole('heading', { level: 1 }).click()
-    await expect(statHelp).toHaveCount(0)
-    await axis.focus()
-    await axis.press(label === 'Damage' ? 'Space' : 'Enter')
-    await expect(statHelp.getByRole('heading', { name: label, exact: true })).toBeVisible()
-    await expect(statHelp).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(statHelp).toHaveCount(0)
-    await expect(axis).toBeFocused()
-  }
+  await expect(page.getByTestId('profile-build-tendencies')).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: 'Current Path' })).toHaveCount(0)
   const headerBefore = await shell.locator(':scope > header').boundingBox()
   const railBefore = await rail.boundingBox()

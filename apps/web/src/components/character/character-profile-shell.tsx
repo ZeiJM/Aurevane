@@ -281,7 +281,6 @@ export function CharacterProfileShell({
           attributes={profile.attributes}
           derived={disciplineBuild.current.derived}
           equipmentBonuses={equipmentBonuses}
-          showBuildTendencies
           attributeResetControl={
             <CharacterAttributeAllocationPanel
               key={JSON.stringify([

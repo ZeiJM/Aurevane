@@ -190,6 +190,106 @@
           "description": "Texture sampled from the illustrated meadow and blended with the existing Verdant ground tile for seamless transitions."
         }
       ]
+    },
+    {
+      "brief": "Asterwake at sunset, with the gilded oak above an open shore shelf.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-78965dc1-5615-4632-b1af-d1557097f2e0.png",
+        "sha256": "3b7c27bea23cf52ca366fe3fea7483787a15274652aaa388d4c29b662c5a67de",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/asterwake-goldshore-arena-v01.webp",
+          "width": 1360,
+          "height": 907,
+          "bytes": 119798,
+          "sha256": "a728f75fcba7076a0271217faee427369fc5eb2a1e23df145d1b52e2416ec94c"
+        }
+      ]
+    },
+    {
+      "brief": "Moonlit sea stacks and tidal channels behind a clear coastal slate shelf.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-526062d4-ded3-401e-90ab-07b25821727f.png",
+        "sha256": "18726736715b318335b79a73b13503e5f912cc36b9b1bd82f90eae46f3eb3d6b",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/hollow-coast-estuary-arena-v01.webp",
+          "width": 1360,
+          "height": 907,
+          "bytes": 83028,
+          "sha256": "f4ce221ef7c2ad4bd4f95bc1ae7a1f30e080474e516e797e26316dff1b213a74"
+        }
+      ]
+    },
+    {
+      "brief": "Open sandstone below distant magical glass formations.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-557459d6-4484-489c-87ac-31b02236aacc.png",
+        "sha256": "f38dd2c3ae7cf11c577c85ed9d3c30d0a8673c76bbe1fa4ace5a95adcbd7d1e7",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/glasswind-dunes-arena-v01.webp",
+          "width": 1360,
+          "height": 907,
+          "bytes": 72658,
+          "sha256": "7593ccf9fd7f455c5dd70647791b54f42feaade058014500f39f2f1cae000d83"
+        }
+      ]
+    },
+    {
+      "brief": "Open violet heather and slate below a bright meteor trail.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-f6cb7bed-0e95-4dc9-9224-e1b1aea6f220.png",
+        "sha256": "b824fd229eef66e165149e3f0dad248ddc176b92135b5b59778f4f6a9d288266",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/starfall-heath-arena-v01.webp",
+          "width": 1360,
+          "height": 907,
+          "bytes": 87934,
+          "sha256": "9316767d8f15ed146babe0ccc663a730147e51df3e3af47777355ca94824c878"
+        }
+      ]
+    },
+    {
+      "brief": "A clear shale shelf above low mist and the edge of the Umbral woods.",
+      "source": {
+        "method": "generated",
+        "provider": "OpenAI image generation",
+        "createdAt": "2026-11-29",
+        "master": "exec-e59a9ad7-00fb-46b6-952c-8db1bf28d28e.png",
+        "sha256": "f1f3f7bde4dc195c3429cbf55441cdf325c4eba080849df034f7bbe24e5b1e53",
+        "retention": "Original source attached to the design conversation"
+      },
+      "runtime": [
+        {
+          "path": "/media/art/battle/umbral-shale-arena-v01.webp",
+          "width": 1360,
+          "height": 907,
+          "bytes": 93212,
+          "sha256": "b75acf46751974ce27e0b32c52fc7ce6a2e7fe97780bf1d405aef1c8c21f2d67"
+        }
+      ]
     }
   ]
 }

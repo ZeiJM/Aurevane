@@ -58,6 +58,20 @@ export const GRAND_DISCOVERY_SITES = [
 ] as const
 export type GrandDiscoveryId = (typeof GRAND_DISCOVERY_SITES)[number]['id']
 
+export type GrandDiscoverySite = {
+  id: GrandDiscoveryId
+  left: number
+  top: number
+  width: number
+  height: number
+  regionId: string
+  name?: string
+  sectorId?: string
+  basinY?: number
+  water?: readonly { x: number; y: number }[]
+  deepWater?: readonly { x: number; y: number }[]
+}
+
 export function grandDiscoverySectorName(sectorId: string) {
   const site = GRAND_DISCOVERY_SITES.find(
     (site) => 'sectorId' in site && site.sectorId === sectorId,

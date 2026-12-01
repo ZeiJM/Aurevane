@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { InterfaceIcon } from '@/components/interface-icon'
 
 import type { ChatMessage } from './chat-api'
@@ -94,8 +94,25 @@ export function ChatLine({
   onReact?: (message: ChatMessage, emoji: string) => void
 }) {
   const actionsRef = useRef<HTMLButtonElement>(null)
+  const toolsRef = useRef<HTMLDivElement>(null)
   const [actionsOpen, setActionsOpen] = useState(false)
   const [reactionsOpen, setReactionsOpen] = useState(false)
+  const [failedPortrait, setFailedPortrait] = useState<string>()
+  useEffect(() => {
+    if (!actionsOpen) return
+    const close = (event: PointerEvent) => {
+      const path = event.composedPath()
+      if (
+        (actionsRef.current && path.includes(actionsRef.current)) ||
+        (toolsRef.current && path.includes(toolsRef.current))
+      )
+        return
+      setActionsOpen(false)
+      setReactionsOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [actionsOpen])
   if (message.kind !== 'chat') {
     return (
       <div
@@ -188,7 +205,21 @@ export function ChatLine({
         <span className={styles.avatarSpacer} />
       ) : (
         <span className={styles.avatar} style={{ color: speakerColor }} aria-hidden="true">
-          {name.charAt(0).toUpperCase()}
+          {message.senderPortraitUrl && message.senderPortraitUrl !== failedPortrait ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={message.senderPortraitUrl}
+              alt=""
+              width={34}
+              height={34}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setFailedPortrait(message.senderPortraitUrl)}
+            />
+          ) : (
+            name.charAt(0).toUpperCase()
+          )}
         </span>
       )}
       <div className={styles.content}>
@@ -239,7 +270,7 @@ export function ChatLine({
               <InterfaceIcon name="more" />
             </button>
             {actionsOpen ? (
-              <div className={styles.tavernMessageTools}>
+              <div className={styles.tavernMessageTools} ref={toolsRef}>
                 <div className={styles.inlineMessageActions}>
                   {replyAction}
                   {reactAction}

@@ -100,7 +100,7 @@ describe('portrait loading in the authenticated shell', () => {
 
   it('does not load the unused roaming rail on the battlefield', async () => {
     const shell = await AuthenticatedShellFrame({ children: null, layout: 'battlefield' })
-    expect(shell.props.railIdentity).toBeNull()
+    expect(shell.props.characterResources).toBeNull()
     expect(loadCharacterIdentityRailContext).not.toHaveBeenCalled()
   })
 })

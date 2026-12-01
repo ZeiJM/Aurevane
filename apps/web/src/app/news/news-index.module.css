@@ -273,9 +273,9 @@
   color: var(--av-charcoal-muted);
 }
 .links a {
-  background: var(--av-teal);
-  color: #efe6d3;
-  border-color: var(--av-teal);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+  border-color: var(--av-iris-edge);
 }
 .kicker,
 .closingLine {

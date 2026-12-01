@@ -1,7 +1,7 @@
 'use client'
 
 import { InterfaceIcon } from '@/components/interface-icon'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type {
   CharacterPresenceDirectoryEntry,
@@ -24,9 +24,23 @@ function isOnline(character: PresenceCharacter): boolean {
   return 'isOnline' in character ? character.isOnline : true
 }
 
+const mobileDirectoryQuery = '(max-width: 760px)'
+const readMobileDirectory = () => window.matchMedia(mobileDirectoryQuery).matches
+const readServerMobileDirectory = () => false
+
+function subscribeToDirectoryViewport(onChange: () => void) {
+  const query = window.matchMedia(mobileDirectoryQuery)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
 export function OnlineUsersDirectory({ characters }: { characters: OnlineCharacter[] }) {
-  const [selected, setSelected] = useState<PresenceCharacter | null>(null)
-  const [openProfile, setOpenProfile] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const mobile = useSyncExternalStore(
+    subscribeToDirectoryViewport,
+    readMobileDirectory,
+    readServerMobileDirectory,
+  )
   const previewRef = useRef<HTMLElement>(null)
   const [showAll, setShowAll] = useState(false)
   const [directory, setDirectory] = useState<CharacterPresenceDirectoryEntry[] | null>(null)
@@ -95,8 +109,7 @@ export function OnlineUsersDirectory({ characters }: { characters: OnlineCharact
   }
 
   function toggleDirectory() {
-    setSelected(null)
-    setOpenProfile(false)
+    setSelectedId(null)
     if (showAll) {
       setShowAll(false)
       return
@@ -106,28 +119,29 @@ export function OnlineUsersDirectory({ characters }: { characters: OnlineCharact
     void loadDirectory()
   }
 
-  const currentNow = nowMs
-  const displayCharacter =
-    selected && orderedCharacters.some(({ characterId }) => characterId === selected.characterId)
-      ? selected
-      : null
+  const displayCharacter = orderedCharacters.find(({ characterId }) => characterId === selectedId)
+  const displayCharacterId = displayCharacter?.characterId
 
   useEffect(() => {
-    if (displayCharacter && matchMedia('(max-width: 760px)').matches) {
+    if (mobile && displayCharacterId) {
       previewRef.current?.scrollIntoView({ block: 'nearest' })
     }
-  }, [displayCharacter])
+  }, [displayCharacterId, mobile])
+
+  const profile = displayCharacter ? (
+    <PublicCharacterProfile character={displayCharacter} nowMs={nowMs} ref={previewRef} />
+  ) : null
 
   return (
     <>
       <header className={styles.heading} data-online-users-heading="true">
         <div className={styles.headingCopy}>
           <h1>Online Users</h1>
-          <p>Browse adventurers and open their public profiles.</p>
+          <p>Select a character to see their public profile.</p>
         </div>
       </header>
 
-      <div className={styles.directoryGrid}>
+      <div className={styles.directoryGrid} data-profile-open={displayCharacter ? true : undefined}>
         <section
           className={styles.rosterPanel}
           data-directory-roster="true"
@@ -146,7 +160,10 @@ export function OnlineUsersDirectory({ characters }: { characters: OnlineCharact
                   <select
                     value={classFilter}
                     disabled={!directory}
-                    onChange={(event) => setClassFilter(event.target.value)}
+                    onChange={(event) => {
+                      setClassFilter(event.target.value)
+                      setSelectedId(null)
+                    }}
                   >
                     <option value="all">All classes</option>
                     {classOptions.map(([value, label]) => (
@@ -217,72 +234,57 @@ export function OnlineUsersDirectory({ characters }: { characters: OnlineCharact
                   character.secondaryDisciplineName,
                 )
                 const online = isOnline(character)
-                const lastSeen = formatLastSeenAt(character.lastSeenAt, currentNow)
+                const lastSeen = formatLastSeenAt(character.lastSeenAt, nowMs)
+                const active = displayCharacterId === character.characterId
                 return (
-                  <button
-                    type="button"
-                    className={styles.characterRow}
-                    data-directory-character="true"
-                    data-online={online || undefined}
-                    aria-pressed={displayCharacter?.characterId === character.characterId}
-                    aria-controls="directory-character-preview"
-                    key={character.characterId}
-                    onClick={() => {
-                      setOpenProfile(false)
-                      setSelected(character)
-                    }}
-                  >
-                    <span className={styles.avatarWrap}>
-                      <PublicCharacterPortrait character={character} />
-                      <i
-                        className={styles.presenceDot}
-                        data-online={online || undefined}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <span className={styles.identity}>
-                      <strong>{character.name}</strong>
-                      {character.personalTitle ? (
-                        <span className={styles.personalTitle}>{character.personalTitle}</span>
-                      ) : null}
-                      <small>
-                        Level {character.level}
-                        {` · ${character.xp === null ? 'EXP unavailable' : `${character.xp.toLocaleString('en-US')} EXP`}`}
-                      </small>
-                    </span>
-                    <span className={styles.discipline}>{discipline ?? 'Not displayed'}</span>
-                    <span className={styles.presence} data-online={online || undefined}>
-                      {online ? 'Online' : lastSeen}
-                    </span>
-                    <InterfaceIcon name="arrow" />
-                  </button>
+                  <Fragment key={character.characterId}>
+                    <button
+                      type="button"
+                      className={styles.characterRow}
+                      data-directory-character="true"
+                      data-online={online || undefined}
+                      aria-pressed={active}
+                      aria-controls="directory-character-preview"
+                      onClick={() =>
+                        setSelectedId((selected) =>
+                          selected === character.characterId ? null : character.characterId,
+                        )
+                      }
+                    >
+                      <span className={styles.avatarWrap}>
+                        <PublicCharacterPortrait character={character} />
+                        <i
+                          className={styles.presenceDot}
+                          data-online={online || undefined}
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className={styles.identity}>
+                        <strong>{character.name}</strong>
+                        {character.personalTitle ? (
+                          <span className={styles.personalTitle}>{character.personalTitle}</span>
+                        ) : null}
+                        <small>
+                          Level {character.level}
+                          {` · ${character.xp === null ? 'EXP unavailable' : `${character.xp.toLocaleString('en-US')} EXP`}`}
+                        </small>
+                      </span>
+                      <span className={styles.discipline}>{discipline ?? 'Not displayed'}</span>
+                      <span className={styles.presence} data-online={online || undefined}>
+                        {online ? 'Online' : lastSeen}
+                      </span>
+                      <InterfaceIcon name="arrow" />
+                    </button>
+                    {mobile && active ? profile : null}
+                  </Fragment>
                 )
               })}
             </div>
           ) : null}
         </section>
 
-        {displayCharacter ? (
-          <aside className={styles.reader} id="directory-character-preview" ref={previewRef}>
-            <PublicCharacterPortrait character={displayCharacter} large />
-            <div>
-              <h2>{displayCharacter.name}</h2>
-              <p>Level {displayCharacter.level}</p>
-              {displayCharacter.personalTitle ? <p>{displayCharacter.personalTitle}</p> : null}
-              <button type="button" aria-haspopup="dialog" onClick={() => setOpenProfile(true)}>
-                <InterfaceIcon name="user" /> View Profile
-              </button>
-            </div>
-          </aside>
-        ) : null}
+        {mobile ? null : profile}
       </div>
-      {displayCharacter && openProfile ? (
-        <PublicCharacterProfile
-          character={displayCharacter}
-          nowMs={currentNow}
-          onClose={() => setOpenProfile(false)}
-        />
-      ) : null}
     </>
   )
 }

@@ -353,16 +353,6 @@ export function CharacterItems({
                       s?.item?.itemClass === 'battle-item' ? `Quantity ${s.quantity}` : undefined
                     }
                   >
-                    <strong>
-                      {blocked
-                        ? 'Two-handed'
-                        : (s?.item?.name ?? (s ? 'Unavailable Item' : 'Empty'))}
-                    </strong>
-                    {blocked || !s?.item ? (
-                      <small>
-                        {blocked ? 'Off Hand blocked' : s ? 'Remove to repair' : 'Unequipped'}
-                      </small>
-                    ) : null}
                     <span className={styles.equipmentArtwork}>
                       {s?.item?.artworkSrc ? (
                         <Image
@@ -383,10 +373,16 @@ export function CharacterItems({
                         </span>
                       ) : null}
                     </span>
+                    <span className={styles.equipmentCopy}>
+                      <span className={styles.positionName}>{positionNames[p]}</span>
+                      <strong>
+                        {blocked
+                          ? 'Two-handed'
+                          : (s?.item?.name ?? (s ? 'Unavailable Item' : 'Empty'))}
+                      </strong>
+                      {s && !s.item ? <small>Remove to repair</small> : null}
+                    </span>
                   </button>
-                  <span className={styles.positionName} aria-hidden="true">
-                    {positionNames[p]}
-                  </span>
                 </div>
               )
             })}
@@ -414,7 +410,10 @@ export function CharacterItems({
               </button>
             ))}
           </div>
-          <div className={styles.controls}>
+          <div
+            className={styles.controls}
+            data-filterable={category === 'gear' || category === 'battle-items'}
+          >
             <label>
               Search
               <input

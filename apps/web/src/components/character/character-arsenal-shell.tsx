@@ -1,6 +1,7 @@
 import { contentArtworkKey } from '@aurevane/game-core/combat/content-media'
 import Image from 'next/image'
 import { BattleInfoPopover } from '@/components/battle/battle-info-popover'
+import { InterfaceIcon } from '@/components/interface-icon'
 import { renderBattleFlavorTemplate } from '@aurevane/game-core/combat/battle-narration'
 import { DEFAULT_SUPPORT_ACTION_ID } from '@aurevane/game-core/combat/support-actions'
 import { pv1fSkillByActionId } from '@aurevane/game-core/combat/pv1f-skills'
@@ -103,8 +104,12 @@ function ResonanceHoverPreview({
 function LockedAttunementCard({ label }: { label: 'Essence' | 'Resonance' }) {
   return (
     <article className={styles.attunementCard} data-active="false">
-      <span className={styles.attunementArt} data-gameplay-art="attunement" aria-hidden="true">
-        <span className={styles.lockGlyph}>▣</span>
+      <span
+        className={`${styles.attunementArt} ${styles.emptyAttunement}`}
+        data-gameplay-art="attunement"
+        aria-hidden="true"
+      >
+        <InterfaceIcon name="react" />
       </span>
       <div>
         <strong>{label}</strong>

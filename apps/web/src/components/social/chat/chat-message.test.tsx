@@ -30,6 +30,12 @@ const render = (message: ChatMessage, showEmbeds = true) =>
   )
 
 describe('ChatLine', () => {
+  it('renders the authorized character portrait when a message has no shared images', () => {
+    const portrait = '/api/media/starter-portrait/portrait.starter.wayfarer-07'
+    const message = { ...base, body: 'Hello!', senderPortraitUrl: portrait }
+    expect(render(message, false)).toContain(`src="${portrait}"`)
+    expect(render({ ...message, senderPortraitUrl: undefined }, false)).toContain('>K</span>')
+  })
   it('hides embed URLs, shows the image and flags a mention of you', () => {
     const html = render(base)
     expect(html).toContain('<img')

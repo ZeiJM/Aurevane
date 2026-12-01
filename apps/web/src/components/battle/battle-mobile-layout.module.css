@@ -817,7 +817,7 @@
   .shell[data-battle-mobile-stage='true'] :global([data-unified-command-deck]) {
     --av-cockpit-art-size: clamp(1.7rem, 9vw, 2.7rem);
     --av-gameplay-art-size: var(--av-cockpit-art-size);
-    --battle-command-name-height: 1.25rem;
+    --battle-command-name-height: 1.55rem;
     --battle-command-gap: 1px;
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -834,7 +834,9 @@
     grid-row: auto;
     grid-column: auto;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--av-cockpit-art-size) minmax(1.25rem, max-content) auto;
+    grid-template-rows:
+      var(--av-cockpit-art-size) minmax(var(--battle-command-name-height), max-content)
+      auto;
     min-width: 0;
     min-height: 0;
     padding: 0;
@@ -849,8 +851,13 @@
     gap: 1px;
   }
   .shell[data-battle-mobile-stage='true'] :global([data-unified-command-deck] strong) {
-    font-size: clamp(0.5rem, 2.3vw, 0.72rem);
-    line-height: 1.1;
+    font: 700 clamp(0.53rem, 2.05vw, 0.7rem)/1.12 var(--av-font-body);
+    letter-spacing: -0.025em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    height: auto;
+    max-height: none;
   }
   .shell[data-battle-mobile-stage='true'] :global([data-unified-command-deck] article > small) {
     grid-row: 3;

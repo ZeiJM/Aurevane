@@ -17,12 +17,15 @@ it('maps major public regions to distinct, local battle scenes', () => {
     'glasswind-desert',
     'starfall-highlands',
     'umbral-march',
+    'asterwake',
   ]
   const scenes = regions.map((regionId) => worldBattlefieldScenery({ regionId }))
   expect(new Set(scenes).size).toBe(regions.length)
   for (const scene of scenes) {
     const style = battlefieldSceneryStyle(scene) as Record<string, string>
-    const path = /^url\("(\/media\/art\/[^"]+)\.webp"\)$/.exec(style['--av-current-battlefield']!)
+    const path = /^url\("(\/media\/art\/battle\/[^"]+)\.webp"\)$/.exec(
+      style['--av-current-battlefield']!,
+    )
     expect(path).not.toBeNull()
     expect(existsSync(resolve('public', `.${path![1]}.webp`))).toBe(true)
   }

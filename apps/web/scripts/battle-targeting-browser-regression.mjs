@@ -52,6 +52,7 @@ await fs.writeFile(
       'profile-ui-readability-pass',
       'sitewide-layout-v2',
       'approved-adventure',
+      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)
@@ -209,6 +210,11 @@ try {
             faceWidth: face.offsetWidth,
             tileWidth: cell.clientWidth,
             topWidth: top.offsetWidth,
+            insideTile: [top, face, ...cell.querySelectorAll('[data-terrace-weather]')].every(
+              (layer) =>
+                layer.offsetTop >= 0 &&
+                layer.offsetTop + layer.offsetHeight <= cell.clientHeight + 1,
+            ),
           }
         }),
       }
@@ -221,6 +227,7 @@ try {
       assert.match(cliff.material, /terrace-cliff-slate-v01\.webp/)
       assert.equal(cliff.faceWidth, cliff.tileWidth)
       assert.equal(cliff.topWidth, cliff.tileWidth)
+      assert.equal(cliff.insideTile, true)
     }
     const elevations = [1, 2, 3].map(
       (height) => relief.cliffs.find((cliff) => cliff.elevation === height)?.height ?? 0,
@@ -475,6 +482,10 @@ try {
           const original = await page.evaluate(() => structuredClone(window.fixtureBattle.snapshot))
           const arm = () => page.getByRole('button', { name: /^Selected Targeting Test,/ }).click()
           await arm()
+          assert.equal(
+            await page.locator('[data-battle-instruction-title]').innerText(),
+            'Targeting Test',
+          )
           const selector =
             targeting === 'heal'
               ? '[data-heal-target="true"]'

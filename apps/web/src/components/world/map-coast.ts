@@ -40,6 +40,7 @@ export function publicGroundCoversViewport(
       sector.atlasColumn !== undefined &&
       sector.atlasRow !== undefined &&
       !sector.warpedTheme &&
+      !sector.oceanTiles &&
       !(
         sector.regionId === ASTERWAKE_REGION_ID && sector.cells.some((cell) => cell.terrain === '~')
       ) &&
@@ -564,6 +565,35 @@ export function paintCoastSea(
   return visibleEdges.length
 }
 
+const seaPatterns = new WeakMap<
+  CanvasRenderingContext2D,
+  { source: HTMLImageElement; pattern: CanvasPattern }
+>()
+
+function openSeaPattern(context: CanvasRenderingContext2D, image: HTMLImageElement) {
+  const cached = seaPatterns.get(context)
+  if (cached?.source === image) return cached.pattern
+  if (!image.complete || !image.naturalWidth) return
+  const swatch = document.createElement('canvas')
+  swatch.width = swatch.height = 256
+  const ctx = swatch.getContext('2d')!
+  const sx = image.naturalWidth / 2 + 2
+  const sw = image.naturalWidth / 2 - 4
+  const sh = image.naturalHeight / 2 - 4
+  for (const [x, y] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ] as const) {
+    ctx.setTransform(x ? -1 : 1, 0, 0, y ? -1 : 1, x * 256, y * 256)
+    ctx.drawImage(image, sx, 2, sw, sh, 0, 0, 128, 128)
+  }
+  const pattern = context.createPattern(swatch, 'repeat')
+  if (pattern) seaPatterns.set(context, { source: image, pattern })
+  return pattern
+}
+
 /** Screen-space ocean background, drawn before land; no geography is consulted.
  * `camera` is the effective camera + pan centre in world tiles.
  */
@@ -577,6 +607,7 @@ export function paintOpenSea(
   animate: boolean,
   weather?: SurfaceWeather,
   budget = 48,
+  material?: HTMLImageElement,
 ) {
   if (
     ![width, height, tile, camera.x, camera.y].every(Number.isFinite) ||
@@ -601,6 +632,18 @@ export function paintOpenSea(
   depth.addColorStop(1, '#14384d')
   context.fillStyle = depth
   context.fillRect(0, 0, width, height)
+  const grain = material && openSeaPattern(context, material)
+  if (grain && typeof DOMMatrix !== 'undefined') {
+    const phase = project({ x: Math.floor(camera.x / 8) * 8, y: Math.floor(camera.y / 8) * 8 })
+    const size = (tile * 8) / 256
+    grain.setTransform(
+      new DOMMatrix([MAP_X * size, MAP_Y * size, -MAP_X * size, MAP_Y * size, phase.x, phase.y]),
+    )
+    context.fillStyle = grain
+    context.globalAlpha = 0.38
+    context.fillRect(0, 0, width, height)
+    context.globalAlpha = 1
+  }
   const limit = Number.isFinite(budget) ? Math.max(0, Math.min(48, Math.floor(budget))) : 0
   if (!limit) {
     context.restore()

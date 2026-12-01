@@ -542,6 +542,10 @@ try {
             server.resolvedUrls.local[0] + `?mode=${mode}&targeting=single&canonical=${scenario}`,
           )
           await gesture(page.getByRole('button', { name: /^Selected Targeting Test,/ }))
+          assert.equal(
+            await page.locator('[data-battle-instruction-title]').innerText(),
+            'Targeting Test',
+          )
           assert.equal((await commands()).length, 0, 'arming Move neither pays nor commits')
           await gesture(tile(3, scenario === 'move-stationary' ? 3 : 2))
           assert.equal(

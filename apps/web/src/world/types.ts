@@ -6,6 +6,7 @@ import type {
   FerryPassage,
   FerryShoreSide,
   FerryTicket,
+  IsolaFerryLane,
   WorldFerryView,
 } from './ferry'
 import type { GrandDiscoveryId } from './discovery-sites'
@@ -99,12 +100,18 @@ export interface WorldAtlasCell {
   column: number
   row: number
   charted: boolean
+  /** Stable within the currently active public geography. */
+  sectorNumber?: number
+  navigationMask?: string
+  terminal?: Pick<NonNullable<WorldSector['ferryDock']>, 'x' | 'y'>
   /** Public district identity; absent for private or non-town terrain. */
   townId?: string
   /** Public built-up outskirts only; never a safe-zone or navigation grant. */
   settlementOutskirtsOf?: string
   /** Public water/lava only: row-major 13x9 '~', 'l' or '.'; omitted when dry. */
   waterTiles?: string
+  /** Public coastline mask. Ocean extends beneath raised decks. */
+  oceanTiles?: string
 }
 export interface WorldSector {
   id: string
@@ -117,11 +124,13 @@ export interface WorldSector {
   east: number
   north: number
   rows: readonly string[]
+  oceanTiles?: string
   charted: boolean
   /** Deterministically generated ground between and beyond the authored regions. */
   generated?: boolean
   atlasColumn?: number
   atlasRow?: number
+  sectorNumber?: number
   /** Local projection on a private landmass. These are not globe coordinates. */
   sceneColumn?: number
   sceneRow?: number
@@ -130,6 +139,8 @@ export interface WorldSector {
   /** Presentation extent; authoritative town safety still uses townId only. */
   settlementOutskirtsOf?: string
   landscape?: 'sakura' | 'autumn' | 'wisteria' | 'willow' | 'wildflowers'
+  /** Public pier orientation and boarding pad. Passage still requires server authorization. */
+  ferryDock?: { x: number; y: number; shoreSide: FerryShoreSide; name?: string; keeper?: string }
   buildings?: readonly WorldBuilding[]
   landmarks: readonly WorldLandmark[]
   roads: readonly WorldRoad[]
@@ -240,8 +251,6 @@ export interface WorldImpactSite {
 export interface WorldSectorView extends Omit<WorldSector, 'rows' | 'roads'> {
   cells: WorldCell[]
   exits: WorldRoad[]
-  /** A projected boarding point independent of the local boarding action. */
-  ferryDock?: { x: number; y: number; shoreSide: FerryShoreSide }
   /** Server-authored presentation marker, supplied only after its full private footprint is known. */
   impactSite?: WorldImpactSite
   /** Private focal art, supplied only for surveyed ground. */
@@ -282,6 +291,9 @@ export interface WorldNpcPresentation {
 }
 
 export interface WorldView {
+  /** Server-selected public coastline revision, shared by World and Atlas. */
+  geography?: 'isola-archipelago-v1'
+  isolaFerryLanes?: readonly IsolaFerryLane[]
   ferry?: WorldFerryView
   /** Service registration and private receive capability are available for this scene. */
   livePresence?: boolean

@@ -469,10 +469,13 @@
   margin-top: auto;
   text-align: center;
   padding: 0.75rem;
-  background: linear-gradient(var(--av-teal-hover), var(--av-teal));
-  color: #f1e4cb;
-  border: 1px solid var(--av-teal);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+  border: 1px solid var(--av-iris-edge);
   text-decoration: none;
+}
+.readGuide:hover {
+  background: var(--av-iris-hover);
 }
 @media (max-width: 760px) {
   .directory {

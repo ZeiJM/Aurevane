@@ -150,16 +150,16 @@ it('offers useful Gear controls with readable slots and no quantity sorting', ()
   expect(html).not.toContain('<option value="quantity">')
   expect(html).toContain('<option value="quality-points">Quality Points</option>')
 })
-it('places slot captions outside equipment buttons while retaining names and accessible positions without per-slot QP', () => {
+it('keeps the artwork, slot label and item name together in each accessible equipment button', () => {
   const html = renderToStaticMarkup(<CharacterItems initialView={view} />)
   const slot = html.slice(
     html.indexOf('data-equipment-position="head"'),
     html.indexOf('data-equipment-position="body"'),
   )
-  expect(slot.indexOf('<strong>Wayfarer Hood</strong>')).toBeLessThan(slot.indexOf('<img'))
+  expect(slot).toMatch(
+    /<button[^>]*>[\s\S]*<img[\s\S]*>Head<\/span><strong>Wayfarer Hood<\/strong>[\s\S]*<\/button>/,
+  )
   expect(slot).not.toContain('8 QP')
-  expect(slot.indexOf('>Head</span>')).toBeGreaterThan(slot.indexOf('<img'))
-  expect(slot.indexOf('>Head</span>')).toBeGreaterThan(slot.indexOf('</button>'))
   expect(slot).toContain('aria-label="Head: Wayfarer Hood"')
 })
 it('shows consumable stock once on its image without a per-slot QP label', () => {

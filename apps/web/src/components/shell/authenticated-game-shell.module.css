@@ -368,9 +368,9 @@
 .characterState button {
   min-height: 2.75rem;
   padding: 0.6rem 0.8rem;
-  border: 1px solid var(--av-border-strong);
-  background: var(--av-teal);
-  color: var(--av-on-primary);
+  border: 1px solid var(--av-iris-edge);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
   cursor: pointer;
 }
 
@@ -409,18 +409,18 @@
   display: inline-flex;
   gap: 0.35rem;
   align-items: center;
-  color: var(--av-text-muted);
+  color: var(--av-mist-muted);
   font: 500 0.75rem/1.35 var(--av-font-body);
   text-decoration: none;
 }
 .accountOnline:hover,
 .accountOnline:focus-visible {
-  color: var(--av-teal-bright);
+  color: var(--av-iris);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 .accountOnline span {
-  color: var(--av-teal-bright);
+  color: var(--av-iris);
 }
 
 .worldFrame {

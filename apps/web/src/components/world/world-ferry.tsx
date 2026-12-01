@@ -10,10 +10,12 @@ import {
   type FerryPort,
   FERRY_TERMINAL_NAMES,
   ferryBoardingOpens,
+  isIsolaFerryDirection,
   type FerryIntent,
   type WorldFerryView,
 } from '@/world/ferry'
 import type { WorldInteraction, WorldView } from '@/world/types'
+import { terrainWalkable } from '@/world/terrain'
 import { compileAppearanceManifest } from '@/appearance/appearance-manifest'
 import { authoredAppearance } from '@/appearance/appearance-authored-catalog'
 import styles from './world-ferry.module.css'
@@ -24,8 +26,25 @@ const ferrymen = {
   'north-shore': { name: 'Merrick', character: 'human-m-0002' },
   asterwake: { name: 'Iona', character: 'human-f-0004' },
 } satisfies Record<FerryPort, { name: string; character: string }>
+const legacyDestinations: Record<FerryPort, FerryPort> = {
+  mainland: 'uncharted',
+  uncharted: 'mainland',
+  'north-shore': 'asterwake',
+  asterwake: 'north-shore',
+}
 
-function ferrymanIdentity(ferry?: WorldFerryView, dockSectorId?: string) {
+function ferrymanIdentity(ferry?: WorldFerryView, dockSectorId?: string, keeper?: string) {
+  const regionalName = ferry?.passage?.skipper ?? ferry?.isolaTerminal?.keeper ?? keeper
+  if (regionalName) {
+    const appearances = Object.values(ferrymen)
+    const variant =
+      [...regionalName].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % appearances.length
+    return {
+      name: `${regionalName} (Ferryman)`,
+      imageUrl: compileAppearanceManifest(authoredAppearance(appearances[variant]!.character, 1)!)
+        .neutralUrl,
+    }
+  }
   const departure = ferry?.passage?.direction
   const port: FerryPort =
     departure === 'outbound'
@@ -51,15 +70,17 @@ function ferrymanIdentity(ferry?: WorldFerryView, dockSectorId?: string) {
   }
 }
 
-function portName(port: WorldFerryView['port']) {
-  return port ? FERRY_TERMINAL_NAMES[port] : 'Ferry crossing'
+function portName(ferry: WorldFerryView) {
+  return (
+    ferry.isolaTerminal?.name ?? (ferry.port ? FERRY_TERMINAL_NAMES[ferry.port] : 'Ferry crossing')
+  )
 }
 
 export function ferrymanTopic(
   ferry: WorldFerryView | undefined,
   serverNow: number,
 ): WorldInteraction | null {
-  if (!ferry || (!ferry.port && !ferry.passage)) return null
+  if (!ferry || (!ferry.port && !ferry.passage && !ferry.isolaServices?.length)) return null
   const { passage, ticket, port } = ferry
   const crew = ferrymanIdentity(ferry)
   const crossing =
@@ -84,7 +105,7 @@ export function ferrymanTopic(
     objectiveId: FERRY_CONVERSATION_ID,
     speakerId: FERRY_CONVERSATION_ID,
     speaker: crew.name,
-    title: portName(ferry.port),
+    title: portName(ferry),
     body,
     portraitUrl: crew.imageUrl,
     actionId: null,
@@ -117,7 +138,12 @@ export function ferryStatus(ferry: WorldFerryView, now: number) {
       action: ferry.ticket.canBoard ? 'board-ferry' : null,
     } as const
   }
-  if (!ferry.port) return { label: '', at: null, action: null } as const
+  if (!ferry.port) {
+    const next = ferry.isolaServices?.find((service) => service.departureAt > now)
+    return next
+      ? ({ label: 'Next departure in', at: next.departureAt, action: null } as const)
+      : ({ label: '', at: null, action: null } as const)
+  }
   if (ferry.nextDepartureAt === null)
     return { label: 'Ferry timetable unavailable', at: null, action: null } as const
   if (now >= ferry.nextDepartureAt)
@@ -135,12 +161,26 @@ export function worldViewWithFerryman(view: WorldView): WorldView {
       (candidate) => candidate.id === view.position.sectorId && candidate.ferryDock,
     ) ?? view.sectors.find((candidate) => candidate.ferryDock)
   const dock = sector?.ferryDock
+  const berth =
+    sector && dock?.keeper
+      ? ([
+          [0, 1],
+          [1, 0],
+          [-1, 0],
+          [0, -1],
+        ].find(([dx, dy]) =>
+          sector.cells.some(
+            (cell) =>
+              cell.x === dock.x + dx! && cell.y === dock.y + dy! && terrainWalkable(cell.terrain),
+          ),
+        ) ?? [0, 0])
+      : [sector?.id === FERRY_MAINLAND_DOCK.sectorId ? -1 : 1, 0]
   const position = view.ferry?.passage
     ? { ...FERRYMAN_DECK_POSITION, sectorId: view.position.sectorId }
     : dock
       ? {
-          x: dock.x + (sector.id === FERRY_MAINLAND_DOCK.sectorId ? -1 : 1),
-          y: dock.y,
+          x: dock.x + berth[0]!,
+          y: dock.y + berth[1]!,
           sectorId: sector.id,
         }
       : null
@@ -151,7 +191,7 @@ export function worldViewWithFerryman(view: WorldView): WorldView {
       ...(view.npcs ?? []),
       {
         id: FERRY_CONVERSATION_ID,
-        ...ferrymanIdentity(view.ferry, sector?.id),
+        ...ferrymanIdentity(view.ferry, sector?.id, dock?.keeper),
         position,
         interactionRadius: 1,
       },
@@ -193,13 +233,10 @@ export function WorldFerryStation({
   const status = ferryStatus(ferry, now)
   const statusId = useId()
   const ticketActive = ferry.ticket && now < ferry.ticket.departureAt
-  if (!ferry.passage && !ticketActive && (!showPort || !ferry.port)) return null
-  const canTalk = Boolean(ferry.passage || (showPort && ferry.port))
-  const name = ferry.passage
-    ? 'Ferry crossing'
-    : ticketActive
-      ? 'Ferry boarding'
-      : portName(ferry.port)
+  const atPort = Boolean(ferry.port || ferry.isolaServices?.length)
+  if (!ferry.passage && !ticketActive && (!showPort || !atPort)) return null
+  const canTalk = Boolean(ferry.passage || (showPort && atPort))
+  const name = ferry.passage ? 'Ferry crossing' : ticketActive ? 'Ferry boarding' : portName(ferry)
   const details = (
     <span className={styles.stationCopy}>
       <strong>{name}</strong>
@@ -246,6 +283,11 @@ export function FerryDialogueAction({
 }) {
   const now = useFerryClock(serverNow)
   const status = ferryStatus(ferry, now)
+  const ticket = ferry.ticket
+  const booked = Boolean(ticket && now < ticket.departureAt)
+  const serviceId = isIsolaFerryDirection(ticket?.direction)
+    ? ticket!.direction.split(':')[1]
+    : undefined
   return (
     <>
       <span className={styles.dialogueStatus}>
@@ -260,16 +302,43 @@ export function FerryDialogueAction({
           onClick={() => {
             if (status.action === 'leave-ferry') onCommand({ kind: status.action })
             else if (status.action !== null && status.at !== null)
-              onCommand({ kind: status.action, departureAt: status.at })
+              onCommand({
+                kind: status.action,
+                departureAt: status.at,
+                ...(serviceId ? { serviceId } : {}),
+              })
           }}
         >
           {status.action === 'buy-ferry-boarding'
-            ? 'Buy boarding (free)'
+            ? ferry.isolaServices?.length && ferry.port
+              ? `Reserve ${FERRY_TERMINAL_NAMES[legacyDestinations[ferry.port]]} (free)`
+              : 'Buy boarding (free)'
             : status.action === 'board-ferry'
               ? 'Board ferry'
               : 'Disembark'}
         </button>
       ) : null}
+      {!booked && !ferry.passage
+        ? ferry.isolaServices
+            ?.filter((service) => service.departureAt > now)
+            .map((service) => (
+              <button
+                key={service.serviceId}
+                type="button"
+                className={styles.primary}
+                disabled={busy}
+                onClick={() =>
+                  onCommand({
+                    kind: 'buy-ferry-boarding',
+                    departureAt: service.departureAt,
+                    serviceId: service.serviceId,
+                  })
+                }
+              >
+                {service.destination} · {formatFerryCountdown(service.departureAt, now)}
+              </button>
+            ))
+        : null}
     </>
   )
 }

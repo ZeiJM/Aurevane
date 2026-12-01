@@ -242,11 +242,18 @@ export async function verifyWorldPresentation(
   await expect(panel.locator('[data-world-panel-foot] [data-world-coordinates]')).toHaveCount(1)
   await expect(coordinates).toContainText('Sector 817')
   await expect(coordinates).toContainText('X:760 · Y:256')
+  const headerCoordinates = workspace.locator('[data-world-header-coordinates]')
+  await expect(headerCoordinates).toContainText('X:760 · Y:256')
+  expect(
+    await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+  ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
   const labelsToggle = panel.getByRole('button', { name: 'Map location labels', exact: true })
+  const atlasTab = page.getByRole('tab', { name: 'World Atlas', exact: true })
   const ensureDetails = async () => {
-    if (!(await labelsToggle.isVisible()))
-      await page.getByRole('button', { name: 'Details', exact: true }).click()
+    if (await labelsToggle.isVisible()) return
+    if (await atlasTab.isVisible()) await atlasTab.click()
+    else await page.getByRole('button', { name: 'Details', exact: true }).click()
   }
   await expect(labelsToggle).toHaveAttribute('aria-pressed', 'true')
   const labelsBox = (await labelsToggle.boundingBox())!
@@ -261,12 +268,14 @@ export async function verifyWorldPresentation(
   await expect(mapSwitch.locator('[data-world-map-switch]')).toBeVisible()
   await mapSwitch.click()
   await expect(workspace).toHaveAttribute('data-world-view', 'globe')
-  // Opening the atlas uses the normal outside-click dismissal on phones.
   await ensureDetails()
   await expect(panel.locator('[data-world-position] [data-world-coordinates]')).toHaveCount(1)
   await expect(panel.locator('[data-world-panel-foot] [data-world-coordinates]')).toHaveCount(0)
-  const closeDetails = page.getByRole('button', { name: 'Close details', exact: true })
-  if (await closeDetails.isVisible()) await closeDetails.click()
+  if (await atlasTab.isVisible()) {
+    await expect(page.getByRole('tab', { name: 'Chat', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Close details', exact: true })).toHaveCount(0)
+    await atlasTab.click()
+  }
   const currentPin = page.getByLabel('Your current position', { exact: true })
   await expect(currentPin).toBeVisible()
   const pinMetrics = await currentPin.evaluate((pin) => {
@@ -312,7 +321,7 @@ export async function verifyWorldPresentation(
   expect(townIcons.length).toBeGreaterThan(1)
   expect(new Set(townIcons.map((icon) => icon.symbol)).size).toBe(townIcons.length)
   for (const icon of townIcons) {
-    expect(icon.image).toContain('/media/art/world/runtime/atlas-markers-v01.webp')
+    expect(icon.image).toContain('/media/art/world/runtime/anime/atlas-markers-v01.webp')
     expect(icon.width).toBeGreaterThanOrEqual(20)
     expect(icon.width).toBeLessThanOrEqual(28)
     expect(icon.height).toBe(icon.width)

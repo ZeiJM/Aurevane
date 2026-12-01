@@ -14,6 +14,8 @@ on:
       - 'apps/web/src/appearance/**'
       - 'apps/web/src/components/character/appearance-builder*'
       - 'apps/web/e2e/world-*.ts'
+      - 'apps/web/e2e/fixtures/isola-archipelago-harness.ts'
+      - 'apps/web/scripts/archipelago-browser-regression.mjs'
       - 'supabase/migrations/*living_atlas*'
       - 'supabase/migrations/*combat_discovery*'
       - 'supabase/migrations/*personal*'
@@ -133,6 +135,23 @@ jobs:
       - name: Verify authenticated Atlas and multiplayer
         if: ${{ !cancelled() && (steps.story.outcome == 'success' || steps.story.outcome == 'failure') }}
         run: pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --reporter=list,github
+      - name: Verify the isolated Isola chart and ferry authority
+        env:
+          AUREVANE_WORLD_GEOGRAPHY: isola-archipelago-v1
+          AV_ARCHIPELAGO_EVIDENCE_DIR: ${{ github.workspace }}/apps/web/test-results-isola/renderer
+        run: |
+          pnpm --filter @aurevane/web exec node scripts/archipelago-browser-regression.mjs
+          pnpm --filter @aurevane/web exec playwright test e2e/world-isola.pw.ts \
+            --project=desktop-chromium --project=mobile-chromium \
+            --output=test-results-isola/authority --reporter=list,github
+      - name: Save Isola map evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: living-atlas-isola
+          path: apps/web/test-results-isola
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Capture safe Realtime failure diagnostics
         if: failure()
         continue-on-error: true

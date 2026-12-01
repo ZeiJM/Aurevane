@@ -1,6 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { MASTER_TELEPORT_GEOMETRY_VERSION, type PlayerTeleportDestination } from '@/master/players'
+import {
+  MASTER_TELEPORT_GEOMETRY_VERSION,
+  type MasterTeleportGeometryVersion,
+  type PlayerTeleportDestination,
+} from '@/master/players'
 
 import {
   mainlandSectorAtNumber,
@@ -16,8 +20,10 @@ export function PlayerTeleportForm({
   disabled,
   onReview,
   validateVoid,
+  chart,
 }: {
   disabled: boolean
+  chart?: { version: MasterTeleportGeometryVersion; sectors: number }
   validateVoid?: (destination: PlayerTeleportDestination, signal: AbortSignal) => Promise<boolean>
   onReview(destination: PlayerTeleportDestination, reason: string): void
 }) {
@@ -29,26 +35,28 @@ export function PlayerTeleportForm({
   const [error, setError] = useState<string | null>(null)
   const [voidStatus, setVoidStatus] = useState<{ key: string; valid: boolean }>()
   const minimum = map === 'mainland' ? 1 : VOID_SECTOR_NUMBER_OFFSET + 1
-  const maximum = map === 'mainland' ? mainlandSectorCount() : MAX_VOID_SECTOR_NUMBER
+  const maximum =
+    map === 'mainland' ? (chart?.sectors ?? mainlandSectorCount()) : MAX_VOID_SECTOR_NUMBER
   const sectorNumber = readSectorNumber(sector)
   const nextX = x === '' ? NaN : Number(x)
   const nextY = y === '' ? NaN : Number(y)
   const coordinates = validCell({ x: nextX, y: nextY })
-  const geometryVersion = MASTER_TELEPORT_GEOMETRY_VERSION
+  const geometryVersion = chart?.version ?? MASTER_TELEPORT_GEOMETRY_VERSION
+  const remote = map === 'currentVoid' || !!chart
   const voidKey =
-    map === 'currentVoid' &&
+    remote &&
     sectorNumber !== null &&
     sectorNumber >= minimum &&
     sectorNumber <= maximum &&
     coordinates
-      ? `${sectorNumber}:${nextX}:${nextY}`
+      ? `${map}:${sectorNumber}:${nextX}:${nextY}`
       : ''
   useEffect(() => {
     if (!voidKey || !validateVoid || disabled) return
     const request = new AbortController()
     const timer = setTimeout(() => {
       void validateVoid(
-        { map: 'currentVoid', sectorNumber: sectorNumber!, x: nextX, y: nextY, geometryVersion },
+        { map, sectorNumber: sectorNumber!, x: nextX, y: nextY, geometryVersion },
         request.signal,
       ).then(
         (valid) => {
@@ -63,15 +71,15 @@ export function PlayerTeleportForm({
       clearTimeout(timer)
       request.abort()
     }
-  }, [voidKey, sectorNumber, nextX, nextY, validateVoid, geometryVersion, disabled])
+  }, [voidKey, map, sectorNumber, nextX, nextY, validateVoid, geometryVersion, disabled])
   const mainland =
-    map === 'mainland' && sectorNumber !== null ? mainlandSectorAtNumber(sectorNumber) : undefined
+    !remote && sectorNumber !== null ? mainlandSectorAtNumber(sectorNumber) : undefined
   const valid =
     !disabled &&
     coordinates &&
-    (map === 'mainland'
-      ? !!mainland && isWalkable(mainland, { x: nextX, y: nextY })
-      : !!voidKey && voidStatus?.key === voidKey && voidStatus.valid)
+    (remote
+      ? !!voidKey && voidStatus?.key === voidKey && voidStatus.valid
+      : !!mainland && isWalkable(mainland, { x: nextX, y: nextY }))
   const pending = !!voidKey && !!validateVoid && !disabled && voidStatus?.key !== voidKey
   function review() {
     if (!valid || sectorNumber === null) {
@@ -83,10 +91,7 @@ export function PlayerTeleportForm({
       return
     }
     setError(null)
-    onReview(
-      { map, sectorNumber, x: nextX, y: nextY, geometryVersion: MASTER_TELEPORT_GEOMETRY_VERSION },
-      reason.trim(),
-    )
+    onReview({ map, sectorNumber, x: nextX, y: nextY, geometryVersion }, reason.trim())
   }
   return (
     <fieldset disabled={disabled}>
@@ -107,13 +112,15 @@ export function PlayerTeleportForm({
             setError(null)
           }}
         >
-          <option value="mainland">Mainland</option>
+          <option value="mainland">{chart ? 'Isola Archipelago' : 'Mainland'}</option>
           <option value="currentVoid">Current Void</option>
         </select>
       </label>
       <p>
         {map === 'mainland'
-          ? 'Mainland sectors are numbered from the heartland outward.'
+          ? chart
+            ? 'Use the sector number shown on the World Atlas.'
+            : 'Mainland sectors are numbered from the heartland outward.'
           : 'Void sector numbers begin at 8193. Availability follows the active Void map.'}
       </p>
       <label>
