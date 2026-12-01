@@ -283,9 +283,6 @@
   height: 100%;
   object-fit: contain;
 }
-.attunementCard[data-active='false'] .attunementArt {
-  background: #ac9e82;
-}
 
 @media (min-width: 1600px) {
   .techniqueSlots {
@@ -613,6 +610,21 @@
 }
 .arsenal :is(.disciplineSigil, .overviewTechniqueArt, .attunementArt) img {
   object-fit: contain;
+}
+.arsenal .emptyAttunement {
+  border-color: var(--av-mist-line);
+  color: var(--av-iris);
+  background: radial-gradient(circle at 50% 42%, var(--av-mist-paper), var(--av-iris-quiet));
+  box-shadow: none;
+}
+.emptyAttunement::after {
+  border-color: #aaa2c34d;
+  border-radius: inherit;
+}
+.emptyAttunement svg {
+  width: 34%;
+  height: 34%;
+  opacity: 0.78;
 }
 .arsenal :global([data-testid='primary-build-panel'] > button),
 .arsenal :global([data-testid='skill-build-panel'] > button) {

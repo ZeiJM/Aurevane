@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState, type Ref } from 'react'
 
 import { resolvePublicCharacterImageUrl } from '@/media/public-character-portrait'
 
@@ -49,6 +49,7 @@ export function PublicCharacterPortrait({
   return (
     <span
       className={`${className} ${styles.fallbackPortrait}`}
+      role="img"
       aria-label={`${character.name} portrait`}
     >
       {character.name.slice(0, 1).toUpperCase()}
@@ -60,81 +61,58 @@ export function PublicCharacterPortrait({
 export function PublicCharacterProfile({
   character,
   nowMs,
-  onClose,
+  ref,
 }: {
   character: PublicCharacter
   nowMs: number
-  onClose: () => void
+  ref?: Ref<HTMLElement>
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const online = 'isOnline' in character ? character.isOnline : true
   const primaryDiscipline = readableDisciplineName(character.disciplineId, character.disciplineName)
   const secondaryDiscipline = readableDisciplineName(
     character.secondaryDisciplineId,
     character.secondaryDisciplineName,
   )
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-
   return (
-    <dialog
-      ref={dialogRef}
+    <aside
+      ref={ref}
+      id="directory-character-preview"
       className={styles.profileCard}
       data-public-character-profile="true"
-      data-av-surface="ink"
       aria-labelledby="online-profile-name"
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) dialogRef.current?.close()
-      }}
     >
-      <div className={styles.content}>
+      <PublicCharacterPortrait character={character} large />
+      <div className={styles.profileCopy}>
         <header className={styles.header}>
-          <div>
-            <span>Among the adventurers</span>
-            <h2 id="online-profile-name">{character.name}</h2>
-            <p>Public character profile</p>
-          </div>
+          <h2 id="online-profile-name">{character.name}</h2>
+          {character.personalTitle ? <p>{character.personalTitle}</p> : null}
         </header>
-        <div className={styles.profileBody}>
-          <div className={styles.portraitStage}>
-            <PublicCharacterPortrait character={character} large />
-            <span className={styles.liveBadge} data-online={online || undefined}>
-              {online ? '● Online' : '○ Offline'}
-            </span>
+        {primaryDiscipline || secondaryDiscipline ? (
+          <div className={styles.tags} aria-label="Disciplines">
+            {primaryDiscipline ? <span title="Primary Discipline">{primaryDiscipline}</span> : null}
+            {secondaryDiscipline ? (
+              <span title="Secondary Discipline">{secondaryDiscipline}</span>
+            ) : null}
           </div>
-          <div className={styles.profileCopy}>
-            <div className={styles.tags} aria-label="Character identity tags">
-              {primaryDiscipline ? (
-                <span title="Primary Discipline">{primaryDiscipline}</span>
-              ) : null}
-              {secondaryDiscipline ? (
-                <span title="Secondary Discipline">{secondaryDiscipline}</span>
-              ) : null}
-              {character.personalTitle ? (
-                <span title="Personal Title">{character.personalTitle}</span>
-              ) : null}
-              {!primaryDiscipline && !secondaryDiscipline && !character.personalTitle ? (
-                <p>No public identity tags are set.</p>
-              ) : null}
-            </div>
-            <dl>
-              <div>
-                <dt>Character Level</dt>
-                <dd>{character.level}</dd>
-              </div>
-              <div>
-                <dt>Presence</dt>
-                <dd>{online ? 'Online now' : formatLastSeenAt(character.lastSeenAt, nowMs)}</dd>
-              </div>
-            </dl>
+        ) : null}
+        <dl className={styles.facts}>
+          <div>
+            <dt>Level</dt>
+            <dd>{character.level}</dd>
           </div>
-        </div>
+          <div>
+            <dt>EXP</dt>
+            <dd>{character.xp?.toLocaleString('en-US') ?? 'Unavailable'}</dd>
+          </div>
+          <div className={styles.presence}>
+            <dt>Presence</dt>
+            <dd>
+              <span data-online={online || undefined}>{online ? 'Online' : 'Offline'}</span>
+              {online ? null : <small>{formatLastSeenAt(character.lastSeenAt, nowMs)}</small>}
+            </dd>
+          </div>
+        </dl>
       </div>
-    </dialog>
+    </aside>
   )
 }

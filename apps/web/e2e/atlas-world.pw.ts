@@ -450,6 +450,14 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
     await expect(page.getByRole('tabpanel', { name: /^Nearby/ })).toBeVisible()
   } else {
     await expect(chat.getByRole('log')).toBeVisible()
+    const [banner, tabs, map, chatBox] = await Promise.all([
+      page.locator('[data-world-map-header]').boundingBox(),
+      page.getByRole('tablist', { name: 'World details' }).boundingBox(),
+      page.locator('[data-world-stage]').boundingBox(),
+      chat.boundingBox(),
+    ])
+    expect(Math.abs(banner!.y - tabs!.y)).toBeLessThanOrEqual(2)
+    expect(Math.abs(map!.y + map!.height - chatBox!.y - chatBox!.height)).toBeLessThanOrEqual(2)
     await page.getByRole('tab', { name: 'Places', exact: true }).click()
     await expect(page.getByRole('tabpanel', { name: 'Places', exact: true })).toBeVisible()
     await expect(chat.getByRole('log')).toBeVisible()
