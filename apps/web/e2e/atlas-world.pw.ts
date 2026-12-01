@@ -37,7 +37,7 @@ import type { WorldView } from '../src/world/types'
 import { verifyWorldPresentation, registerWorldInputCases } from './world-presentation-case'
 import { verifyWorldScenePresence, verifyWorldInstantActions } from './world-presence-case'
 import { sectorMapOrigin } from '../src/world/topology'
-import { projectMapPoint } from '../src/components/world/map-projection'
+import { FERRY_ROW_SCALE, projectMapPoint } from '../src/components/world/map-projection'
 import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
 import { registerWorldLandscapeCases } from './world-landscape-case'
 import { registerWorldArtReviewCases } from './world-art-review-case'
@@ -359,6 +359,7 @@ async function stageWalk(
   }
   const canvas = page.locator('canvas[data-world-stage]')
   await expect(canvas).toHaveAttribute('data-tile-size', /\d/)
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
   const box = (await canvas.boundingBox())!
   const metrics = await canvas.evaluate((el) => ({
     x: Number(el.dataset.cameraX),
@@ -366,10 +367,15 @@ async function stageWalk(
     tile: Number(el.dataset.tileSize),
   }))
   const origin = sectorMapOrigin(sector, metrics.x)
-  const dx = origin.x + destination.x + 0.5 - metrics.x
-  const dy = origin.y + destination.y + 0.5 - metrics.y
-  const x = box.width / 2 + (dx - dy) * metrics.tile * 0.85
-  const y = box.height / 2 + (dx + dy) * metrics.tile * 0.44
+  const { x, y } = projectMapPoint(
+    { x: origin.x + destination.x + 0.5, y: origin.y + destination.y + 0.5 },
+    metrics,
+    { x: 0, y: 0 },
+    metrics.tile,
+    box.width,
+    box.height,
+    sector.id.startsWith('ferry:') ? FERRY_ROW_SCALE : 1,
+  )
   if (x <= 0 || x >= box.width || y <= 0 || y >= box.height) {
     await page.getByRole('button', { name: /Open world atlas/ }).click()
     await reviewSectorTravel(page, destination.sectorId)
@@ -382,7 +388,8 @@ async function stageWalk(
   // The camera follows the traveller every frame. Locator.click's actionability
   // wait can age these measured coordinates by several tiles during a replan.
   // The canvas is already visible/bounded above; send the real mouse click now.
-  await page.mouse.click(box.x + x, box.y + y)
+  if (touch) await page.touchscreen.tap(box.x + x, box.y + y)
+  else await page.mouse.click(box.x + x, box.y + y)
 }
 
 test('the World page is the scenic map stage inside the shared shell, with Missions panel and globe', async ({

@@ -61,7 +61,13 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-10-24T12:00:00Z'))
   visibility = 'visible'
   visibilityListeners = new Set()
-  vi.stubGlobal('window', { setInterval, clearInterval, setTimeout, clearTimeout })
+  vi.stubGlobal('window', {
+    location: new URL('https://aurevane.example/game/training'),
+    setInterval,
+    clearInterval,
+    setTimeout,
+    clearTimeout,
+  })
   vi.stubGlobal('document', {
     get visibilityState() {
       return visibility

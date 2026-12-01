@@ -759,7 +759,7 @@
   width: 2rem;
   height: 2rem;
   align-self: center;
-  color: #d5b77e;
+  border-radius: 0.35rem;
 }
 .economy > .economyCopy,
 .economy > .economyTrack {

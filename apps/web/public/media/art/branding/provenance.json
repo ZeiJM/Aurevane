@@ -1,0 +1,23 @@
+{
+  "aurevane-wordmark-v01.webp": {
+    "source": "Original generated AUREVANE wordmark master",
+    "treatment": "Transparent crop and downscale for the shared masthead"
+  },
+  "aurevane-mark-v01.png": {
+    "source": "Original generated AUREVANE gold-and-silver A crest master",
+    "treatment": "Centered crop and downscale for compact headers and the Apple touch icon",
+    "derivatives": ["/favicon.ico"]
+  },
+  "aurevane-social-v01.jpg": {
+    "sources": [
+      "Original generated AUREVANE wordmark master",
+      "/media/art/adventure/arcane-horizon-v01.webp"
+    ],
+    "treatment": "1200 × 630 share card with the wordmark over the Arcane Horizon landscape"
+  },
+  "aurevane-discord-scout-v01.webp": {
+    "source": "Approved white-haired scout with enlarged gold-and-silver A cape clasp",
+    "sourceSha256": "64458563302bfc7a1cd08b9be77f9a7640451c4ad550c916c2279b0c7a8d5642",
+    "treatment": "512 × 512 Discord server icon. Downscaled from the approved portrait."
+  }
+}

@@ -73,10 +73,10 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
       }
       if (cached) remove(source)
       // Keep every projected corner and its filtered edge inside the bitmap.
-      const left = Math.floor(-height * MAP_X * ratio) - 2
+      const left = -2
       const top = -2
       const right = Math.ceil(width * MAP_X * ratio) + 2
-      const bottom = Math.ceil((width + height) * MAP_Y * ratio) + 2
+      const bottom = Math.ceil(height * MAP_Y * ratio) + 2
       const area = (right - left) * (bottom - top)
       if (area > pixelLimit) return null
       // Never evict a bitmap already used in this frame. If the visible set
@@ -94,7 +94,7 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
       context.save()
       context.imageSmoothingEnabled = true
       context.imageSmoothingQuality = 'high'
-      context.setTransform(ratio * MAP_X, ratio * MAP_Y, -ratio * MAP_X, ratio * MAP_Y, -left, -top)
+      context.setTransform(ratio * MAP_X, 0, 0, ratio * MAP_Y, -left, -top)
       drawGroundSurface(context, source, width, height, ratio)
       context.restore()
       const image = snapshotStaticRaster(canvas)

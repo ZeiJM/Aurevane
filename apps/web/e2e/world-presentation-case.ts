@@ -1189,8 +1189,10 @@ export function registerWorldInputCases({
             const x = Number(el.dataset.cameraX),
               y = Number(el.dataset.cameraY),
               tile = Number(el.dataset.tileSize)
-            const expectedX = el.clientWidth / 2 + (target.x - x - (target.y - y)) * tile * 0.85,
-              expectedY = el.clientHeight / 2 + (target.x - x + (target.y - y)) * tile * 0.44,
+            const expectedX =
+                el.clientWidth / 2 + (target.x - x) * tile * Number(el.dataset.mapScaleX),
+              expectedY =
+                el.clientHeight / 2 + (target.y - y) * tile * Number(el.dataset.mapScaleY),
               draw = JSON.parse(el.dataset.testIdentityDraw ?? 'null'),
               tolerance = 0.5 / (draw?.ratio ?? 1) + 1e-9
             return {
@@ -1422,6 +1424,100 @@ export function registerWorldInputCases({
     expect((await stop).status()).toBe(200)
     expect((await world(page)).route).toHaveLength(0)
     await capture(page, info, 'settings-dismissal-without-map-command')
+  })
+
+  test('the north-up World keeps arrow taps, held WASD and turns on their screen axes', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-chromium', 'Exercise physical keyboard input once.')
+    test.setTimeout(120000)
+    await enter(page)
+    const initial = await world(page)
+    const sectorId = 'atlas:58:28'
+    place(initial.characterId, sectorId, 6, 4)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
+    await canvas.focus()
+
+    const settledAt = async (x: number, y: number) =>
+      await expect
+        .poll(
+          async () => {
+            const view = await world(page)
+            return { position: view.position, remaining: view.route.length }
+          },
+          { timeout: 12000 },
+        )
+        .toEqual({ position: { sectorId, x, y }, remaining: 0 })
+    for (const [key, dx, dy, facing] of [
+      ['ArrowUp', 0, -1, 'north'],
+      ['ArrowRight', 1, 0, 'east'],
+      ['ArrowDown', 0, 1, 'south'],
+      ['ArrowLeft', -1, 0, 'west'],
+    ] as const) {
+      const before = (await world(page)).position
+      await page.keyboard.press(key)
+      await settledAt(before.x + dx, before.y + dy)
+      await expect(canvas).toHaveAttribute('data-traveller-facing', facing)
+    }
+
+    for (const [key, axis, sign, facing] of [
+      ['d', 'x', 1, 'east'],
+      ['s', 'y', 1, 'south'],
+      ['a', 'x', -1, 'west'],
+      ['w', 'y', -1, 'north'],
+    ] as const) {
+      place(initial.characterId, sectorId, 6, 4)
+      await page.reload()
+      await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
+      await canvas.focus()
+      const painted = () =>
+        canvas.evaluate((el) => ({
+          x: Number(el.dataset.travellerX),
+          y: Number(el.dataset.travellerY),
+        }))
+      const perpendicular = axis === 'x' ? 'y' : 'x'
+      const before = await painted()
+      await page.keyboard.down(key)
+      try {
+        await expect
+          .poll(async () => sign * ((await painted())[axis] - before[axis]))
+          .toBeGreaterThan(1)
+        expect((await painted())[perpendicular]).toBeCloseTo(before[perpendicular], 7)
+        await expect(canvas).toHaveAttribute('data-traveller-facing', facing)
+      } finally {
+        await page.keyboard.up(key)
+      }
+      await expect.poll(async () => (await world(page)).route.length).toBe(0)
+      const end = (await world(page)).position
+      expect(end.sectorId).toBe(sectorId)
+      expect(end[perpendicular]).toBe(perpendicular === 'x' ? 6 : 4)
+    }
+    place(initial.characterId, sectorId, 6, 4)
+    await page.reload()
+    await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
+    await canvas.focus()
+    const startY = Number(await canvas.getAttribute('data-traveller-y'))
+    await page.keyboard.down('d')
+    try {
+      await expect(canvas).toHaveAttribute('data-traveller-facing', 'east')
+      await page.keyboard.down('w')
+      await page.keyboard.up('d')
+      await expect(canvas).toHaveAttribute('data-traveller-facing', 'north')
+      await expect
+        .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
+        .toBeLessThan(startY - 1)
+    } finally {
+      await page.keyboard.up('w')
+      await page.keyboard.up('d')
+    }
+    await expect.poll(async () => (await world(page)).route.length).toBe(0)
+    const turned = (await world(page)).position
+    expect(turned.sectorId).toBe(sectorId)
+    expect(turned.x).toBeGreaterThan(6)
+    expect(turned.y).toBeLessThan(4)
+    await capture(page, info, 'north-up-cardinal-travel')
   })
 
   test('holding WASD walks repeatedly from a focused World sidebar tab until release', async ({

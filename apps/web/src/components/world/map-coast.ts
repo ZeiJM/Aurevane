@@ -48,15 +48,13 @@ export function publicGroundCoversViewport(
     )
       ground.add(`${sector.atlasColumn}:${sector.atlasRow}`)
   }
-  // The enclosing world rectangle deliberately includes more than the rotated
-  // viewport. Leave room for the filtered edge of the last backing pixel.
+  // Pad the world rectangle around the viewport. Leave room for the filtered edge of the last backing pixel.
   const horizontal = (width / 2 + 2) / (tile * MAP_X)
   const vertical = (height / 2 + 2) / (tile * MAP_Y)
-  const extent = (horizontal + vertical) / 2
-  const left = Math.floor((camera.x - extent) / GRID_WIDTH)
-  const right = Math.floor((camera.x + extent) / GRID_WIDTH)
-  const top = Math.floor((camera.y - extent) / GRID_HEIGHT)
-  const bottom = Math.floor((camera.y + extent) / GRID_HEIGHT)
+  const left = Math.floor((camera.x - horizontal) / GRID_WIDTH)
+  const right = Math.floor((camera.x + horizontal) / GRID_WIDTH)
+  const top = Math.floor((camera.y - vertical) / GRID_HEIGHT)
+  const bottom = Math.floor((camera.y + vertical) / GRID_HEIGHT)
   if ((right - left + 1) * (bottom - top + 1) > ground.size) return false
   for (let row = top; row <= bottom; row++)
     for (let column = left; column <= right; column++)
@@ -619,9 +617,9 @@ export function paintOpenSea(
   const origin = { x: 0, y: 0 }
   const project = (point: MapPoint) => projectMapPoint(point, camera, origin, tile, width, height)
   const bands = Math.min(20, Math.max(2, Math.ceil(height / (tile * MAP_Y * 64)) + 2))
-  const band = Math.floor((camera.x + camera.y) / 64) - Math.floor(bands / 2)
-  const a = project({ x: band * 32, y: band * 32 }),
-    b = project({ x: (band + bands) * 32, y: (band + bands) * 32 })
+  const band = Math.floor(camera.y / 64) - Math.floor(bands / 2)
+  const a = project({ x: camera.x, y: band * 64 }),
+    b = project({ x: camera.x, y: (band + bands) * 64 })
   context.save()
   // Broad repeating depth bands retain their world phase during camera motion.
   const depth = context.createLinearGradient(a.x, a.y, b.x, b.y)
@@ -636,9 +634,7 @@ export function paintOpenSea(
   if (grain && typeof DOMMatrix !== 'undefined') {
     const phase = project({ x: Math.floor(camera.x / 8) * 8, y: Math.floor(camera.y / 8) * 8 })
     const size = (tile * 8) / 256
-    grain.setTransform(
-      new DOMMatrix([MAP_X * size, MAP_Y * size, -MAP_X * size, MAP_Y * size, phase.x, phase.y]),
-    )
+    grain.setTransform(new DOMMatrix([MAP_X * size, 0, 0, MAP_Y * size, phase.x, phase.y]))
     context.fillStyle = grain
     context.globalAlpha = 0.38
     context.fillRect(0, 0, width, height)
@@ -685,14 +681,23 @@ export function paintOpenSea(
       const p = project(centre)
       if (p.x < -tile * 2 || p.x > width + tile * 2 || p.y < -tile * 2 || p.y > height + tile * 2)
         continue
-      const phase = (clock / (10000 + (seed % 7000)) + (seed % 997) / 997) % 1
-      const length = 0.65 + (seed % 191) / 100
-      const bend = Math.sin(phase * Math.PI * 2) * (0.025 + roughness * 0.06)
-      const start = project({ x: centre.x - length / 2, y: centre.y + length / 2 })
-      const c1 = project({ x: centre.x - length / 6 + bend, y: centre.y + length / 6 + bend })
-      const c2 = project({ x: centre.x + length / 6 + bend, y: centre.y - length / 6 + bend })
-      const end = project({ x: centre.x + length / 2, y: centre.y - length / 2 })
-      context.globalAlpha = (0.15 + roughness * 0.16) * (0.5 + Math.sin(phase * Math.PI) * 0.5)
+      // World-space swells have independent lifetimes and drift. Neither
+      // panning nor crossing a sector can restart their phase.
+      const cycle = clock / (8200 + (seed % 9400)) + (seed % 997) / 997
+      const phase = cycle % 1
+      const gust = Math.sin(cycle * 2.17 + ((seed >>> 12) % 43))
+      const length = (0.55 + (seed % 191) / 112) * (1 + roughness * 0.28 + gust * 0.12)
+      const tilt = (((seed >>> 11) % 23) - 11) / 38 + gust * roughness * 0.14
+      const advance = animate ? (phase - 0.5) * (0.5 + roughness * 0.7) : 0
+      const swell = Math.sin(phase * Math.PI)
+      const bend = (0.04 + roughness * 0.1) * swell * (1 + gust * 0.38)
+      const crest = (t: number, lift = 0) =>
+        project({ x: centre.x + t * length, y: centre.y + advance + t * length * tilt - lift })
+      const start = crest(-0.5),
+        c1 = crest(-1 / 6, bend),
+        c2 = crest(1 / 6, bend * 0.65),
+        end = crest(0.5)
+      context.globalAlpha = (0.15 + roughness * 0.16) * (animate ? swell * swell : 0.72)
       context.strokeStyle = seed % 3 ? '#a6cbd0' : '#6fa9b9'
       context.lineWidth = Math.max(0.45, tile * 0.008) * (1 + roughness * 0.8)
       context.beginPath()

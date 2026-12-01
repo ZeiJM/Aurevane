@@ -1,3 +1,4 @@
+import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { waitForWorldArt } from './world-art-readiness'
 import { openMapSettings, closeMapSettings } from './world-map-settings-helpers'
 import { createRequire } from 'node:module'
@@ -245,8 +246,8 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     ].map(([dx, dy]) => {
       const x = 59 * GRID_WIDTH + dx! - projection.cameraX,
         y = 29 * GRID_HEIGHT + dy! - projection.cameraY,
-        screenX = projection.width / 2 + (x - y) * projection.tile * 0.85,
-        screenY = projection.height / 2 + (x + y) * projection.tile * 0.44,
+        screenX = projection.width / 2 + x * projection.tile * MAP_X,
+        screenY = projection.height / 2 + y * projection.tile * MAP_Y,
         pixelX = Math.round((screenX * raster.width) / projection.width),
         pixelY = Math.round((screenY * raster.height) / projection.height),
         offset = (pixelY * raster.width + pixelX) * raster.channels

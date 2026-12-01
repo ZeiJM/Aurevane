@@ -1,3 +1,4 @@
+import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { traceWorldBrowserTasks } from './world-browser-task-trace'
 import { profileWorldMovement } from './world-movement-profile'
 import {
@@ -711,8 +712,8 @@ export async function verifyWorldScenePresence(
         .flatMap((cell) => {
           const dx = (sector.atlasColumn ?? 0) * GRID_WIDTH + cell.x + 0.5 - metrics.x,
             dy = (sector.atlasRow ?? 0) * GRID_HEIGHT + cell.y + 0.5 - metrics.y,
-            sx = (dx - dy) * metrics.tile * 0.85,
-            sy = (dx + dy) * metrics.tile * 0.44,
+            sx = dx * metrics.tile * MAP_X,
+            sy = dy * metrics.tile * MAP_Y,
             offscreen = Math.abs(sx) > box.width / 2 + 35 || Math.abs(sy) > box.height / 2 + 55,
             zoomedInside =
               Math.abs(sx * WORLD_MIN_ZOOM) < box.width / 2 - 40 &&

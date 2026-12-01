@@ -1,6 +1,9 @@
 import type { Route } from 'next'
+import Image from 'next/image'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+
+import { brandMark, brandWordmark } from '@/media/branding'
 
 import { ReferenceMenu } from './reference-menu'
 
@@ -50,23 +53,15 @@ export function SiteHeader({
       data-av-header-mode={primaryNavigation ? 'game' : 'public'}
     >
       <Link className={styles.brand} href={brandHref} prefetch={false} aria-label={brandLabel}>
-        <svg className={styles.mark} viewBox="0 0 28 28" aria-hidden="true" data-av-brand-mark>
-          <path
-            d="M14 2c1.6 6.7 3.4 9 11.5 12C17.4 17 15.6 19.3 14 26 12.4 19.3 10.6 17 2.5 14 10.6 11 12.4 8.7 14 2Z"
-            fill="currentColor"
-            opacity=".26"
+        <picture className={styles.brandArtwork} data-av-brand-mark data-av-wordmark>
+          <source
+            media="(max-width: 520px)"
+            srcSet={brandMark.src}
+            width={brandMark.width}
+            height={brandMark.height}
           />
-          <path
-            d="M14 2 26 14 14 26 2 14 14 2Zm0 5 2.2 4.8L21 14l-4.8 2.2L14 21l-2.2-4.8L7 14l4.8-2.2L14 7Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span className={styles.wordmark} data-av-wordmark>
-          Aurevane
-        </span>
+          <Image {...brandWordmark} alt="" loading="eager" unoptimized />
+        </picture>
       </Link>
       {primaryNavigation ?? referenceLinks}
       <div className={[styles.utility, utilityClassName].filter(Boolean).join(' ')}>

@@ -735,8 +735,8 @@ describe('native map input and bounded lifecycle', () => {
           src.endsWith('verdant-meadow-v01.webp') && args[6] === 17 && args[7] === 17,
       )
       expect(sampledMaterial).toBeDefined()
-      s.event('pointerdown', 563.2, 384.48)
-      s.event('pointerup', 563.2, 384.48)
+      s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
+      s.event('pointerup', 400 + 3 * 64 * MAP_X, 300)
       expect(s.select).toHaveBeenCalledWith({ sectorId: current.id, x: 8, y: 4 })
     } finally {
       s.renderer.dispose()
@@ -759,8 +759,8 @@ describe('native map input and bounded lifecycle', () => {
           s.composites.get(image)?.includes(groundSheet as HTMLImageElement),
         ),
       ).toBe(true)
-      s.event('pointerdown', 563.2, 384.48)
-      s.event('pointerup', 563.2, 384.48)
+      s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
+      s.event('pointerup', 400 + 3 * 64 * MAP_X, 300)
       expect(s.select).not.toHaveBeenCalled()
     } finally {
       s.renderer.dispose()
@@ -1691,7 +1691,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.frames.size).toBe(1)
       for (let now = 34; now <= 391; now += 17) s.frame(now)
       s.frame(401)
-      expect(anchor() - before).toBeCloseTo(2 * 64 * 0.85, 0)
+      expect(anchor() - before).toBeCloseTo(2 * 64 * MAP_X, 0)
       expect(s.frames.size).toBe(0)
       s.renderer.dispose()
       vi.useRealTimers()
@@ -1749,12 +1749,12 @@ describe('native map input and bounded lifecycle', () => {
       // The browser's scheduled RAF stamp predates a receipt already processed.
       clock.mockReturnValue(170)
       s.frame(116.7)
-      expect(Math.abs((anchor() - before) / (64 * 0.85) - 0.35)).toBeLessThan(0.02)
+      expect(Math.abs((anchor() - before) / (64 * MAP_X) - 0.35)).toBeLessThan(0.02)
       expect(s.canvas.dataset.frameNow).toBe('170')
       const first = anchor()
       clock.mockReturnValue(186.7)
       s.frame(133.4)
-      expect(Math.abs((anchor() - first) / (64 * 0.85) - 0.0835)).toBeLessThan(0.02)
+      expect(Math.abs((anchor() - first) / (64 * MAP_X) - 0.0835)).toBeLessThan(0.02)
       expect(view.players[0]!.position).toEqual(position)
     } finally {
       s.renderer.dispose()
@@ -2330,10 +2330,10 @@ describe('native map input and bounded lifecycle', () => {
     const s = scene()
     s.frame(40)
     const destination = { sectorId: 'verdant-expanse', x: 8, y: 4 }
-    s.event('pointerdown', 563.2, 384.48)
+    s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
     s.motion.plan([{ position: { ...s.view.position, x: 8 }, durationMs: 200 }], s.view.sectors, 40)
     for (let now = 56; now <= 200; now += 16) s.frame(now)
-    s.event('pointerup', 563.2, 384.48)
+    s.event('pointerup', 400 + 3 * 64 * MAP_X, 300)
     expect(s.select).toHaveBeenCalledExactlyOnceWith(destination)
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -2345,8 +2345,8 @@ describe('native map input and bounded lifecycle', () => {
     s.renderer.settings({ animate: false, zoom: 0.5 })
     s.frame(80)
     expect(Number(s.canvas.dataset.tileSize)).toBe(32)
-    s.event('pointerdown', 563.2, 384.48, 40)
-    s.event('pointerup', 563.2, 384.48, 40)
+    s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300, 40)
+    s.event('pointerup', 400 + 3 * 64 * MAP_X, 300, 40)
     expect(s.select).toHaveBeenCalledExactlyOnceWith({ sectorId: 'verdant-expanse', x: 8, y: 4 })
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -2361,8 +2361,8 @@ describe('native map input and bounded lifecycle', () => {
     // issued at 100 still refers to the completed full-scale frame at 40.
     vi.mocked(performance.now).mockReturnValue(160).mockReturnValueOnce(80)
     s.frame(80)
-    s.event('pointerdown', 563.2, 384.48, 100)
-    s.event('pointerup', 563.2, 384.48, 100)
+    s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300, 100)
+    s.event('pointerup', 400 + 3 * 64 * MAP_X, 300, 100)
     expect(s.select).toHaveBeenCalledExactlyOnceWith({ sectorId: 'verdant-expanse', x: 8, y: 4 })
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -2399,19 +2399,14 @@ describe('native map input and bounded lifecycle', () => {
         draw.args[0]! < 1331 &&
         draw.args[1]! < 100,
     )!
-    const paintedPoint = (x: number, y: number) => {
-      const a = bridge.args,
-        m = bridge.matrix
-      const dx = a[4]! + ((x - a[0]!) / a[2]!) * a[6]!,
-        dy = a[5]! + ((y - a[1]!) / a[3]!) * a[7]!
-      return { x: m[0]! * dx + m[2]! * dy + m[4]!, y: m[1]! * dx + m[3]! * dy + m[5]! }
-    }
-    // The two painted tread thresholds meet the ground centres on opposite banks.
-    for (const [sourceX, sourceY, tileX] of [
-      [415, 145, 9],
-      [91, 404, 11],
+    const { args: a, matrix: m } = bridge
+    for (const [fraction, tileX] of [
+      [0, 9],
+      [1, 11],
     ] as const) {
-      const contact = paintedPoint(950 + (460 * sourceX) / 512, 60 + (380 * sourceY) / 512)
+      const x = a[4]! + fraction * a[6]!
+      const y = a[5]! + a[7]! / 2
+      const contact = { x: m[0]! * x + m[2]! * y + m[4]!, y: m[1]! * x + m[3]! * y + m[5]! }
       const expected = projectMapPoint(
         mapPoint({ sectorId: s.view.position.sectorId, x: tileX, y: 4 }, s.view.sectors),
         mapPoint(s.view.position, s.view.sectors),
@@ -2423,11 +2418,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(contact.x).toBeCloseTo(expected.x * 1.5, 1)
       expect(contact.y).toBeCloseTo(expected.y * 1.5, 1)
     }
-    expect(
-      s.clips.some(
-        (clip) => clip.path.some((part) => part.operation === 'C') && clip.order < bridge.order,
-      ),
-    ).toBe(true)
+    expect(s.clips.some((clip) => clip.points.length === 4 && clip.order < bridge.order)).toBe(true)
     s.renderer.dispose()
     vi.unstubAllGlobals()
   })
@@ -2445,11 +2436,8 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(40)
       const origin = mapPoint({ ...s.view.position, x: 0, y: 0 }, s.view.sectors)
       const camera = mapPoint(s.view.position, s.view.sectors)
-      const openingIndex = s.clips.findIndex((clip) =>
-        clip.path.some((part) => part.operation === 'C'),
-      )
-      const crossing = s.clips.find((clip, index) => {
-        if (index !== openingIndex - 1 || clip.points.length !== 4) return false
+      const crossing = s.clips.find((clip) => {
+        if (clip.points.length !== 4) return false
         const points = clip.points.map(([x, y]) => {
           const m = clip.matrix
           const world = unprojectMapPoint(
@@ -2483,8 +2471,8 @@ describe('native map input and bounded lifecycle', () => {
     ['lava', 'l', 0],
     ['lava', 'l', 1],
   ] as const)(
-    'fills the original transparent %s (%s) arch through its mouths on axis %s',
-    async (material, terrain, axis) => {
+    'keeps %s (%s) below the aligned deck and away from dry banks on axis %s',
+    (material, terrain, axis) => {
       const base = projectWorld(newWorldState(), [], 1000)
       const sector = base.sectors.find((sector) => sector.id === base.position.sectorId)!
       const cells = sector.cells.map((cell) => {
@@ -2526,37 +2514,34 @@ describe('native map input and bounded lifecycle', () => {
         const bridge = s.draws.find((draw) => draw.src.endsWith('props-v02.webp'))!
         const colour = material === 'water' ? 'rgba(48,108,118,.96)' : 'rgba(183,79,40,.96)'
         expect(s.fills.some((fill) => fill.colour === colour)).toBe(false)
-        const openingIndex = s.clips.findIndex((clip) =>
-          clip.path.some((part) => part.operation === 'C'),
-        )
-        const opening = s.clips[openingIndex]!
-        const strip = s.clips[openingIndex - 1]!
-        const surface = s.draws.find(
-          (draw) =>
-            draw.src === '' &&
-            draw.args.length === 4 &&
-            draw.image.width < 400 &&
-            draw.order < bridge.order,
-        )!
-        expect(surface).toBeDefined()
-        const a = bridge.args
-        const point = (x: number, y: number) => [
-          ((x - a[4]!) / a[6]!) * a[2]! + a[0]!,
-          ((y - a[5]!) / a[7]!) * a[3]! + a[1]!,
-        ]
-        const commands = opening.path
-          .map(
-            ({ operation, points }) =>
-              operation +
-              points
-                .flatMap((value, i) => (i % 2 === 0 ? point(value, points[i + 1]!) : []))
-                .join(' '),
+        const boundsOf = (clip: (typeof s.clips)[number]) => {
+          const projected = clip.points.map(([x, y]) => ({
+            x: clip.matrix[0]! * x! + clip.matrix[2]! * y! + clip.matrix[4]!,
+            y: clip.matrix[1]! * x! + clip.matrix[3]! * y! + clip.matrix[5]!,
+          }))
+          const spread = (dimension: 'x' | 'y') =>
+            Math.max(...projected.map((p) => p[dimension])) -
+            Math.min(...projected.map((p) => p[dimension]))
+          return { width: spread('x'), height: spread('y') }
+        }
+        const clip = s.clips.find((candidate) => {
+          if (candidate.points.length !== 4 || candidate.order >= bridge.order) return false
+          const size = boundsOf(candidate)
+          return (
+            Math.abs(size.width - (axis === 0 ? 1 : 3) * 64 * MAP_X * 1.5) < 0.01 &&
+            Math.abs(size.height - (axis === 0 ? 3 : 1) * 64 * MAP_Y * 1.5) < 0.01
           )
-          .join(' ')
-        const crossing = strip.points.map(([x, y]) => point(x!, y!).join(',')).join(' ')
-        const image = await readFile(
-          new URL('../../../public/media/art/world/runtime/props-v02.webp', import.meta.url),
-        )
+        })!
+        expect(clip).toBeDefined()
+        expect(
+          s.draws.some(
+            (draw) =>
+              draw.src === '' &&
+              draw.image.width < 400 &&
+              draw.order > clip.order &&
+              draw.order < bridge.order,
+          ),
+        ).toBe(true)
         const colours =
           material === 'water'
             ? ['#245e67', '#3e7b82', '#244e60']
@@ -2571,48 +2556,12 @@ describe('native map input and bounded lifecycle', () => {
         )
         expect(materialGradients).toHaveLength(2)
         const gradient = materialGradients[1]!
-        const projectedGradient = (x: number, y: number) =>
-          point(
-            (x + surface.args[0]! - y - surface.args[1]!) * MAP_X * (axis === 0 ? -1 : 1),
-            (x + surface.args[0]! + y + surface.args[1]!) * MAP_Y,
-          )
-        const [gx1, gy1] = projectedGradient(gradient.coordinates[0]!, gradient.coordinates[1]!)
-        const [gx2, gy2] = projectedGradient(gradient.coordinates[2]!, gradient.coordinates[3]!)
-        const stops = gradient.stops
-          .map(([offset, value]) => `<stop offset="${offset}" stop-color="${value}"/>`)
-          .join('')
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="600" viewBox="950 60 720 600"><defs><clipPath id="crossing"><polygon points="${crossing}"/></clipPath><clipPath id="prop"><rect x="950" y="60" width="460" height="380"/></clipPath><linearGradient id="liquid" gradientUnits="userSpaceOnUse" x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy2}">${stops}</linearGradient></defs><rect x="950" y="60" width="720" height="600" fill="#a49b77"/><path d="${commands}" fill="url(#liquid)" clip-path="url(#crossing)"/><image width="1774" height="887" href="data:image/webp;base64,${image.toString('base64')}" clip-path="url(#prop)"/></svg>`
-        const raster: Buffer = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer()
-        const original: Buffer = await sharp(image).ensureAlpha().raw().toBuffer()
-        const pixel = (x: number, y: number) =>
-          Array.from(
-            raster.subarray(((y - 60) * 720 + x - 950) * 4, ((y - 60) * 720 + x - 950) * 4 + 3),
-          )
-        for (const [x, y] of [
-          [1290, 350],
-          [1280, 365],
-          [1250, 375],
-          [1260, 270],
-        ]) {
-          expect(original[(y! * 1774 + x!) * 4 + 3]).toBeLessThan(10)
-          const [red, green, blue] = pixel(x!, y!)
-          if (material === 'water') {
-            expect(green!).toBeGreaterThan(red! * 1.5)
-            expect(blue!).toBeGreaterThan(red! * 1.5)
-          } else expect(red!).toBeGreaterThan(blue! * 2)
-        }
-        // The river outlet continues beyond the bridge crop without a rectangular material edge.
-        const outlet = pixel(1420, 355)
-        expect(outlet).not.toEqual([164, 155, 119])
-        expect(outlet).not.toEqual(material === 'water' ? [48, 108, 118] : [183, 79, 40])
         // Adjacent ground and the underpass evaluate the same world gradient.
         const origin = mapPoint({ ...base.position, x: 0, y: 0 }, base.sectors)
         const offsetX = (origin.x - 0.5 + (axis === 0 ? 6 : 5)) * 64
         const offsetY = (origin.y - 0.5 + (axis === 0 ? 3 : 4)) * 64
         expect(gradient.coordinates[0]).toBe(-offsetX)
         expect(gradient.coordinates[1]).toBe(-offsetY)
-        // This transparent source pixel belongs to the dry bank, outside the proved strip.
-        expect(pixel(1170, 410)).toEqual([164, 155, 119])
       } finally {
         s.renderer.dispose()
         vi.unstubAllGlobals()
@@ -2854,7 +2803,11 @@ describe('native map input and bounded lifecycle', () => {
     vi.unstubAllGlobals()
   })
   it('feathers loaded biome materials over four tiles and retains the cached result while moving', () => {
-    const s = scene(true)
+    const state = newWorldState()
+    const s = scene(
+      true,
+      projectWorld({ ...state, position: { ...state.position, x: 9 } }, [], 1000),
+    )
     const current = s.view.sectors.find((sector) => sector.id === s.view.position.sectorId)!
     const cells = current.cells.map((cell) => ({ ...cell, terrain: '.', walkable: true }))
     const own = { ...current, cells, buildings: [], landmarks: [] }
@@ -3092,6 +3045,9 @@ describe('native map input and bounded lifecycle', () => {
       ['s', 0, 1],
       ['d', 1, 0],
       ['ArrowRight', 1, 0],
+      ['ArrowLeft', -1, 0],
+      ['ArrowUp', 0, -1],
+      ['ArrowDown', 0, 1],
     ] as const) {
       const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
       const s = scene()
@@ -3590,7 +3546,7 @@ describe('native map input and bounded lifecycle', () => {
       for (let j = 0; j < next.length; j++) {
         expect(next[j]!.image).toBe(first[j]!.image)
         expect(next[j]!.args[0]! - first[j]!.args[0]!).toBeCloseTo(i * 34 * 64 * MAP_X * driftPerMs)
-        expect(next[j]!.args[1]! - first[j]!.args[1]!).toBeCloseTo(i * 34 * 64 * MAP_Y * driftPerMs)
+        expect(next[j]!.args[1]).toBeCloseTo(first[j]!.args[1]!)
       }
     }
     s.renderer.dispose()
@@ -3748,25 +3704,25 @@ describe('native map input and bounded lifecycle', () => {
       ],
     })
     s.frame(40)
-    s.event('pointerdown', 563.2, 384.48)
-    s.event('pointerup', 563.2, 384.48)
+    s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
+    s.event('pointerup', 400 + 3 * 64 * MAP_X, 300)
     expect(s.selectPlayer).toHaveBeenCalledWith('old-fixture')
     expect(s.select).not.toHaveBeenCalled()
     s.renderer.update({ ...s.view, players: [] })
     s.frame(80)
-    s.event('pointerdown', 563.2, 384.48)
-    s.event('pointerup', 563.2, 384.48)
+    s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
+    s.event('pointerup', 400 + 3 * 64 * MAP_X, 300)
     expect(s.select).toHaveBeenCalledExactlyOnceWith(destination)
     s.renderer.dispose()
     vi.unstubAllGlobals()
   })
   it('inverts a ground click exactly and never walks on the river or after dragging', () => {
     const s = scene(false, legacyTownView('verdant-expanse', 5, 4))
-    s.event('pointerdown', 563.2, 384.48)
-    s.event('pointerup', 563.2, 384.48)
+    s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
+    s.event('pointerup', 400 + 3 * 64 * MAP_X, 300)
     expect(s.select).toHaveBeenLastCalledWith({ sectorId: 'verdant-expanse', x: 8, y: 4 })
-    s.event('pointerdown', 780.8, 384.48)
-    s.event('pointerup', 780.8, 384.48)
+    s.event('pointerdown', 400 + 5 * 64 * MAP_X, 300 - 2 * 64 * MAP_Y)
+    s.event('pointerup', 400 + 5 * 64 * MAP_X, 300 - 2 * 64 * MAP_Y)
     expect(s.select).toHaveBeenCalledTimes(1)
     s.event('pointerdown', 400, 300)
     s.event('pointermove', 450, 300)
@@ -3856,26 +3812,19 @@ describe('native map input and bounded lifecycle', () => {
           )
           const expected = sectors
             .flatMap((sector) =>
-              sector.cells.map((cell) => ({
-                x:
-                  width / 2 +
-                  (sector.atlasColumn * 13 +
-                    cell.x +
-                    0.5 -
-                    camera.x -
-                    (sector.atlasRow * 9 + cell.y + 0.75 - camera.y)) *
-                    tile *
-                    0.85,
-                y:
-                  height / 2 +
-                  (sector.atlasColumn * 13 +
-                    cell.x +
-                    0.5 -
-                    camera.x +
-                    (sector.atlasRow * 9 + cell.y + 0.75 - camera.y)) *
-                    tile *
-                    0.44,
-              })),
+              sector.cells.map((cell) =>
+                projectMapPoint(
+                  {
+                    x: sector.atlasColumn * 13 + cell.x + 0.5,
+                    y: sector.atlasRow * 9 + cell.y + 0.75,
+                  },
+                  camera,
+                  { x: 0, y: 0 },
+                  tile,
+                  width,
+                  height,
+                ),
+              ),
             )
             .filter(
               (point) =>
@@ -3990,7 +3939,7 @@ describe('native map input and bounded lifecycle', () => {
       s.draws.length = 0
       s.frame(80)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).projectedGroundSectors).toBe(0)
-      expect(s.draws.some(({ matrix }) => matrix[1] === 1.5 * MAP_Y)).toBe(true)
+      expect(s.draws.some(({ matrix }) => matrix[3] === 1.5 * MAP_Y)).toBe(true)
       for (let at = 120; at <= 1800; at += 40) s.frame(at)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).projectedGroundSectors).toBeGreaterThan(0)
     } finally {
@@ -4009,12 +3958,12 @@ describe('native map input and bounded lifecycle', () => {
     }
     const s = scene(true, {
       ...base,
-      position: { sectorId: 'centre', x: 6, y: 4 },
+      position: { sectorId: 'centre', x: 5, y: 4 },
       atlas: undefined,
       scenery: [],
       sectors: [
         { ...dry, id: 'centre', atlasColumn: 1, atlasRow: 1 },
-        { ...dry, id: 'outside', atlasColumn: 2, atlasRow: 0 },
+        { ...dry, id: 'outside', atlasColumn: 2, atlasRow: 1 },
       ],
     })
     try {
@@ -4667,7 +4616,7 @@ describe('native map input and bounded lifecycle', () => {
       s.draws.length = 0
       s.frame(160)
       expect(projectedGround()).toBeUndefined()
-      expect(s.draws.some(({ matrix }) => matrix[1] === 1.5 * MAP_Y)).toBe(true)
+      expect(s.draws.some(({ matrix }) => matrix[3] === 1.5 * MAP_Y)).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -6141,7 +6090,7 @@ it('uses decoded grand art for town crossings while preserving original-art fall
     const bridge = s.draws.find((d) => d.image === art)!
     expect(bridge).toBeDefined()
     expect(bridge.args.slice(0, 4)).toEqual([512, 0, 512, 512])
-    expect(bridge.args[6]).toBeGreaterThan(64 * 2)
+    expect(bridge.args[6]).toBeCloseTo(2 * 64 * MAP_X)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -6199,27 +6148,27 @@ it('registers travellers, NPCs and clicks on the painted East Moat Bridge deck',
     s.frame(40)
     const bridge = s.draws.find((draw) => draw.image === img)!
     const { args, matrix: m } = bridge
-    const treadPoint = (fraction: number, depth: number) => {
-      const x = args[4]! + ((425 + (107 - 425) * fraction) / 512) * args[6]!
-      const y = args[5]! + (depth / 512) * args[7]!
+    const treadPoint = (fraction: number) => {
+      const x = args[4]! + fraction * args[6]!
+      const y = args[5]! + args[7]! / 2
       return { x: (m[0]! * x + m[2]! * y + m[4]!) / 1.5, y: (m[1]! * x + m[3]! * y + m[5]!) / 1.5 }
     }
-    for (const [src, fraction, depth] of [
-      ['self', 0.25, 153],
-      ['npc', 0.5, 195],
-      ['peer', 0.75, 247],
+    for (const [src, fraction] of [
+      ['self', 0.25],
+      ['npc', 0.5],
+      ['peer', 0.75],
     ] as const) {
-      const foot = treadPoint(fraction, depth)
+      const foot = treadPoint(fraction)
       const portrait = s.identityDraws.find((draw) => draw.src === '/deck-' + src + '.png')!
       expect(Math.abs(portrait.args[4]! + portrait.args[6]! / 2 - foot.x)).toBeLessThan(0.5)
       expect(Math.abs(portrait.args[5]! + portrait.args[7]! - foot.y)).toBeLessThan(0.5)
       expect(portrait.filter).not.toContain('grayscale')
     }
-    const peer = treadPoint(0.75, 247)
+    const peer = treadPoint(0.75)
     s.event('pointerdown', peer.x, peer.y - 17)
     s.event('pointerup', peer.x, peer.y - 17)
     expect(s.selectPlayer).toHaveBeenCalledWith('deck-peer')
-    const target = treadPoint(0.5, 195)
+    const target = treadPoint(0.5)
     s.event('pointerdown', target.x, target.y)
     s.event('pointerup', target.x, target.y)
     expect(s.select).toHaveBeenCalledWith(at(8))
@@ -6665,8 +6614,8 @@ it.each(['floor', 'wall'] as const)(
     const sy =
       ((where === 'floor' ? floor.cy : floor.cy + floor.ry + 0.035) - geometry.anchorY) *
       geometry.heightTiles
-    const gx = Math.floor(geometry.worldx + (sx / MAP_X + sy / MAP_Y) / 2)
-    const gy = Math.floor(geometry.worldy + (sy / MAP_Y - sx / MAP_X) / 2)
+    const gx = Math.floor(geometry.worldx + sx / MAP_X)
+    const gy = Math.floor(geometry.worldy + sy / MAP_Y)
     const sector = atlasSectors().find(
       (s) => s.atlasColumn === Math.floor(gx / 13) && s.atlasRow === Math.floor(gy / 9),
     )!
@@ -7010,6 +6959,8 @@ it('translates a bounded dry terrain composite through short desktop movement wi
   }
   const s = scene(true, view)
   try {
+    Object.assign(s.canvas, { clientWidth: 1120 })
+    s.resize()
     s.renderer.settings({ animate: false, zoom: 1 })
     s.canvas.dataset.renderDiagnostics = 'timing'
     s.frame(40)
@@ -7045,13 +6996,12 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
     // A late artwork decode must not evict the translated composite mid-walk.
     expect(s.draws.some(({ image }) => image === initial.image)).toBe(true)
-    for (let at = 200; at < 1600 && s.frames.size; at += 40) s.frame(at)
-    expect(
-      s.draws.some(
-        ({ image, args }) =>
-          image !== initial.image && image.width > s.canvas.width && args.length === 2,
-      ),
-    ).toBe(true)
+    let refreshedGround = false
+    for (let at = 200; at < 1600 && s.frames.size; at += 40) {
+      s.frame(at)
+      refreshedGround ||= JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds > 0
+    }
+    expect(refreshedGround).toBe(true)
   } finally {
     s.renderer.dispose()
     clock.mockRestore()
@@ -7102,6 +7052,8 @@ it('keeps an obscured Old Waystone marker visible above major artwork when locat
   const state = { ...newWorldState(), position: site.detailPosition! }
   const s = scene(true, projectWorld(state, [], 1000))
   try {
+    Object.assign(s.canvas, { clientWidth: 1152 })
+    s.resize()
     s.renderer.settings({ animate: false, zoom: 0.35, showLocationLabels: false })
     s.frame(40)
     const source = worldRenderTerrain(s.view)
@@ -7115,7 +7067,7 @@ it('keeps an obscured Old Waystone marker visible above major artwork when locat
       camera,
       { x: 0, y: 0 },
       64 * 0.35,
-      800,
+      1152,
       600,
     )
     const markers = s.strokes.filter(({ colour }) => colour === '#ffe2a1')
