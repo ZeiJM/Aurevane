@@ -118,7 +118,8 @@ export interface WaterCell {
   /** Shared registration only after the complete body and its banks are supplied. */
   basin?: WaterBasin
 }
-export const isWaterTerrain = (terrain: string | undefined) => terrain === '~' || terrain === 'w'
+export const isWaterTerrain = (terrain: string | undefined) =>
+  terrain === '~' || terrain === 'w' || terrain === 'j'
 interface WaterSector {
   key: string
   cells: Map<string, WaterCell>

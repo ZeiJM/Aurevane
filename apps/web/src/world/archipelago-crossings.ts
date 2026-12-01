@@ -6,7 +6,7 @@ import {
   archipelagoTileIndex,
   type ArchipelagoTile,
 } from './archipelago-geography'
-import { FERRY_ASTERWAKE_DOCK, FERRY_MAINLAND_DOCK, FERRY_NORTH_DOCK } from './ferry'
+import { FERRY_ASTERWAKE_DOCK, ISOLA_FERRY_MAINLAND_DOCK, ISOLA_FERRY_NORTH_DOCK } from './ferry'
 import { GRID_HEIGHT, GRID_WIDTH } from './catalog'
 import { ARCHIPELAGO_BRIDGES, archipelagoFerryUnderpass } from './archipelago-bridges'
 
@@ -20,8 +20,8 @@ const ports = {
   'hollow-quay': { island: 'hollow', around: [76, 44], keeper: 'Jory Tide' },
   'umbral-quay': { island: 'umbral', around: [93, 47], keeper: 'Aven Flint' },
   'gildtide-terminal': { island: 'asterwake', dock: FERRY_ASTERWAKE_DOCK },
-  'greywake-terminal': { island: 'lantern-quay', dock: FERRY_NORTH_DOCK },
-  'lantern-quay-terminal': { island: 'lantern-quay', dock: FERRY_MAINLAND_DOCK },
+  'greywake-terminal': { island: 'lantern-quay', dock: ISOLA_FERRY_NORTH_DOCK },
+  'lantern-quay-terminal': { island: 'lantern-quay', dock: ISOLA_FERRY_MAINLAND_DOCK },
 } as const
 
 type PortId = keyof typeof ports
@@ -103,7 +103,9 @@ function coastalPort(land: Uint8Array, port: (typeof ports)[PortId]) {
     }
   }
   if (!berth) throw new Error(`No open-water berth for ${port.island}`)
-  return { ...port, ...berth, terminal: 'dock' in port ? seed : berth.shore }
+  if ('dock' in port && (seed.x !== berth.shore.x || seed.y !== berth.shore.y))
+    throw new Error(`Approved ferry dock is no longer on the coast: ${port.dock.sectorId}`)
+  return { ...port, ...berth, terminal: berth.shore }
 }
 
 /** Water-only tile path. Every lane may be sailed in either direction. */

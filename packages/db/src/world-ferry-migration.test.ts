@@ -95,6 +95,7 @@ beforeAll(async () => {
   ])
   await db.exec(migration('20261129224357_world_isola_archipelago_ferries'))
   await db.exec(migration('20261130215000_world_ferry_timetable_and_cancellation'))
+  await db.exec(migration('20261201181445_world_coastal_ferry_berths'))
 }, 30_000)
 beforeEach(async () => {
   await db.exec(`
@@ -618,5 +619,83 @@ describe('combined release ferry timetable and cancellations', () => {
     await expect(runRegional(4, 'board-ferry', disembark)).resolves.toMatchObject({
       ferry: { departureAt: regionalAt, arrivalAt: regionalAt + 180_000 },
     })
+  })
+})
+
+describe('coastal Isola ferry berths', () => {
+  const lanternQuay = { sectorId: 'atlas:126:35', x: 3, y: 0 }
+  const greywake = { sectorId: 'atlas:126:29', x: 8, y: 2 }
+  const oldGreywake = { sectorId: 'atlas:126:30', x: 6, y: 0 }
+  const starfall = { sectorId: 'atlas:39:25', x: 5, y: 0 }
+  const voyageTime = departure + 510_000
+
+  async function position(position: typeof lanternQuay, saved: Record<string, unknown> = {}) {
+    await db.query(
+      'update app_private.character_world_state set state=$2::jsonb where character_id=$1',
+      [player, JSON.stringify({ ...state, position, ...saved })],
+    )
+  }
+
+  async function coastal(
+    kind: string,
+    version: number,
+    id: string,
+    time: number,
+    serviceId?: string,
+  ) {
+    const { rows } = await db.query<{ state: unknown }>(
+      serviceId
+        ? 'select public.commit_world_isola_ferry_v3($1,$2,$3,$4,$5,$6,$7,$8) as state'
+        : 'select public.commit_world_ferry_v5($1,$2,$3,$4,$5,$6,$7) as state',
+      [user, player, version, id, kind, id, ...(serviceId ? [serviceId] : []), time],
+    )
+    return rows[0]?.state
+  }
+
+  it('honors an old outbound ticket at the seaside and rejects boarding at the inland pad', async () => {
+    const ferryTicket = {
+      direction: 'outbound',
+      departureAt: currentDeparture,
+      sectorId: dock.sectorId,
+    }
+    await clock(currentDeparture - 1)
+    await position(dock, { ferryTicket })
+    await expect(coastal('board-ferry', 1, command, currentDeparture)).rejects.toThrow(
+      'WORLD_FERRY_PORT',
+    )
+    await position(lanternQuay, { ferryTicket })
+    await expect(coastal('board-ferry', 1, command, currentDeparture)).resolves.toMatchObject({
+      ferry: { departureAt: currentDeparture, origin: lanternQuay, coastalBerth: true },
+    })
+    await expect(coastal('leave-ferry', 2, disembark, currentDeparture)).resolves.toMatchObject({
+      position: lanternQuay,
+    })
+  })
+
+  it('lands newly boarded regional voyages at seaside Greywake', async () => {
+    const service = 'starfall-to-greywake'
+    await position(starfall)
+    await clock(voyageTime - 1)
+    await expect(
+      coastal('buy-ferry-boarding', 1, command, voyageTime, service),
+    ).resolves.toMatchObject({
+      ferryTicket: { direction: 'isola:starfall-to-greywake:forward', departureAt: voyageTime },
+    })
+    await expect(coastal('board-ferry', 2, disembark, voyageTime, service)).resolves.toMatchObject({
+      ferry: { coastalBerth: true, arrivalAt: voyageTime + 180_000 },
+    })
+    await clock(voyageTime + 180_000)
+    await expect(read()).resolves.toMatchObject({ position: greywake })
+  })
+
+  it('preserves the destinations of in-flight voyages and sends new legacy returns to shore', async () => {
+    await clock(departure)
+    const underway = { departureAt: departure - 180_000, arrivalAt: departure }
+    await position(starfall, {
+      ferry: { ...underway, direction: 'isola:starfall-to-greywake:forward' },
+    })
+    await expect(read()).resolves.toMatchObject({ position: oldGreywake })
+    await position(starfall, { ferry: { ...underway, direction: 'return', coastalBerth: true } })
+    await expect(read()).resolves.toMatchObject({ position: lanternQuay })
   })
 })

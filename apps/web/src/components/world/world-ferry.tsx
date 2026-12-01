@@ -6,9 +6,7 @@ import {
   FERRY_DIRECTIONS,
   ferryTimetable,
   FERRYMAN_DECK_POSITION,
-  FERRY_MAINLAND_DOCK,
-  FERRY_NORTH_DOCK,
-  FERRY_ASTERWAKE_DOCK,
+  publicFerryTerminals,
   type FerryPort,
   FERRY_TERMINAL_NAMES,
   ferryBoardingOpens,
@@ -34,7 +32,13 @@ const legacyDestinations: Record<FerryPort, FerryPort> = {
   asterwake: 'north-shore',
 }
 
-function ferrymanIdentity(ferry?: WorldFerryView, dockSectorId?: string, keeper?: string) {
+function ferrymanIdentity(
+  ferry?: WorldFerryView,
+  dockSectorId?: string,
+  keeper?: string,
+  isola = false,
+) {
+  const [mainland, north, asterwake] = publicFerryTerminals(isola)
   const regionalName = ferry?.passage?.skipper ?? ferry?.isolaTerminal?.keeper ?? keeper
   if (regionalName) {
     const appearances = Object.values(ferrymen)
@@ -57,11 +61,11 @@ function ferrymanIdentity(ferry?: WorldFerryView, dockSectorId?: string, keeper?
           : departure === 'asterwake-return'
             ? 'asterwake'
             : (ferry?.port ??
-              (dockSectorId === FERRY_NORTH_DOCK.sectorId
+              (dockSectorId === north.dock.sectorId
                 ? 'north-shore'
-                : dockSectorId === FERRY_ASTERWAKE_DOCK.sectorId
+                : dockSectorId === asterwake.dock.sectorId
                   ? 'asterwake'
-                  : dockSectorId === FERRY_MAINLAND_DOCK.sectorId
+                  : dockSectorId === mainland.dock.sectorId
                     ? 'mainland'
                     : 'uncharted'))
   const crew = ferrymen[port]
@@ -174,7 +178,12 @@ export function worldViewWithFerryman(
       ...(view.npcs ?? []),
       {
         id: FERRY_CONVERSATION_ID,
-        ...ferrymanIdentity(view.ferry, sector?.id, dock?.keeper),
+        ...ferrymanIdentity(
+          view.ferry,
+          sector?.id,
+          dock?.keeper,
+          view.geography === 'isola-archipelago-v1',
+        ),
         position,
         interactionRadius: 1,
       },

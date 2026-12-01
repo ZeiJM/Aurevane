@@ -27,7 +27,7 @@ export function asterwakeShore(
       const toX = dx === 0 ? GRID_WIDTH - 1 : fromX
       const fromY = dy < 0 ? -1 : dy > 0 ? GRID_HEIGHT : 0
       const toY = dy === 0 ? GRID_HEIGHT - 1 : fromY
-      const ocean = sector.regionId === ASTERWAKE_REGION_ID ? sector.waterTiles : sector.oceanTiles
+      const ocean = archipelago ? sector.oceanTiles : sector.waterTiles
       for (let y = fromY; y <= toY; y++) {
         for (let x = fromX; x <= toX; x++) {
           const type = ocean?.[(y - dy * GRID_HEIGHT) * GRID_WIDTH + x - dx * GRID_WIDTH]
@@ -68,7 +68,7 @@ export function asterwakeOceanFringes(
   const fringes = new Map<string, WorldAtlasCell>()
   const waterTiles = '~'.repeat(GRID_WIDTH * GRID_HEIGHT)
   for (const island of charted.values()) {
-    if (island.regionId !== ASTERWAKE_REGION_ID && (!archipelago || !island.oceanTiles)) continue
+    if (!archipelago && island.regionId !== ASTERWAKE_REGION_ID) continue
     for (let dy = -1; dy <= 1; dy++) {
       const row = island.row + dy
       if (row < 0 || row >= ATLAS_ROWS) continue

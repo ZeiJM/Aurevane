@@ -19,7 +19,12 @@ import { atlasSectors, connectAtlasSectors } from './atlas'
 import { GRID_HEIGHT, GRID_WIDTH, WORLD_REGIONS } from './catalog'
 import { grandDiscoveryBarrier } from './discovery-collision'
 import { REMOTE_GRAND_CROSSING } from './discovery-sites'
-import { isFerryTerminalLandmark } from './ferry'
+import {
+  FERRY_TERMINAL_LANDMARK,
+  FERRY_TERMINAL_NAMES,
+  ferryJettyTiles,
+  isFerryTerminalLandmark,
+} from './ferry'
 import { terrainWalkable, worldSurfaceRows } from './terrain'
 import { seeded } from './terrain-gen'
 import { ATLAS_COLUMNS, ATLAS_ROWS } from './topology'
@@ -144,6 +149,9 @@ function inlandRows(regionId: string, id: string) {
 }
 
 export function archipelagoTerminalName(terminalId: string) {
+  if (terminalId === 'lantern-quay-terminal') return FERRY_TERMINAL_NAMES.mainland
+  if (terminalId === 'greywake-terminal') return FERRY_TERMINAL_NAMES['north-shore']
+  if (terminalId === 'gildtide-terminal') return FERRY_TERMINAL_NAMES.asterwake
   return terminalId.replace(
     /(^|-)([a-z])/g,
     (_, prefix: string, letter: string) => `${prefix ? ' ' : ''}${letter.toUpperCase()}`,
@@ -174,15 +182,29 @@ export function buildArchipelagoAtlas() {
     string,
     { landmark: WorldLandmark; dock: NonNullable<WorldSector['ferryDock']> }
   >()
+  const jetties = new Map<string, Array<{ x: number; y: number; port: string }>>()
   for (const [id, terminal] of ferries.terminals) {
-    if ('dock' in terminal) continue
     const { column, row, x, y } = archipelagoLocalTile(terminal.terminal)
     const address = key(column, row)
     if (terminals.has(address)) throw new Error(`Two archipelago terminals in ${address}`)
     const east = (terminal.sea.x - terminal.shore.x + ARCHIPELAGO_COLUMNS) % ARCHIPELAGO_COLUMNS
+    const shoreSide = east
+      ? east === 1
+        ? 'east'
+        : 'west'
+      : terminal.sea.y < terminal.shore.y
+        ? 'north'
+        : 'south'
     terminals.set(address, {
       landmark: {
-        id: `isola-port:${id}:ferry-terminal`,
+        id:
+          id === 'lantern-quay-terminal'
+            ? FERRY_TERMINAL_LANDMARK
+            : id === 'greywake-terminal'
+              ? 'north-shore:ferry-terminal'
+              : id === 'gildtide-terminal'
+                ? 'asterwake:ferry-terminal'
+                : `isola-port:${id}:ferry-terminal`,
         name: archipelagoTerminalName(id),
         kind: 'waystone',
         x,
@@ -192,16 +214,25 @@ export function buildArchipelagoAtlas() {
         x,
         y,
         name: archipelagoTerminalName(id),
-        keeper: terminal.keeper,
-        shoreSide: east
-          ? east === 1
-            ? 'east'
-            : 'west'
-          : terminal.sea.y < terminal.shore.y
-            ? 'north'
-            : 'south',
+        ...('keeper' in terminal ? { keeper: terminal.keeper } : {}),
+        shoreSide,
       },
     })
+    for (const point of ferryJettyTiles(
+      terminal.shore,
+      shoreSide,
+      (tile) =>
+        tile.y >= 0 && tile.y < ATLAS_ROWS * GRID_HEIGHT && land[archipelagoTileIndex(tile)] === 0,
+    )) {
+      const tile = archipelagoLocalTile({
+        x: (point.x + ARCHIPELAGO_COLUMNS) % ARCHIPELAGO_COLUMNS,
+        y: point.y,
+      })
+      const id = key(tile.column, tile.row)
+      const cells = jetties.get(id) ?? []
+      cells.push({ x: tile.x, y: tile.y, port: terminal.island })
+      jetties.set(id, cells)
+    }
   }
   const decks = new Map<
     string,
@@ -229,9 +260,17 @@ export function buildArchipelagoAtlas() {
       // The painted land mask already includes Asterwake. Avoid constructing every
       // legacy sector while walking thousands of empty Atlas addresses during the
       // first Isola render; only resolve one after the address proves occupied.
+      const oceanTiles = mask.includes(0)
+        ? Array.from(mask, (cell) => (cell ? '.' : '~')).join('')
+        : undefined
       const islandSector = asterwakeSector(column, row)
       if (islandSector) {
-        sectors.push(islandSector)
+        const terminal = terminals.get(address)
+        sectors.push({
+          ...islandSector,
+          oceanTiles,
+          ...(terminal ? { ferryDock: terminal.dock } : {}),
+        })
         continue
       }
       const bridge = segment?.bridge
@@ -270,7 +309,8 @@ export function buildArchipelagoAtlas() {
         return true
       })
       const landmarks = (template?.landmarks ?? []).filter(
-        ({ x, y }) => !feature(x, y) && terrainWalkable(rows[y]?.[x]),
+        ({ id, x, y }) =>
+          !isFerryTerminalLandmark(id) && !feature(x, y) && terrainWalkable(rows[y]?.[x]),
       )
       if (offshore)
         landmarks.push({
@@ -281,7 +321,9 @@ export function buildArchipelagoAtlas() {
       if (terminal) {
         const { x, y } = terminal.dock
         if (!mask[y * GRID_WIDTH + x]) throw new Error(`Ferry terminal in water at ${address}`)
-        rows[y]![x] = 's'
+        // Relocated terminals use existing dry terrain without changing signed staff geometry.
+        if (terminal.landmark.id.startsWith('isola-port:')) rows[y]![x] = 's'
+        else if (!terrainWalkable(rows[y]![x])) throw new Error(`Blocked ferry berth at ${address}`)
         landmarks.push(terminal.landmark)
       }
       if (segment && !islandIndex) {
@@ -302,7 +344,9 @@ export function buildArchipelagoAtlas() {
           landmarks.find(({ id }) => isFerryTerminalLandmark(id))?.name ??
           archipelagoDiscoveries.find((site) => site.sectorId === id)?.name ??
           offshore?.name ??
-          template?.name ??
+          (template?.landmarks.some(({ id }) => isFerryTerminalLandmark(id))
+            ? undefined
+            : template?.name) ??
           (!islandIndex && bridge ? bridge.name : `${regionNames.get(regionId)} Countryside`),
         coordinate: `S${String(column + 1).padStart(2, '0')}-${String(row + 1).padStart(2, '0')}`,
         regionId,
@@ -315,18 +359,50 @@ export function buildArchipelagoAtlas() {
         generated: template?.generated ?? true,
         ...(terminal ? { ferryDock: terminal.dock } : {}),
         rows: rows.map((line) => line.join('')),
-        ...(mask.includes(0)
-          ? { oceanTiles: Array.from(mask, (cell) => (cell ? '.' : '~')).join('') }
-          : {}),
+        oceanTiles,
         buildings,
         landmarks,
         roads: [],
       })
     }
   }
-  const ordered = connectAtlasSectors(sectors)
-  ordered.forEach((sector, index) => {
+  // Keep established numbers stable. A jetty-only sector uses its chart coordinates.
+  sectors.forEach((sector, index) => {
     sector.sectorNumber = index + 1
   })
-  return { land, sectors: ordered, ferries, bridges }
+  const byAddress = new Map(
+    sectors.map((sector) => [key(sector.atlasColumn!, sector.atlasRow!), sector]),
+  )
+  for (const [address, cells] of jetties) {
+    let sector = byAddress.get(address)
+    if (!sector) {
+      const [column, row] = address.split(':').map(Number) as [number, number]
+      sector = {
+        id: `atlas:${address}`,
+        name: 'Ferry Jetty',
+        coordinate: `S${String(column + 1).padStart(2, '0')}-${String(row + 1).padStart(2, '0')}`,
+        regionId: islandRegions[cells[0]!.port] ?? 'hollow-coast',
+        art: null,
+        atlasColumn: column,
+        atlasRow: row,
+        east: column * GRID_WIDTH,
+        north: (ATLAS_ROWS - row) * GRID_HEIGHT,
+        charted: true,
+        generated: true,
+        oceanTiles: '~'.repeat(GRID_WIDTH * GRID_HEIGHT),
+        rows: Array<string>(GRID_HEIGHT).fill('~'.repeat(GRID_WIDTH)),
+        landmarks: [],
+        roads: [],
+      }
+      sectors.push(sector)
+    }
+    const rows = sector.rows.map((line) => [...line])
+    for (const { x, y } of cells) {
+      if (rows[y]?.[x] !== '~') throw new Error(`Jetty conflicts with terrain in ${address}`)
+      rows[y]![x] = 'j'
+    }
+    sector.rows = rows.map((row) => row.join(''))
+  }
+  connectAtlasSectors([...sectors])
+  return { land, sectors, ferries, bridges }
 }

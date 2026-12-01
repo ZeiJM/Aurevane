@@ -5,9 +5,10 @@ import { projectWorld, projectWorldSector, resolveWorldIntent } from '@/server/w
 import { isKnownCell, resolveSector } from '@/server/world/world-content'
 import { localRoute, mapPoint } from './world-motion'
 import { unprojectMapPoint } from './map-projection'
-import { decodeTerrainRows } from '@/world/terrain'
+import { decodeTerrainRows, encodeTerrainRows } from '@/world/terrain'
 import { retainWorldSceneReferences } from '@/world/presence'
 import { mergeWorldMovement } from '@/world/movement-receipt'
+import type { WorldAtlasCell, WorldScenerySector } from '@/world/types'
 import { worldRenderTerrain } from './map-render-terrain'
 
 it.each(['void:ivory-veil:16:12', 'uncharted-expanse:32:24'])(
@@ -253,4 +254,43 @@ it('retains indexed public terrain when authority order or presentation partitio
   }
   expect(worldRenderTerrain(changed, before)).not.toBe(before)
   expect(worldRenderTerrain({ ...view, scenery: [] }, before)).not.toBe(before)
+})
+
+it('holds onto ocean coverage and jetty orientation when dropping to compact scenery', () => {
+  const id = 'atlas:126:29'
+  const atlas: WorldAtlasCell[] = [
+    {
+      id,
+      name: 'Greywake Ferry Terminal',
+      coordinate: 'S127-30',
+      regionId: 'hollow-coast',
+      charted: true,
+      column: 126,
+      row: 29,
+      oceanTiles: '~'.repeat(26) + '.'.repeat(91),
+      terminal: { x: 8, y: 2 },
+      terminalShoreSide: 'north',
+    },
+  ]
+  const rows = [
+    '~~~~~~~~j~~~~',
+    '~~~~~~~~j~~~~',
+    '........s....',
+    ...Array<string>(6).fill('.............'),
+  ]
+  const scenery: WorldScenerySector[] = [[id, encodeTerrainRows(rows), null, [], []]]
+  const view = { sectors: [], atlas, scenery }
+  const initial = worldRenderTerrain(view)
+  expect(initial[0]?.oceanTiles).toBe(atlas[0]!.oceanTiles)
+  expect(initial[0]?.ferryDock).toEqual({ x: 8, y: 2, shoreSide: 'north' })
+  expect(initial[0]?.cells[8]).toMatchObject({ walkable: true, terrain: 'j' })
+  const updated = worldRenderTerrain(
+    {
+      ...view,
+      atlas: [{ ...atlas[0]!, oceanTiles: '~'.repeat(27) + '.'.repeat(90) }],
+    },
+    initial,
+  )
+  expect(updated[0]?.oceanTiles).toBe('~'.repeat(27) + '.'.repeat(90))
+  expect(updated[0]).not.toBe(initial[0])
 })

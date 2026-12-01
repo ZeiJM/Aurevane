@@ -1,4 +1,4 @@
-import { FERRY_TERMINAL_NAMES } from '@/world/ferry'
+import { FERRY_TERMINAL_NAMES, ferryJettyTiles } from '@/world/ferry'
 import 'server-only'
 
 import { supercontinentTerrain } from './supercontinent-terrain'
@@ -983,7 +983,7 @@ function macroTerrain(realmId: VoidRealmId, x: number, y: number): string {
   return leaves < definition.foliage * (0.8 + grove * 0.18) ? 't' : '.'
 }
 
-function terrainAt(realmId: VoidRealmId, x: number, y: number): string {
+function baseTerrainAt(realmId: VoidRealmId, x: number, y: number): string {
   // The crater art occupies a dry, uninterrupted three-tile footprint. Its
   // center is (6.5,4.5) within sector16:10; the basin itself spans many sectors.
   if (realmId === 'starfall-basin' && x >= 213 && x <= 215 && y >= 93 && y <= 95) return '.'
@@ -1005,6 +1005,31 @@ function terrainAt(realmId: VoidRealmId, x: number, y: number): string {
   )
     return terrain === '~' || terrain === 'l' ? '=' : '.'
   return terrain
+}
+
+const jettyTilesByRealm = new Map<VoidRealmId, ReadonlySet<number>>()
+const realmWidth = VOID_REALM_COLUMNS * GRID_WIDTH
+function terrainAt(realmId: VoidRealmId, x: number, y: number): string {
+  if (x < 0 || x >= realmWidth || y < 0 || y >= VOID_REALM_ROWS * GRID_HEIGHT)
+    return baseTerrainAt(realmId, x, y)
+  let deck = jettyTilesByRealm.get(realmId)
+  if (!deck) {
+    const [column, row, x, y, side] = coastalFerryDocks[realmId]
+    deck = new Set(
+      ferryJettyTiles(
+        { x: column * GRID_WIDTH + x, y: row * GRID_HEIGHT + y },
+        side,
+        (tile) =>
+          tile.x >= 0 &&
+          tile.x < realmWidth &&
+          tile.y >= 0 &&
+          tile.y < VOID_REALM_ROWS * GRID_HEIGHT &&
+          baseTerrainAt(realmId, tile.x, tile.y) === '~',
+      ).map(({ x, y }) => y * realmWidth + x),
+    )
+    jettyTilesByRealm.set(realmId, deck)
+  }
+  return deck.has(y * realmWidth + x) ? 'j' : baseTerrainAt(realmId, x, y)
 }
 
 function districtAt(realmId: VoidRealmId, x: number, y: number) {

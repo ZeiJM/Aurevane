@@ -24,6 +24,7 @@ export function publicGroundCoversViewport(
   tile: number,
   width: number,
   height: number,
+  sampledShore = false,
 ) {
   if (
     ![width, height, tile, camera.x, camera.y].every(Number.isFinite) ||
@@ -49,8 +50,11 @@ export function publicGroundCoversViewport(
       ground.add(`${sector.atlasColumn}:${sector.atlasRow}`)
   }
   // Pad the world rectangle around the viewport. Leave room for the filtered edge of the last backing pixel.
-  const horizontal = (width / 2 + 2) / (tile * MAP_X)
-  const vertical = (height / 2 + 2) / (tile * MAP_Y)
+  // The sampled coast can be transparent within a dry sector's edge when the
+  // neighbouring sector is ocean. Prove coverage of the sampling border too.
+  const shoreMargin = sampledShore ? 1 : 0
+  const horizontal = (width / 2 + 2) / (tile * MAP_X) + shoreMargin
+  const vertical = (height / 2 + 2) / (tile * MAP_Y) + shoreMargin
   const left = Math.floor((camera.x - horizontal) / GRID_WIDTH)
   const right = Math.floor((camera.x + horizontal) / GRID_WIDTH)
   const top = Math.floor((camera.y - vertical) / GRID_HEIGHT)
@@ -706,6 +710,7 @@ export function paintOpenSea(
       // Sparse rain rings share the same fixed crest budget.
       if (rain > 0.015 && seed % 3 === 0 && phase < 0.35) {
         const radius = tile * (0.015 + phase * 0.25)
+        context.moveTo(p.x + radius, p.y)
         context.ellipse(p.x, p.y, radius, radius * 0.52, 0, 0, Math.PI * 2)
       }
       context.stroke()

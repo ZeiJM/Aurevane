@@ -938,20 +938,21 @@ export function WorldWorkspace({
   const keyLocations = useMemo(
     () =>
       [
-        ...worldKeyLocations({ atlas: view.atlas, anchors: view.anchors }, favoriteSectorId).map(
-          (cell) => ({
-            id: cell.id,
-            name: cell.name,
-            label: `${sectorLabel(cell)} · ${cell.name}`,
-          }),
-        ),
+        ...worldKeyLocations(
+          { atlas: view.atlas, anchors: view.anchors, geography: view.geography },
+          favoriteSectorId,
+        ).map((cell) => ({
+          id: cell.id,
+          name: cell.name,
+          label: `${sectorLabel(cell)} · ${cell.name}`,
+        })),
         {
           id: UNCHARTED_FERRY_CHART_ID,
           name: FERRY_TERMINAL_NAMES.uncharted,
           label: `Uncharted Lands · ${FERRY_TERMINAL_NAMES.uncharted}`,
         },
       ].sort((a, b) => a.name.localeCompare(b.name, 'en')),
-    [view.atlas, view.anchors, favoriteSectorId],
+    [view.atlas, view.anchors, view.geography, favoriteSectorId],
   )
   const typedNumber = readSectorNumber(sectorJump)
   const regionalChart = view.geography === 'isola-archipelago-v1' ? view.atlas : undefined

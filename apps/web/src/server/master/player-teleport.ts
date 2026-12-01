@@ -23,7 +23,10 @@ export const activeTeleportGeometryVersion = isolaGeography
   : MASTER_TELEPORT_GEOMETRY_VERSION
 
 export function mainlandTeleportSectorCount() {
-  return isolaAtlas()?.sectors.length ?? mainlandSectorCount()
+  return (
+    isolaAtlas()?.sectors.filter(({ sectorNumber }) => sectorNumber !== undefined).length ??
+    mainlandSectorCount()
+  )
 }
 
 export function mainlandTeleportSector(number: number) {
@@ -113,11 +116,15 @@ export function masterTeleportGeometry(
     const safeCells: number[] = []
     for (let y = 0; y < 9; y++)
       for (let x = 0; x < 13; x++) if (isSafe(actual, { x, y })) safeCells.push(y * 13 + x)
+    const rows = worldSurfaceRows(actual)
     return {
       sectorId: actual.id,
       realmId: destination.map === 'mainland' ? null : actual.id.split(':')[1]!,
       sectorNumber,
-      rows: worldSurfaceRows(actual),
+      // Staff geometry stays pinned to its published revision. Jetty travel is via World movement.
+      rows: rows.some((row) => row.includes('j'))
+        ? rows.map((row) => row.replaceAll('j', '~'))
+        : rows,
       safeCells,
     }
   })

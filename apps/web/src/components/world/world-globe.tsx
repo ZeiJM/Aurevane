@@ -2,14 +2,7 @@
 import { useEffect, useState } from 'react'
 import { ATLAS_COLUMNS, ATLAS_ROWS } from '@/world/atlas'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
-import {
-  FERRY_MAINLAND_DOCK,
-  FERRY_NORTH_DOCK,
-  FERRY_ASTERWAKE_DOCK,
-  PUBLIC_FERRY_TERMINALS,
-  FERRY_TERMINAL_NAMES,
-  projectIsolaVessel,
-} from '@/world/ferry'
+import { publicFerryTerminals, FERRY_TERMINAL_NAMES, projectIsolaVessel } from '@/world/ferry'
 import { globeSectorCenter, globeSectorCoordinate, projectGlobePoint } from '@/world/globe-math'
 import { ASTERWAKE_GOLDEN_TREE, ASTERWAKE_NAME } from '@/world/asterwake'
 import type { WorldPosition, WorldView } from '@/world/types'
@@ -144,14 +137,17 @@ export function WorldGlobe({
   const veil = projectGlobePoint(UNCHARTED_VEIL_FOCUS, camera)
   const veilX = veil.x * zoom
   const veilY = veil.y * zoom
+  const publicPorts = publicFerryTerminals(archipelago)
   const regionalPorts = archipelago
     ? (view.atlas ?? []).flatMap((sector) =>
-        sector.charted && sector.terminal
+        sector.charted &&
+        sector.terminal &&
+        !publicPorts.some(({ dock }) => dock.sectorId === sector.id)
           ? [{ dock: { sectorId: sector.id, ...sector.terminal }, name: sector.name }]
           : [],
       )
     : []
-  const ports = [...PUBLIC_FERRY_TERMINALS, ...regionalPorts].flatMap(({ dock, name }) => {
+  const ports = [...publicPorts, ...regionalPorts].flatMap(({ dock, name }) => {
     const sector = view.atlas?.find((cell) => cell.charted && cell.id === dock.sectorId)
     return sector ? [{ dock, name, location: cellLocation(sector, dock.x, dock.y) }] : []
   })
@@ -165,9 +161,9 @@ export function WorldGlobe({
   }
   const currentPin = mapped && markerStyle(mapped)
   const unchartedTerminal = markerStyle(veilwatch)
-  const dockLocation = ports.find(({ dock }) => dock === FERRY_MAINLAND_DOCK)?.location
-  const northernDeparture = ports.find(({ dock }) => dock === FERRY_NORTH_DOCK)?.location
-  const northernArrival = ports.find(({ dock }) => dock === FERRY_ASTERWAKE_DOCK)?.location
+  const dockLocation = ports.find(({ dock }) => dock === publicPorts[0].dock)?.location
+  const northernDeparture = ports.find(({ dock }) => dock === publicPorts[1].dock)?.location
+  const northernArrival = ports.find(({ dock }) => dock === publicPorts[2].dock)?.location
   const clock = ferryTime?.serverNow === view.serverNow ? ferryTime.now : view.serverNow
   const vessels = [
     {

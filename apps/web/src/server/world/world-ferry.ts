@@ -1,7 +1,7 @@
 import 'server-only'
 import {
-  FERRY_MAINLAND_DOCK,
-  FERRY_NORTH_DOCK,
+  coastalFerryTicketSector,
+  publicFerryTerminals,
   FERRY_ASTERWAKE_DOCK,
   FERRY_DIRECTIONS,
   FERRY_TERMINAL_NAMES,
@@ -22,7 +22,9 @@ import { archipelagoTileIndex } from '@/world/archipelago-geography'
 import { parseVoidSectorId } from '@/world/void-realms'
 import { voidRealmFerryDock } from './void-realms'
 import { WARPED_CONTINENT_LANDING } from './warped-continent'
-import { isolaAtlas } from './world-layout'
+import { isolaAtlas, isolaGeography } from './world-layout'
+
+const [{ dock: mainlandDock }, { dock: northDock }] = publicFerryTerminals(isolaGeography)
 
 let regionalNetwork: ReturnType<typeof buildRegionalNetwork> | undefined
 let chartLanes: readonly IsolaFerryLane[] | undefined
@@ -107,10 +109,8 @@ export function ferryDeckSector(id: string): WorldSector | null {
 }
 
 export function worldFerryDock(sectorId: string) {
-  if (sectorId === FERRY_MAINLAND_DOCK.sectorId)
-    return { ...FERRY_MAINLAND_DOCK, shoreSide: 'south' } as const
-  if (sectorId === FERRY_NORTH_DOCK.sectorId)
-    return { ...FERRY_NORTH_DOCK, shoreSide: 'north' } as const
+  if (sectorId === mainlandDock.sectorId) return { ...mainlandDock, shoreSide: 'south' } as const
+  if (sectorId === northDock.sectorId) return { ...northDock, shoreSide: 'north' } as const
   if (sectorId === FERRY_ASTERWAKE_DOCK.sectorId)
     return { ...FERRY_ASTERWAKE_DOCK, shoreSide: 'south' } as const
   if (sectorId === WARPED_CONTINENT_LANDING.sectorId)
@@ -139,9 +139,9 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
   const port =
     !dock || !nearFerryDock(state.position, dock)
       ? null
-      : dock.sectorId === FERRY_MAINLAND_DOCK.sectorId
+      : dock.sectorId === mainlandDock.sectorId
         ? 'mainland'
-        : dock.sectorId === FERRY_NORTH_DOCK.sectorId
+        : dock.sectorId === northDock.sectorId
           ? 'north-shore'
           : dock.sectorId === FERRY_ASTERWAKE_DOCK.sectorId
             ? 'asterwake'
@@ -181,10 +181,11 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
     : {}
   const ticket = state.ferryTicket
   if (ticket && now < ticket.departureAt) {
+    const ticketSector = isolaGeography ? coastalFerryTicketSector(ticket) : ticket.sectorId
     const canBoardHere = isIsolaFerryDirection(ticket.direction)
-      ? state.position.sectorId === ticket.sectorId &&
+      ? state.position.sectorId === ticketSector &&
         services.some((service) => service.direction === ticket.direction)
-      : !!port && FERRY_DIRECTIONS[port] === ticket.direction && dock?.sectorId === ticket.sectorId
+      : !!port && FERRY_DIRECTIONS[port] === ticket.direction && dock?.sectorId === ticketSector
     return {
       port,
       nextDepartureAt,

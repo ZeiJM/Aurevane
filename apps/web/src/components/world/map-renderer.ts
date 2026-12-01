@@ -844,6 +844,8 @@ export function createMapRenderer(
     last = 0,
     lastPaintRaf = -Infinity,
     nextBalancedWalkPaint = -Infinity,
+    nextSeaPaint = -Infinity,
+    openSeaVisible = false,
     paintCost = 0,
     drawn = 0,
     dirty = true,
@@ -1063,6 +1065,14 @@ export function createMapRenderer(
     )
   const chartCoasts = new Map<string, ReturnType<typeof publicCoastEdges>>()
   let chartedTerrain = chartedTerrainAt(view.atlas)
+  const shoreSamples = new Map<string, ReturnType<typeof asterwakeShore>>()
+  const lookupChart = (column: number, row: number) => chartedTerrain.get(`${column}:${row}`)
+  const chartShore = (column: number, row: number, isIsola: boolean) => {
+    const address = `${column}:${row}`
+    if (!shoreSamples.has(address))
+      shoreSamples.set(address, asterwakeShore(column, row, lookupChart, isIsola))
+    return shoreSamples.get(address)
+  }
   let islandFringes = asterwakeOceanFringes(
     chartedTerrain,
     view.geography === 'isola-archipelago-v1',
@@ -1568,6 +1578,7 @@ export function createMapRenderer(
     }
   }
   function paintChartGround(target: CanvasRenderingContext2D, sector: WorldAtlasCell) {
+    const isIsola = view.geography === 'isola-archipelago-v1'
     const sameSurface = (previous: WorldAtlasCell) =>
       previous.id === sector.id &&
       previous.column === sector.column &&
@@ -1582,7 +1593,9 @@ export function createMapRenderer(
       drawGroundSurface(target, full.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
       return
     }
-    if (!sector.waterTiles && !sector.oceanTiles && sector.regionId !== ASTERWAKE_REGION_ID) {
+    const island = sector.regionId === ASTERWAKE_REGION_ID
+    const shore = island || isIsola ? chartShore(sector.column, sector.row, isIsola) : undefined
+    if (!island && !shore && !sector.waterTiles && !sector.oceanTiles) {
       paintChartMaterial(target, sector, tile)
       return
     }
@@ -1593,14 +1606,7 @@ export function createMapRenderer(
       canvas.height = GRID_HEIGHT * chartCellSize
       const c = canvas.getContext('2d')!
       if (!sector.id.startsWith('asterwake-offshore:')) paintChartMaterial(c, sector, chartCellSize)
-      if (sector.regionId === ASTERWAKE_REGION_ID) {
-        const shore = asterwakeShore(sector.column, sector.row, (column, row) =>
-          chartedTerrain.get(`${column}:${row}`),
-        )
-        if (shore) paintAsterwakeShore(c, chartCellSize, shore)
-        else if (sector.waterTiles?.startsWith('~') && !/[^~w]/.test(sector.waterTiles))
-          c.clearRect(0, 0, canvas.width, canvas.height)
-      } else {
+      if (!island) {
         const ox = sector.column * GRID_WIDTH,
           oy = sector.row * GRID_HEIGHT
         let water: CanvasGradient | undefined, lava: CanvasGradient | undefined
@@ -1620,16 +1626,9 @@ export function createMapRenderer(
           }
         }
       }
-      if (sector.oceanTiles && sector.regionId !== ASTERWAKE_REGION_ID) {
-        const shore = asterwakeShore(
-          sector.column,
-          sector.row,
-          (column, row) => chartedTerrain.get(`${column}:${row}`),
-          true,
-        )
-        if (shore) paintAsterwakeShore(c, chartCellSize, shore)
-        else if (!sector.oceanTiles.includes('.')) c.clearRect(0, 0, canvas.width, canvas.height)
-      }
+      const ocean = isIsola ? sector.oceanTiles : island ? sector.waterTiles : undefined
+      if (shore) paintAsterwakeShore(c, chartCellSize, shore)
+      else if (ocean && !/[^~w]/.test(ocean)) c.clearRect(0, 0, canvas.width, canvas.height)
       if (saved) releaseStaticRaster(saved.ground)
       else if (chartBackdrops.size >= 64) {
         const first = chartBackdrops.keys().next().value!
@@ -1675,19 +1674,13 @@ export function createMapRenderer(
     c.imageSmoothingQuality = 'high'
     const onFerry = sector.id.startsWith('ferry:')
     const islandOcean = sector.regionId === ASTERWAKE_REGION_ID
-    const archipelagoShore =
-      view.geography === 'isola-archipelago-v1' && sector.charted && Boolean(sector.oceanTiles)
+    const archipelagoShore = view.geography === 'isola-archipelago-v1' && sector.charted
     const islandShore =
       (islandOcean || archipelagoShore) &&
       view.atlas &&
       sector.atlasColumn !== undefined &&
       sector.atlasRow !== undefined
-        ? asterwakeShore(
-            sector.atlasColumn,
-            sector.atlasRow,
-            (column, row) => chartedTerrain.get(`${column}:${row}`),
-            archipelagoShore,
-          )
+        ? chartShore(sector.atlasColumn, sector.atlasRow, archipelagoShore)
         : undefined
     const warped = sector.warpedTheme ? warpedPalette[sector.warpedTheme] : undefined
     if (
@@ -1759,7 +1752,7 @@ export function createMapRenderer(
           if (islandShore) paintMaterial(c, { ...cell, terrain: '.' }, sector.regionId)
           continue
         }
-        if (islandOcean && !islandShore && cell.terrain === '~') continue
+        if (islandOcean && !islandShore && isWaterTerrain(cell.terrain)) continue
         const liquid = isWaterTerrain(cell.terrain)
           ? water
           : cell.terrain === 'l'
@@ -1910,8 +1903,12 @@ export function createMapRenderer(
       // Composite the translucent tint once so touching dry cells cannot create
       // darker overlaps or antialiased seams under the pitched projection.
       c.beginPath()
+      const water = waterField.get(sector.id)?.cells
       for (const cell of sector.cells)
-        if (!isWaterTerrain(cell.terrain) && cell.terrain !== 'l')
+        if (
+          (!isWaterTerrain(cell.terrain) && cell.terrain !== 'l') ||
+          water?.get(`${cell.x}:${cell.y}`)?.banks.length
+        )
           c.rect(cell.x * tile, cell.y * tile, tile, tile)
       c.fillStyle = warped
       c.globalAlpha = 0.68
@@ -2026,7 +2023,7 @@ export function createMapRenderer(
             pavedCells,
           )
       }
-      if (islandOcean && cell.terrain === '~') continue
+      if (islandOcean && isWaterTerrain(cell.terrain)) continue
       if (!warped && cell.terrain === '.' && waterAdjacent(trailTerrain, cell.x, cell.y)) {
         paintWaterBankTransition(
           c,
@@ -2067,7 +2064,8 @@ export function createMapRenderer(
         pavement?.color ?? (sector.regionId === WINTER_ART ? '#a4aaa4' : '#95856a'),
       )
     if (islandShore) paintAsterwakeShore(c, tile, islandShore)
-    else paintCoastLand(c, coastField.get(sector.id) ?? [], tile, sector.regionId, sector)
+    else if (!archipelagoShore)
+      paintCoastLand(c, coastField.get(sector.id) ?? [], tile, sector.regionId, sector)
     // Small unoccluded liquid surfaces share the terrain cache and its pixel cap.
     const surfaces = new Map<string, LiquidSurface>()
     for (const [id, placement] of featurePlacements.get(sector.id) ?? []) {
@@ -2677,7 +2675,9 @@ export function createMapRenderer(
     }
     pendingGroundRefinement = pendingDetail.size > 0 || groundRefinedThisFrame
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    openSeaVisible = false
     if (ferryFrame && current) {
+      openSeaVisible = true
       const origin = sectorOrigin(current)
       paintFerrySea(
         ctx,
@@ -2703,11 +2703,17 @@ export function createMapRenderer(
       const seaCamera = { x: camera.x + pan.x, y: camera.y + pan.y }
       if (
         chartedFrame &&
-        !(
-          movementActive &&
-          publicGroundCoversViewport(visible, coastField, seaCamera, tile, width, height)
+        !publicGroundCoversViewport(
+          visible,
+          coastField,
+          seaCamera,
+          tile,
+          width,
+          height,
+          view.geography === 'isola-archipelago-v1',
         )
-      )
+      ) {
+        openSeaVisible = true
         paintOpenSea(
           ctx,
           width,
@@ -2720,6 +2726,7 @@ export function createMapRenderer(
           quality === 'low' ? 18 : 48,
           view.geography === 'isola-archipelago-v1' ? images.get('water-materials') : undefined,
         )
+      }
     }
     // A route/read can briefly outpace full scenery. The public chart can paint
     // dry ground immediately without changing collision, fog, or real water.
@@ -2757,7 +2764,7 @@ export function createMapRenderer(
           let edges = chartCoasts.get(sector.id)
           if (!edges) {
             edges =
-              sector.regionId === ASTERWAKE_REGION_ID
+              sector.regionId === ASTERWAKE_REGION_ID || view.geography === 'isola-archipelago-v1'
                 ? []
                 : publicCoastEdges(
                     sector.column,
@@ -2821,7 +2828,8 @@ export function createMapRenderer(
     const docks = visible.flatMap((sector) => {
       const landmark = sector.landmarks.find(({ id }) => isFerryTerminalLandmark(id))
       if (!landmark) return []
-      const north = sector.id === FERRY_NORTH_DOCK.sectorId
+      const north =
+        landmark.id === 'north-shore:ferry-terminal' || sector.id === FERRY_NORTH_DOCK.sectorId
       const asterwake = sector.id === FERRY_ASTERWAKE_DOCK.sectorId
       const shoreSide = sector.ferryDock?.shoreSide ?? (north ? 'north' : 'south')
       const origin = sectorOrigin(sector)
@@ -2857,7 +2865,7 @@ export function createMapRenderer(
       if (cell) return isWaterTerrain(cell.terrain)
       if (domain !== 'atlas' || !chartedTerrain.size || row < 0 || row >= ATLAS_ROWS) return false
       const chart = chartedTerrain.get(`${wrapAtlasColumn(column)}:${row}`)
-      return !chart || isWaterTerrain(chart.waterTiles?.[y * GRID_WIDTH + x])
+      return !chart || isWaterTerrain((chart.oceanTiles ?? chart.waterTiles)?.[y * GRID_WIDTH + x])
     }
     const piers = docks.flatMap((dock) => {
       const sector = visible.find(({ id }) => id === dock.sectorId)!
@@ -3007,7 +3015,7 @@ export function createMapRenderer(
         ctx.save()
         ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
         // The cached Asterwake shore carries its own shallows through the inlets.
-        if (sector.regionId !== ASTERWAKE_REGION_ID)
+        if (sector.regionId !== ASTERWAKE_REGION_ID && view.geography !== 'isola-archipelago-v1')
           coastEdges += paintCoastSea(
             ctx,
             coastField.get(sector.id) ?? [],
@@ -5320,11 +5328,21 @@ export function createMapRenderer(
       dirty = true
     }
     const balancedWalking = quality === 'balanced' && cameraMoving,
+      // Fill the gaps in water motion only when the visible scene fits the budget.
+      smoothSea =
+        openSeaVisible &&
+        animate &&
+        !reduced &&
+        !cameraMoving &&
+        !remoteMoving &&
+        quality !== 'low' &&
+        paintCost < 12,
       interval =
         cameraMoving || remoteMoving
           ? 1000 / (balancedWalking ? (paintCost > 13 ? 30 : 40) : 60)
           : animate && !reduced
-            ? 1000 / mapQualityBudgets[quality].idleFps
+            ? 1000 /
+              (smoothSea ? (quality === 'high' ? 45 : 40) : mapQualityBudgets[quality].idleFps)
             : 250
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
@@ -5332,7 +5350,11 @@ export function createMapRenderer(
       (pendingGroundRefinement && !deferGroundRefinement) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
-      (balancedWalking ? rafAt >= nextBalancedWalkPaint - 1 : rafAt - lastPaintRaf >= interval - 1)
+      (balancedWalking
+        ? rafAt >= nextBalancedWalkPaint - 1
+        : smoothSea
+          ? rafAt >= nextSeaPaint - 1
+          : rafAt - lastPaintRaf >= interval - 1)
     ) {
       draw(now, rafAt, remoteMoving)
       // Carry the fractional interval through a 60 Hz refresh cycle. Using
@@ -5340,6 +5362,9 @@ export function createMapRenderer(
       // A stalled frame never causes a burst of catch-up paints.
       nextBalancedWalkPaint = balancedWalking
         ? Math.max(nextBalancedWalkPaint + interval, rafAt + Math.min(interval, 1000 / 60))
+        : -Infinity
+      nextSeaPaint = smoothSea
+        ? Math.max(nextSeaPaint + interval, rafAt + Math.min(interval, 1000 / 60))
         : -Infinity
       dirty = false
     }
@@ -5373,6 +5398,7 @@ export function createMapRenderer(
       last = 0
       lastPaintRaf = -Infinity
       nextBalancedWalkPaint = -Infinity
+      nextSeaPaint = -Infinity
       dirty = true
       frame = requestAnimationFrame(loop)
     }
@@ -5733,15 +5759,12 @@ export function createMapRenderer(
       if (next.atlas !== view.atlas) {
         chartedTerrain = chartedTerrainAt(next.atlas)
         if (atlasChanged) {
+          shoreSamples.clear()
           islandFringes = asterwakeOceanFringes(
             chartedTerrain,
             next.geography === 'isola-archipelago-v1',
           )
-          for (const [id, entry] of chartBackdrops)
-            if (entry.metadata.regionId === ASTERWAKE_REGION_ID || entry.metadata.oceanTiles) {
-              releaseStaticRaster(entry.ground)
-              chartBackdrops.delete(id)
-            }
+          clearCache()
         }
         chartCoasts.clear()
       }

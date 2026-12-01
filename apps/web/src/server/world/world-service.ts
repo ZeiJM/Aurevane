@@ -99,6 +99,7 @@ const atlasSurfaceCache = new WeakMap<
     | 'sectorNumber'
     | 'navigationMask'
     | 'terminal'
+    | 'terminalShoreSide'
   >
 >()
 const chartedSectorCells = new WeakMap<WorldSector, WorldCell[]>()
@@ -160,8 +161,13 @@ function publicAtlasSurface(sector: ReturnType<typeof visibleSectors>[number]) {
       ...(sector.settlementOutskirtsOf
         ? { settlementOutskirtsOf: sector.settlementOutskirtsOf }
         : {}),
-      ...(rows.some((row) => /[~lw]/.test(row))
-        ? { waterTiles: rows.join('').replace(/[^~lw]/g, '.') }
+      ...(rows.some((row) => /[~lwj]/.test(row))
+        ? {
+            waterTiles: rows
+              .join('')
+              .replaceAll('j', '~')
+              .replace(/[^~lw]/g, '.'),
+          }
         : {}),
       ...(sector.oceanTiles ? { oceanTiles: sector.oceanTiles } : {}),
       ...(sector.sectorNumber !== undefined
@@ -170,7 +176,12 @@ function publicAtlasSurface(sector: ReturnType<typeof visibleSectors>[number]) {
             navigationMask: atlasNavigationMask(sector),
           }
         : {}),
-      ...(sector.ferryDock ? { terminal: { x: sector.ferryDock.x, y: sector.ferryDock.y } } : {}),
+      ...(sector.ferryDock
+        ? {
+            terminal: { x: sector.ferryDock.x, y: sector.ferryDock.y },
+            terminalShoreSide: sector.ferryDock.shoreSide,
+          }
+        : {}),
     }
     atlasSurfaceCache.set(sector, surface)
   }

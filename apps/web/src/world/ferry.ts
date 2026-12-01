@@ -21,6 +21,8 @@ export const FERRY_RETURN_OFFSET_MS = FERRY_DURATION_MS + FERRY_BOARDING_MS
 export const FERRY_MAINLAND_DOCK = { sectorId: 'atlas:126:33', x: 6, y: 8 } as const
 export const FERRY_NORTH_DOCK = { sectorId: 'atlas:126:30', x: 6, y: 0 } as const
 export const FERRY_ASTERWAKE_DOCK = { sectorId: 'atlas:4:15', x: 6, y: 8 } as const
+export const ISOLA_FERRY_MAINLAND_DOCK = { sectorId: 'atlas:126:35', x: 3, y: 0 } as const
+export const ISOLA_FERRY_NORTH_DOCK = { sectorId: 'atlas:126:29', x: 8, y: 2 } as const
 export const FERRY_TERMINAL_NAMES = {
   mainland: 'Lantern Quay Ferry Terminal',
   'north-shore': 'Greywake Ferry Terminal',
@@ -33,12 +35,53 @@ export const PUBLIC_FERRY_TERMINALS = [
   { dock: FERRY_NORTH_DOCK, name: FERRY_TERMINAL_NAMES['north-shore'] },
   { dock: FERRY_ASTERWAKE_DOCK, name: FERRY_TERMINAL_NAMES.asterwake },
 ] as const
+export function publicFerryTerminals(isola: boolean) {
+  if (!isola) return PUBLIC_FERRY_TERMINALS
+  return [
+    { dock: ISOLA_FERRY_MAINLAND_DOCK, name: FERRY_TERMINAL_NAMES.mainland },
+    { dock: ISOLA_FERRY_NORTH_DOCK, name: FERRY_TERMINAL_NAMES['north-shore'] },
+    PUBLIC_FERRY_TERMINALS[2],
+  ] as const
+}
+export function coastalFerryTicketSector(ticket: FerryTicket): string {
+  if (ticket.direction === 'outbound' && ticket.sectorId === FERRY_MAINLAND_DOCK.sectorId)
+    return ISOLA_FERRY_MAINLAND_DOCK.sectorId
+  if (
+    (ticket.direction === 'asterwake-outbound' ||
+      ticket.direction === 'isola:starfall-to-greywake:reverse') &&
+    ticket.sectorId === FERRY_NORTH_DOCK.sectorId
+  )
+    return ISOLA_FERRY_NORTH_DOCK.sectorId
+  return ticket.sectorId
+}
 export const FERRY_TERMINAL_LANDMARK = 'mainland-ferry-terminal'
 export const FERRYMAN_PORTRAIT = '/media/art/world/runtime/ferryman-portrait-v02.webp'
 export const FERRYMAN_SPRITE = '/media/art/world/runtime/ferryman-sprite-v01.webp'
 
 export type FerryPort = 'mainland' | 'uncharted' | 'north-shore' | 'asterwake'
 export type FerryShoreSide = 'south' | 'west' | 'north' | 'east'
+export const FERRY_JETTY_MAX_TILES = 4
+export const FERRY_SHORE_VECTOR: Readonly<Record<FerryShoreSide, { x: number; y: number }>> = {
+  north: { x: 0, y: -1 },
+  south: { x: 0, y: 1 },
+  west: { x: -1, y: 0 },
+  east: { x: 1, y: 0 },
+}
+
+export function ferryJettyTiles(
+  shore: { x: number; y: number },
+  side: FerryShoreSide,
+  isSea: (point: { x: number; y: number }) => boolean,
+) {
+  const normal = FERRY_SHORE_VECTOR[side]
+  const deck: { x: number; y: number }[] = []
+  for (let step = 1; step <= FERRY_JETTY_MAX_TILES; step++) {
+    const point = { x: shore.x + normal.x * step, y: shore.y + normal.y * step }
+    if (!isSea(point)) break
+    deck.push(point)
+  }
+  return deck
+}
 export type LegacyFerryDirection = 'outbound' | 'return' | 'asterwake-outbound' | 'asterwake-return'
 export type IsolaFerryDirection = `isola:${string}:${'forward' | 'reverse'}`
 export type FerryDirection = LegacyFerryDirection | IsolaFerryDirection

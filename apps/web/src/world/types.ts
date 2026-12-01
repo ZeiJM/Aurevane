@@ -104,6 +104,7 @@ export interface WorldAtlasCell {
   sectorNumber?: number
   navigationMask?: string
   terminal?: Pick<NonNullable<WorldSector['ferryDock']>, 'x' | 'y'>
+  terminalShoreSide?: FerryShoreSide
   /** Public district identity; absent for private or non-town terrain. */
   townId?: string
   /** Public built-up outskirts only; never a safe-zone or navigation grant. */

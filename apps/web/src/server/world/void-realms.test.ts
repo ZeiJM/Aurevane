@@ -9,6 +9,7 @@ import {
   parseVoidSectorId,
   voidSectorId,
 } from '@/world/void-realms'
+import { FERRY_SHORE_VECTOR } from '@/world/ferry'
 import { findWorldRoute, isSafe, isWalkable } from '@/world/travel'
 import type { WorldSector } from '@/world/types'
 import {
@@ -46,7 +47,7 @@ function supportedBridge(
     ]
   }
   const liquid = (tile: string | undefined) => tile === '~' || tile === 'l'
-  const walkable = (tile: string | undefined) => tile !== undefined && '.st='.includes(tile)
+  const walkable = (tile: string | undefined) => tile !== undefined && '.st=j'.includes(tile)
   for (const [dx, dy] of [
     [1, 0],
     [0, 1],
@@ -139,11 +140,14 @@ describe('authored private Void worlds', () => {
       const dock = voidRealmFerryDock(realm.id)
       const terminal = lookup.get(dock.sectorId)!
       expect(isSafe(terminal, dock)).toBe(true)
-      expect(
-        terminal.rows[dock.y + (dock.shoreSide === 'south' ? 1 : 0)]?.[
-          dock.x - (dock.shoreSide === 'west' ? 1 : 0)
-        ],
-      ).toBe('~')
+      const shore = FERRY_SHORE_VECTOR[dock.shoreSide]
+      const jetty = { sectorId: dock.sectorId, x: dock.x + shore.x, y: dock.y + shore.y }
+      expect(terminal.rows[jetty.y]?.[jetty.x]).toBe('j')
+      expect(findWorldRoute(dock, jetty, [terminal])).toHaveLength(1)
+      const waterY = terminal.rows.findIndex((row) => row.includes('~'))
+      expect(isWalkable(terminal, { x: terminal.rows[waterY]!.indexOf('~'), y: waterY })).toBe(
+        false,
+      )
       expect(findWorldRoute(dock, landing, sectors)).not.toBeNull()
       expect(findWorldRoute(dock, { ...dock, x: dock.x + 2 }, [terminal])).toHaveLength(2)
       let walkable = 0,
@@ -155,10 +159,10 @@ describe('authored private Void worlds', () => {
         expect(sector.sceneRow).toBeDefined()
         expect(sector.atlasColumn).toBeUndefined()
         expect(sector.charted).toBe(false)
-        expect(sector.rows.every((row) => /^[.st~#=l]{13}$/.test(row))).toBe(true)
+        expect(sector.rows.every((row) => /^[.st~#=lj]{13}$/.test(row))).toBe(true)
         for (const row of sector.rows)
           for (const tile of row) {
-            if ('.st='.includes(tile)) walkable++
+            if ('.st=j'.includes(tile)) walkable++
             if (tile === '~') water++
             if (tile === '#') rock++
           }

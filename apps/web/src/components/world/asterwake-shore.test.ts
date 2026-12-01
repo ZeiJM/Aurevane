@@ -60,3 +60,23 @@ it('continues the shallow fringe into otherwise empty offshore sectors', () => {
   expect(offshore(4, 0.5)).toBe(0)
   expect(asterwakeShore(5, 12, lookup)).toBeUndefined()
 })
+
+it('blends mixed sea corners with neighboring fully dry Isola sectors', () => {
+  const onshore = { ...island(4), regionId: 'hollow-coast' }
+  const east = {
+    ...island(5),
+    regionId: 'hollow-coast',
+    oceanTiles: Array.from({ length: GRID_WIDTH * GRID_HEIGHT }, (_, i) =>
+      i % GRID_WIDTH < 2 && i >= GRID_WIDTH * 2 ? '.' : '~',
+    ).join(''),
+  }
+  const lookup = (x: number, y: number) =>
+    [onshore, east].find(({ column, row }) => column === x && row === y)
+  const dry = asterwakeShore(4, 10, lookup, true)!
+  const wet = asterwakeShore(5, 10, lookup, true)!
+  expect(dry(GRID_WIDTH - 0.5, 1.5)).toBe(1)
+  expect(wet(0.5, 1.5)).toBe(0)
+  expect(dry(GRID_WIDTH, 1.5)).toBe(wet(0, 1.5))
+  expect(dry(GRID_WIDTH, 2.5)).toBe(wet(0, 2.5))
+  expect(wet(0, 1.5)).toBeLessThan(wet(0, 2.5))
+})

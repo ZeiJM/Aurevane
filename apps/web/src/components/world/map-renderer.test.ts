@@ -1172,6 +1172,27 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('updates visible sea near 40 fps on a balanced 60 Hz display', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const source = projectWorld(newWorldState(), [], 1000)
+    const current = source.sectors.find(({ id }) => id === source.position.sectorId)!
+    const sea = { ...current, oceanTiles: '~'.repeat(117) }
+    const s = scene(false, { ...source, sectors: [sea], scenery: undefined })
+    try {
+      s.canvas.dataset.renderDiagnostics = 'frames'
+      for (let frame = 1; frame <= 60; frame++) {
+        const now = (frame * 1000) / 60
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      expect(Number(s.canvas.dataset.renderFrames)).toBeGreaterThanOrEqual(38)
+      expect(Number(s.canvas.dataset.renderFrames)).toBeLessThanOrEqual(42)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('retains the displayed walking phase across a long background-tab interval', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene()
@@ -5537,9 +5558,12 @@ it.each([
       expect(groundTint).toHaveLength(1)
       expect(groundTint[0]).toMatchObject({ alpha: 0.68 })
       const points = groundTint[0]!.points
-      expect(points).toHaveLength(8)
+      expect(points).toHaveLength(12)
       expect(points[1]).toEqual(points[4])
       expect(points[2]).toEqual(points[7])
+      // Tint continues beneath the curved water bank in the third tile.
+      expect(points[5]).toEqual(points[8])
+      expect(points[6]).toEqual(points[11])
       expect(s.rectangles.some(({ colour }) => colour === ground)).toBe(false)
       expect(s.gradients.some(({ stops }) => stops.some(([, colour]) => colour === water))).toBe(
         true,

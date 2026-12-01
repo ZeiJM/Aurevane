@@ -1,19 +1,12 @@
-import type { FerryShoreSide } from '@/world/ferry'
+import { FERRY_JETTY_MAX_TILES, FERRY_SHORE_VECTOR, type FerryShoreSide } from '@/world/ferry'
 import type { MapPoint } from './world-motion'
-
-const seaward: Record<FerryShoreSide, MapPoint> = {
-  north: { x: 0, y: -1 },
-  south: { x: 0, y: 1 },
-  west: { x: -1, y: 0 },
-  east: { x: 1, y: 0 },
-}
 
 export function ferryPierPlacement(
   dock: MapPoint,
   shoreSide: FerryShoreSide,
   waterAt: (point: MapPoint) => boolean,
 ) {
-  const normal = seaward[shoreSide]
+  const normal = FERRY_SHORE_VECTOR[shoreSide]
   const at = (distance: number) => ({
     x: dock.x + normal.x * distance,
     y: dock.y + normal.y * distance,
@@ -25,7 +18,7 @@ export function ferryPierPlacement(
   // Follow a single surveyed run outward from shore. The pier's half-width
   // fits inside one water cell and the outermost piles stay short of its edge.
   let tiles = 1
-  while (tiles < 4 && waterAt(at(first + tiles))) tiles++
+  while (tiles < FERRY_JETTY_MAX_TILES && waterAt(at(first + tiles))) tiles++
   const from = at(first - 0.57)
   const to = at(first + tiles - 0.65)
   const cross = { x: -normal.y, y: normal.x }
