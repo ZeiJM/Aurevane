@@ -56,9 +56,15 @@ export function correctionScenes() {
   const sectors = atlasSectors(),
     views = sectors.map(canonicalPublicView)
   const byId = new Map(sectors.map((sector) => [sector.id, sector]))
-  const point = (sector: WorldSector, preferred?: { x: number; y: number }): WorldPosition => {
+  const point = (
+    sector: WorldSector,
+    preferred?: { x: number; y: number },
+    within?: (x: number, y: number) => boolean,
+  ): WorldPosition => {
     const candidates = sector.rows.flatMap((row, y) =>
-      [...row].flatMap((_, x) => (isWalkable(sector, { x, y }) ? [{ x, y }] : [])),
+      [...row].flatMap((_, x) =>
+        (!within || within(x, y)) && isWalkable(sector, { x, y }) ? [{ x, y }] : [],
+      ),
     )
     candidates.sort(
       (a, b) =>
@@ -212,13 +218,34 @@ export function correctionScenes() {
       const focus = site.id === 'remote-colosseum' ? { u: 0.5, v: 0.2 } : { u: 0.63, v: 0.58 }
       const dx = ((focus.u - geometry.anchorX) * geometry.widthTiles) / MAP_X
       const dy = ((focus.v - geometry.anchorY) * geometry.heightTiles) / MAP_Y
-      const x = Math.floor(geometry.worldx + dx)
-      const y = Math.floor(geometry.worldy + dy)
+      const x = Math.max(
+        site.left,
+        Math.min(site.left + site.width - 1, Math.floor(geometry.worldx + dx)),
+      )
+      const y = Math.max(
+        site.top,
+        Math.min(site.top + site.height - 1, Math.floor(geometry.worldy + dy)),
+      )
       const detailSector = sectors.find(
         (s) => s.atlasColumn === Math.floor(x / 13) && s.atlasRow === Math.floor(y / 9),
       )
       if (!detailSector) throw new Error(`No public detail review sector for ${site.id}`)
-      detailPosition = point(detailSector, { x: x % 13, y: y % 9 })
+      const sectorLeft = detailSector.atlasColumn! * GRID_WIDTH
+      const sectorTop = detailSector.atlasRow! * GRID_HEIGHT
+      detailPosition = point(
+        detailSector,
+        { x: x - sectorLeft, y: y - sectorTop },
+        (localX, localY) => {
+          const worldX = sectorLeft + localX
+          const worldY = sectorTop + localY
+          return (
+            worldX >= site.left &&
+            worldX < site.left + site.width &&
+            worldY >= site.top &&
+            worldY < site.top + site.height
+          )
+        },
+      )
       if (site.id === 'remote-colosseum')
         detailSides = [-5, 5].map((offset) => {
           // The right viewpoint is inside the clear floor and the left is
