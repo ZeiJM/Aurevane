@@ -25,6 +25,16 @@ test('Techniques preserves geometry through previews, pending saves and failed s
     .getByRole('button', { name: /Manage Techniques/ })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Techniques', exact: true })
+  // Measure interaction geometry after the intentional entrance translation.
+  await dialog.evaluate(async (node) => {
+    const entrance = node
+      .getAnimations()
+      .find(
+        (animation) =>
+          animation instanceof CSSAnimation && animation.animationName === 'av-reader-enter',
+      )
+    await entrance?.finished
+  })
   const error =
     'The selected Techniques could not be saved because the build changed. Please close Techniques and refresh your build before trying again.'
   let releaseSave: (() => void) | undefined

@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
+import { starlessEyeItems } from '@aurevane/game-core/content/starless-crown'
 import type { CharacterItemsView } from '@/server/character/character-items-service'
-import type { ItemPresentation } from '@/lib/items/item-presentation'
+import { presentItem, type ItemPresentation } from '@/lib/items/item-presentation'
 import { CharacterItems } from './character-items'
-import { equipmentProposal, itemPositions } from './item-equipment-preview'
+import { equipmentProposal, itemPositions, itemThumbnail } from './item-equipment-preview'
 const item = (overrides: Partial<ItemPresentation> = {}): ItemPresentation => ({
   id: 'helm',
   contentVersion: 1,
@@ -110,6 +112,27 @@ it('recovers loading and battle locks automatically without manual save or reloa
     renderToStaticMarkup(<CharacterItems initialView={{ ...view, battleLocked: true }} />),
   ).not.toContain('Reload Items')
   expect(renderToStaticMarkup(<CharacterItems initialView={view} />)).not.toContain('Save order')
+})
+it('shows all eight Starless relic titles with existing inventory thumbnails', () => {
+  const relics = starlessEyeItems()
+  expect(relics).toHaveLength(8)
+  const items = relics.map((relic) => presentItem(relic))
+  const html = renderToStaticMarkup(
+    <CharacterItems
+      initialView={{
+        ...view,
+        equipment: {},
+        stacks: items.map((relic, slotIndex) => ({ ...stack(relic.id, relic), slotIndex })),
+      }}
+    />,
+  )
+  for (const relic of items) {
+    expect(relic.description).toMatch(/^Grants the Eye of /)
+    expect(html).toContain(relic.name)
+    const thumbnail = itemThumbnail(relic.artworkSrc!)
+    expect(html).toContain(thumbnail)
+    expect(existsSync(new URL(`../../../public${thumbnail}`, import.meta.url))).toBe(true)
+  }
 })
 it('omits the Unavailable filter while retaining unavailable owned Items for repair', () => {
   const html = renderToStaticMarkup(
