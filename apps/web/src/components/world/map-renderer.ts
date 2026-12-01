@@ -2491,6 +2491,9 @@ export function createMapRenderer(
       camera = sample.point
     const cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
     const movementActive = cameraMoving || remoteMoving
+    // Keyboard intent stays active through the gap between approved steps.
+    // Keep cold ground work out of that gap, even if the camera has caught up.
+    const deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
@@ -2618,7 +2621,7 @@ export function createMapRenderer(
     visibleGroundIds = new Set(visible.map((sector) => sector.id))
     // Reuse the sharper existing rasters while the camera moves. Resampling
     // them to fit a new viewport density can wait for the settled frame.
-    if (!cameraMoving) fitCachedGround()
+    if (!deferGroundRefinement) fitCachedGround()
     const backingPixels = canvas.width * canvas.height
     const cacheStationaryGround =
       !ferryFrame &&
@@ -2645,7 +2648,6 @@ export function createMapRenderer(
         p.y < height + bleed
       )
     }
-    const refiningGround = pendingGroundRefinement && !cameraMoving
     // Newly visible ground can require an entire sector raster. Keep available
     // detail during movement and use the existing public chart for cold sectors.
     // Once the camera settles, restore the same detailed ground nearest first.
@@ -2653,7 +2655,9 @@ export function createMapRenderer(
     let groundRefinedThisFrame = false
     if (
       current?.charted &&
-      (cameraMoving || refiningGround || (width >= 600 && tile < 32 && visible.length >= 16))
+      (deferGroundRefinement ||
+        pendingGroundRefinement ||
+        (width >= 600 && tile < 32 && visible.length >= 16))
     ) {
       const waiting: { id: string; chart: WorldAtlasCell; distance: number }[] = []
       for (const sector of visible) {
@@ -2665,11 +2669,12 @@ export function createMapRenderer(
         const dy = p.y + ((GRID_WIDTH + GRID_HEIGHT) * tile * MAP_Y) / 2 - height / 2
         waiting.push({ id: sector.id, chart, distance: dx * dx + dy * dy })
       }
-      if (!cameraMoving) {
+      if (!deferGroundRefinement) {
         waiting.sort((a, b) => a.distance - b.distance)
         groundRefinedThisFrame = waiting.length > 0
       }
-      for (const { id, chart } of waiting.slice(cameraMoving ? 0 : 1)) pendingDetail.set(id, chart)
+      for (const { id, chart } of waiting.slice(deferGroundRefinement ? 0 : 1))
+        pendingDetail.set(id, chart)
     }
     pendingGroundRefinement = pendingDetail.size > 0 || groundRefinedThisFrame
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -2794,7 +2799,7 @@ export function createMapRenderer(
     }
     const projection =
       cacheStationaryGround && !groundRefinedThisFrame
-        ? stationaryGroundLayer(visible, ambient, movementActive)
+        ? stationaryGroundLayer(visible, ambient, deferGroundRefinement || remoteMoving)
         : null
     if (timing) {
       timing.projectedGroundSectors = projection?.layer ? projection.end - projection.start : 0
@@ -5268,8 +5273,9 @@ export function createMapRenderer(
     }
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
-      cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
-    if (!cameraMoving && !remoteMoving && pendingArtRefreshes.size) {
+      cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
+      deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
+    if (!deferGroundRefinement && !remoteMoving && pendingArtRefreshes.size) {
       for (const name of pendingArtRefreshes) applyArtRefresh(name)
       pendingArtRefreshes.clear()
       dirty = true
@@ -5284,7 +5290,7 @@ export function createMapRenderer(
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       dirty ||
-      (pendingGroundRefinement && !cameraMoving) ||
+      (pendingGroundRefinement && !deferGroundRefinement) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
       (balancedWalking ? rafAt >= nextBalancedWalkPaint - 1 : rafAt - lastPaintRaf >= interval - 1)

@@ -1553,6 +1553,39 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps cold public ground on the chart while a held walk is waiting for its receipt', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+    const view = projectWorld({ ...newWorldState(), position }, [], 1000)
+    const s = scene(true, view)
+    const key = 'ArrowRight'
+    try {
+      Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.listeners.get('keydown')!({ key, preventDefault() {} } as unknown as Event)
+      expect(s.select).toHaveBeenCalled()
+      expect(s.motion.sample(40).moving).toBe(false)
+      s.frame(40)
+      const waiting = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(waiting.groundBuilds).toBe(0)
+      expect(waiting.projectedGroundSectors).toBe(0)
+
+      s.listeners.get('document:keyup')!({ key } as unknown as Event)
+      const builds: number[] = []
+      for (let at = 80; at < 2400 && s.frames.size; at += 40) {
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(Math.max(...builds)).toBe(1)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('decodes hot scenery before painting and falls back when a sheet fetch fails', async () => {
     const fetchSheet = vi.fn(async (url: string) =>
       url.endsWith('props-v02.webp')
