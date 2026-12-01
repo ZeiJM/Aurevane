@@ -165,7 +165,7 @@ async function captureDesktopHallGeometry(
           : null,
       spectate: note
         ? {
-            hasDecorativeBanner: Boolean(vista),
+            hasSpectateIntroduction: Boolean(vista),
             note: rect(note),
             noteIcon: rect(note.querySelector('span')!),
             noteFontSize: parseFloat(getComputedStyle(note.querySelector('p')!).fontSize),
@@ -256,7 +256,9 @@ async function captureDesktopHallGeometry(
     expect
       .soft(metrics.spectate.noteFontSize, `${name}: access note stays readable`)
       .toBeGreaterThanOrEqual(14)
-    expect.soft(metrics.spectate.hasDecorativeBanner, `${name}: key entry comes first`).toBe(false)
+    expect
+      .soft(metrics.spectate.hasSpectateIntroduction, `${name}: Spectate introduction is present`)
+      .toBe(true)
     expect.soft(metrics.spectate.bodyOverflow, `${name}: content is not masked`).toBe('visible')
   }
 }
@@ -423,7 +425,10 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
   await expect(page.locator('[data-hall-workspace]:visible')).toHaveCount(1)
   const spectateWorkspace = page.locator('[data-hall-workspace="spectate"]')
   await expect(spectateWorkspace).toBeVisible()
-  await expect(spectateWorkspace.locator('figure')).toHaveCount(0)
+  const banner = spectateWorkspace.locator('figure')
+  await expect(banner.getByRole('heading', { name: 'Spectate a battle' })).toBeVisible()
+  await expect(banner).toHaveCSS('background-image', /arcane-lake-terrace/)
+  await expect(banner).not.toContainText('Real strategy lives in every battle.')
   await expect(page.locator('[data-hall-workspace="pvp"]')).toBeHidden()
   await expect(page.getByText('03 / Spectate', { exact: true })).toHaveCount(0)
   const readOnlyNote = spectateWorkspace.locator('aside')

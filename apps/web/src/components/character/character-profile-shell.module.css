@@ -34,9 +34,8 @@
   place-items: center;
   width: 100%;
   min-width: 0;
-  aspect-ratio: 0.86;
+  aspect-ratio: 1;
   overflow: hidden;
-  padding: 0.3rem;
   border: 1px solid #e0ccdb;
   border-radius: 0.68rem 0.68rem 0.68rem 0.22rem;
   background: #57536c;
@@ -47,7 +46,7 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  object-fit: contain !important;
+  object-fit: cover !important;
 }
 .identity {
   min-width: 0;
@@ -232,8 +231,8 @@
     gap: 0.4rem;
   }
   .portrait {
-    height: clamp(11rem, 45dvh, 20rem);
-    grid-template-rows: minmax(0, 1fr);
+    width: min(100%, 45dvh);
+    justify-self: center;
   }
   .identity h1 {
     font-size: clamp(1.35rem, 1.85vw, 1.8rem);
@@ -273,8 +272,6 @@
   .portrait {
     width: min(100%, 7.5rem);
     justify-self: center;
-    aspect-ratio: 1.1;
-    padding: 0.17rem;
   }
   .identity h1 {
     font-size: clamp(0.86rem, 4.4vw, 1.22rem);

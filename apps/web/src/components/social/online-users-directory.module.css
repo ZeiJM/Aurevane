@@ -23,14 +23,11 @@
 }
 .directoryGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(13rem, 30%);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   min-height: 0;
   min-width: 0;
   gap: 0.85rem;
-}
-.directoryGrid:not(:has(.reader)) {
-  grid-template-columns: minmax(0, 1fr);
 }
 .directoryGrid .rosterPanel[data-directory-roster] {
   min-height: 0;
@@ -66,8 +63,7 @@
   flex: 1 1 9rem;
   color: var(--av-mist-muted);
 }
-.rosterPanel :is(select, .toggleButton),
-.reader button {
+.rosterPanel :is(select, .toggleButton) {
   min-height: 2.75rem;
   min-width: 0;
   border: 1px solid var(--av-mist-line);
@@ -120,39 +116,9 @@
 .rosterPanel :is(.loading, .error, .empty) {
   color: var(--av-mist-muted);
 }
-.reader {
-  display: grid;
-  gap: 0.75rem;
-  min-width: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--av-mist-line);
-  border-radius: 1rem;
-  background: var(--av-mist-paper);
-  color: var(--av-mist-ink);
-  box-shadow: var(--av-mist-shadow);
-}
-.reader > :is(img, span) {
-  width: 100%;
-  height: min(12rem, 24vh);
-  background: #56526d;
-  object-fit: contain !important;
-  border-radius: 0.72rem;
-}
-.reader h2 {
-  margin: 0;
-  font: 730 1.1rem var(--av-font-body);
-}
-.reader p {
-  margin: 0.27rem 0;
-}
-.reader button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.55rem;
-}
 .list {
   display: grid;
+  align-content: start;
   min-width: 0;
   min-height: 0;
   gap: 0.15rem;
@@ -211,10 +177,14 @@
 }
 @media (min-width: 761px) {
   .directoryGrid {
-    align-items: stretch;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .directoryGrid[data-profile-open] {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 30%);
   }
   .directoryGrid .rosterPanel {
     display: flex;
+    max-height: 100%;
     min-height: 0;
     flex-direction: column;
   }
@@ -224,14 +194,8 @@
     scroll-padding-block: 2px;
     overscroll-behavior: contain;
   }
-  .reader {
-    align-self: start;
-  }
 }
 @media (max-width: 760px) {
-  .directoryGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .rosterPanel .characterRow[data-directory-character] {
     grid-template-columns: 2.65rem minmax(0, 1fr) minmax(3rem, 0.62fr) 1rem;
     gap: 0.4rem;
@@ -252,18 +216,9 @@
   .rosterPanel .characterRow > :is(.avatarWrap, .identity) {
     grid-row: 1 / 3;
   }
-  .reader {
-    grid-template-columns: minmax(5rem, 0.7fr) minmax(0, 1fr);
-    align-items: center;
-  }
 }
 
 .rosterPanel .toggleButton {
   flex: 0 0 11.5rem;
   max-width: 100%;
-}
-@media (min-width: 761px) {
-  .directoryGrid .list {
-    flex: 1 1 0;
-  }
 }

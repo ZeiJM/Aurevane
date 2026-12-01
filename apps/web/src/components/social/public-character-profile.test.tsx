@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { PublicCharacterPortrait, PublicCharacterProfile } from './public-character-profile'
 
 describe('Public character profile', () => {
-  it('uses a native dialog with a compact public-only identity card', () => {
+  it('renders a public-only inline card with identity, progression, and presence', () => {
     const character = {
       characterId: 'character-1',
       name: 'Aster Vale',
@@ -23,9 +23,12 @@ describe('Public character profile', () => {
       inventory: ['private-inventory-sentinel'],
     }
     const markup = renderToStaticMarkup(
-      createElement(PublicCharacterProfile, { character, nowMs: 0, onClose: () => undefined }),
+      createElement(PublicCharacterProfile, { character, nowMs: 0 }),
     )
-    expect(markup).toContain('<dialog')
+    expect(markup).toContain('<aside')
+    expect(markup).not.toContain('<dialog')
+    expect(markup).toContain('12,345')
+    expect(markup).toContain('Offline')
     expect(markup).toContain('Aster Vale')
     expect(markup).toContain('The Patient Flame')
     expect(markup).toContain('>Vanguard</span>')
@@ -85,7 +88,6 @@ it('uses current published Discipline names in the profile too', () => {
         imageUrl: null,
       },
       nowMs: 0,
-      onClose: () => undefined,
     }),
   )
   expect(markup).toContain('>Super Saiyan</span>')

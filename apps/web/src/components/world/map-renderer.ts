@@ -2467,7 +2467,10 @@ export function createMapRenderer(
     let phaseAt = start
     last = now
     lastPaintRaf = rafAt
-    const follow = 1 - Math.exp(-delta / (sample.moving ? 90 : 60))
+    // A delayed frame must not prolong easing after the traveller has stopped.
+    // Keep the capped follow step for a moving target.
+    const followElapsed = sample.moving || !previousFrame ? delta : now - previousFrame
+    const follow = 1 - Math.exp(-followElapsed / (sample.moving ? 90 : 60))
     camera = {
       x: camera.x + (sample.point.x - camera.x) * follow,
       y: camera.y + (sample.point.y - camera.y) * follow,

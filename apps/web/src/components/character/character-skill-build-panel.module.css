@@ -1708,6 +1708,16 @@
 }
 .dialog .lockedSkill {
   background: var(--av-mist-paper);
+  filter: none;
+}
+.dialog .lockedSkill > span {
+  border-color: var(--av-mist-line);
+  border-radius: 0.38rem;
+  color: var(--av-iris);
+  background: radial-gradient(circle at 50% 42%, var(--av-mist-paper), var(--av-iris-quiet));
+}
+.dialog .lockedSkill > strong {
+  color: var(--av-mist-muted);
 }
 .dialog .detailRail {
   border-color: #514c72;

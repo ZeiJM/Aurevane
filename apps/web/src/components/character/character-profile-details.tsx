@@ -37,7 +37,7 @@ export interface ProfileDetailContent {
   title: string
   eyebrow: string
   body: string
-  equipmentSources?: readonly string[]
+  equipmentSources?: readonly { item: string; value: string; amount: number }[]
 }
 
 type Detail = (ProfileDetailContent & { anchor: Element; focusPopover: boolean }) | null
@@ -408,10 +408,11 @@ export function CharacterProfileDetails({
                       eyebrow: '',
                       title: '',
                       body: '',
-                      equipmentSources: equipment.sources.map(
-                        (source) =>
-                          `${source.itemName}: ${source.amount >= 0 ? '+' : ''}${formatDerivedStat({ ...stat, value: source.amount })}`,
-                      ),
+                      equipmentSources: equipment.sources.map((source) => ({
+                        item: source.itemName,
+                        value: `${source.amount >= 0 ? '+' : ''}${formatDerivedStat({ ...stat, value: source.amount })}`,
+                        amount: source.amount,
+                      })),
                     }
                     return (
                       <button
@@ -434,9 +435,11 @@ export function CharacterProfileDetails({
                           {equipment.sources.length ? (
                             <span
                               className={
-                                equipment.delta < 0
-                                  ? styles.equipmentPenalty
-                                  : styles.equipmentBonus
+                                equipment.delta > 0
+                                  ? styles.equipmentBonus
+                                  : equipment.delta < 0
+                                    ? styles.equipmentPenalty
+                                    : styles.equipmentNeutral
                               }
                               data-equipment-stat-delta={equipment.delta}
                               onMouseEnter={(event) =>
@@ -489,7 +492,20 @@ export function CharacterProfileDetails({
               {detail.equipmentSources ? (
                 <ul aria-label="Equipment sources">
                   {detail.equipmentSources.map((source, index) => (
-                    <li key={index}>{source}</li>
+                    <li key={index}>
+                      {source.item}:{' '}
+                      <span
+                        className={
+                          source.amount > 0
+                            ? styles.equipmentBonus
+                            : source.amount < 0
+                              ? styles.equipmentPenalty
+                              : undefined
+                        }
+                      >
+                        {source.value}
+                      </span>
+                    </li>
                   ))}
                 </ul>
               ) : (

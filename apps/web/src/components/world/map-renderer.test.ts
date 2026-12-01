@@ -4926,6 +4926,36 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('settles the camera within 300 ms of arrival after delayed frames', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene(true)
+    try {
+      const destination = { ...s.view.position, x: s.view.position.x + 3 }
+      const route = [1, 2, 3].map((offset) => ({
+        position: { ...s.view.position, x: s.view.position.x + offset },
+        durationMs: 200,
+      }))
+      s.motion.plan(route, s.view.sectors, 0, 'destination')
+      const paint = (at: number) => {
+        clock.mockReturnValue(at)
+        s.frame(at)
+      }
+      for (let at = 20; at <= 600; at += 20) paint(at)
+      const arrival = mapPoint(destination, s.view.sectors)
+      expect(Number(s.canvas.dataset.travellerX)).toBe(arrival.x)
+      expect(Number(s.canvas.dataset.cameraX)).toBeLessThan(arrival.x)
+
+      paint(750)
+      paint(900)
+      expect(Number(s.canvas.dataset.cameraX)).toBe(arrival.x)
+      paint(1500)
+      expect(Number(s.canvas.dataset.cameraX)).toBe(arrival.x)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it.each(['effects off', 'reduced motion'])(
     'finishes the drawn step and camera with %s without pointer input',
     (mode) => {

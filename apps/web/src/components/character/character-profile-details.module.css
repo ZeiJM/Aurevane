@@ -808,16 +808,20 @@
   text-align: center;
 }
 
-.equipmentBonus,
-.equipmentPenalty {
+.statGroup [data-equipment-stat-delta] {
   font-size: 0.78em;
   white-space: nowrap;
 }
-.equipmentBonus {
+.statGroup .equipmentBonus,
+.detailPopover .equipmentBonus {
   color: #23683b;
 }
-.equipmentPenalty {
+.statGroup .equipmentPenalty,
+.detailPopover .equipmentPenalty {
   color: #a72e2a;
+}
+.statGroup .equipmentNeutral {
+  color: var(--av-mist-muted);
 }
 
 .detailPopover ul {
@@ -844,7 +848,7 @@
 }
 .details .factCopy :is(small, strong),
 .details .sectionHeader :is(h2, p),
-.details .statGroup button :is(span, strong) {
+.details .statGroup button > :is(span, strong) {
   color: var(--av-mist-ink);
 }
 .details .sectionHeader h2 {
