@@ -3080,20 +3080,19 @@ describe('native map input and bounded lifecycle', () => {
         })),
       }
       s.renderer.update(view)
-      s.select.mockImplementation((destination) => {
-        const route = localRoute(view, s.motion.sample(performance.now()).position, destination)
-        if (route) s.motion.plan(route, view.sectors, performance.now())
-      })
       try {
         const preventDefault = vi.fn()
+        s.select.mockImplementation((destination, _direction, preview = destination) => {
+          const route = localRoute(view, s.motion.sample(performance.now()).position, preview)
+          if (route) s.motion.plan(route, view.sectors, performance.now())
+        })
         s.listeners.get('keydown')!({ key, preventDefault } as unknown as Event)
         s.listeners.get('document:keyup')!({ key } as unknown as Event)
         const target = { ...view.position, x: view.position.x + dx, y: view.position.y + dy }
-        expect(s.select).toHaveBeenLastCalledWith(
-          target,
-          dx > 0 ? 'east' : dx < 0 ? 'west' : dy < 0 ? 'north' : 'south',
-        )
-        expect(s.motion.sample(201).position).toEqual(target)
+        expect(
+          s.select.mock.calls.map(([destination, direction]) => [destination, direction]),
+        ).toEqual([[target, dx > 0 ? 'east' : dx < 0 ? 'west' : dy < 0 ? 'north' : 'south']])
+        expect(s.motion.sample(800)).toMatchObject({ position: target, moving: false })
         expect(preventDefault).toHaveBeenCalledOnce()
       } finally {
         s.renderer.dispose()
@@ -3139,17 +3138,32 @@ describe('native map input and bounded lifecycle', () => {
       expect(started.route.map((step) => step.position)).toEqual([first])
 
       s.listeners.get('document:keyup')!({ key: 'ArrowRight' } as unknown as Event)
-      const [released, heading] = s.select.mock.calls.at(-1)!
-      expect(released).toEqual(first)
-      const stopped = resolveWorldIntent(
-        started,
-        { kind: 'walk', direction: heading, destination: released },
-        1430,
-      )
+      expect(s.select).toHaveBeenCalledOnce()
+      const stopped = resolveWorldIntent(started, { kind: 'tick' }, 1430)
       expect(stopped.position).toEqual(first)
       expect(stopped.route).toEqual([])
     } finally {
       s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('clears a held heading on disconnect even if no keyup is delivered', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const s = scene()
+    try {
+      const press = () =>
+        s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
+      press()
+      expect(s.select).toHaveBeenCalledOnce()
+      s.listeners.get('window:offline')!(new Event('offline'))
+      vi.advanceTimersByTime(600)
+      expect(s.select).toHaveBeenCalledOnce()
+      press()
+      expect(s.select).toHaveBeenCalledTimes(2)
+    } finally {
+      s.renderer.dispose()
+      vi.useRealTimers()
       vi.unstubAllGlobals()
     }
   })
@@ -3218,8 +3232,7 @@ describe('native map input and bounded lifecycle', () => {
           x: approved.x + 3,
         })
         s.listeners.get('document:keyup')!({ key: 'ArrowRight' } as unknown as Event)
-        expect(s.select).toHaveBeenLastCalledWith({ ...approved, x: approved.x + 1 }, 'east')
-        expect(s.select).not.toHaveBeenCalledWith(approved, 'east')
+        expect(s.select).toHaveBeenCalledOnce()
       } finally {
         s.renderer.dispose()
         clock.mockRestore()

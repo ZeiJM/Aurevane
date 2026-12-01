@@ -876,6 +876,19 @@ export class WorldMotion {
     this.startedAt = now
     this.extendApprovedVisual = false
   }
+  /** Keep a tap's in-progress edge and remove its unpainted keyboard lookahead. */
+  endPreviewAt(position: WorldPosition, now: number) {
+    const landing = this.route.findIndex((step) => samePosition(step.position, position))
+    if (landing < 0) return
+    const prefix = this.route.slice(0, landing + 1)
+    if (
+      this.visualElapsed(this.suspendedAt ?? now) >
+      prefix.reduce((ms, step) => ms + step.duration, 0)
+    )
+      return
+    this.route = prefix
+    this.extendApprovedVisual = false
+  }
   /** Hide any unpainted part of the next edge once the visible landing has been reached. */
   finishPaintedLanding(position: WorldPosition, sectors: readonly WorldSectorView[], now: number) {
     const sample = this.sample(now)

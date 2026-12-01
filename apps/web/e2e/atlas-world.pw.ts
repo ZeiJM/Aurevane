@@ -1639,6 +1639,49 @@ test('Talk appears on the painted adjacent tile before the movement reply', asyn
   }
 })
 
+test('a keyboard tap stops at one tile while its single movement reply is delayed', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Exercise a delayed keyboard tap once.')
+  await enter(page)
+  const initial = await world(page)
+  place(initial.characterId, 'atlas:58:28', 6, 4)
+  await reloadWorld(page)
+  const canvas = page.locator('canvas[data-world-stage]')
+  await expect(canvas).toHaveAttribute('data-traveller-x', /\d/)
+  const start = Number(await canvas.getAttribute('data-traveller-x'))
+  let writes = 0
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const holdTap = async (route: Route) => {
+    const request = route.request()
+    if (request.method() !== 'POST' || request.postDataJSON()?.intent?.direction !== 'east')
+      return await route.continue()
+    if (++writes !== 1) return await route.continue()
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({ response })
+  }
+  await page.route('**/api/world', holdTap)
+  try {
+    await canvas.press('ArrowRight')
+    await expect
+      .poll(async () => Number(await canvas.getAttribute('data-traveller-x')))
+      .toBeCloseTo(start + 1, 5)
+    await page.waitForTimeout(250)
+    expect(Number(await canvas.getAttribute('data-traveller-x'))).toBeCloseTo(start + 1, 5)
+    release()
+    await expect.poll(async () => (await world(page)).position.x).toBe(7)
+    await expect.poll(async () => (await world(page)).route.length).toBe(0)
+    expect(writes).toBe(1)
+  } finally {
+    release()
+    await page.unroute('**/api/world', holdTap)
+  }
+})
+
 test('held movement advances while its first server receipt is delayed', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop-chromium', 'Exercise delayed keyboard input once.')
   await enter(page)

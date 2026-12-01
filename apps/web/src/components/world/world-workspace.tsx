@@ -565,7 +565,9 @@ export function WorldWorkspace({
       instance.reconnect()
       live.reconnect()
     }
+    const disconnect = () => instance.disconnect()
     window.addEventListener('online', reconnect)
+    window.addEventListener('offline', disconnect)
     return () => {
       mounted = false
       live.dispose()
@@ -576,6 +578,7 @@ export function WorldWorkspace({
       if (sceneTimer !== null) clearTimeout(sceneTimer)
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('online', reconnect)
+      window.removeEventListener('offline', disconnect)
       updateLanding.current = null
       controller.current = null
     }

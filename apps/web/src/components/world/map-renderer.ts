@@ -871,7 +871,7 @@ export function createMapRenderer(
   } | null = null
   function releaseHeldKeys(finishStep = true) {
     const direction = heldDirection
-    const destination = heldPreviewDestination
+    const destination = requestedKeyDestination
     const origin = heldReleaseOrigin
     const first = heldFirstDestination
     const paintedStep = paintedHeldStep
@@ -906,6 +906,11 @@ export function createMapRenderer(
       }
       if (!samePosition(released, destination)) {
         select(released, direction)
+        requestDraw()
+      } else if (initialKeyStep) {
+        // Keydown already requested this one-tile tap. Shorten only its
+        // speculative lookahead, without another movement write.
+        motion.endPreviewAt(released, now)
         requestDraw()
       }
     }
@@ -5669,7 +5674,7 @@ export function createMapRenderer(
       direction = keyDirections[name]
     if (!Object.hasOwn(keyDirections, name) || !direction) return
     event.preventDefault()
-    if (event.repeat || heldKeys.has(name)) return
+    if (navigator.onLine === false || event.repeat || heldKeys.has(name)) return
     const previous = [...heldKeys.values()].at(-1)
     heldKeys.set(name, direction)
     if (previous === direction) return
@@ -5727,6 +5732,13 @@ export function createMapRenderer(
     if (heldKeys.size && !worldKeyboardTarget(event.target)) releaseHeldKeys()
   }
   const windowBlur = () => releaseHeldKeys()
+  const windowOffline = () => {
+    if (!heldKeys.size) return
+    releaseHeldKeys(false)
+    motion.clearPendingTurn()
+    motion.hold(performance.now())
+    requestDraw()
+  }
   document.addEventListener('keydown', documentKey)
   document.addEventListener('keyup', keyUp, true)
   document.addEventListener('focusin', focusChanged)
@@ -5737,6 +5749,7 @@ export function createMapRenderer(
   canvas.addEventListener('keydown', key)
   canvas.addEventListener('blur', blur)
   window.addEventListener('blur', windowBlur)
+  window.addEventListener('offline', windowOffline)
   canvas.addEventListener('wheel', wheel, { passive: false })
   const media = window.matchMedia('(prefers-reduced-motion: reduce)'),
     onReduced = () => {
@@ -5887,6 +5900,7 @@ export function createMapRenderer(
       canvas.removeEventListener('keydown', key)
       canvas.removeEventListener('blur', blur)
       window.removeEventListener('blur', windowBlur)
+      window.removeEventListener('offline', windowOffline)
       canvas.removeEventListener('wheel', wheel)
       pointers.clear()
       cache.clear()
