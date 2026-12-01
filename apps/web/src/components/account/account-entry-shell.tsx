@@ -38,13 +38,7 @@ export function AccountEntryShell({
       />
 
       <main className={styles.main} id="account-main">
-        <div className={styles.hero} data-account-scenery aria-hidden="true">
-          <div className={styles.scenicName}>
-            <small>Aurevane</small>
-            <span className={styles.entryName}>Spellwater Flats</span>
-            <span className={styles.recoveryName}>Whisper Coast</span>
-          </div>
-        </div>
+        <div className={styles.hero} data-account-scenery aria-hidden="true" />
 
         <Surface
           className={styles.entryCard}

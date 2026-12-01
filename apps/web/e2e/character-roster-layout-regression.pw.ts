@@ -152,16 +152,20 @@ for (const longName of [false, true]) {
         }
         const first = node.querySelector('article')!
         const hero = document.querySelector('[data-roster-stage] > header')!
+        const characterDelete = first.querySelector('button')!
         const accountDelete = document.querySelector('[data-testid="delete-account-button"]')!
         const locked = node.querySelector('[data-locked="true"]')!
         const deleteStyle = getComputedStyle(accountDelete)
         return {
           board: rect(node),
           hero: rect(hero),
+          heroBackground: getComputedStyle(hero).backgroundColor,
+          heroTextAlign: getComputedStyle(hero).textAlign,
           card: rect(first),
           portrait: rect(first.querySelector('img')!),
           name: rect(first.querySelector('h2')!),
           play: rect(first.querySelector('a')!),
+          characterDelete: rect(characterDelete),
           accountDelete: rect(accountDelete),
           lockedBackground: getComputedStyle(locked).backgroundImage,
           nameFont: parseFloat(getComputedStyle(first.querySelector('h2')!).fontSize),
@@ -191,6 +195,8 @@ for (const longName of [false, true]) {
       expect
         .soft(metrics.hero.bottom, `${label}: heading is above the board`)
         .toBeLessThanOrEqual(metrics.board.y + 1)
+      expect.soft(metrics.heroBackground, `${label}: heading has no box`).toBe('rgba(0, 0, 0, 0)')
+      expect.soft(metrics.heroTextAlign, `${label}: heading is centered`).toBe('center')
       expect
         .soft(metrics.documentOverflow, `${label}: no horizontal overflow`)
         .toBeLessThanOrEqual(1)
@@ -209,6 +215,21 @@ for (const longName of [false, true]) {
         .soft(metrics.buttonFont, `${label}: readable primary action`)
         .toBeGreaterThanOrEqual(14)
       expect.soft(metrics.play.height, `${label}: usable primary action`).toBeGreaterThanOrEqual(40)
+      expect
+        .soft(metrics.characterDelete.height, `${label}: usable character deletion target`)
+        .toBeGreaterThanOrEqual(40)
+      expect
+        .soft(metrics.characterDelete.x, `${label}: character deletion stays inside the card`)
+        .toBeGreaterThanOrEqual(metrics.card.x)
+      expect
+        .soft(
+          metrics.characterDelete.x + metrics.characterDelete.width,
+          `${label}: character deletion does not overflow the card`,
+        )
+        .toBeLessThanOrEqual(metrics.card.x + metrics.card.width)
+      expect
+        .soft(metrics.accountDelete.width, `${label}: compact account deletion control`)
+        .toBeLessThanOrEqual(260)
       expect
         .soft(metrics.accountDelete.y, `${label}: account management follows the roster`)
         .toBeGreaterThanOrEqual(metrics.board.bottom - 1)

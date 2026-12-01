@@ -265,7 +265,7 @@ export function AccountAccessPanel({
         ) : null}
 
         <GameButton className={styles.submit} type="submit" disabled={busy} aria-busy={busy}>
-          <InterfaceIcon name="arrow" />
+          {mode !== 'signin' ? <InterfaceIcon name="arrow" /> : null}
           {busy
             ? 'Please wait…'
             : mode === 'recover'
