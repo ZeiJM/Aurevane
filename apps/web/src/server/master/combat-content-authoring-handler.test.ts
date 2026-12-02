@@ -338,3 +338,30 @@ describe('authoring preview behavior boundary', () => {
     },
   )
 })
+
+it('registers the fixed Discipline draft pack only for the Game Owner', async () => {
+  const createDisciplineExpansionDrafts = vi.fn(async () => ({
+    created: true,
+    firstDisciplineId: 'azureblade',
+  }))
+  const owner = { ...serviceMock(), createDisciplineExpansionDrafts }
+  const draftRequest = (extra: Record<string, unknown> = {}) =>
+    new Request('http://localhost/api/master/combat-content', {
+      method: 'POST',
+      body: JSON.stringify({ operation: 'create-discipline-expansion-drafts', ...extra }),
+    })
+  const dependencies = { getActor: async () => ({ userId: ACTOR }), createService: () => owner }
+  const forbidden = await handleCombatContentAuthoringRequest(draftRequest(), {
+    ...dependencies,
+    createService: () => ({ ...owner, requireOperator: async () => 'content-staff' }),
+  })
+  expect(forbidden.status).toBe(403)
+  expect(
+    (await handleCombatContentAuthoringRequest(draftRequest({ definition: {} }), dependencies))
+      .status,
+  ).toBe(400)
+  expect(
+    await (await handleCombatContentAuthoringRequest(draftRequest(), dependencies)).json(),
+  ).toEqual({ created: true, firstDisciplineId: 'azureblade' })
+  expect(createDisciplineExpansionDrafts).toHaveBeenCalledOnce()
+})

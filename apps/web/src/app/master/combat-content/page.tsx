@@ -1,5 +1,6 @@
 import { SkillEffectTimingProvider } from '@/components/character/skill-effect-timing-context'
 import { CombatContentAuthoringWorkspace } from '@/components/master/combat-content/combat-content-authoring-workspace'
+import { DisciplineExpansionDrafts } from '@/components/master/combat-content/discipline-expansion-drafts'
 import { MasterPanelShell } from '@/components/master/master-panel-shell'
 import { createServerCombatContentResolver } from '@/server/combat/combat-content-resolver'
 import { COMBAT_CONTENT_CATEGORIES } from '@/server/combat/combat-content-categories'
@@ -78,8 +79,9 @@ export default async function MasterCombatContentPage({
         title="Game Content"
         description="Create, preview and publish complete content records."
       >
+        {access.roles.includes('game-owner') ? <DisciplineExpansionDrafts /> : null}
         <CombatContentAuthoringWorkspace
-          key={actor.userId}
+          key={linkedRecord ? `${actor.userId}:linked:${linkedRecord.contentKey}` : actor.userId}
           recoveryScope={
             linkedRecord ? `${actor.userId}:linked:${linkedRecord.contentKey}` : actor.userId
           }

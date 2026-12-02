@@ -1,3 +1,4 @@
+import { disciplineExpansionArtwork } from './discipline-expansion-art'
 import { skillFxGroups, audioAssetRegistry } from '@aurevane/audio'
 import skillFxAssignments from './skill-fx-assignments.json'
 import { DISCIPLINE_ATLAS } from '@aurevane/game-core/character/discipline-atlas'
@@ -40,6 +41,7 @@ function titleSkill(skillId: string): string {
 
 export function registeredSkillArtworkSource(skillId: string): string | null {
   return (
+    disciplineExpansionArtwork(skillId) ??
     supportActionArtwork(skillId) ??
     regularSkillArtwork(skillId) ??
     essenceSkillArtwork(skillId) ??

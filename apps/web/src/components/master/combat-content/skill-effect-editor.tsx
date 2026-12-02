@@ -20,6 +20,7 @@ import {
 
 import type { CombatEffectDefinition, CombatTargetSpec } from '@aurevane/game-core/combat/actions'
 import {
+  COMBAT_ELEMENT_LABELS,
   combatStatusPresentationTag,
   type CombatElement,
 } from '@aurevane/game-core/combat/gameplay-tags'
@@ -159,10 +160,11 @@ function damageEditor(
             }}
           >
             <option value="">None</option>
-            <option value="ice">Ice</option>
-            <option value="water">Water</option>
-            <option value="storm">Storm</option>
-            <option value="fire">Fire</option>
+            {Object.entries(COMBAT_ELEMENT_LABELS).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
       ) : null}
