@@ -1433,7 +1433,7 @@ const powers: Readonly<Record<string, RelationshipPower>> = {
     partner: 'frostweaver',
     essence: utility(
       'Sapphire Counter',
-      'Prepare a controlled reversal against a Physical attack from the front or side. The reflected hit is capped by both combatants’ maximum HP.',
+      'Prepare a controlled reversal against a Physical attack from the front or side. Return 25% of the HP damage you prevent.',
       65,
       4,
       self,
