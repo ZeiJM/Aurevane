@@ -9,7 +9,7 @@ import {
 } from './asterwake-shore'
 import { createMapPortraitCrops } from './map-portrait-crops'
 import { createMapActorFrames } from './map-actor-frames'
-import { worldWalkPhase } from './map-actor-walk'
+import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
   releaseStaticRaster,
@@ -50,7 +50,6 @@ import {
   APPEARANCE_MOTION_FRAME,
   appearanceManifestFromImageUrl,
   appearanceMotionFrameIndex,
-  appearanceWalkFrame,
   type AppearanceFacing,
 } from '@/appearance/appearance-manifest'
 import { KEY_LOOKAHEAD_STEPS, walkOffset } from '@/world/directional-walk'
@@ -4091,7 +4090,7 @@ export function createMapRenderer(
             ? npc && ambient
               ? Math.floor((now + (hashString(id) % 2600)) / 240) % APPEARANCE_MOTION_FRAME.frames
               : 0
-            : appearanceWalkFrame(walkPhase),
+            : worldWalkFrame(walkPhase),
         ),
         still: false,
         frameScale: asset.blueprint.v === 7 ? 2 : 1,

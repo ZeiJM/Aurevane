@@ -41,6 +41,13 @@ The build prepared all 160 authored World sheets. Each decoded with transparency
 | Asset measurement               | Existing authored sheets | World-only sheets |
 | ------------------------------- | -----------------------: | ----------------: |
 | Decoded RGBA bytes per sheet    |                9,437,184 |         3,145,728 |
-| Total encoded bytes, 160 sheets |               83,796,902 |        36,257,446 |
+| Total encoded bytes, 160 sheets |               83,796,902 |        35,799,512 |
 
-The local Chromium figures above measure the reference scout. A paired World timing run on the upgraded roster remains pending.
+The authored roster was also measured in paired local Chromium runs with nine drawn actors and the same ten-leg route. The old sheet was used in place of the new sheet for the baseline. Both runs used the same current renderer and kept their last facing at each stop.
+
+| Fixture viewport | Tile size | Baseline draws | Upgraded draws | Baseline p95 draw | Upgraded p95 draw |
+| ---------------- | --------: | -------------: | -------------: | ----------------: | ----------------: |
+| 1024×780         |     64 px |            284 |            285 |           2.30 ms |           1.70 ms |
+| 390×844          |     48 px |            282 |            285 |           2.20 ms |           1.70 ms |
+
+The upgraded fixture had a 33.5 ms p95 interval between paints on both viewports. This measurement covers the local sprite comparison. The hosted World timing gate exercises the full application separately.

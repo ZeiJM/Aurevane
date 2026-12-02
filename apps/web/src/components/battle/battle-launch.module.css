@@ -2584,6 +2584,13 @@
   padding: 0.4rem 0.55rem 0.55rem;
   background: var(--av-mist-raised);
 }
+@media (min-width: 1001px) and (max-height: 620px) {
+  .page .workspace[data-hall-workspace='ai'] .arenaOptions .arenaControlRow > label,
+  .page .workspace[data-hall-workspace='ai'] .arenaOptions .participants label {
+    grid-template-columns: 3.1rem minmax(0, 1fr);
+    align-items: center;
+  }
+}
 .page .arenaOptions .participants select,
 .pvpDialog select {
   width: 100%;

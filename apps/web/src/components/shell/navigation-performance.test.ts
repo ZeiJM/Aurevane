@@ -18,19 +18,19 @@ describe('authenticated navigation performance contracts', () => {
     expect(accountMenu).toContain("fetch('/api/master/access'")
   })
 
-  it('overlaps current Skill resolution with the remaining Character and Nexus reads', () => {
-    for (const path of [
-      'src/app/game/(roaming)/character/page.tsx',
-      'src/app/game/(roaming)/nexus/page.tsx',
-    ]) {
-      const page = source(path)
-
+  it('limits current Skill resolution to Nexus and overlaps its independent reads', () => {
+    const profile = source('src/app/game/(roaming)/character/page.tsx')
+    const nexus = source('src/app/game/(roaming)/nexus/page.tsx')
+    for (const page of [profile, nexus]) {
       expect(page).toContain('const disciplineBuildPromise = loadCharacterBuildContext(')
-      expect(page).toContain('const currentDisciplineSkillsPromise = disciplineBuildPromise.then(')
-      expect(page).toContain('currentDisciplineSkillsPromise,')
       expect(page).not.toContain('isPv2BuildcraftTestKitEnabled')
       expect(page).not.toContain('pv2TestKitEnabled=')
     }
+    expect(profile).not.toContain('resolveCurrentCharacterSkillDetails')
+    expect(profile).not.toContain('readCombatEffectTimingPolicy')
+    expect(nexus).toMatch(
+      /Promise\.allSettled\(\[\s*readCombatEffectTimingPolicy\(\),\s*disciplineBuildPromise,\s*disciplineBuildPromise\.then\(\(build\) =>\s*resolveCurrentCharacterSkillDetails\(build\.disciplineSkills, contentResolver\),\s*\),\s*resolveCurrentSupportActionPresentation\(contentResolver\)/,
+    )
   })
 
   it('disables automatic Link prefetch across the authenticated shell', () => {

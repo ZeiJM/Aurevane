@@ -82,6 +82,7 @@ function paintFrame(source, facing, frame) {
   const phase = frame === null ? 0 : (frame / frames) * tau
   const step = frame === null ? 0 : Math.sin(phase)
   const sway = frame === null ? 0 : Math.sin(phase - 0.9)
+  const stride = frame === null ? 1 : 0.6 + step * step * 0.4
   const profile = facing % 2 === 1
   const direction = facing === 3 ? -1 : 1
   for (let y = 1; y < height - 1; y++) {
@@ -91,13 +92,19 @@ function paintFrame(source, facing, frame) {
     for (let x = 1; x < width - 1; x++) {
       const lateral = Math.tanh((x - width / 2) / 7)
       const swing = step * lateral
-      const reach = (profile ? 4.6 * direction : 1.25) * swing * leg
-      const lift = Math.max(0, swing) * (profile ? 3.0 : 4.7) * leg
-      const dx = reach + cloth * sway * lateral * 1.45 - torso * step * 0.64
-      const dy = -lift - torso * Math.abs(step) * 0.88
+      const toe = Math.max(0, swing)
+      const lift = toe * toe * (3 - 2 * toe) * (profile ? 4 : 4.6) * leg
+      const reach = (profile ? 1.8 * direction : 1.35) * swing * leg
+      const dx = reach + cloth * sway * lateral * 1.15 - torso * step * 0.44
+      const dy = -lift - torso * step * step * 0.68
+      // Close the stride during each passing pose. Compress only the lower
+      // body so the hip and face stay registered to the same planted anchor.
+      const centre = width / 2
+      const widthScale = 1 - (1 - stride) * (profile ? leg : leg * 0.35)
+      const sampleX = centre + (x - centre - dx) / widthScale
       const face = facing === 2 ? 0 : Math.max(0, 1 - Math.abs(y - 27) / 17)
       const light = 1.025 + (1 - x / width) * 0.045 + (1 - y / height) * 0.035 + face * 0.06
-      blendPixel(source, output, (y * width + x) * 4, x - dx, y - dy, light, face * 0.46)
+      blendPixel(source, output, (y * width + x) * 4, sampleX, y - dy, light, face * 0.46)
     }
   }
   return output

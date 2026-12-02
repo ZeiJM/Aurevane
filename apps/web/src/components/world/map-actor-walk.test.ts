@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appearanceWalkFrame } from '@/appearance/appearance-manifest'
-import { worldWalkPhase } from './map-actor-walk'
+import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 
 describe('World actor walk phase', () => {
   it('advances by the same amount for the same journey sampled at different rates', () => {
@@ -23,5 +23,9 @@ describe('World actor walk phase', () => {
     expect(worldWalkPhase(null, 0.25, 0)).toBe(0)
     expect(worldWalkPhase(400, 3, -4)).toBe(0)
     expect(worldWalkPhase(600, 0.5, 0)).toBe(60)
+  })
+
+  it('centers the contact pose on distance and wraps cleanly into the passing pose', () => {
+    expect([0, 39, 40, 80, 599, 600, 639].map(worldWalkFrame)).toEqual([0, 0, 1, 1, 7, 0, 0])
   })
 })
