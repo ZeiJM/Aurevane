@@ -1,6 +1,7 @@
 import { ARCHIPELAGO_LANDMARK_ADDRESSES, archipelagoTile } from './archipelago-geography'
 import {
   GRAND_DISCOVERY_SITES,
+  VIGIL_ARCHIPELAGO,
   type GrandDiscoveryId,
   type GrandDiscoverySite,
 } from './discovery-sites'
@@ -16,7 +17,7 @@ const addresses = {
 export const archipelagoDiscoveries: readonly GrandDiscoverySite[] = GRAND_DISCOVERY_SITES.map(
   (site) => {
     const address = addresses[site.id]
-    const anchor = archipelagoTile(address)
+    const anchor = site.id === 'elemental-valley' ? VIGIL_ARCHIPELAGO : archipelagoTile(address)
     return {
       ...site,
       sectorId: `atlas:${address[0]}:${address[1]}`,

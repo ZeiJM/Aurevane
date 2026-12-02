@@ -95,6 +95,21 @@ it('continues the shallow fringe into otherwise empty offshore sectors', () => {
   expect(asterwakeShore(5, 12, lookup)).toBeUndefined()
 })
 
+it('rounds a mainland headland on both sides of the sector seam without draining an inland pond', () => {
+  const land = { ...island(25), regionId: 'verdant-expanse' }
+  const pond = { ...land, waterTiles: '.'.repeat(58) + '~' + '.'.repeat(58) }
+  const lookup = (column: number, row: number) => (column === 25 && row === 10 ? pond : undefined)
+  const north = asterwakeShore(25, 10, lookup)
+  const offshore = asterwakeShore(25, 9, lookup)
+
+  expect(north).toBeDefined()
+  expect(offshore).toBeDefined()
+  expect(north!(6.5, 4.5)).toBe(1)
+  expect(north!(0, 0)).toBeLessThan(north!(6.5, 0))
+  expect(north!(6.5, 0)).toBeCloseTo(offshore!(6.5, GRID_HEIGHT), 12)
+  expect(offshore!(6.5, GRID_HEIGHT - 0.75)).toBeGreaterThan(0)
+})
+
 it('blends mixed sea corners with neighboring fully dry Isola sectors', () => {
   const onshore = { ...island(4), regionId: 'hollow-coast' }
   const east = {

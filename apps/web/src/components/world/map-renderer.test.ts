@@ -1,3 +1,4 @@
+import { worldDressingArtVersion } from './map-art-source'
 import { townArchitectureArt } from './map-town-architecture'
 import { ferryVesselVersion } from './map-ferry-deck'
 import { resolveWorldEnvironment, DEFAULT_WORLD_ENVIRONMENT_SETTINGS } from '@/world/environment'
@@ -528,7 +529,7 @@ describe('native map input and bounded lifecycle', () => {
           stops.some(([, colour]) => colour === 'rgba(37,44,61,.71)'),
         ),
       ).toBe(false)
-      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v01.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -1144,19 +1145,19 @@ describe('native map input and bounded lifecycle', () => {
     const s = scene(true)
     try {
       const nature = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('living-trees-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'),
       )!
       Object.assign(nature, { complete: false, naturalWidth: 0 })
       s.renderer.settings({ animate: false, zoom: 0.35 })
       for (let at = 40; at < 5040 && s.frames.size; at += 40) s.frame(at)
       s.canvas.dataset.renderDiagnostics = 'timing'
-      expect(s.draws.filter((draw) => draw.src.endsWith('living-trees-v02.webp'))).toHaveLength(0)
+      expect(s.draws.filter((draw) => draw.src.endsWith('living-trees-v03.webp'))).toHaveLength(0)
       expect(s.frames.size).toBe(0)
       Object.assign(nature, { complete: true, naturalWidth: 1200 })
       nature.onload!()
       expect(s.frames.size).toBe(1)
       s.frame(5080)
-      expect(s.draws.some((draw) => draw.src.endsWith('living-trees-v02.webp'))).toBe(true)
+      expect(s.draws.some((draw) => draw.src.endsWith('living-trees-v03.webp'))).toBe(true)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       expect(s.frames.size).toBe(0)
       expect(s.select).not.toHaveBeenCalled()
@@ -1166,7 +1167,7 @@ describe('native map input and bounded lifecycle', () => {
     }
   })
   it('keeps the decoded scenery swap out of the active walk and publishes it after landing', () => {
-    const sheet = 'living-trees-v02.webp'
+    const sheet = 'living-trees-v03.webp'
     const s = scene(true, undefined, sheet)
     try {
       const image = s.images.find((source) => (source as HTMLImageElement).src.endsWith(sheet))!
@@ -1261,89 +1262,64 @@ describe('native map input and bounded lifecycle', () => {
     vi.unstubAllGlobals()
   })
   it.each([
-    ['oak', 'verdant-expanse', undefined, 7, false, 'nature', 224, 603, 0, 443],
-    ['snow pine', 'frostmere', undefined, 7, false, 'nature', 599, 596, 439, 764],
-    ['fallback birch', 'aureth-crown', undefined, 7, true, 'nature', 947, 594, 762, 1120],
-    ['fallback pine', 'hollow-coast', undefined, 7, true, 'nature', 1336, 603, 1118, 1514],
-    ['palm', 'glasswind-desert', undefined, 7, false, 'biomes', 230, 419, 30, 420],
-    ['bare tree', 'emberreach', undefined, 7, false, 'biomes', 252, 867, 0, 443],
-    ['willow', 'hollow-coast', undefined, 7, false, 'biomes', 630, 853, 442, 895],
-    ['cypress', 'aureth-crown', undefined, 7, false, 'biomes', 1102, 866, 915, 1333],
-    ['marsh pine', 'umbral-march', undefined, 7, false, 'biomes', 1510, 851, 1320, 1774],
-    ['pink cherry', 'verdant-expanse', 'sakura', 7, false, 'beauties', 217, 444, 0, 458],
-    ['white cherry', 'verdant-expanse', 'sakura', 8, false, 'beauties', 668, 435, 446, 899],
-    ['autumn', 'verdant-expanse', 'autumn', 7, false, 'beauties', 1077, 439, 891, 1335],
-    ['wisteria', 'verdant-expanse', 'wisteria', 7, false, 'beauties', 1540, 443, 1323, 1774],
-  ] as const)(
-    'isolates the fallback %s canopy with its roots fixed at its growth scale',
-    (
-      _name,
-      regionId,
-      landscape,
-      treeX,
-      fallback,
-      family,
-      contactX,
-      contactY,
-      safeLeft,
-      safeRight,
-    ) => {
-      const base = projectWorld(newWorldState(), [], 1000),
-        sector = base.sectors.find((sector) => sector.id === base.position.sectorId)!,
-        position = { ...base.position, x: treeX },
-        cells = sector.cells.map((cell) => ({
-          ...cell,
-          terrain: cell.x === treeX && cell.y === position.y ? 't' : '.',
-        })),
-        s = scene(true, {
-          ...base,
-          sectors: [{ ...sector, regionId, landscape, cells, buildings: [], landmarks: [] }],
-        })
-      for (const image of s.images) {
-        const picture = image as HTMLImageElement
-        if (picture.src.endsWith('living-trees-v02.webp'))
-          Object.assign(image, { complete: false, naturalWidth: 0 })
-        if (picture.src.endsWith('nature-v02.webp'))
-          Object.assign(image, { width: 1514, height: 1039, naturalWidth: 1514 })
-        if (picture.src.endsWith('biomes-v02.webp') || picture.src.endsWith('beauties-v03.webp'))
-          Object.assign(image, { width: 1774, height: 887, naturalWidth: 1774 })
-        if (fallback && picture.src.endsWith('biomes-v02.webp'))
-          Object.assign(image, { complete: false, naturalWidth: 0 })
-      }
+    ['verdant-expanse', undefined],
+    ['frostmere', undefined],
+    ['glasswind-desert', undefined],
+    ['emberreach', undefined],
+    ['umbral-march', undefined],
+    ['verdant-expanse', 'sakura'],
+    ['verdant-expanse', 'autumn'],
+    ['verdant-expanse', 'wisteria'],
+  ] as const)('plants the painted tree floor in %s %s', (regionId, landscape) => {
+    const base = projectWorld(newWorldState(), [], 1000)
+    const sector = base.sectors.find((entry) => entry.id === base.position.sectorId)!
+    const position = { ...base.position, x: 7 }
+    const s = scene(true, {
+      ...base,
+      sectors: [
+        {
+          ...sector,
+          regionId,
+          landscape,
+          cells: [{ x: position.x, y: position.y, terrain: 't', walkable: true, safe: false }],
+          buildings: [],
+          landmarks: [],
+        },
+      ],
+    })
+    try {
+      const sheet = s.images.find((image) =>
+        (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'),
+      )!
+      Object.assign(sheet, { width: 2048, height: 1024, naturalWidth: 2048 })
       s.frame(40)
-      const tree = s.spriteDraws.find(
-          (draw) =>
-            draw.src.includes(`${family}-v`) && (family !== 'nature' || draw.args[1]! < 300),
-        )!,
-        a = tree.args,
-        m = tree.matrix,
-        x = a[4]! + ((contactX - a[0]!) / a[2]!) * a[6]!,
-        y = a[5]! + ((contactY - a[1]!) / a[3]!) * a[7]!,
-        point = mapPoint(position, s.view.sectors),
-        expected = projectMapPoint(
-          { x: point.x, y: point.y + 0.25 },
-          mapPoint(base.position, s.view.sectors),
-          { x: 0, y: 0 },
-          64,
-          800,
-          600,
-        )
-      expect(a[0]).toBeGreaterThanOrEqual(safeLeft)
-      expect(a[0]! + a[2]!).toBeLessThanOrEqual(safeRight)
-      expect(a[1]! + a[3]!).toBeGreaterThan(contactY)
-      const { scale } = vegetation.vegetationPose('public', point.x - 0.5, point.y - 0.5, true)
-      expect(a[6]! / a[2]!).toBeCloseTo(
-        (64 * 1.65 * scale) / (family === 'nature' ? 1514 / 4 : 1774 / 4),
+      const tree = s.spriteDraws.find((draw) => draw.image === sheet)!
+      expect(tree.args.slice(2, 4)).toEqual([512, 512])
+      const [, , , , left, top, width, height] = tree.args
+      const [a, b, c, d, tx, ty] = tree.matrix
+      const groundX = left! + width! / 2
+      const groundY = top! + height! * (488 / 512)
+      const point = mapPoint(position, s.view.sectors)
+      const expected = projectMapPoint(
+        { x: point.x, y: point.y + 0.25 },
+        mapPoint(base.position, s.view.sectors),
+        { x: 0, y: 0 },
+        64,
+        800,
+        600,
       )
-      expect(a[7]! / a[3]!).toBeCloseTo(
-        (64 * 2.55 * scale) / (family === 'nature' ? 1039 / 2 : 887 / 2),
+      expect(a! * groundX + c! * groundY + tx!).toBeCloseTo(expected.x * 1.5, 1)
+      expect(b! * groundX + d! * groundY + ty!).toBeCloseTo(expected.y * 1.5, 1)
+      expect(s.images.map((image) => (image as HTMLImageElement).src)).not.toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/\/(nature|biomes|beauties|forest-variety|asterwake-woodland)-v/),
+        ]),
       )
-      expect(m[0]! * x + m[2]! * y + m[4]!).toBeCloseTo(expected.x * 1.5, 1)
-      expect(m[1]! * x + m[3]! * y + m[5]!).toBeCloseTo(expected.y * 1.5, 1)
+    } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
-    },
-  )
+    }
+  })
   it.each(['animated', 'effects off', 'reduced motion'])(
     'keeps an isolated snow tree floor fixed with %s without rebuilding ground',
     (mode) => {
@@ -1358,7 +1334,7 @@ describe('native map input and bounded lifecycle', () => {
           sectors: [{ ...sector, regionId: 'frostmere', cells, buildings: [], landmarks: [] }],
         })
       const sheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('living-trees-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'),
       )!
       Object.assign(sheet, { width: 1536, height: 1024, naturalWidth: 1536 })
       if (mode === 'effects off') s.renderer.settings({ animate: false, zoom: 1 })
@@ -1378,7 +1354,7 @@ describe('native map input and bounded lifecycle', () => {
         s.renderer.settings({ animate: mode !== 'effects off', zoom: 1 })
         s.frame(now)
         const tree = s.spriteDraws
-            .filter((draw) => draw.src.endsWith('living-trees-v02.webp') && draw.args[1]! < 300)
+            .filter((draw) => draw.src.endsWith('living-trees-v03.webp'))
             .at(-1)!,
           a = tree.args,
           m = tree.matrix,
@@ -1388,8 +1364,8 @@ describe('native map input and bounded lifecycle', () => {
             return { x: m[0]! * x + m[2]! * y + m[4]!, y: m[1]! * x + m[3]! * y + m[5]! }
           }
         const trunkX = a[0]! + a[2]! / 2
-        contacts.push(project(trunkX, 488))
-        canopies.push(project(trunkX, 40))
+        contacts.push(project(trunkX, a[1]! + 488))
+        canopies.push(project(trunkX, a[1]! + 40))
         layers.push(s.layerCount())
       }
       for (const contact of contacts) {
@@ -1405,12 +1381,9 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     },
   )
-  it.each([
-    ['frostmere', 1552, 392],
-    ['emberreach', 1109, 409],
-  ] as const)(
+  it.each(['frostmere', 'emberreach'] as const)(
     'plants the %s rock floor on its blocked cell with a contact shadow and no hard terrain diamond',
-    (regionId, contactX, contactY) => {
+    (regionId) => {
       const base = projectWorld(newWorldState(), [], 1000),
         sector = base.sectors.find((sector) => sector.id === base.position.sectorId)!,
         rockPosition = { ...base.position, x: base.position.x + 2 },
@@ -1425,15 +1398,15 @@ describe('native map input and bounded lifecycle', () => {
           players: [],
         })
       const sheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('biomes-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('regional-outcrops-v01.webp'),
       )!
-      Object.assign(sheet, { width: 1774, height: 887, naturalWidth: 1774 })
+      Object.assign(sheet, { width: 2048, height: 1024, naturalWidth: 2048 })
       s.frame(40)
-      const rock = s.spriteDraws.find((draw) => draw.src.endsWith('biomes-v02.webp'))!,
+      const rock = s.spriteDraws.find((draw) => draw.src.endsWith('regional-outcrops-v01.webp'))!,
         a = rock.args,
         m = rock.matrix,
-        x = a[4]! + ((contactX - a[0]!) / a[2]!) * a[6]!,
-        y = a[5]! + ((contactY - a[1]!) / a[3]!) * a[7]!,
+        x = a[4]! + 0.5 * a[6]!,
+        y = a[5]! + (477 / 512) * a[7]!,
         contact = { x: m[0]! * x + m[2]! * y + m[4]!, y: m[1]! * x + m[3]! * y + m[5]! },
         expected = projectMapPoint(
           mapPoint(rockPosition, s.view.sectors),
@@ -1492,20 +1465,15 @@ describe('native map input and bounded lifecycle', () => {
     })
     try {
       const sheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('biomes-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('regional-outcrops-v01.webp'),
       )!
-      Object.assign(sheet, { complete: false, width: 1774, height: 887, naturalWidth: 1774 })
+      Object.assign(sheet, { complete: false, width: 2048, height: 1024, naturalWidth: 0 })
       s.frame(40)
-      expect(
-        s.draws.some((draw) => draw.src.endsWith('nature-v02.webp') && draw.args[1] === 0),
-      ).toBe(false)
-      expect(s.draws.some((draw) => draw.src.endsWith('biomes-v02.webp'))).toBe(false)
-      Object.assign(sheet, { complete: true })
+      expect(s.draws.some((draw) => draw.src.endsWith('regional-outcrops-v01.webp'))).toBe(false)
+      Object.assign(sheet, { complete: true, naturalWidth: 2048 })
       sheet.onload?.()
       s.frame(80)
-      expect(
-        s.draws.some((draw) => draw.src.endsWith('biomes-v02.webp') && draw.args[0] === 1348),
-      ).toBe(true)
+      expect(s.draws.some((draw) => draw.src.endsWith('regional-outcrops-v01.webp'))).toBe(true)
       expect(
         s.view.sectors[0]!.cells.find(
           (cell) => cell.x === rockPosition.x && cell.y === rockPosition.y,
@@ -1579,9 +1547,10 @@ describe('native map input and bounded lifecycle', () => {
       expect(Math.max(...counts)).toBe(1)
       expect(s.frames.size).toBe(0)
       // A late specialty sheet has no material to replace on the dry terrain.
-      s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('water-materials-v01.webp'),
-      )!.onload!()
+      const specialty = s.images.find((image) =>
+        (image as HTMLImageElement).src.endsWith('painterly-landmarks-v01.webp'),
+      )!
+      specialty.onload!()
       s.frame(5500)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       expect(s.frames.size).toBe(0)
@@ -1674,7 +1643,7 @@ describe('native map input and bounded lifecycle', () => {
         ).toBe(true)
       })
       expect(fetchSheet).toHaveBeenCalledWith(
-        expect.stringMatching(/living-trees-v02\.webp$/),
+        expect.stringMatching(/living-trees-v03\.webp$/),
         expect.objectContaining({ cache: 'force-cache', signal: expect.any(AbortSignal) }),
       )
       expect(
@@ -2451,7 +2420,7 @@ describe('native map input and bounded lifecycle', () => {
   it('anchors the painted bridge footprint on its legal crossing and aligns its span with the road', () => {
     const s = scene(true, legacyTownView('verdant-expanse'))
     for (const image of s.images as HTMLImageElement[])
-      if (image.src.endsWith('grand-bridges-v01.webp')) Object.assign(image, { complete: false })
+      if (image.src.endsWith('grand-bridges-v02.webp')) Object.assign(image, { complete: false })
     const props = s.images.find((image) =>
       (image as HTMLImageElement).src.endsWith('props-v03.webp'),
     )!
@@ -2497,7 +2466,7 @@ describe('native map input and bounded lifecycle', () => {
       state.position = { ...state.position, sectorId }
       const s = scene(true, legacyTownView(sectorId))
       for (const image of s.images as HTMLImageElement[])
-        if (image.src.endsWith('grand-bridges-v01.webp')) Object.assign(image, { complete: false })
+        if (image.src.endsWith('grand-bridges-v02.webp')) Object.assign(image, { complete: false })
       s.frame(40)
       const origin = mapPoint({ ...s.view.position, x: 0, y: 0 }, s.view.sectors)
       const camera = mapPoint(s.view.position, s.view.sectors)
@@ -2569,7 +2538,7 @@ describe('native map input and bounded lifecycle', () => {
       })
       try {
         for (const image of s.images as HTMLImageElement[])
-          if (image.src.endsWith('grand-bridges-v01.webp'))
+          if (image.src.endsWith('grand-bridges-v02.webp'))
             Object.assign(image, { complete: false })
         const sheet = s.images.find((image) =>
           (image as HTMLImageElement).src.endsWith('props-v03.webp'),
@@ -2652,7 +2621,7 @@ describe('native map input and bounded lifecycle', () => {
       const s = scene(mode === 'reduced', { ...view, players: [], sectors: [own] })
       try {
         for (const image of s.images as HTMLImageElement[])
-          if (image.src.endsWith('grand-bridges-v01.webp'))
+          if (image.src.endsWith('grand-bridges-v02.webp'))
             Object.assign(image, { complete: false })
         const props = s.images.find((image) =>
           (image as HTMLImageElement).src.endsWith('props-v03.webp'),
@@ -2812,7 +2781,9 @@ describe('native map input and bounded lifecycle', () => {
     expect(
       s.draws.some(
         (draw) =>
-          draw.src.endsWith('beauties-v03.webp') && draw.args[0] === 0 && draw.args[1] === 600,
+          draw.src.endsWith('painterly-landmarks-v01.webp') &&
+          draw.args[0] === 0 &&
+          draw.args[1] === 600,
       ),
     ).toBe(false)
     s.renderer.dispose()
@@ -2914,16 +2885,16 @@ describe('native map input and bounded lifecycle', () => {
     const s = scene(true, view)
     try {
       for (const image of s.images as HTMLImageElement[]) {
-        if (image.src.endsWith('living-trees-v02.webp'))
+        if (image.src.endsWith('living-trees-v03.webp'))
           Object.assign(image, { width: 1536, height: 1024, naturalWidth: 1536 })
-        if (image.src.endsWith('biomes-v02.webp'))
+        if (image.src.endsWith('regional-outcrops-v01.webp'))
           Object.assign(image, { width: 1774, height: 887, naturalWidth: 1774 })
       }
       s.frame(40)
       const camera = mapPoint(position, view.sectors)
       for (const [sectorId, x, y, sheet, cropX, floorX, floorY] of [
-        ['atlas:56:14', 5, 8, 'living-trees', 1152, 1344, 488],
-        ['atlas:56:15', 0, 0, 'living-trees', 768, 960, 488],
+        ['atlas:56:14', 5, 8, 'living-trees', 384, 576, 488],
+        ['atlas:56:15', 0, 0, 'living-trees', 1152, 1344, 1000],
       ] as const) {
         const sector = view.sectors.find((sector) => sector.id === sectorId)!
         expect(sector.cells.find((cell) => cell.x === x && cell.y === y)?.terrain).toBe('t')
@@ -2939,7 +2910,7 @@ describe('native map input and bounded lifecycle', () => {
         expect(
           s.spriteDraws.some(({ src, args, matrix: m }) => {
             if (
-              !src.endsWith(`${sheet}-v02.webp`) ||
+              !src.endsWith(`${sheet}-v03.webp`) ||
               args.length !== 8 ||
               Math.abs(args[0]! - cropX) > 0.001
             )
@@ -3648,7 +3619,7 @@ describe('native map input and bounded lifecycle', () => {
       sectors: s.view.sectors.map((sector) => ({ ...sector, landscape: 'sakura' })),
     })
     s.frame(120)
-    expect(s.draws.some((draw) => draw.src.endsWith('beauties-v03.webp'))).toBe(true)
+    expect(s.draws.some((draw) => draw.src.endsWith('living-trees-v03.webp'))).toBe(true)
     s.renderer.dispose()
     vi.unstubAllGlobals()
   })
@@ -3870,12 +3841,12 @@ describe('native map input and bounded lifecycle', () => {
             s.draws
               .filter(
                 (draw) =>
-                  draw.src.endsWith('living-trees-v02.webp') ||
+                  draw.src.endsWith('living-trees-v03.webp') ||
                   (draw.src === '' &&
                     draw.args.length === 4 &&
                     s.composites.get(draw.image)?.length === 1 &&
                     (s.composites.get(draw.image)![0] as HTMLImageElement).src?.endsWith(
-                      'living-trees-v02.webp',
+                      'living-trees-v03.webp',
                     )),
               )
               .map((draw) => {
@@ -4819,7 +4790,7 @@ describe('native map input and bounded lifecycle', () => {
 
       s.draws.length = 0
       s.images
-        .find((image) => (image as HTMLImageElement).src.endsWith('nature-v02.webp'))
+        .find((image) => (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'))
         ?.onload?.()
       s.frame(120)
       expect(batches().length).toBeGreaterThan(0)
@@ -4830,7 +4801,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.settings(settings)
       s.frame(160)
       expect(batches()).toEqual([])
-      expect(s.spriteDraws.some(({ src }) => src.endsWith('living-trees-v02.webp'))).toBe(true)
+      expect(s.spriteDraws.some(({ src }) => src.endsWith('living-trees-v03.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -5129,7 +5100,9 @@ it('transfers reusable native canopy crops and closes them when density changes'
         const contents = this.source ? s.composites.get(this.source) : undefined
         const canopy =
           contents?.length === 1 &&
-          String((contents[0] as HTMLImageElement | undefined)?.src).endsWith('beauties-v03.webp')
+          String((contents[0] as HTMLImageElement | undefined)?.src).endsWith(
+            'living-trees-v03.webp',
+          )
         const image = {
           src: canopy ? 'immutable-biome-canopy' : 'immutable-static-raster',
           width: this.width,
@@ -5142,9 +5115,6 @@ it('transfers reusable native canopy crops and closes them when density changes'
     },
   )
   try {
-    for (const image of s.images)
-      if ((image as HTMLImageElement).src.endsWith('beauties-v03.webp'))
-        Object.assign(image, { width: 1774, height: 887, naturalWidth: 1774 })
     Object.assign(s.canvas, { clientWidth: 1280, clientHeight: 720 })
     window.devicePixelRatio = 3
     s.resize()
@@ -5170,11 +5140,7 @@ it('transfers reusable native canopy crops and closes them when density changes'
   }
 })
 
-it.each(
-  [1, 3].flatMap((dpr) =>
-    ['living-trees-v02.webp', 'beauties-v03.webp'].map((sheet) => ({ dpr, sheet })),
-  ),
-)(
+it.each([1, 3].flatMap((dpr) => [{ dpr, sheet: 'living-trees-v03.webp' }]))(
   'reuses native desktop $sheet crops at DPR $dpr while retaining canopy motion',
   ({ dpr, sheet }) => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
@@ -5182,9 +5148,6 @@ it.each(
     state.position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
     const s = scene(false, projectWorld(state, [], 1000))
     try {
-      for (const image of s.images)
-        if ((image as HTMLImageElement).src.endsWith('beauties-v03.webp'))
-          Object.assign(image, { width: 1774, height: 887, naturalWidth: 1774 })
       Object.assign(s.canvas, { clientWidth: 1280, clientHeight: 720 })
       window.devicePixelRatio = dpr
       s.resize()
@@ -5196,9 +5159,6 @@ it.each(
         ({ src, args }) => treeSource(src) && args[4] === 0 && args[5] === 0,
       )
       expect(crops.length).toBeGreaterThan(0)
-      if (sheet === 'beauties-v03.webp')
-        for (const crop of crops)
-          expect(crop.args.slice(0, 4)).toEqual([(893 / 1774) * 1774, 29, 430, 426])
       const cached = new Set(
         crops.flatMap((crop) =>
           [...s.composites.entries()]
@@ -5243,6 +5203,7 @@ it.each(
 )
 
 it('paints the dusk deer gait from the shared artwork without rebuilding scenery or clipping limbs', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const state = newWorldState()
   state.position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
   const initial = projectWorld(state, [], 1000)
@@ -5282,6 +5243,7 @@ it('paints the dusk deer gait from the shared artwork without rebuilding scenery
     s.renderer.dispose()
     vi.unstubAllGlobals()
     wildlife.mockRestore()
+    clock.mockRestore()
   }
 })
 
@@ -5298,7 +5260,7 @@ it('reuses cropped scenery rasters across zoomed-out phone frames', () => {
     s.frame(40)
     const crop = s.draws.find(
       (draw) =>
-        draw.src.endsWith('living-trees-v02.webp') && draw.args[4] === 0 && draw.args[5] === 0,
+        draw.src.endsWith('living-trees-v03.webp') && draw.args[4] === 0 && draw.args[5] === 0,
     )
     expect(crop).toBeDefined()
     const cachedDraw = s.draws.find(
@@ -5314,7 +5276,7 @@ it('reuses cropped scenery rasters across zoomed-out phone frames', () => {
 
     s.draws.length = 0
     s.frame(100)
-    expect(s.draws.some(({ src }) => src.endsWith('living-trees-v02.webp'))).toBe(false)
+    expect(s.draws.some(({ src }) => src.endsWith('living-trees-v03.webp'))).toBe(false)
     const reusesRaster = (image: object): boolean =>
       image === cachedDraw!.image || (s.composites.get(image) ?? []).some(reusesRaster)
     expect(s.draws.some(({ image }) => reusesRaster(image))).toBe(true)
@@ -5416,12 +5378,12 @@ it('keeps distinct Frostmere legacy art at its captured public footprint anchors
   const s = scene(false, initial)
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('frostmere-v01.webp'),
+      (image as HTMLImageElement).src.endsWith('frostmere-v02.webp'),
     )
     expect(atlas).toBeDefined()
     Object.assign(atlas!, { width: 1536, height: 336, naturalWidth: 1536 })
     s.frame(40)
-    const buildings = s.draws.filter((draw) => draw.src.endsWith('frostmere-v01.webp'))
+    const buildings = s.draws.filter((draw) => draw.src.endsWith('frostmere-v02.webp'))
     expect(buildings.some((draw) => draw.args[0] === 0)).toBe(true)
     expect(buildings.some((draw) => draw.args[0] === 384)).toBe(true)
     expect(buildings.some((draw) => draw.args[0] === 1152)).toBe(true)
@@ -5458,7 +5420,9 @@ it.each([
     const s = scene(false, initial)
     try {
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith(`${sheet}-v01.webp`))).toBe(true)
+      expect(
+        s.draws.some(({ src }) => src.endsWith(`${sheet}-${worldDressingArtVersion(sheet)}.webp`)),
+      ).toBe(true)
       expect(s.canvas.dataset.wildlife).toBe('0')
     } finally {
       s.renderer.dispose()
@@ -5474,7 +5438,7 @@ it('carries smoke from the painted Frostmere forge flue without removing the bui
   const s = scene(false, { ...initial, environment: { ...initial.environment, weather: 'storm' } })
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('frostmere-v01.webp'),
+      (image as HTMLImageElement).src.endsWith('frostmere-v02.webp'),
     )!
     Object.assign(atlas, { width: 1536, height: 336, naturalWidth: 1536 })
     s.frame(40)
@@ -5525,7 +5489,7 @@ it('draws the new regional material and focal asset at normal zoom', () => {
     const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v05.webp'))
     expect(material.length).toBeGreaterThan(0)
     expect(material.every(({ matrix }) => matrix[0]! > 0 && matrix[3]! > 0)).toBe(true)
-    expect(s.draws.some(({ src }) => src.endsWith('town-centres-north-v01.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('town-centres-north-v02.webp'))).toBe(true)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -5567,7 +5531,7 @@ it('samples the seamless snow material in contiguous non-reflected sections', ()
   }
 })
 
-it('replaces ordinary Ember trees with living foliage and keeps decoded old-art fallback', () => {
+it('replaces ordinary Ember trees with living foliage and waits for painted foliage without loading old art', () => {
   const state = { ...newWorldState(), position: { sectorId: 'emberreach', x: 6, y: 4 } }
   const view = projectWorld(state, [], 1000)
   const sector = {
@@ -5580,16 +5544,20 @@ it('replaces ordinary Ember trees with living foliage and keeps decoded old-art 
   const s = scene(true, source)
   try {
     s.frame(40)
-    expect(s.draws.some(({ src }) => src.endsWith('living-trees-v02.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('living-trees-v03.webp'))).toBe(true)
     const living = (s.images as HTMLImageElement[]).find((image) =>
-      image.src.endsWith('living-trees-v02.webp'),
+      image.src.endsWith('living-trees-v03.webp'),
     )!
     Object.assign(living, { complete: false, naturalWidth: 0 })
     s.draws.length = 0
     s.renderer.update({ ...source, sectors: [{ ...sector }] })
     s.frame(80)
-    expect(s.draws.some(({ src }) => src.endsWith('living-trees-v02.webp'))).toBe(false)
-    expect(s.draws.some(({ src }) => src.endsWith('biomes-v02.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('living-trees-v03.webp'))).toBe(false)
+    expect(
+      s.images.some((image) =>
+        /\/(nature|biomes|beauties)-v/.test((image as HTMLImageElement).src),
+      ),
+    ).toBe(false)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -5619,21 +5587,13 @@ it.each([
     const s = scene(true, { ...view, sectors: [sector], scenery: undefined })
     try {
       s.frame(40)
-      const groundTint = s.fills.filter(({ colour }) => colour === ground)
-      expect(groundTint).toHaveLength(1)
-      expect(groundTint[0]).toMatchObject({ alpha: 0.68 })
-      const points = groundTint[0]!.points
-      expect(points).toHaveLength(12)
-      expect(points[1]).toEqual(points[4])
-      expect(points[2]).toEqual(points[7])
-      // Tint continues beneath the curved water bank in the third tile.
-      expect(points[5]).toEqual(points[8])
-      expect(points[6]).toEqual(points[11])
-      expect(s.rectangles.some(({ colour }) => colour === ground)).toBe(false)
+      // The painted dry material continues underneath the curved shore.
+      expect(s.rectangles.filter(({ colour }) => colour === ground)).toHaveLength(3)
       expect(s.gradients.some(({ stops }) => stops.some(([, colour]) => colour === water))).toBe(
         true,
       )
-      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v01.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-water-v01.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -5654,7 +5614,7 @@ it('uses dedicated Void ground only for supplied private scenery', () => {
   const s = scene(true, { ...view, sectors: [sector], scenery: undefined })
   try {
     s.frame(40)
-    expect(s.draws.some(({ src }) => src.endsWith('void-ground-v01.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -5698,12 +5658,10 @@ it.each([
     const s = scene(false, initial)
     try {
       s.frame(40)
-      expect(
-        s.spriteDraws.filter(({ src }) =>
-          src.endsWith(privateScene ? 'forest-variety-v01.webp' : 'living-trees-v02.webp'),
-        ),
-      ).toHaveLength(expectedTrees)
-      expect(s.draws.some(({ src }) => src.endsWith('warped-landmarks-v01.webp'))).toBe(true)
+      expect(s.spriteDraws.filter(({ src }) => src.endsWith('living-trees-v03.webp'))).toHaveLength(
+        expectedTrees,
+      )
+      expect(s.draws.some(({ src }) => src.endsWith('warped-landmarks-v02.webp'))).toBe(true)
       expect(initial.sectors[0]!.cells.find(({ x, y }) => x === 8 && y === 6)?.terrain).toBe('t')
     } finally {
       s.renderer.dispose()
@@ -5835,7 +5793,7 @@ it('reuses authored canopy geometry while walking in wind and refreshes it when 
     s.frame(120)
     expect(growth).not.toHaveBeenCalled()
     const sheet = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('living-trees-v02.webp'),
+      (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'),
     )!
     sheet.onload!()
     s.frame(160)
@@ -5864,7 +5822,7 @@ it('renders young and mature trees throughout both the wild and settled district
       s.frame(40)
       return new Set(
         s.spriteDraws
-          .filter((d) => d.src.endsWith('living-trees-v02.webp') && d.args.length === 8)
+          .filter((d) => d.src.endsWith('living-trees-v03.webp') && d.args.length === 8)
           .map((d) => Number(d.args[6]!.toFixed(3))),
       )
     } finally {
@@ -6166,7 +6124,7 @@ it('uses decoded grand art for town crossings while preserving original-art fall
   const s = scene(true, legacyTownView('verdant-expanse'))
   try {
     const art = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('grand-bridges-v01.webp'),
+      i.src.endsWith('grand-bridges-v02.webp'),
     )!
     expect(art).toBeDefined()
     Object.assign(art, { complete: false, naturalWidth: 0 })
@@ -6191,7 +6149,7 @@ it('draws an anchored animated lava cascade only on the real Emberreach lava cha
   const motion = vi.spyOn(waterPainting, 'paintWaterfallMotion')
   try {
     s.frame(40)
-    expect(s.draws.some((d) => d.src.endsWith('lavafalls-v01.webp'))).toBe(true)
+    expect(s.draws.some((d) => d.src.endsWith('lavafalls-v02.webp'))).toBe(true)
     expect(motion.mock.calls.some((c) => c[8] === 'lava')).toBe(true)
     motion.mockClear()
     s.renderer.settings({ animate: false, zoom: 1 })
@@ -6231,7 +6189,7 @@ it('registers travellers, NPCs and clicks on the painted East Moat Bridge deck',
   try {
     s.canvas.dataset.portrait = '/deck-self.png'
     const img = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('grand-bridges-v01.webp'),
+      i.src.endsWith('grand-bridges-v02.webp'),
     )!
     Object.assign(img, { complete: true, width: 1536, height: 512, naturalWidth: 1536 })
     s.frame(40)
@@ -6300,7 +6258,7 @@ it('bakes the public impact basin into cached known ground after its art decodes
   const s = scene(true, projectWorld(state, [], 1000))
   try {
     const art = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('impact-basins-v01.webp'),
+      i.src.endsWith('impact-basins-v02.webp'),
     )!
     expect(art).toBeDefined()
     Object.assign(art, {
@@ -6323,8 +6281,8 @@ it('bakes the public impact basin into cached known ground after its art decodes
 })
 
 it.each([
-  ['void:ivory-veil:12:11', 'waterfalls-v01.webp', 'grand'],
-  ['void:cinder-choir:17:12', 'lavafalls-v01.webp', 'lava'],
+  ['void:ivory-veil:12:11', 'void-waterfalls-v01.webp', 'grand'],
+  ['void:cinder-choir:17:12', 'lavafalls-v02.webp', 'lava'],
 ] as const)(
   'uses actual supplied %s cascade geography with matching animated material',
   (sectorId, sheet, style) => {
@@ -6357,7 +6315,7 @@ it('uses the fallen-firmament impact stamp only after all nine real footprint ce
   const s = scene(true, view)
   try {
     const art = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('impact-basins-v01.webp'),
+      i.src.endsWith('impact-basins-v02.webp'),
     )!
     expect(art).toBeDefined()
     Object.assign(art, { naturalWidth: 1536, naturalHeight: 512, width: 1536, height: 512 })
@@ -6457,10 +6415,10 @@ it.each([
     ] as const) {
       const mouth = cell(mouthY)!
       expect(mouth[1].banks.some((bank) => bank.side === side)).toBe(false)
-      expect(under![4]).toBe(mouth[4])
       expect(under![7]).toBe(mouth[7])
+      expect(under![8]).toBe(mouth[8])
     }
-    expect(under![4]?.src).toContain('water-materials')
+    expect(under![8]?.src).toContain('inland-liquids-v01.webp')
     expect(lavaMotion).not.toHaveBeenCalled()
     const paints = water.mock.calls.length
     s.frame(120)
@@ -6498,7 +6456,7 @@ it('renders the canonical moat crossing while blocking the channel', () => {
   const s = scene(true, view)
   try {
     s.frame(40)
-    expect(s.draws.some((draw) => draw.src.endsWith('grand-bridges-v01.webp'))).toBe(true)
+    expect(s.draws.some((draw) => draw.src.endsWith('grand-bridges-v02.webp'))).toBe(true)
     expect(view.sectors.find((sector) => sector.id === canonical.id)!.cells).toEqual(own.cells)
   } finally {
     s.renderer.dispose()
@@ -6524,7 +6482,7 @@ it('retains at least one working canonical Frostmere forge across its nine recon
     })
     try {
       const atlas = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('frostmere-v01.webp'),
+        (image as HTMLImageElement).src.endsWith('frostmere-v02.webp'),
       )!
       Object.assign(atlas, { width: 1536, height: 336, naturalWidth: 1536 })
       s.frame(40)
@@ -6895,7 +6853,7 @@ it('loads close-view valley details and arena ground material only for their own
   const arena = 'colosseum-arena-grain-v01.webp'
   const valley = valleyDetailArt.map(({ sheet }) => `${sheet}-v02.webp`)
   for (const [sectorId, required, unrelated] of [
-    ['atlas:71:17', valley, [arena]],
+    ['atlas:71:26', valley, [arena]],
     ['atlas:44:37', [arena], valley],
   ] as const) {
     const view = projectWorld({ ...newWorldState(), position: { sectorId, x: 6, y: 4 } }, [], 1000)
@@ -6917,7 +6875,7 @@ it('loads close-view valley details and arena ground material only for their own
 
 it('paints context-preserving valley detail frames in the exact selected master coordinates', () => {
   const view = projectWorld(
-    { ...newWorldState(), position: { sectorId: 'atlas:71:17', x: 6, y: 4 } },
+    { ...newWorldState(), position: { sectorId: 'atlas:71:26', x: 6, y: 4 } },
     [],
     1000,
   )
@@ -6945,6 +6903,38 @@ it('paints context-preserving valley detail frames in the exact selected master 
   }
 })
 
+it.each([false, true])(
+  'only pulses the Vigil fire with motion allowed (reduced: %s)',
+  (reduced) => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const state = { ...newWorldState(), position: { sectorId: 'atlas:71:26', x: 6, y: 4 } }
+    const s = scene(reduced, projectWorld(state, [], 1000))
+    const fire = () =>
+      s.gradients
+        .flatMap(({ stops }) => stops.map(([, color]) => color))
+        .find((color) => color.startsWith('rgba(255,154,70,') && color !== 'rgba(255,154,70,0)')
+    try {
+      s.frame(40)
+      const first = fire()
+      if (reduced) {
+        expect(first).toBeUndefined()
+      } else {
+        expect(first).toBeDefined()
+        s.gradients.length = 0
+        s.frame(1440)
+        const next = fire()
+        expect(next).toBeDefined()
+        expect(next).not.toEqual(first)
+        expect(Number(next!.split(',')[3]!.replace(')', ''))).toBeLessThan(0.15)
+      }
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  },
+)
+
 it.each([
   [1, 'balanced', false],
   [3, 'balanced', true],
@@ -6953,7 +6943,7 @@ it.each([
   'selects close valley detail by backing pixels at mobile minimum zoom (%s DPR, %s)',
   (density, quality, expected) => {
     const view = projectWorld(
-      { ...newWorldState(), position: { sectorId: 'atlas:71:17', x: 6, y: 4 } },
+      { ...newWorldState(), position: { sectorId: 'atlas:71:26', x: 6, y: 4 } },
       [],
       1000,
     )

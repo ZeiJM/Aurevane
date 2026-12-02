@@ -42,6 +42,12 @@ describe('new World source artwork', () => {
     ['verdant-meadow-v04.webp', 'runtime/anime', 512, 512, false],
     ['ocean-swell-v01.webp', 'runtime/anime', 640, 640, false],
     ['inland-liquids-v01.webp', 'runtime/anime', 896, 896, false],
+    ['regional-trails-v01.webp', 'runtime/anime', 1280, 640, false],
+    ['void-ground-v02.webp', 'runtime/anime', 1536, 1024, false],
+    ['void-water-v01.webp', 'runtime/anime', 1536, 1024, false],
+    ['void-bridge-treads-v01.webp', 'runtime/anime', 1536, 1024, false],
+    ['ferry-water-v01.webp', 'runtime/anime', 800, 800, false],
+    ['ferry-deck-planks-v02.webp', 'runtime/anime', 768, 768, false],
   ])(
     'decodes %s at its registered size with the expected transparency',
     async (name, folder, width, height, hasAlpha) => {
@@ -56,22 +62,48 @@ describe('new World source artwork', () => {
     },
   )
 
-  it('anchors each of the eight living tree silhouettes inside its own atlas cell', async () => {
-    const atlas = await readFile(new URL('anime/living-trees-v02.webp', art))
-    for (let index = 0; index < 8; index++) {
-      const mask = await sharp(atlas)
-        .extract({
-          left: (index % 4) * 384,
-          top: Math.floor(index / 4) * 512,
-          width: 384,
-          height: 512,
-        })
-        .extractChannel(3)
+  it.each(['pine', 'cliff'])(
+    'keeps painted colour and transparent air in the ferry %s coast',
+    async (coast) => {
+      const name = `ferry-${coast}-coast-v03.webp`
+      expect(worldMapArtSource(name)).toBe(`/media/art/world/runtime/anime/${name}`)
+      const { data } = await sharp(await readFile(new URL(`anime/${name}`, art)))
+        .ensureAlpha()
         .raw()
-        .toBuffer()
-      const floor = Math.floor(mask.findLastIndex((alpha) => alpha >= 96) / 384)
-      expect(floor).toBeGreaterThanOrEqual(480)
-      expect(floor).toBeLessThanOrEqual(496)
-    }
-  })
+        .toBuffer({ resolveWithObject: true })
+      let painted = 0
+      let transparent = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3]! === 0) transparent++
+        if (data[i + 3]! > 192 && data[i]! + data[i + 1]! + data[i + 2]! > 150) painted++
+      }
+      expect(painted).toBeGreaterThan(data.length / 20)
+      expect(transparent).toBeGreaterThan(data.length / 10)
+    },
+  )
+
+  it.each([
+    ['v02', 384],
+    ['v03', 512],
+  ] as const)(
+    'anchors each of the eight living tree silhouettes inside its own %s atlas cell',
+    async (version, width) => {
+      const atlas = await readFile(new URL(`anime/living-trees-${version}.webp`, art))
+      for (let index = 0; index < 8; index++) {
+        const mask = await sharp(atlas)
+          .extract({
+            left: (index % 4) * width,
+            top: Math.floor(index / 4) * 512,
+            width,
+            height: 512,
+          })
+          .extractChannel(3)
+          .raw()
+          .toBuffer()
+        const floor = Math.floor(mask.findLastIndex((alpha) => alpha >= 96) / width)
+        expect(floor).toBeGreaterThanOrEqual(480)
+        expect(floor).toBeLessThanOrEqual(496)
+      }
+    },
+  )
 })

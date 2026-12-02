@@ -67,7 +67,7 @@ it('keeps the vessel stable per sailing and uses the full fleet over time', () =
     (_, hour) => `ferry:outbound:${1_800_000_000_000 + hour * 3_600_000}`,
   )
   expect(trips.map(ferryVesselVersion)).toEqual(trips.map(ferryVesselVersion))
-  expect(new Set(trips.map(ferryVesselVersion))).toEqual(new Set(['v02', 'v03', 'v04']))
+  expect(new Set(trips.map(ferryVesselVersion))).toEqual(new Set(['v05', 'v06', 'v07']))
 })
 
 it('scales the coast and its deck-relative offset with the same zoom', () => {

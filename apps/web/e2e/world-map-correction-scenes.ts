@@ -145,13 +145,13 @@ export function correctionScenes() {
     {
       id: 'snowy-rock-grounding-relief',
       position: point(rock),
-      assets: ['biomes-v02.webp'],
+      assets: ['regional-outcrops-v01.webp'],
       expect: 'rocks',
     },
     {
       id: 'organic-lake-depth',
       position: point(byId.get(lake.sector.id)!, lake.cell),
-      assets: ['natural-lakes-v01.webp'],
+      assets: ['natural-lakes-v02.webp'],
       zoom: 0.65,
       expect: 'lake',
     },
@@ -181,7 +181,7 @@ export function correctionScenes() {
     {
       id: 'umbral-moat-bridge-crossing',
       position: onMoat(Math.min(...wetColumns) - 1),
-      assets: ['grand-bridges-v01.webp'],
+      assets: ['grand-bridges-v02.webp'],
       zoom: 0.65,
       moatCrossing: {
         deck: onMoat(bridge.x),
@@ -192,7 +192,7 @@ export function correctionScenes() {
     {
       id: 'lava-channel-cascade',
       position: point(byId.get(lava.sector.id)!, lava.fall),
-      assets: ['lavafalls-v01.webp'],
+      assets: ['lavafalls-v02.webp'],
       expect: 'lavafall',
     },
   ]

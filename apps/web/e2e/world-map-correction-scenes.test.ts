@@ -2,7 +2,11 @@ import { expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { atlasSectors } from '../src/world/atlas'
 import { findWorldRoute, isWalkable } from '../src/world/travel'
+import { worldMapArtSource } from '../src/components/world/map-art-source'
 import { canonicalOcclusionWalks, correctionScenes } from './world-map-correction-scenes'
+
+const hasArt = (asset: string) =>
+  existsSync(new URL(`../public${worldMapArtSource(asset)}`, import.meta.url))
 
 it('reviews giant landmark detail from a distinct legal viewpoint instead of only the arena floor', () => {
   const sectors = new Map(atlasSectors().map((sector) => [sector.id, sector]))
@@ -44,11 +48,7 @@ it('selects the bounded correction matrix from actual public terrain and legal r
     expect(sector.charted).toBe(true)
     expect(isWalkable(sector, scene.position), scene.id).toBe(true)
     expect(scene.assets.length).toBeGreaterThan(0)
-    for (const asset of scene.assets)
-      expect(
-        existsSync(new URL(`../public/media/art/world/runtime/${asset}`, import.meta.url)),
-        asset,
-      ).toBe(true)
+    for (const asset of scene.assets) expect(hasArt(asset), asset).toBe(true)
   }
 })
 
@@ -81,9 +81,9 @@ it('derives real current Frostmere roof and tree walks without standing inside a
 it('requires painted close-view valley layers before accepting normal-scale scene captures', () => {
   const valley = correctionScenes().discoveries.find((scene) => scene.id === 'elemental-valley')!
   expect(valley.normalAssets).toEqual([
-    'valley-cascade-detail-v01.webp',
-    'valley-fire-detail-v01.webp',
-    'valley-ice-detail-v01.webp',
+    'valley-cascade-detail-v02.webp',
+    'valley-fire-detail-v02.webp',
+    'valley-ice-detail-v02.webp',
   ])
 })
 
@@ -95,8 +95,6 @@ it('keeps both colosseum seam-review positions on distinct legal public ground w
     expect(sector.charted).toBe(true)
     expect(isWalkable(sector, side.position)).toBe(true)
     expect(side.position).not.toEqual(scene.detailPosition)
-    expect(
-      existsSync(new URL(`../public/media/art/world/runtime/${side.asset}`, import.meta.url)),
-    ).toBe(true)
+    expect(hasArt(side.asset), side.asset).toBe(true)
   }
 })

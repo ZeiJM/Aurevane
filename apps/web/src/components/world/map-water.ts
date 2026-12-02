@@ -1,4 +1,5 @@
 import { mapSceneDomain } from './map-scene-domain'
+import { voidTerrainIndex } from './map-warped-ground'
 import { sectorMapOrigin } from '@/world/topology'
 import { ATLAS_COLUMNS, ATLAS_ROWS, wrapAtlasColumn } from '@/world/topology'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
@@ -126,6 +127,59 @@ export const isWaterTerrain = (terrain: string | undefined) =>
 interface WaterSector {
   key: string
   cells: Map<string, WaterCell>
+  shore?: PrivateLiquidShore
+}
+const shorePadding = 2
+const shoreStride = GRID_WIDTH + shorePadding * 2
+const shoreRows = GRID_HEIGHT + shorePadding * 2
+export interface PrivateLiquidShore {
+  wet: Uint8Array
+  cells: { x: number; y: number }[]
+}
+
+/** Render a continuous painted edge from the revealed local liquid and its known halo. */
+export function paintPrivateLiquidShoreMask(
+  context: CanvasRenderingContext2D,
+  shore: PrivateLiquidShore,
+  originX: number,
+  originY: number,
+) {
+  const resolution = 16
+  const pixels = context.createImageData(GRID_WIDTH * resolution, GRID_HEIGHT * resolution)
+  const wetAt = (x: number, y: number) =>
+    shore.wet[(y + shorePadding) * shoreStride + x + shorePadding] ?? 0
+  const coverage = (x: number, y: number) => {
+    const ix = Math.floor(x - 0.5)
+    const iy = Math.floor(y - 0.5)
+    const u = x - 0.5 - ix
+    const v = y - 0.5 - iy
+    const north = wetAt(ix, iy) * (1 - u) + wetAt(ix + 1, iy) * u
+    const south = wetAt(ix, iy + 1) * (1 - u) + wetAt(ix + 1, iy + 1) * u
+    return north * (1 - v) + south * v
+  }
+  for (const cell of shore.cells) {
+    for (let row = 0; row < resolution; row++)
+      for (let column = 0; column < resolution; column++) {
+        const x = cell.x + (column + 0.5) / resolution
+        const y = cell.y + (row + 0.5) / resolution
+        const wx = originX + x
+        const wy = originY + y
+        const u = x + Math.sin(wx * 0.93 + wy * 1.21) * 0.16 + Math.sin(wy * 3.4) * 0.065
+        const v = y + Math.sin(wx * 1.17 - wy * 1.03) * 0.17 + Math.sin(wx * 2.9) * 0.06
+        const sample =
+          coverage(u, v) * 0.6 +
+          (coverage(u - 0.54, v) +
+            coverage(u + 0.54, v) +
+            coverage(u, v - 0.54) +
+            coverage(u, v + 0.54)) *
+            0.1
+        const alpha = Math.min(1, Math.max(0, (sample - 0.37) / 0.26))
+        const index =
+          ((cell.y * resolution + row) * pixels.width + cell.x * resolution + column) * 4
+        pixels.data[index + 3] = 255 * alpha * alpha * (3 - 2 * alpha)
+      }
+  }
+  context.putImageData(pixels, 0, 0)
 }
 type WaterTint = NonNullable<WorldSectorView['warpedTheme']> | boolean
 interface VoidWaterPalette {
@@ -219,15 +273,20 @@ function bankCurves(
   const broad = vertical || namespace !== 'atlas' ? 0.72 : longitudeFrequency(0.72)
   const fine = vertical || namespace !== 'atlas' ? 8.8 : longitudeFrequency(8.8)
   const privateShore = namespace.startsWith('void:') || namespace === 'uncharted:legacy'
-  const broadAmplitude = privateShore ? (shallow ? 0.092 : 0.105) : shallow ? 0.063 : 0.055
-  const fineAmplitude = shallow ? 0.024 : 0.039
-  const mean = privateShore ? (shallow ? 0.32 : 0.174) : shallow ? 0.23 : 0.104
+  const broadAmplitude = privateShore ? (shallow ? 0.1 : 0.126) : shallow ? 0.063 : 0.055
+  const fineAmplitude = shallow ? 0.024 : privateShore ? 0.022 : 0.039
+  const mean = privateShore ? (shallow ? 0.43 : 0.24) : shallow ? 0.23 : 0.104
   const widthAt = (t: number, slope: boolean) => {
     const half = t < 0.5 ? 0 : 1
     const phase = t * 2 - half
     const start = width[half]!
     const change = width[half + 1]! - start
-    return slope ? 12 * change * phase * (1 - phase) : start + change * phase ** 2 * (3 - 2 * phase)
+    const value = slope
+      ? 12 * change * phase * (1 - phase)
+      : start + change * phase ** 2 * (3 - 2 * phase)
+    // A broader private shoreline rounds the adjacent corner. Keep the
+    // extra narrowing of a one-tile channel more restrained.
+    return privateShore ? value * 0.38 : value
   }
   const inset = (t: number) =>
     mean +
@@ -308,20 +367,21 @@ function streamBankWidth(
   const sy = bx === 0 ? 0 : 1
   const dry = (terrain: string | undefined) =>
     terrain !== undefined && terrain !== '?' && terrain !== '=' && !liquidMatches(material, terrain)
-  const narrow = (along: number) => {
+  const inset = (along: number) => {
     const x = sx * along
     const y = sy * along
-    return (
-      liquidMatches(material, terrainAt(x, y)) &&
-      dry(terrainAt(x + bx, y + by)) &&
-      dry(terrainAt(x - bx, y - by)) &&
+    if (!liquidMatches(material, terrainAt(x, y)) || !dry(terrainAt(x + bx, y + by))) return 0
+    const opposite = terrainAt(x - bx, y - by)
+    if (liquidMatches(material, opposite)) return 0.21
+    return dry(opposite) &&
       (liquidMatches(material, terrainAt(x - sx, y - sy)) ||
         liquidMatches(material, terrainAt(x + sx, y + sy)))
-    )
+      ? 0.12
+      : 0
   }
-  const middle = narrow(0) ? 0.12 : 0
+  const middle = inset(0)
   // Both tiles at a join use the same width and zero width slope at the edge.
-  const sideWidth = (index: number) => (middle + (narrow(index) ? 0.12 : 0)) / 2
+  const sideWidth = (index: number) => (middle + inset(index)) / 2
   return [sideWidth(-1), middle, sideWidth(1)]
 }
 
@@ -462,7 +522,28 @@ export function buildWaterField(
       water.set(address(sector, wx, wy), profile)
     }
     // Adjacent changes must invalidate a cached bank even when its own cells are identical.
-    field.set(sector.id, { key: JSON.stringify([...cells.values()]), cells })
+    let shore: PrivateLiquidShore | undefined
+    if (sector.warpedTheme) {
+      const space = namespace(sector)
+      const wet = new Uint8Array(shoreStride * shoreRows)
+      for (let y = -shorePadding; y < GRID_HEIGHT + shorePadding; y++)
+        for (let x = -shorePadding; x < GRID_WIDTH + shorePadding; x++)
+          if (matches(terrainAt(space, ox + x, oy + y)?.terrain))
+            wet[(y + shorePadding) * shoreStride + x + shorePadding] = 1
+      if (wet.some(Boolean)) {
+        const nearby = sector.cells.filter(({ x, y, terrain }) => {
+          if (matches(terrain)) return true
+          if (!['.', 't', '#'].includes(terrain)) return false
+          const index = (y + shorePadding) * shoreStride + x + shorePadding
+          return [-shoreStride, 0, shoreStride].some((offset) =>
+            [-1, 0, 1].some((dx) => wet[index + offset + dx]),
+          )
+        })
+        if (nearby.length) shore = { wet, cells: nearby }
+      }
+    }
+    const key = JSON.stringify([...cells.values()])
+    field.set(sector.id, { key: shore ? key + shore.wet.join('') : key, cells, shore })
   }
   // Multi-source breadth-first propagation visits known water only. Missing and
   // private neighbors cannot become invented banks, depths or revealed terrain.
@@ -881,8 +962,8 @@ function paintDepth(
     context.fillRect(0, 0, tile, tile)
   }
 }
-// Inspected water-only rectangles in the 2x2 natural-lakes sheet. Bank foliage,
-// rocks above water and transparent sprite margins stay outside these crops.
+// Interior crops from the four painted lake surfaces. Their basin-space
+// registration continues through adjacent tiles.
 const lakeWaterCrops = [
   [0.34, 0.35, 0.3, 0.28],
   [0.55, 0.36, 0.22, 0.3],
@@ -932,7 +1013,9 @@ export function paintLiquidBankTransition(
   tile: number,
   terrainAt: (x: number, y: number) => string | undefined,
   seed: number,
+  tint: WaterTint = false,
 ) {
+  const palette = waterPalette(tint)
   for (const [side, [dx, dy]] of directions.entries()) {
     const material = terrainAt(cell.x + dx, cell.y + dy)
     if (!isWaterTerrain(material) && material !== 'l') continue
@@ -944,9 +1027,9 @@ export function paintLiquidBankTransition(
     }
     const wash = context.createLinearGradient(...point(0.5, 0), ...point(0.5, depth))
     const lava = material === 'l'
-    wash.addColorStop(0, lava ? '#422a2aaa' : '#536c5a88')
-    wash.addColorStop(0.4, lava ? '#63403761' : '#5e74614d')
-    wash.addColorStop(1, lava ? '#63403700' : '#657c6500')
+    wash.addColorStop(0, lava ? '#422a2aaa' : palette ? rgba(palette.deep, 0.48) : '#536c5a88')
+    wash.addColorStop(0.4, lava ? '#63403761' : palette ? rgba(palette.shallow, 0.31) : '#5e74614d')
+    wash.addColorStop(1, 'transparent')
     context.beginPath()
     context.moveTo(...point(0, 0))
     context.lineTo(...point(1, 0))
@@ -966,8 +1049,9 @@ function paintInlandMaterial(
   tile: number,
   x: number,
   y: number,
+  columns = 2,
 ) {
-  const width = art.naturalWidth / 2
+  const width = art.naturalWidth / columns
   const height = art.naturalHeight / 2
   const stepX = (width - 4) / 8
   const stepY = (height - 4) / 8
@@ -976,8 +1060,8 @@ function paintInlandMaterial(
   context.globalAlpha = opacity
   context.drawImage(
     art,
-    (index % 2) * width + 2 + offset(x) * stepX,
-    Math.floor(index / 2) * height + 2 + offset(y) * stepY,
+    (index % columns) * width + 2 + offset(x) * stepX,
+    Math.floor(index / columns) * height + 2 + offset(y) * stepY,
     stepX,
     stepY,
     0,
@@ -1041,7 +1125,18 @@ export function paintWaterGround(
     palette?.deep ?? [20, 74, 100],
   )
   const paintedInland = !palette && inlandArt?.complete && inlandArt.naturalWidth
-  if (paintedInland) {
+  if (tint && inlandArt?.complete && inlandArt.naturalWidth) {
+    paintInlandMaterial(
+      context,
+      inlandArt,
+      voidTerrainIndex[tint === true ? 'amethyst' : tint],
+      0.58,
+      tile,
+      worldX,
+      worldY,
+      3,
+    )
+  } else if (paintedInland) {
     paintInlandMaterial(context, inlandArt, 1, 0.61, tile, worldX, worldY)
     if (cell.basin) paintInlandMaterial(context, inlandArt, 2, 0.16, tile, worldX, worldY)
   } else {

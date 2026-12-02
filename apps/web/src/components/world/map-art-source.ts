@@ -1,11 +1,64 @@
 import animeAssets from './map-anime-assets.json'
 
 const base = '/media/art/world/runtime/'
+
+const refreshedDressing = new Set([
+  'hamlet-dressing',
+  'rare-scenery',
+  'regional-scenery',
+  'regional-scenery-extra',
+  'settlement-dressing',
+  'town-centres-north',
+  'town-centres-south',
+  'wild-verges',
+  'void-dressing',
+  'void-frontier',
+  'void-relics',
+])
+
+export const worldDressingArtVersion = (sheet: string) =>
+  refreshedDressing.has(sheet) ? 'v02' : 'v01'
+
 const anime = new Set([
   ...animeAssets,
+  ...Array.from(refreshedDressing, (sheet) => `${sheet}-v02.webp`),
   'asterwake-ferry-terminal-v03.webp',
   'ferry-terminal-v03.webp',
+  'asterwake-ferry-terminal-v04.webp',
+  'ferry-terminal-v04.webp',
+  'ferry-void-terminal-v01.webp',
+  'ferry-pine-coast-v03.webp',
+  'ferry-cliff-coast-v03.webp',
+  'ferry-passenger-hull-v05.webp',
+  'ferry-passenger-hull-v06.webp',
+  'ferry-passenger-hull-v07.webp',
+  'ferry-deck-planks-v02.webp',
+  'ferry-water-v01.webp',
+  'ferry-wake-v01.webp',
+  'ferry-sea-life-v01.webp',
   'living-trees-v02.webp',
+  'living-trees-v03.webp',
+  'painterly-landmarks-v01.webp',
+  'regional-outcrops-v01.webp',
+  'regional-trails-v01.webp',
+  'gildroot-oak-v02.webp',
+  'frostmere-v02.webp',
+  'regional-settlements-v02.webp',
+  'crown-wall-kit-v02.webp',
+  'grand-bridges-v02.webp',
+  'lavafalls-v02.webp',
+  'void-ground-v02.webp',
+  'void-water-v01.webp',
+  'void-bridge-treads-v01.webp',
+  'void-waterfalls-v01.webp',
+  'void-realm-sites-v01.webp',
+  'warped-landmarks-v02.webp',
+  'warped-refuges-v02.webp',
+  'impact-basins-v02.webp',
+  'natural-lakes-v02.webp',
+  'waterfalls-v02.webp',
+  'mountains-v02.webp',
+  'mountains-hd-v02.webp',
   'regional-ground-v04.webp',
   'verdant-meadow-v03.webp',
   'ocean-swell-v01.webp',
@@ -39,6 +92,7 @@ const anime = new Set([
 const archipelago = new Set([
   'isola-ferry-terminal-v01.webp',
   'isola-ferry-terminal-v02.webp',
+  'isola-ferry-terminal-v03.webp',
   'wisteria-span-v01.webp',
   'moontide-crossing-v01.webp',
 ])

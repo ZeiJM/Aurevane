@@ -53,10 +53,10 @@ it('keeps the same public tree growth through wrapped camera representations', (
 
 it('selects climate-suited mainland silhouettes with a frequent regional signature', () => {
   for (const [region, expected] of [
-    ['verdant-expanse', [1, 3, 6, 7]],
-    ['frostmere', [2, 3]],
-    ['glasswind-desert', [4, 5]],
-    ['hollow-coast', [3, 6, 7]],
+    ['verdant-expanse', [0, 1, 3, 4]],
+    ['frostmere', [1, 7]],
+    ['glasswind-desert', [1, 3]],
+    ['hollow-coast', [0, 1, 3]],
   ] as const) {
     const sample = Array.from({ length: 117 }, (_, i) =>
       mainlandTreeIndex(region, 660 + (i % 13), 305 + Math.floor(i / 13), false),
@@ -82,10 +82,10 @@ it('keeps both signature and companion species in each complete mainland stand',
 })
 
 it.each([
-  ['sakura', [1, 7]],
-  ['autumn', [0, 4]],
-  ['wisteria', [6, 7]],
-  ['willow', [1, 7]],
+  ['sakura', [0, 3]],
+  ['autumn', [0, 3]],
+  ['wisteria', [1, 4]],
+  ['willow', [0, 1]],
 ] as const)('mixes compatible companion trees into the %s canopy', (landscape, allowed) => {
   const samples = Array.from({ length: 117 }, (_, i) =>
     groveCompanion(landscape, i % 13, Math.floor(i / 13)),

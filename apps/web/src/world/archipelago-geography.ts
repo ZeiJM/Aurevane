@@ -251,7 +251,7 @@ export const ARCHIPELAGO_LANDMARK_ADDRESSES = {
   'Cherryblossom Grove': [58, 33],
   'Willow Cascades': [68, 35],
   'Wildflower Meadow': [49, 34],
-  'The Shadows’ Vigil': [69, 30],
+  'The Shadows’ Vigil': [67, 31],
   'The Thousand Steps': [25, 45],
   'Farwater Span approach': [110, 44],
 } as const satisfies Record<string, SectorPoint>

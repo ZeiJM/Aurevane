@@ -16,6 +16,9 @@
 
 /* Small boards keep their tile materials with open scenery behind the grid. */
 :global(section#battlefield > div:has(> [data-board-auto-fit]:not([data-battle-terrace]))) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   background:
     linear-gradient(#17293333, #15273066),
     var(--av-current-battlefield, var(--av-expedition-arena)) center 36% / cover no-repeat;

@@ -122,14 +122,14 @@ it('preserves world addresses and historic routes through the authorized map geo
   }).toEqual({
     ...baseline,
     // The older baseline and named long routes remain archived. The current
-    // snapshot includes the island chain and dry scenery crossings at sector borders.
+    // snapshot includes the island chain, relocated Vigil River and Willow Run.
     atlasSectors: 2195,
     resolvedServerSectors: 2244,
     counts: {
-      walkable: 255085,
-      roads: 88610,
+      walkable: 254566,
+      roads: 88414,
       safe: 7656,
-      water: 1715,
+      water: 2234,
       lava: 15,
     },
     regions: baseline.regions.map((region) => ({
@@ -150,8 +150,8 @@ it('preserves world addresses and historic routes through the authorized map geo
                       ? 5
                       : 0),
     })),
-    landmarks: 672,
-    authorityDigest: '9a79daa60d1d175a6f5146d37b6bcf7756efb5017cbb3035e93a4296e7abf3a5',
-    landmarkDigest: '04e7de90b31afdb2dbcdc403148fb20be01e61456a5fce1094ebed96c3d286d8',
+    landmarks: 674,
+    authorityDigest: '80232f34938d059d9999c36dedcf144b19561d980309805df9db5220e1ed455e',
+    landmarkDigest: 'a1ac7677deecb8547baee5ee199d88e20b57b85a142b3616886d8b5f80bab47b',
   })
 })

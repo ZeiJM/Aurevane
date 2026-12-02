@@ -20,7 +20,7 @@ import { bridgeDeckContains, paintNorthUpBridge, type BridgeDeck } from './map-b
 import { ARCHIPELAGO_BRIDGES } from '@/world/archipelago-bridges'
 import { paintArchipelagoBridge } from './map-archipelago-bridge'
 import { mapSceneDomain } from './map-scene-domain'
-import { worldMapArtSource } from './map-art-source'
+import { worldDressingArtVersion, worldMapArtSource } from './map-art-source'
 import {
   ferryMooringApproach,
   ferryPierPlacement,
@@ -32,6 +32,7 @@ import {
   forestCanopy,
   groveCompanion,
   mainlandTreeIndex,
+  signatureGroveTree,
   vegetationPose,
   treeFlex,
   treeWindBend,
@@ -109,6 +110,7 @@ import {
   paintChartLiquids,
   paintLavaMotion,
   paintLavaGround,
+  paintPrivateLiquidShoreMask,
   type WaterCell,
   paintWaterGround,
   paintLiquidBankTransition,
@@ -138,7 +140,12 @@ import {
   type WorldWind,
 } from './map-weather'
 import { drawPaintedWildlife } from './map-wildlife'
-import { buildBiomeTransitions } from './map-biome-transitions'
+import {
+  buildBiomeTransitions,
+  publicChartBiomeTransition,
+  type BiomeTransitionCorner,
+  type BiomeTransitionEdge,
+} from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
 import { settlementComposition } from './map-settlement-composition'
@@ -156,7 +163,12 @@ import {
   sceneryDressing,
 } from './map-dressing'
 import { DEFAULT_MAP_QUALITY, mapQualityBudgets, type MapQuality } from './map-quality'
-import { buildTrailGround, naturalTrailWear, paintNaturalTrail } from './map-trail'
+import {
+  buildTrailGround,
+  naturalTrailWear,
+  paintNaturalTrail,
+  trailSurfacePattern,
+} from './map-trail'
 import { paintSnowRoadShoulders } from './map-snow-road'
 import { paintTerrainRelief, paintTerrainContours } from './map-relief'
 import { impactSite, paintImpactGround } from './map-impact'
@@ -178,7 +190,13 @@ import {
   paintFerryHull,
   paintFerrySea,
 } from './map-ferry-deck'
-import { buildWarpedTerrainEdges, paintWarpedScree, WARPED_GROUND_COLOR } from './map-warped-ground'
+import {
+  buildWarpedTerrainEdges,
+  paintWarpedScree,
+  voidTerrainIndex,
+  voidWaterTheme,
+  WARPED_GROUND_COLOR,
+} from './map-warped-ground'
 import {
   regionalBuildingIndex,
   legacyStructureContact,
@@ -230,16 +248,16 @@ const landmarkProps: Partial<Record<WorldLandmark['kind'], number>> = {
   hamlet: 0,
   grove: 6,
 }
-const palettes: Record<string, [string, number, number]> = {
-  'verdant-expanse': ['#557748', 0, 0],
-  'aureth-crown': ['#727254', 0, 2],
-  frostmere: ['#a5b1b5', 2, 1],
-  'hollow-coast': ['#73827b', 5, 3],
-  'glasswind-desert': ['#ab956e', 3, 2],
-  emberreach: ['#5c5150', 6, 3],
-  'starfall-highlands': ['#7c7c77', 7, 1],
-  'umbral-march': ['#384e48', 1, 0],
-  [ASTERWAKE_REGION_ID]: ['#566454', 1, 0],
+const groundColours: Record<string, string> = {
+  'verdant-expanse': '#557748',
+  'aureth-crown': '#727254',
+  frostmere: '#a5b1b5',
+  'hollow-coast': '#73827b',
+  'glasswind-desert': '#ab956e',
+  emberreach: '#5c5150',
+  'starfall-highlands': '#7c7c77',
+  'umbral-march': '#384e48',
+  [ASTERWAKE_REGION_ID]: '#566454',
 }
 const regionalGround: Readonly<Partial<Record<string, number>>> = {
   'aureth-crown': 0,
@@ -252,15 +270,6 @@ const regionalGround: Readonly<Partial<Record<string, number>>> = {
   'umbral-march': 7,
   [ASTERWAKE_REGION_ID]: 7,
 }
-const voidGroundIndex = {
-  haven: 0,
-  ashen: 1,
-  fracture: 2,
-  wayfarer: 3,
-  amber: 4,
-  amethyst: 5,
-} as const
-
 type MaterialCell = Pick<WorldCell, 'x' | 'y' | 'terrain'>
 function terrainMaterialPainter(
   images: ReadonlyMap<string, HTMLImageElement>,
@@ -269,7 +278,6 @@ function terrainMaterialPainter(
   originY: number,
   warpedTheme?: WorldSectorView['warpedTheme'],
 ) {
-  const texture = images.get('terrain')
   const groundArt = images.get('regional-ground')
   const verdantArt = warpedTheme ? undefined : images.get('verdant-meadow')
   const privateGround = warpedTheme ? images.get('void-ground') : undefined
@@ -280,51 +288,36 @@ function terrainMaterialPainter(
     offsetX = 0,
     offsetY = 0,
   ) => {
-    const material = palettes[regionId] ?? palettes['verdant-expanse']!,
-      x = cell.x * tile - offsetX,
+    const x = cell.x * tile - offsetX,
       y = cell.y * tile - offsetY
-    target.fillStyle = material[0]
+    const theme =
+      warpedTheme && Object.hasOwn(voidTerrainIndex, regionId)
+        ? (regionId as keyof typeof voidTerrainIndex)
+        : warpedTheme
+    target.fillStyle = theme
+      ? warpedPalette[theme]
+      : (groundColours[regionId] ?? groundColours['verdant-expanse']!)
     target.fillRect(x, y, tile + 1, tile + 1)
     const privateIndex =
-      warpedTheme && privateGround?.complete && privateGround.naturalWidth
-        ? voidGroundIndex[warpedTheme]
+      theme && privateGround?.complete && privateGround.naturalWidth
+        ? voidTerrainIndex[theme]
         : undefined
-    const regionalIndex = privateIndex ?? regionalGround[regionId]
-    const painted =
-      regionalIndex !== undefined &&
-      (privateIndex !== undefined || (groundArt?.complete && groundArt.naturalWidth))
     const meadow = regionId === 'verdant-expanse' && verdantArt?.complete && verdantArt.naturalWidth
-    const sheet = meadow
-      ? verdantArt
-      : privateIndex !== undefined
-        ? privateGround
-        : painted
-          ? groundArt
-          : texture
+    const sheet = theme ? privateGround : meadow ? verdantArt : groundArt
     const loading = !sheet?.complete || !sheet.naturalWidth
     const source = loading ? groundMaterialPreview() : sheet
-    target.globalAlpha = meadow || painted || loading ? 0.96 : 0.66
+    target.globalAlpha = theme && loading ? 0.32 : 0.96
     const columns = meadow ? 1 : privateIndex !== undefined ? 3 : 4
     const sw = source.width / columns,
       sh = source.height / (meadow ? 1 : 2)
-    const index = meadow
-      ? 0
-      : loading
-        ? (regionalGround[regionId] ?? 1)
-        : painted
-          ? regionalIndex
-          : regionId === 'verdant-expanse' && cell.terrain === 't'
-            ? 1
-            : material[1]
+    const index = meadow ? 0 : (privateIndex ?? regionalGround[regionId] ?? 1)
     const wx = originX + cell.x
     const wy = originY + cell.y
-    const seamless = !loading && (meadow || (painted && privateIndex === undefined))
+    const seamless = privateIndex === undefined
     const count = seamless ? 8 : 4
-    // The authored public materials wrap over eight cells. Reflection still
-    // joins legacy fallback and private sheets at their original edges.
-    const reflect = !seamless && (painted || loading)
-    const flipX = reflect && Math.floor(wx / 4) % 2 !== 0
-    const flipY = reflect && Math.floor(wy / 4) % 2 !== 0
+    // Public sheets and their preview share an eight-cell phase.
+    const flipX = !seamless && Math.floor(wx / 4) % 2 !== 0
+    const flipY = !seamless && Math.floor(wy / 4) % 2 !== 0
     const flipped = flipX || flipY
     if (flipped) {
       target.save()
@@ -336,7 +329,7 @@ function terrainMaterialPainter(
     const sx = flipX ? 3 - sampleX : sampleX
     const sy = flipY ? 3 - sampleY : sampleY
     // Skip the atlas gutters so resampling never mixes adjacent biomes.
-    const inset = (meadow || painted) && !loading ? 2 : 0
+    const inset = loading ? 0 : 2
     const sampleWidth = sw - inset * 2,
       sampleHeight = sh - inset * 2
     target.drawImage(
@@ -355,6 +348,94 @@ function terrainMaterialPainter(
   }
 }
 
+function paintBiomeBoundaries(
+  c: CanvasRenderingContext2D,
+  paintMaterial: ReturnType<typeof terrainMaterialPainter>,
+  regionId: string,
+  tile: number,
+  groundScale: number,
+  transition: { edges: readonly BiomeTransitionEdge[]; corners: readonly BiomeTransitionCorner[] },
+  ground: Pick<WorldSectorView, 'cells' | 'oceanTiles'>,
+) {
+  const materialLayer = (x: number, y: number, width: number, height: number, regionId: string) => {
+    const strip = document.createElement('canvas')
+    strip.width = Math.ceil(width * groundScale)
+    strip.height = Math.ceil(height * groundScale)
+    const blend = strip.getContext('2d')!
+    blend.scale(groundScale, groundScale)
+    blend.imageSmoothingEnabled = true
+    blend.imageSmoothingQuality = 'high'
+    for (const cell of ground.cells)
+      if (
+        cell.x * tile < x + width &&
+        (cell.x + 1) * tile > x &&
+        cell.y * tile < y + height &&
+        (cell.y + 1) * tile > y &&
+        ground.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~'
+      )
+        paintMaterial(blend, cell, regionId, x, y)
+    return { strip, blend }
+  }
+  const maskMaterial = (
+    material: ReturnType<typeof materialLayer>,
+    side: number,
+    width: number,
+    height: number,
+  ) => {
+    const { blend } = material,
+      mask =
+        side === 0
+          ? blend.createLinearGradient(0, 0, 0, height)
+          : side === 1
+            ? blend.createLinearGradient(width, 0, 0, 0)
+            : side === 2
+              ? blend.createLinearGradient(0, height, 0, 0)
+              : blend.createLinearGradient(0, 0, width, 0)
+    mask.addColorStop(0, 'rgba(0,0,0,.5)')
+    mask.addColorStop(0.35, 'rgba(0,0,0,.37)')
+    mask.addColorStop(0.75, 'rgba(0,0,0,.08)')
+    mask.addColorStop(1, 'rgba(0,0,0,0)')
+    blend.globalCompositeOperation = 'destination-in'
+    blend.fillStyle = mask
+    blend.fillRect(0, 0, width, height)
+    blend.globalCompositeOperation = 'source-over'
+  }
+  // Feather supplied public dry boundaries once in cached ground. The special
+  // pavement/liquid/rock overlays below remain authoritative in every biome.
+  for (const edge of transition.edges) {
+    const vertical = edge.side % 2 === 1,
+      width = (vertical ? edge.width : edge.to - edge.from) * tile,
+      height = (vertical ? edge.to - edge.from : edge.width) * tile,
+      x = (edge.side === 1 ? GRID_WIDTH - edge.width : vertical ? 0 : edge.from) * tile,
+      y = (edge.side === 2 ? GRID_HEIGHT - edge.width : vertical ? edge.from : 0) * tile,
+      material = materialLayer(x, y, width, height, edge.regionId)
+    maskMaterial(material, edge.side, width, height)
+    c.drawImage(material.strip, x, y, width, height)
+    material.strip.width = material.strip.height = 0
+  }
+  // Rebuild shared corners with separable weights, rather than overlapping
+  // two 50% strips in local edge order. All four quadrants meet at the same
+  // material mixture: own(1-u)(1-v), east/west u(1-v), north/south v(1-u), diagonal uv.
+  for (const corner of transition.corners) {
+    const size = corner.width * tile,
+      x = (corner.verticalSide === 1 ? GRID_WIDTH - corner.width : 0) * tile,
+      y = (corner.horizontalSide === 2 ? GRID_HEIGHT - corner.width : 0) * tile,
+      own = materialLayer(x, y, size, size, regionId),
+      vertical = materialLayer(x, y, size, size, corner.verticalRegionId),
+      horizontal = materialLayer(x, y, size, size, corner.horizontalRegionId),
+      diagonal = materialLayer(x, y, size, size, corner.diagonalRegionId)
+    maskMaterial(vertical, corner.verticalSide, size, size)
+    own.blend.drawImage(vertical.strip, 0, 0, size, size)
+    maskMaterial(diagonal, corner.verticalSide, size, size)
+    horizontal.blend.drawImage(diagonal.strip, 0, 0, size, size)
+    maskMaterial(horizontal, corner.horizontalSide, size, size)
+    own.blend.drawImage(horizontal.strip, 0, 0, size, size)
+    c.drawImage(own.strip, x, y, size, size)
+    for (const material of [own, vertical, horizontal, diagonal])
+      material.strip.width = material.strip.height = 0
+  }
+}
+
 const trailColours: Readonly<Partial<Record<string, string>>> = {
   'verdant-expanse': '#9e865d',
   'aureth-crown': '#b6a473',
@@ -365,13 +446,10 @@ const trailColours: Readonly<Partial<Record<string, string>>> = {
   'hollow-coast': '#a19b79',
   'umbral-march': '#817d61',
 }
-const regionalTrees: Readonly<Partial<Record<string, number>>> = {
-  'aureth-crown': 6,
-  'hollow-coast': 5,
-  'glasswind-desert': 0,
+const regionalRockPair: Readonly<Partial<Record<string, number>>> = {
+  frostmere: 0,
+  'glasswind-desert': 2,
   emberreach: 4,
-  'starfall-highlands': 4,
-  'umbral-march': 7,
 }
 interface BridgeStrip {
   x: number
@@ -441,13 +519,15 @@ const STATIONARY_SCENERY_PIXEL_LIMIT = 800_000
 const BIOME_RASTER_PIXEL_LIMIT = 4_000_000
 const decodedScenerySheets = new Set([
   'buildings',
-  'nature',
   'living-trees',
   'props',
   'mountains',
   'mountains-hd',
   'remote-colosseum',
   'rounded-outcrops',
+  'regional-outcrops',
+  'painterly-landmarks',
+  'gildroot-oak',
   'painterly-regional-features',
   'painterly-wildlife',
   'painterly-wildlife-extra',
@@ -468,68 +548,6 @@ const scenerySource = (image: MapSceneryArt) => ('bitmap' in image ? image.bitma
 
 function usesCompactScenery(item: Scenery) {
   return !item.wall && !item.underpass && !item.mirror && !item.waterfall && !item.oceanFeature
-}
-// Inspected biomes-v02 floor contacts, excluding empty cell padding. Preserve
-// the original painted scale; anchor the rubble floor rather than the cell edge.
-const rockArt: Record<
-  number,
-  Pick<Scenery, 'width' | 'height' | 'anchorX' | 'anchorY' | 'source'>
-> = {
-  2: {
-    width: (1.8 * 450) / 443.5,
-    height: (1.7 * 365) / 443.5,
-    anchorX: 229 / 450,
-    anchorY: 349 / 365,
-    source: [880 / 1774, 60 / 887, 450 / 1774, 365 / 887],
-  },
-  3: {
-    width: (1.8 * 405) / 443.5,
-    height: (1.7 * 310) / 443.5,
-    anchorX: 204 / 405,
-    anchorY: 290 / 310,
-    source: [1348 / 1774, 102 / 887, 405 / 1774, 310 / 887],
-  },
-}
-function treeCrop(
-  sheetWidth: number,
-  sheetHeight: number,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  floorX: number,
-  floorY: number,
-): Required<Pick<Scenery, 'width' | 'height' | 'anchorX' | 'anchorY' | 'source'>> {
-  return {
-    width: (1.65 * width) / (sheetWidth / 4),
-    height: (2.55 * height) / (sheetHeight / 2),
-    anchorX: (floorX - x) / width,
-    anchorY: (floorY - y) / height,
-    source: [x / sheetWidth, y / sheetHeight, width / sheetWidth, height / sheetHeight],
-  }
-}
-// These paintings cross the nominal grid. Isolate each canopy and complete
-// roots, retaining source-pixel scale and using the visible floor as its pivot.
-const treeArt: Record<string, Record<number, ReturnType<typeof treeCrop>>> = {
-  nature: {
-    0: treeCrop(1514, 1039, 0, 26, 442, 591, 224, 603),
-    1: treeCrop(1514, 1039, 443, 24, 320, 585, 599, 596),
-    2: treeCrop(1514, 1039, 763, 38, 356, 566, 947, 594),
-    3: treeCrop(1514, 1039, 1119, 67, 395, 549, 1336, 603),
-  },
-  biomes: {
-    0: treeCrop(1774, 887, 30, 5, 380, 433, 230, 419),
-    4: treeCrop(1774, 887, 0, 447, 433, 431, 252, 867),
-    5: treeCrop(1774, 887, 443, 444, 443, 430, 630, 853),
-    6: treeCrop(1774, 887, 925, 427, 388, 451, 1102, 866),
-    7: treeCrop(1774, 887, 1328, 447, 432, 423, 1510, 851),
-  },
-  beauties: {
-    0: treeCrop(1774, 887, 15, 15, 430, 438, 217, 444),
-    1: treeCrop(1774, 887, 454, 24, 430, 423, 668, 435),
-    2: treeCrop(1774, 887, 893, 29, 430, 426, 1077, 439),
-    3: treeCrop(1774, 887, 1333, 24, 422, 431, 1540, 443),
-  },
 }
 interface FeaturePlacement {
   point: MapPoint
@@ -558,6 +576,11 @@ function indexFeaturePlacements(sectors: readonly WorldSectorView[]) {
   const at = (sector: WorldSectorView, x: number, y: number) => known.get(address(sector, x, y))
   const liquid = (cell: WorldCell | undefined) =>
     isWaterTerrain(cell?.terrain) || cell?.terrain === 'l'
+  const fallMaterial = (cell: WorldCell | undefined) => {
+    if (cell?.walkable) return undefined
+    if (cell?.terrain === 'l') return 'lava'
+    return isWaterTerrain(cell?.terrain) ? 'water' : undefined
+  }
   for (const sector of sectors) {
     const origin = sectorMapOrigin(sector)
     for (const cell of sector.cells)
@@ -653,40 +676,65 @@ function indexFeaturePlacements(sectors: readonly WorldSectorView[]) {
       ) {
         placements.set(landmark.id, null)
         if (!at(sector, x, y)?.walkable) continue
+        if (landmark.sceneryIndex === 4) {
+          // The art is north-to-south. Use a channel with a real feeder and
+          // receiving reach, even when the latter continues under a bridge.
+          let best = 3.25
+          for (let dy = -3; dy <= 3; dy++)
+            for (let dx = -3; dx <= 3; dx++) {
+              const distance = Math.hypot(dx, dy)
+              if (distance >= best) continue
+              const cx = x + dx,
+                cy = y + dy
+              const material = fallMaterial(at(sector, cx, cy))
+              const next = at(sector, cx, cy + 1)
+              if (
+                !material ||
+                fallMaterial(at(sector, cx, cy - 1)) !== material ||
+                fallMaterial(at(sector, cx, cy - 2)) !== material ||
+                (fallMaterial(next) !== material &&
+                  (!isBridgeRoad(next) || fallMaterial(at(sector, cx, cy + 2)) !== material))
+              )
+                continue
+              best = distance
+              placements.set(landmark.id, {
+                point: { x: cx + 0.5, y: cy + 0.73 },
+                width: sector.charted ? 3.35 : 2.85,
+                height: sector.charted ? 3.65 : 2.9,
+                anchorX: 0.5,
+                anchorY: 0.94,
+                fallMaterial: material,
+                mirror: false,
+              })
+            }
+          continue
+        }
         let closest: MapPoint | null = null,
-          closestMaterial: 'water' | 'lava' = 'water',
           distance = 3.25
         for (const candidate of sectors) {
           if (namespace(candidate) !== namespace(sector)) continue
           const o = sectorMapOrigin(candidate, namespace(sector) === 'atlas' ? x : undefined)
           for (const cell of candidate.cells) {
-            if (
-              (!isWaterTerrain(cell.terrain) &&
-                !(landmark.sceneryIndex === 4 && cell.terrain === 'l')) ||
-              cell.walkable
-            )
-              continue
+            const material = fallMaterial(cell)
+            if (material !== 'water') continue
             const wx = o.x + cell.x,
               wy = o.y + cell.y,
               d = Math.hypot(wx - x, wy - y)
             if (d < distance) {
               closest = { x: wx + 0.5, y: wy + 0.5 }
-              closestMaterial = cell.terrain === 'l' ? 'lava' : 'water'
               distance = d
             }
           }
         }
         if (!closest) continue
-        const waterfall = landmark.sceneryIndex === 4
         placements.set(landmark.id, {
           point: closest,
-          fallMaterial: closestMaterial,
-          width: waterfall ? 1.8 : 1.55,
-          height: waterfall ? 1.8 : 1.55,
-          anchorX: waterfall ? 0.48 : 0.53,
-          anchorY: waterfall ? 0.78 : 0.66,
+          width: 1.55,
+          height: 1.55,
+          anchorX: 0.53,
+          anchorY: 0.66,
+          source: [975 / 1774, 480 / 887, 453 / 1774, 372 / 887],
           mirror: false,
-          ...(waterfall ? {} : { source: [975 / 1774, 480 / 887, 453 / 1774, 372 / 887] as const }),
         })
       }
     }
@@ -1068,7 +1116,7 @@ export function createMapRenderer(
   const wildlife = new WeakMap<WorldSectorView, Wildlife[]>()
   const dressing = new WeakMap<WorldSectorView, ReturnType<typeof sceneryDressing>>()
   let renderSectors = worldRenderTerrain(view)
-  let mountains = indexMountainPlacements(renderSectors)
+  let mountains = indexMountainPlacements(renderSectors, view.geography === 'isola-archipelago-v1')
   let biomeField = buildBiomeTransitions(renderSectors)
   let settlementGround: ReturnType<typeof buildSettlementGround>
   let featurePlacements = indexFeaturePlacements(renderSectors)
@@ -1096,6 +1144,7 @@ export function createMapRenderer(
       atlas?.filter((cell) => cell.charted).map((cell) => [`${cell.column}:${cell.row}`, cell]),
     )
   const chartCoasts = new Map<string, ReturnType<typeof publicCoastEdges>>()
+  const chartBiomeTransitions = new Map<string, ReturnType<typeof publicChartBiomeTransition>>()
   let chartedTerrain = chartedTerrainAt(view.atlas)
   const shoreSamples = new Map<string, ReturnType<typeof asterwakeShore>>()
   const lookupChart = (column: number, row: number) => chartedTerrain.get(`${column}:${row}`)
@@ -1132,7 +1181,7 @@ export function createMapRenderer(
     woodland = new WeakMap()
     clearStationaryGround()
     clearStationaryScenery()
-    mountains = indexMountainPlacements(renderSectors)
+    mountains = indexMountainPlacements(renderSectors, view.geography === 'isola-archipelago-v1')
     biomeField = buildBiomeTransitions(renderSectors)
     featurePlacements = indexFeaturePlacements(renderSectors)
     bridgeWater = indexBridgeWater(renderSectors, featurePlacements)
@@ -1221,18 +1270,12 @@ export function createMapRenderer(
   }
   const applyArtRefresh = (name: string) => {
     if (
-      [
-        'nature',
-        'beauties',
-        'biomes',
-        'living-trees',
-        'forest-variety',
-        'asterwake-woodland',
-        'rounded-outcrops',
-      ].includes(name)
+      ['living-trees', 'rounded-outcrops', 'regional-outcrops', 'painterly-landmarks'].includes(
+        name,
+      )
     )
       woodland = new WeakMap()
-    if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow') clearCache()
+    if (name === 'regional-ground' || name === 'verdant-meadow') clearCache()
     else {
       if (name === 'inland-liquids') {
         for (const [id, backdrop] of chartBackdrops) {
@@ -1257,13 +1300,7 @@ export function createMapRenderer(
   }
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
-    if (
-      name === 'terrain' ||
-      name === 'regional-ground' ||
-      name === 'water-materials' ||
-      name === 'inland-liquids'
-    )
-      image.fetchPriority = 'high'
+    if (name === 'regional-ground' || name === 'inland-liquids') image.fetchPriority = 'high'
     const ready = (publish: () => void) => {
       const publishAndRefresh = () => {
         publish()
@@ -1320,21 +1357,22 @@ export function createMapRenderer(
         if (!disposed) image.src = url
       })
   }
-  for (const name of ['terrain', 'nature', 'biomes']) load(name)
+  load('regional-ground', 'v05')
   load('buildings', 'v03')
   load('props', 'v03')
-  load('beauties', 'v03')
-  load('regional-ground', 'v05')
+  load('painterly-landmarks', 'v01')
   load('rounded-outcrops', 'v01')
   load('painterly-wildlife', 'v01')
   load('painterly-wildlife-extra', 'v01')
-  load('living-trees', 'v02')
-  load('water-materials', 'v01')
+  load('living-trees', 'v03')
   const loadRegionalArt = () => {
     if (
       !images.has('ocean-swell') &&
       (view.geography === 'isola-archipelago-v1' ||
-        renderSectors.some(({ regionId }) => regionId === ASTERWAKE_REGION_ID))
+        renderSectors.some(
+          ({ id, regionId, oceanTiles }) =>
+            regionId === ASTERWAKE_REGION_ID || oceanTiles || coastField.get(id)?.length,
+        ))
     )
       load('ocean-swell', 'v01')
     if (
@@ -1375,8 +1413,7 @@ export function createMapRenderer(
     for (const sector of renderSectors)
       for (const building of sector.buildings ?? []) {
         const art = crownWallArt(building) ?? townArchitectureArt(sector, building)
-        if (art && !images.has(art.sheet))
-          load(art.sheet, art.sheet === 'crown-wall-kit' ? 'v01' : 'v02')
+        if (art && !images.has(art.sheet)) load(art.sheet, 'v02')
       }
     if (
       !images.has('inland-liquids') &&
@@ -1396,14 +1433,19 @@ export function createMapRenderer(
         [...sector.cells.values()].some((cell) => cell.basin),
       )
     )
-      load('natural-lakes', 'v01')
+      load('natural-lakes', 'v02')
     if (
       !images.has('settlement-floors') &&
       renderSectors.some((s) => settlementFloorIndex(s) !== undefined)
     )
       load('settlement-floors', 'v02')
+    if (
+      !images.has('regional-trails') &&
+      renderSectors.some((sector) => sector.charted && sector.cells.some(isBridgeRoad))
+    )
+      load('regional-trails', 'v01')
     if (!images.has('impact-basins') && renderSectors.some((s) => impactSite(s)))
-      load('impact-basins', 'v01')
+      load('impact-basins', 'v02')
     if (
       !images.has('mountains') &&
       renderSectors.some(
@@ -1411,27 +1453,31 @@ export function createMapRenderer(
           isMajorMountainRangeSector(sector) || sector.cells.some((cell) => cell.terrain === '#'),
       )
     )
-      load('mountains', 'v01')
+      load('mountains', 'v02')
     if (
       !images.has('grand-bridges') &&
-      renderSectors.some((s) =>
-        [...(featurePlacements.get(s.id)?.values() ?? [])].some(
-          (p) => p?.underpass && grandBridgeArt(s, p.span ?? 0) !== undefined,
-        ),
+      renderSectors.some(
+        (s) =>
+          !s.warpedTheme &&
+          [...(featurePlacements.get(s.id)?.values() ?? [])].some(
+            (p) => p?.underpass && grandBridgeArt(s, p.span ?? 0) !== undefined,
+          ),
       )
     )
-      load('grand-bridges', 'v01')
+      load('grand-bridges', 'v02')
     if (
       !images.has('waterfalls') &&
-      renderSectors.some((s) =>
-        s.landmarks.some(
-          (l) =>
-            l.sceneryIndex === 4 &&
-            featurePlacements.get(s.id)?.get(l.id)?.fallMaterial === 'water',
-        ),
+      renderSectors.some(
+        (s) =>
+          !s.warpedTheme &&
+          s.landmarks.some(
+            (l) =>
+              l.sceneryIndex === 4 &&
+              featurePlacements.get(s.id)?.get(l.id)?.fallMaterial === 'water',
+          ),
       )
     )
-      load('waterfalls', 'v01')
+      load('waterfalls', 'v02')
     if (
       !images.has('lavafalls') &&
       renderSectors.some(
@@ -1444,11 +1490,44 @@ export function createMapRenderer(
           ),
       )
     )
-      load('lavafalls', 'v01')
+      load('lavafalls', 'v02')
     if (!images.has('void-ground') && renderSectors.some((sector) => sector.warpedTheme))
-      load('void-ground', 'v01')
+      load('void-ground', 'v02')
+    if (
+      !images.has('void-bridge-treads') &&
+      renderSectors.some(
+        (sector) =>
+          sector.warpedTheme &&
+          [...(featurePlacements.get(sector.id)?.values() ?? [])].some(
+            (placement) => placement?.deck,
+          ),
+      )
+    )
+      load('void-bridge-treads', 'v01')
+    if (
+      !images.has('void-water') &&
+      renderSectors.some(
+        (sector) =>
+          sector.warpedTheme && sector.cells.some(({ terrain }) => isWaterTerrain(terrain)),
+      )
+    )
+      load('void-water', 'v01')
+    if (
+      !images.has('void-waterfalls') &&
+      renderSectors.some(
+        (sector) =>
+          sector.warpedTheme &&
+          sector.landmarks.some(
+            ({ id, sceneryIndex }) =>
+              sceneryIndex === 4 &&
+              featurePlacements.get(sector.id)?.get(id)?.fallMaterial === 'water',
+          ),
+      )
+    )
+      load('void-waterfalls', 'v01')
     for (const sector of renderSectors)
-      for (const { sheet } of dressing.get(sector) ?? []) if (!images.has(sheet)) load(sheet, 'v01')
+      for (const { sheet } of dressing.get(sector) ?? [])
+        if (!images.has(sheet)) load(sheet, worldDressingArtVersion(sheet))
     if (
       !images.has('hamlet-buildings') &&
       renderSectors.some(
@@ -1476,16 +1555,18 @@ export function createMapRenderer(
       !images.has('ferry-pine-coast') &&
       renderSectors.some(({ id }) => id.startsWith('ferry:'))
     ) {
-      load('ferry-pine-coast', 'v02')
-      load('ferry-cliff-coast', 'v02')
-      load('ferry-dolphin', 'v01')
+      load('ferry-pine-coast', 'v03')
+      load('ferry-cliff-coast', 'v03')
+      load('ferry-sea-life', 'v01')
+      load('ferry-water', 'v01')
+      load('ferry-wake', 'v01')
     }
     if (
       !images.has('ferry-terminal') &&
       renderSectors.some((sector) => sector.landmarks.some(({ id }) => isFerryTerminalLandmark(id)))
     ) {
-      load('ferry-terminal', 'v03')
-      load('ferry-deck-planks', 'v01')
+      load('ferry-terminal', 'v04')
+      load('ferry-deck-planks', 'v02')
     }
     if (
       !images.has('isola-ferry-terminal') &&
@@ -1493,33 +1574,43 @@ export function createMapRenderer(
         sector.landmarks.some(({ id }) => id.startsWith('isola-port:')),
       )
     )
-      load('isola-ferry-terminal', 'v02')
+      load('isola-ferry-terminal', 'v03')
     if (
-      !images.has('asterwake-woodland') &&
-      renderSectors.some(({ regionId }) => regionId === ASTERWAKE_REGION_ID)
+      !images.has('ferry-void-terminal') &&
+      renderSectors.some(
+        (sector) =>
+          sector.warpedTheme && sector.landmarks.some(({ id }) => isFerryTerminalLandmark(id)),
+      )
     )
-      load('asterwake-woodland', 'v01')
+      load('ferry-void-terminal', 'v01')
     if (
       !images.has('asterwake-ferry-terminal') &&
       renderSectors.some(({ id }) => id === FERRY_ASTERWAKE_DOCK.sectorId)
     )
-      load('asterwake-ferry-terminal', 'v03')
+      load('asterwake-ferry-terminal', 'v04')
     if (
       !images.has('gildroot-oak') &&
       renderSectors.some(({ id }) => id === ASTERWAKE_GOLDEN_TREE.sectorId)
     )
-      load('gildroot-oak', 'v01')
-    if (!images.has('forest-variety') && renderSectors.some((sector) => sector.warpedTheme))
-      load('forest-variety', 'v01')
+      load('gildroot-oak', 'v02')
     if (!images.has(WINTER_ART) && renderSectors.some((sector) => sector.regionId === WINTER_ART))
-      load(WINTER_ART, 'v01')
+      load(WINTER_ART, 'v02')
+    if (
+      !images.has('regional-outcrops') &&
+      renderSectors.some(
+        (sector) =>
+          (sector.warpedTheme || regionalRockPair[sector.regionId] !== undefined) &&
+          sector.cells.some((cell) => cell.terrain === '#'),
+      )
+    )
+      load('regional-outcrops', 'v01')
     if (
       !images.has('regional-settlements') &&
       renderSectors.some((sector) =>
         sector.buildings?.some((building) => regionalBuildingIndex(sector, building) !== undefined),
       )
     )
-      load('regional-settlements', 'v01')
+      load('regional-settlements', 'v02')
     if (
       !images.has('warped-landmarks') &&
       renderSectors.some((sector) =>
@@ -1528,7 +1619,7 @@ export function createMapRenderer(
         ),
       )
     )
-      load('warped-landmarks', 'v01')
+      load('warped-landmarks', 'v02')
     if (
       !images.has('warped-refuges') &&
       renderSectors.some((sector) =>
@@ -1537,7 +1628,7 @@ export function createMapRenderer(
         ),
       )
     )
-      load('warped-refuges', 'v01')
+      load('warped-refuges', 'v02')
   }
   loadRegionalArt()
   loadFerryVessel(view.position.sectorId)
@@ -1688,8 +1779,12 @@ export function createMapRenderer(
       return
     }
     const island = sector.regionId === ASTERWAKE_REGION_ID
-    const shore = island || isIsola ? chartShore(sector.column, sector.row, isIsola) : undefined
-    if (!island && !shore && !sector.waterTiles && !sector.oceanTiles) {
+    const shore = chartShore(sector.column, sector.row, isIsola)
+    const fringe = sector.id.startsWith('asterwake-offshore:')
+    if (!fringe && !chartBiomeTransitions.has(sector.id))
+      chartBiomeTransitions.set(sector.id, publicChartBiomeTransition(sector, lookupChart))
+    const transition = chartBiomeTransitions.get(sector.id)
+    if (!island && !shore && !transition && !sector.waterTiles && !sector.oceanTiles) {
       paintChartMaterial(target, sector, tile)
       return
     }
@@ -1699,7 +1794,24 @@ export function createMapRenderer(
       canvas.width = GRID_WIDTH * chartCellSize
       canvas.height = GRID_HEIGHT * chartCellSize
       const c = canvas.getContext('2d')!
-      if (!sector.id.startsWith('asterwake-offshore:')) paintChartMaterial(c, sector, chartCellSize)
+      if (!fringe) {
+        paintChartMaterial(c, sector, chartCellSize)
+        if (transition)
+          paintBiomeBoundaries(
+            c,
+            terrainMaterialPainter(
+              images,
+              chartCellSize,
+              sector.column * GRID_WIDTH,
+              sector.row * GRID_HEIGHT,
+            ),
+            sector.regionId,
+            chartCellSize,
+            1,
+            transition,
+            transition,
+          )
+      }
       const pendingInlandArt =
         !island &&
         !images.get('inland-liquids')?.naturalWidth &&
@@ -1708,8 +1820,21 @@ export function createMapRenderer(
             (terrain === 'l' || isWaterTerrain(terrain)) && sector.oceanTiles?.[index] !== '~',
         )
       if (pendingInlandArt && !images.has('inland-liquids')) load('inland-liquids', 'v01')
-      if (!island)
+      if (!island && sector.waterTiles && !sector.id.startsWith('asterwake-offshore:'))
         paintChartLiquids(c, sector, chartCellSize, lookupChart, images.get('inland-liquids'))
+      if (!isIsola && !island && !sector.id.startsWith('asterwake-offshore:'))
+        paintCoastLand(
+          c,
+          publicCoastEdges(
+            sector.column,
+            sector.row,
+            (column, row) => Boolean(lookupChart(column, row)),
+            (x, y) => sector.waterTiles?.[y * GRID_WIDTH + x] ?? '.',
+          ),
+          chartCellSize,
+          sector.regionId,
+          { atlasColumn: sector.column, atlasRow: sector.row },
+        )
       const ocean = isIsola ? sector.oceanTiles : island ? sector.waterTiles : undefined
       if (shore)
         paintAsterwakeShore(
@@ -1767,7 +1892,7 @@ export function createMapRenderer(
     const islandOcean = sector.regionId === ASTERWAKE_REGION_ID
     const archipelagoShore = view.geography === 'isola-archipelago-v1' && sector.charted
     const islandShore =
-      (islandOcean || archipelagoShore) &&
+      sector.charted &&
       view.atlas &&
       sector.atlasColumn !== undefined &&
       sector.atlasRow !== undefined
@@ -1785,6 +1910,7 @@ export function createMapRenderer(
       c.fillRect(0, 0, layer.width, layer.height)
     }
     const materialOrigin = sectorMapOrigin(sector)
+    const waterTheme = voidWaterTheme(sector)
     // One world-anchored material gradient crosses every cell and sector without
     // resetting its colour at tile edges. Water/lava animation stays on the overlay.
     const waterMaterial = liquidMaterial(
@@ -1793,7 +1919,7 @@ export function createMapRenderer(
       tile,
       materialOrigin.x,
       materialOrigin.y,
-      sector.warpedTheme ?? false,
+      waterTheme ?? false,
     )
     const lavaMaterial = liquidMaterial(c, 'lava', tile, materialOrigin.x, materialOrigin.y)
     // Open water and the transparent arch use the same clipped bed, sampled
@@ -1819,12 +1945,12 @@ export function createMapRenderer(
           target,
           profile,
           tile,
-          sector.warpedTheme ?? false,
-          images.get('water-materials'),
+          waterTheme ?? false,
+          undefined,
           worldX,
           worldY,
           images.get('natural-lakes'),
-          images.get('inland-liquids'),
+          images.get(sector.warpedTheme ? 'void-water' : 'inland-liquids'),
         )
       else paintLavaGround(target, profile, tile, images.get('inland-liquids'), worldX, worldY)
       target.restore()
@@ -1836,6 +1962,8 @@ export function createMapRenderer(
       materialOrigin.y,
       sector.warpedTheme,
     )
+    const waterGround = waterField.get(sector.id)
+    const lavaGround = lavaField.get(sector.id)
     if (!onFerry) {
       const water = waterField.get(sector.id)?.cells
       const lava = lavaField.get(sector.id)?.cells
@@ -1851,93 +1979,21 @@ export function createMapRenderer(
             ? lava
             : undefined
         const profile = liquid?.get(`${cell.x}:${cell.y}`)
-        if (!islandOcean && profile?.banks.length === 0 && !profile.cornerCuts) continue
+        if (!warped && !islandOcean && profile?.banks.length === 0 && !profile.cornerCuts) continue
         paintMaterial(c, cell, sector.regionId)
       }
     }
-    const materialLayer = (
-      x: number,
-      y: number,
-      width: number,
-      height: number,
-      regionId: string,
-    ) => {
-      const strip = document.createElement('canvas')
-      strip.width = Math.ceil(width * groundScale)
-      strip.height = Math.ceil(height * groundScale)
-      const blend = strip.getContext('2d')!
-      blend.scale(groundScale, groundScale)
-      blend.imageSmoothingEnabled = true
-      blend.imageSmoothingQuality = 'high'
-      for (const cell of sector.cells)
-        if (
-          cell.x * tile < x + width &&
-          (cell.x + 1) * tile > x &&
-          cell.y * tile < y + height &&
-          (cell.y + 1) * tile > y &&
-          sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~'
-        )
-          paintMaterial(blend, cell, regionId, x, y)
-      return { strip, blend }
-    }
-    const maskMaterial = (
-      material: ReturnType<typeof materialLayer>,
-      side: number,
-      width: number,
-      height: number,
-    ) => {
-      const { blend } = material,
-        mask =
-          side === 0
-            ? blend.createLinearGradient(0, 0, 0, height)
-            : side === 1
-              ? blend.createLinearGradient(width, 0, 0, 0)
-              : side === 2
-                ? blend.createLinearGradient(0, height, 0, 0)
-                : blend.createLinearGradient(0, 0, width, 0)
-      mask.addColorStop(0, 'rgba(0,0,0,.5)')
-      mask.addColorStop(0.35, 'rgba(0,0,0,.37)')
-      mask.addColorStop(0.75, 'rgba(0,0,0,.08)')
-      mask.addColorStop(1, 'rgba(0,0,0,0)')
-      blend.globalCompositeOperation = 'destination-in'
-      blend.fillStyle = mask
-      blend.fillRect(0, 0, width, height)
-      blend.globalCompositeOperation = 'source-over'
-    }
-    // Feather supplied public dry boundaries once in cached ground. The special
-    // pavement/liquid/rock overlays below remain authoritative in every biome.
-    for (const edge of biomeField.get(sector.id)?.edges ?? []) {
-      const vertical = edge.side % 2 === 1,
-        width = (vertical ? edge.width : edge.to - edge.from) * tile,
-        height = (vertical ? edge.to - edge.from : edge.width) * tile,
-        x = (edge.side === 1 ? GRID_WIDTH - edge.width : vertical ? 0 : edge.from) * tile,
-        y = (edge.side === 2 ? GRID_HEIGHT - edge.width : vertical ? edge.from : 0) * tile,
-        material = materialLayer(x, y, width, height, edge.regionId)
-      maskMaterial(material, edge.side, width, height)
-      c.drawImage(material.strip, x, y, width, height)
-      material.strip.width = material.strip.height = 0
-    }
-    // Rebuild shared corners with separable weights, rather than overlapping
-    // two 50% strips in local edge order. All four quadrants meet at the same
-    // material mixture: own(1-u)(1-v), east/west u(1-v), north/south v(1-u), diagonal uv.
-    for (const corner of biomeField.get(sector.id)?.corners ?? []) {
-      const size = corner.width * tile,
-        x = (corner.verticalSide === 1 ? GRID_WIDTH - corner.width : 0) * tile,
-        y = (corner.horizontalSide === 2 ? GRID_HEIGHT - corner.width : 0) * tile,
-        own = materialLayer(x, y, size, size, sector.regionId),
-        vertical = materialLayer(x, y, size, size, corner.verticalRegionId),
-        horizontal = materialLayer(x, y, size, size, corner.horizontalRegionId),
-        diagonal = materialLayer(x, y, size, size, corner.diagonalRegionId)
-      maskMaterial(vertical, corner.verticalSide, size, size)
-      own.blend.drawImage(vertical.strip, 0, 0, size, size)
-      maskMaterial(diagonal, corner.verticalSide, size, size)
-      horizontal.blend.drawImage(diagonal.strip, 0, 0, size, size)
-      maskMaterial(horizontal, corner.horizontalSide, size, size)
-      own.blend.drawImage(horizontal.strip, 0, 0, size, size)
-      c.drawImage(own.strip, x, y, size, size)
-      for (const material of [own, vertical, horizontal, diagonal])
-        material.strip.width = material.strip.height = 0
-    }
+    const transition = biomeField.get(sector.id)
+    if (transition)
+      paintBiomeBoundaries(
+        c,
+        paintMaterial,
+        sector.warpedTheme ?? sector.regionId,
+        tile,
+        groundScale,
+        transition,
+        sector,
+      )
     const localTerrain = new Map(sector.cells.map((cell) => [`${cell.x}:${cell.y}`, cell]))
     const trailTerrain = buildTrailGround(sector, renderSectors)
     const winterMarket =
@@ -1991,31 +2047,22 @@ export function createMapRenderer(
       const neighbor = trailTerrain.get(key)
       return Boolean(neighbor?.safe && (neighbor.terrain === 's' || neighbor.terrain === '='))
     }
-    if (warped) {
-      // Composite the translucent tint once so touching dry cells cannot create
-      // darker overlaps or antialiased seams under the pitched projection.
-      c.beginPath()
-      const water = waterField.get(sector.id)?.cells
-      const lava = lavaField.get(sector.id)?.cells
-      for (const cell of sector.cells) {
-        const profile = (cell.terrain === 'l' ? lava : water)?.get(`${cell.x}:${cell.y}`)
-        if (
-          (!isWaterTerrain(cell.terrain) && cell.terrain !== 'l') ||
-          profile?.banks.length ||
-          profile?.cornerCuts
-        )
-          c.rect(cell.x * tile, cell.y * tile, tile, tile)
-      }
-      c.fillStyle = warped
-      c.globalAlpha = 0.68
-      c.fill()
-      c.globalAlpha = 1
-    }
     const terrainAt = (x: number, y: number) => trailTerrain.get(`${x}:${y}`)?.terrain
+    const trailTexture = naturalRoads.size
+      ? trailSurfacePattern(
+          c,
+          images.get('regional-trails'),
+          regionalGround[sector.regionId] ?? 1,
+          tile,
+          materialOrigin.x,
+          materialOrigin.y,
+        )
+      : undefined
     const hasInlandLiquid = Boolean(
       (!islandOcean && waterField.get(sector.id)?.cells.size) ||
       lavaField.get(sector.id)?.cells.size,
     )
+    if (warped) paintTerrainContours(c, sector, tile)
     for (const cell of sector.cells) {
       const x = cell.x * tile,
         y = cell.y * tile
@@ -2059,28 +2106,27 @@ export function createMapRenderer(
             sector.id,
             winterPath,
             naturalTrailWear(sector, cell),
+            trailTexture,
           )
         } else {
           c.globalAlpha = winterPath ? 0.4 : 0.72
           c.fillRect(x, y, tile + 1, tile + 1)
           c.globalAlpha = 1
         }
-        const pavingImage = paintedVerdantFloor ?? dedicatedFloor ?? images.get('terrain')
+        const pavingImage = paintedVerdantFloor ?? dedicatedFloor
         if (!naturalTrail && pavingImage?.complete && pavingImage.naturalWidth) {
           const columns = paintedVerdantFloor ? 1 : 4
           const sw = pavingImage.width / columns,
-            sh = pavingImage.height / (paintedVerdantFloor ? 1 : dedicatedFloor ? 3 : 2)
-          const index = paintedVerdantFloor ? 0 : dedicatedFloor ? floorIndex! : 4
+            sh = pavingImage.height / (paintedVerdantFloor ? 1 : 3)
+          const index = paintedVerdantFloor ? 0 : floorIndex!
           const mapX = materialOrigin.x + cell.x
           const mapY = materialOrigin.y + cell.y
-          const count = paintedVerdantFloor || dedicatedFloor ? 8 : 4
-          const gutter = paintedVerdantFloor || dedicatedFloor ? 2 : 0
+          const count = 8
+          const gutter = 2
           const sampleWidth = (sw - 2 * gutter) / count
           const sampleHeight = (sh - 2 * gutter) / count
           if (winterPath) c.globalAlpha = sector.townId ? 0.78 : 0.6
-          else if (paintedVerdantFloor) c.globalAlpha = 0.76
-          else if (dedicatedFloor) c.globalAlpha = 0.84
-          else if (pavement) c.globalAlpha = 0.76
+          else c.globalAlpha = paintedVerdantFloor ? 0.76 : 0.84
           c.drawImage(
             pavingImage,
             (index % columns) * sw + gutter + (((mapX % count) + count) % count) * sampleWidth,
@@ -2122,18 +2168,20 @@ export function createMapRenderer(
           )
       }
       if (islandOcean && isWaterTerrain(cell.terrain)) continue
-      if (!warped && cell.terrain === '.' && hasInlandLiquid) {
+      if (cell.terrain === '.' && hasInlandLiquid && !warped) {
         paintLiquidBankTransition(
           c,
           cell,
           tile,
           terrainAt,
           materialOrigin.x + cell.x + (materialOrigin.y + cell.y) * 13,
+          sector.warpedTheme ?? false,
         )
       }
       if (isWaterTerrain(cell.terrain) || cell.terrain === 'l') {
         const water = isWaterTerrain(cell.terrain)
-        const profile = (water ? waterField : lavaField).get(sector.id)?.cells.get(key)
+        const material = water ? waterGround : lavaGround
+        const profile = material?.shore ? undefined : material?.cells.get(key)
         if (profile)
           paintLiquidBed(
             c,
@@ -2150,7 +2198,50 @@ export function createMapRenderer(
         if (warped) paintWarpedScree(c, cell, tile, sector.id)
       }
     }
-    paintTerrainContours(c, sector, tile)
+    for (const [material, liquid, base] of [
+      ['water', waterGround, waterMaterial],
+      ['lava', lavaGround, lavaMaterial],
+    ] as const) {
+      if (!liquid?.shore) continue
+      const surface = document.createElement('canvas')
+      surface.width = layer.width
+      surface.height = layer.height
+      const bed = surface.getContext('2d')!
+      bed.scale(pixelsPerTile / tile, pixelsPerTile / tile)
+      for (const { x, y } of liquid.shore.cells) {
+        const profile = liquid.cells.get(`${x}:${y}`)
+        const continuous: WaterCell = {
+          x,
+          y,
+          seed: profile?.seed ?? 0,
+          channel: profile?.channel ?? false,
+          flow: profile?.flow ?? [
+            [0, 0.5],
+            [0.33, 0.5],
+            [0.66, 0.5],
+            [1, 0.5],
+          ],
+          banks: [],
+          depth: profile?.depth ?? 0,
+          cornerDepths: profile?.cornerDepths,
+        }
+        paintLiquidBed(bed, continuous, material, base, materialOrigin.x + x, materialOrigin.y + y)
+      }
+      const mask = document.createElement('canvas')
+      mask.width = GRID_WIDTH * 16
+      mask.height = GRID_HEIGHT * 16
+      paintPrivateLiquidShoreMask(
+        mask.getContext('2d')!,
+        liquid.shore,
+        materialOrigin.x,
+        materialOrigin.y,
+      )
+      bed.globalCompositeOperation = 'destination-in'
+      bed.drawImage(mask, 0, 0, GRID_WIDTH * tile, GRID_HEIGHT * tile)
+      c.drawImage(surface, 0, 0, GRID_WIDTH * tile, GRID_HEIGHT * tile)
+      mask.width = mask.height = surface.width = surface.height = 0
+    }
+    if (!warped) paintTerrainContours(c, sector, tile)
     paintTerrainRelief(c, sector, tile)
     paintImpactGround(c, sector, tile, images.get('impact-basins'))
     const edges = settlementGround.edges.get(sector.id)
@@ -2161,9 +2252,9 @@ export function createMapRenderer(
         tile,
         pavement?.color ?? (sector.regionId === WINTER_ART ? '#a4aaa4' : '#95856a'),
       )
-    if (islandShore) paintAsterwakeShore(c, tile, islandShore, materialOrigin.x, materialOrigin.y)
-    else if (!archipelagoShore)
+    if (!archipelagoShore && !islandOcean)
       paintCoastLand(c, coastField.get(sector.id) ?? [], tile, sector.regionId, sector)
+    if (islandShore) paintAsterwakeShore(c, tile, islandShore, materialOrigin.x, materialOrigin.y)
     // Small unoccluded liquid surfaces share the terrain cache and its pixel cap.
     const surfaces = new Map<string, LiquidSurface>()
     for (const [id, placement] of featurePlacements.get(sector.id) ?? []) {
@@ -2180,7 +2271,7 @@ export function createMapRenderer(
         tile,
         bounds.x,
         bounds.y,
-        sector.warpedTheme ?? false,
+        waterTheme ?? false,
       )
       const cells: LiquidSurface['cells'] = []
       for (const strip of placement.bridgeStrips)
@@ -2201,7 +2292,7 @@ export function createMapRenderer(
           }
       surfaces.set(id, {
         canvas: snapshot(surface),
-        tint: sector.warpedTheme,
+        tint: waterTheme,
         ...bounds,
         cells,
       })
@@ -2239,14 +2330,15 @@ export function createMapRenderer(
       pendingMaterials.push('settlement-floors')
     if (sector.townId === 'verdant-expanse' && awaiting('verdant-paving'))
       pendingMaterials.push('verdant-paving')
+    if (naturalRoads.size && awaiting('regional-trails')) pendingMaterials.push('regional-trails')
     if (warped && awaiting('void-ground')) pendingMaterials.push('void-ground')
     if (awaiting('impact-basins') && impactSite(sector)) pendingMaterials.push('impact-basins')
     const wetCells = waterField.get(sector.id)?.cells
     if (hasInlandLiquid && !onFerry && awaiting('inland-liquids'))
       pendingMaterials.push('inland-liquids')
     if (wetCells?.size && !onFerry) {
-      if (awaiting('water-materials')) pendingMaterials.push('water-materials')
-      if (awaiting('natural-lakes') && [...wetCells.values()].some((cell) => cell.basin))
+      if (warped && awaiting('void-water')) pendingMaterials.push('void-water')
+      if (!warped && awaiting('natural-lakes') && [...wetCells.values()].some((cell) => cell.basin))
         pendingMaterials.push('natural-lakes')
     }
     cache.set(sector.id, {
@@ -2375,7 +2467,7 @@ export function createMapRenderer(
     point.y >= -tile &&
     point.y <= height + tile
 
-  function colosseumDetailVisible(
+  function sceneryAreaVisible(
     item: Pick<Scenery, 'x' | 'y' | 'width' | 'height' | 'anchorX' | 'anchorY'>,
     target: readonly number[],
   ) {
@@ -2390,7 +2482,7 @@ export function createMapRenderer(
     for (const detail of colosseumDetailArt) {
       if (
         item.width * ratio <= detail.minProjectedMacroWidth ||
-        !colosseumDetailVisible(item, detail.target)
+        !sceneryAreaVisible(item, detail.target)
       )
         continue
       const image = sceneryArt(detail.sheet)
@@ -2622,19 +2714,26 @@ export function createMapRenderer(
       for (const detail of colosseumDetailArt)
         if (
           item.width * ratio > detail.minProjectedMacroWidth &&
-          colosseumDetailVisible(item, detail.target) &&
+          sceneryAreaVisible(item, detail.target) &&
           !images.has(detail.sheet)
         )
           load(detail.sheet, 'v02')
     }
     const valley = grandDiscoveries.find((site) => site.id === 'elemental-valley')
-    if (valley)
-      for (const detail of valleyDetailArt)
-        if (
-          valley.widthTiles * tile * ratio > detail.minProjectedMacroWidth &&
-          !images.has(detail.sheet)
-        )
-          load(detail.sheet, 'v02')
+    if (valley) {
+      const item = {
+        x: wrappedMapX(valley.worldx, camera.x),
+        y: valley.worldy,
+        width: valley.widthTiles * tile,
+        height: valley.heightTiles * tile,
+        anchorX: valley.anchorX,
+        anchorY: valley.anchorY,
+      }
+      if (sceneryAreaVisible(item, [0, 0, 1, 1]))
+        for (const detail of valleyDetailArt)
+          if (item.width * ratio > detail.minProjectedMacroWidth && !images.has(detail.sheet))
+            load(detail.sheet, 'v02')
+    }
     if (
       grandDiscoveries.some((site) => site.arenaFloor) &&
       !images.has(colosseumArenaMaterial.sheet)
@@ -2776,7 +2875,9 @@ export function createMapRenderer(
         {
           pine: images.get('ferry-pine-coast'),
           cliff: images.get('ferry-cliff-coast'),
-          dolphin: images.get('ferry-dolphin'),
+          wildlife: images.get('ferry-sea-life'),
+          water: images.get('ferry-water'),
+          wake: images.get('ferry-wake'),
         },
       )
     } else {
@@ -2895,10 +2996,8 @@ export function createMapRenderer(
               address,
             )
           paintChartGround(ctx, sector)
-          if (edges.length) paintCoastLand(ctx, edges, tile, sector.regionId, address)
           ctx.restore()
-          if (sector.regionId === ASTERWAKE_REGION_ID || view.geography === 'isola-archipelago-v1')
-            paintShoreSurf(sector.column, sector.row, p)
+          paintShoreSurf(sector.column, sector.row, p)
         }
     }
     // Use bilinear sampling for the balanced stage where the compositor has
@@ -3030,24 +3129,30 @@ export function createMapRenderer(
       )
         scenery.push(item)
     }
-    const highResMountains =
+    const needsSummitDetail = (feature: (typeof mountains)[number]) =>
       quality !== 'low' &&
-      mountains.some((feature) => !feature.pass && feature.heightTiles * tile * ratio > 384)
-    if (highResMountains && images.has('mountains') && !images.has('mountains-hd'))
-      load('mountains-hd', 'v01')
+      (feature.index === 1 || feature.index === 5) &&
+      feature.heightTiles * tile * ratio > 384 &&
+      sceneryAreaVisible(
+        {
+          x: feature.charted ? wrappedMapX(feature.x, camera.x) : feature.x,
+          y: feature.y,
+          width: feature.widthTiles * tile,
+          height: feature.heightTiles * tile,
+          anchorX: 0.5,
+          anchorY: 0.94,
+        },
+        [0, 0, 1, 1],
+      )
+    if (mountains.some(needsSummitDetail) && !images.has('mountains-hd'))
+      load('mountains-hd', 'v02')
     const hdMountains = sceneryArt('mountains-hd')
-    const mountainSheet =
-      highResMountains && hdMountains?.complete && hdMountains.naturalWidth
-        ? hdMountains
-        : sceneryArt('mountains')
-    const nature = sceneryArt('nature'),
-      livingTrees = sceneryArt('living-trees'),
-      forestTrees = images.get('forest-variety'),
-      asterwakeWoodland = images.get('asterwake-woodland'),
+    const mountainSheet = sceneryArt('mountains')
+    const livingTrees = sceneryArt('living-trees'),
       buildings = sceneryArt('buildings'),
       props = sceneryArt('props'),
-      biomes = images.get('biomes'),
-      beauties = images.get('beauties'),
+      paintedLandmarks = sceneryArt('painterly-landmarks'),
+      regionalOutcrops = sceneryArt('regional-outcrops'),
       winterArt = images.get(WINTER_ART),
       settlementArt = images.get('regional-settlements'),
       umbralBuildings = sceneryArt('umbral-cardinal-buildings'),
@@ -3060,15 +3165,7 @@ export function createMapRenderer(
       paintedWildlifeExtra = sceneryArt('painterly-wildlife-extra')
     // Wind and culling follow the camera each frame. Species and growth can
     // be reused until terrain, available artwork, dock clearances or scale change.
-    const availableTreeArt = [
-      nature,
-      livingTrees,
-      forestTrees,
-      asterwakeWoodland,
-      biomes,
-      beauties,
-      roundedOutcrops,
-    ]
+    const availableTreeArt = [livingTrees, paintedLandmarks, roundedOutcrops, regionalOutcrops]
       .map((image) => (image?.complete ? image.naturalWidth : 0))
       .join(',')
     const woodlandKey = `${tile}:${availableTreeArt}:${docks.map(({ x, y }) => `${x},${y}`).join(';')}`
@@ -3079,15 +3176,17 @@ export function createMapRenderer(
     if (!cachedScenery) {
       if (mountainSheet?.complete && mountainSheet.naturalWidth) {
         for (const feature of mountains) {
+          const detail =
+            hdMountains?.complete && hdMountains.naturalWidth && needsSummitDetail(feature)
           addScenery({
             x: feature.charted ? wrappedMapX(feature.x, camera.x) : feature.x,
             y: feature.y,
             width: tile * feature.widthTiles,
             height: tile * feature.heightTiles,
-            image: mountainSheet,
-            index: feature.index,
-            columns: 4,
-            rows: 3,
+            image: detail ? hdMountains! : mountainSheet,
+            index: detail ? (feature.index === 1 ? 0 : 1) : feature.index,
+            columns: detail ? 2 : 4,
+            rows: detail ? 1 : 3,
             anchorX: 0.5,
             anchorY: 0.94,
             tree: false,
@@ -3130,6 +3229,7 @@ export function createMapRenderer(
           ferryFrame,
           quality === 'low',
           loadFerryVessel(sector.id),
+          images.get('ferry-wake'),
         )
       } else if (projection?.layer && index >= projection.start && index < projection.end) {
         if (index === projection.start) {
@@ -3150,10 +3250,10 @@ export function createMapRenderer(
             coastField.get(sector.id) ?? [],
             tile,
             now,
-            ambient,
+            false,
             16 - coastEdges,
             sector.regionId,
-            budget.surf,
+            0,
             wind.speed,
             sector,
           )
@@ -3190,16 +3290,10 @@ export function createMapRenderer(
         groundInView(p) &&
         sector.atlasColumn !== undefined &&
         sector.atlasRow !== undefined &&
-        (sector.regionId === ASTERWAKE_REGION_ID ||
-          (sector.charted && view.geography === 'isola-archipelago-v1'))
+        sector.charted
       )
         paintShoreSurf(sector.atlasColumn, sector.atlasRow, p)
-      if (
-        !cachedScenery &&
-        !sector.id.startsWith('ferry:') &&
-        nature?.complete &&
-        nature.naturalWidth
-      ) {
+      if (!cachedScenery && !sector.id.startsWith('ferry:')) {
         const saved = woodland.get(sector)
         const reusable = saved?.key === woodlandKey && saved.originX === origin.x
         const items: Scenery[] = reusable ? saved.items : []
@@ -3207,14 +3301,22 @@ export function createMapRenderer(
           const mixedTreeRegions = biomeField.get(sector.id)?.treeRegions
           const edgeCells = warpedEdges.get(sector.id)?.cells
           const denseRidge = denseMountainRidge(sector)
+          const shore =
+            sector.charted && sector.atlasColumn !== undefined && sector.atlasRow !== undefined
+              ? chartShore(
+                  sector.atlasColumn,
+                  sector.atlasRow,
+                  view.geography === 'isola-archipelago-v1',
+                )
+              : undefined
           const denseCanopy =
             sector.warpedTheme && sector.cells.filter(({ terrain }) => terrain === 't').length >= 14
           for (const cell of sector.cells) {
             if (
               sector.landscape === 'wildflowers' &&
               cell.terrain === '.' &&
-              beauties?.complete &&
-              beauties.naturalWidth &&
+              paintedLandmarks?.complete &&
+              paintedLandmarks.naturalWidth &&
               hashString(`${sector.id}:${cell.x}:${cell.y}`) % 5 === 0
             ) {
               items.push({
@@ -3222,7 +3324,7 @@ export function createMapRenderer(
                 y: origin.y + cell.y + 0.75,
                 width: tile * 1.15,
                 height: tile * 1.1,
-                image: beauties,
+                image: paintedLandmarks,
                 index: 7,
                 columns: 4,
                 rows: 2,
@@ -3230,6 +3332,7 @@ export function createMapRenderer(
               })
             }
             if (cell.terrain !== 't' && cell.terrain !== '#') continue
+            if (shore && shore(cell.x + 0.5, cell.y + 0.75) < 0.71) continue
             // Open the dock itself and its view-side approach across sector seams.
             if (
               docks.some((dock) => {
@@ -3262,213 +3365,89 @@ export function createMapRenderer(
             )
               continue
             const rock = cell.terrain === '#'
-            if (sector.regionId === ASTERWAKE_REGION_ID) {
-              const grove = sector.id === ASTERWAKE_GOLDEN_TREE.sectorId
-              const dx = Math.abs(cell.x - ASTERWAKE_GOLDEN_TREE.x)
-              const dy = Math.abs(cell.y - ASTERWAKE_GOLDEN_TREE.y)
-              if (grove && dx <= 1 && dy <= 1) continue
-              const seed = hashString(`${sector.id}:${cell.x}:${cell.y}:woodland`)
-              const livingSpecies =
-                !rock && livingTrees?.complete && livingTrees.naturalWidth
-                  ? grove && seed % 3 !== 0
-                    ? 0 // Golden oaks cluster around the Gildroot.
-                    : (seed >>> 15) % 6 === 0
-                      ? 3 // Wind-tolerant pines among the salt-bent island trees.
-                      : undefined
-                  : undefined
-              if (asterwakeWoodland?.complete && asterwakeWoodland.naturalWidth) {
-                const size =
-                  tile * (rock ? 1.65 + (seed % 4) * 0.16 : 1.32 + ((seed >>> 8) % 6) * 0.24)
-                items.push({
-                  x: origin.x + cell.x + 0.5,
-                  y: origin.y + cell.y + 0.74,
-                  width: size,
-                  height: size,
-                  image: livingSpecies !== undefined ? livingTrees! : asterwakeWoodland,
-                  index: livingSpecies ?? (rock ? 2 : seed % 2),
-                  columns: livingSpecies !== undefined ? 4 : 2,
-                  rows: 2,
-                  anchorY: livingSpecies !== undefined ? 488 / 512 : 0.93,
-                  tree: !rock,
-                  windFlex: 0.76 + (seed % 13) * 0.03,
-                })
-                continue
-              }
-            }
-            const forest =
-              !rock && sector.warpedTheme
-                ? forestCanopy(sector.id, cell.x, cell.y, sector.warpedTheme)
-                : undefined
-            if (denseCanopy && forest && !forest.visible) continue
-            const canopy =
-              sector.landscape !== 'willow' &&
-              !['sakura', 'autumn', 'wisteria'].includes(sector.landscape ?? '')
-                ? forest
-                : undefined
-            const variedTree =
-              canopy && forestTrees?.complete && forestTrees.naturalWidth ? canopy : undefined
-            const anchored =
-              Boolean(mixedTreeRegions) ||
-              Boolean(sector.townId) ||
-              sector.landmarks.some((l) => Math.abs(l.x - cell.x) + Math.abs(l.y - cell.y) <= 3)
+            const coastal = sector.regionId === ASTERWAKE_REGION_ID
+            const gildroot = sector.id === ASTERWAKE_GOLDEN_TREE.sectorId
+            if (
+              gildroot &&
+              Math.abs(cell.x - ASTERWAKE_GOLDEN_TREE.x) <= 1 &&
+              Math.abs(cell.y - ASTERWAKE_GOLDEN_TREE.y) <= 1
+            )
+              continue
             const wx = origin.x + cell.x
             const wy = origin.y + cell.y
-            const pose = rock
-              ? { x: 0, y: 0, scale: 1 }
-              : vegetationPose(
-                  sector.warpedTheme ? sector.id : 'public',
-                  wx,
-                  wy,
-                  anchored,
-                  Boolean(sector.warpedTheme),
-                )
-            const mixedTreeRegion = mixedTreeRegions?.get(cell)
-            const treeRegion = mixedTreeRegion ?? sector.regionId
-            const warpedRock =
-              rock && sector.warpedTheme
-                ? hashString(`${sector.id}:${cell.x}:${cell.y}:rock`)
-                : null
-            const edgeMask = warpedRock === null ? 0 : edgeCells?.get(`${cell.x}:${cell.y}`)
-            if (warpedRock !== null && (edgeMask ? warpedRock % 5 !== 0 : warpedRock % 5 > 2))
-              continue
-            // Fringe trees are younger, but still use their supplied foot anchors.
-            const scale =
-              rock && denseRidge
-                ? 0.48 + (hashString(`outcrop:${sector.id}:${cell.x}:${cell.y}`) % 7) * 0.045
-                : mixedTreeRegion
-                  ? 0.84
-                  : warpedRock === null
-                    ? 1
-                    : 0.63 + (warpedRock % 6) * 0.095
-            if (
-              rock &&
-              !sector.warpedTheme &&
-              sector.regionId !== 'emberreach' &&
-              sector.regionId !== 'frostmere' &&
-              sector.regionId !== 'glasswind-desert' &&
-              roundedOutcrops?.complete &&
-              roundedOutcrops.naturalWidth
-            ) {
-              const variant = hashString(`outcrop:${sector.id}:${cell.x}:${cell.y}`) % 4
+            if (rock) {
+              const seed = hashString(`outcrop:${sector.id}:${cell.x}:${cell.y}`)
+              const regionPair = sector.warpedTheme ? 6 : regionalRockPair[sector.regionId]
+              const sheet = regionPair === undefined ? roundedOutcrops : regionalOutcrops
+              if (!sheet?.naturalWidth) continue
+              const edgeMask = edgeCells?.get(`${cell.x}:${cell.y}`)
+              if (sector.warpedTheme && (edgeMask ? seed % 5 !== 0 : seed % 5 > 2)) continue
+              const scale = denseRidge
+                ? 0.48 + (seed % 7) * 0.045
+                : sector.warpedTheme
+                  ? 0.63 + (seed % 6) * 0.095
+                  : 1
               items.push({
                 x: wx + 0.5,
                 y: wy + 0.5,
-                width: tile * 1.12 * scale,
+                width: tile * (regionPair === undefined ? 1.12 : 1.5) * scale,
                 height: tile * scale,
-                image: roundedOutcrops,
-                index: variant,
-                columns: 2,
+                image: sheet,
+                index: regionPair === undefined ? seed % 4 : regionPair + (seed % 2),
+                columns: regionPair === undefined ? 2 : 4,
                 rows: 2,
-                anchorY: 0.65,
+                anchorY: regionPair === undefined ? 0.65 : 477 / 512,
                 tree: false,
                 rock: true,
               })
               continue
             }
-            // Rock floors require their measured biome crop; a tree-sheet fallback
-            // includes neighbouring canopies and empty padding beneath its roots.
-            if (rock && (!biomes?.complete || !biomes.naturalWidth)) continue
-            const special = rock
-              ? sector.regionId === 'emberreach'
-                ? 2
-                : 3
-              : sector.landscape === 'willow'
-                ? 5
-                : regionalTrees[treeRegion]
-            const companion =
-              !rock && livingTrees?.complete && livingTrees.naturalWidth
-                ? groveCompanion(sector.landscape, wx, wy)
-                : undefined
-            const scenicTree =
-              !rock && companion === undefined && beauties?.complete && beauties.naturalWidth
-                ? sector.landscape === 'sakura'
-                  ? hashString(`${origin.x + cell.x}:${origin.y + cell.y}`) % 3 === 0
-                    ? 1
-                    : 0
-                  : sector.landscape === 'autumn'
-                    ? 2
-                    : sector.landscape === 'wisteria'
-                      ? 3
-                      : undefined
-                : undefined
-            const livingIndex =
-              companion ??
-              (!rock &&
-              scenicTree === undefined &&
-              !sector.warpedTheme &&
-              livingTrees?.complete &&
-              livingTrees.naturalWidth
-                ? sector.landscape === 'willow'
-                  ? 6
-                  : mainlandTreeIndex(treeRegion, wx, wy, Boolean(mixedTreeRegions))
-                : undefined)
-            const asset =
-              livingIndex !== undefined
-                ? livingTrees!
-                : scenicTree !== undefined
-                  ? beauties!
-                  : variedTree
-                    ? forestTrees!
-                    : special !== undefined && biomes?.complete && biomes.naturalWidth
-                      ? biomes
-                      : nature
-            const rockPlacement = rock && asset === biomes ? rockArt[special!] : undefined
+            if (!livingTrees?.naturalWidth) continue
+            const canopy = sector.warpedTheme
+              ? forestCanopy(sector.id, cell.x, cell.y, sector.warpedTheme)
+              : undefined
+            if (denseCanopy && canopy && !canopy.visible) continue
+            const anchored =
+              Boolean(mixedTreeRegions) ||
+              Boolean(sector.townId) ||
+              sector.landmarks.some((l) => Math.abs(l.x - cell.x) + Math.abs(l.y - cell.y) <= 3)
+            const pose = vegetationPose(
+              sector.warpedTheme ? sector.id : 'public',
+              wx,
+              wy,
+              anchored,
+              Boolean(sector.warpedTheme),
+            )
+            const mixedTreeRegion = mixedTreeRegions?.get(cell)
+            const localSpecies = coastal
+              ? gildroot && hashString(`${sector.id}:${cell.x}:${cell.y}`) % 3 !== 0
+                ? 0
+                : mainlandTreeIndex('hollow-coast', wx, wy)
+              : mainlandTreeIndex(
+                  mixedTreeRegion ?? sector.regionId,
+                  wx,
+                  wy,
+                  Boolean(mixedTreeRegion),
+                )
             const index =
-              livingIndex ??
-              scenicTree ??
-              variedTree?.index ??
-              (asset === biomes
-                ? special!
-                : (palettes[treeRegion] ?? palettes['verdant-expanse']!)[2])
-            const family = asset === beauties ? 'beauties' : asset === biomes ? 'biomes' : 'nature'
-            const artPlacement =
-              livingIndex !== undefined
-                ? {
-                    width: 1.9,
-                    height: 2.8,
-                    anchorX: 0.5,
-                    anchorY: 488 / 512,
-                    source: [
-                      (livingIndex % 4) / 4,
-                      Math.floor(livingIndex / 4) / 2,
-                      1 / 4,
-                      1 / 2,
-                    ] as const,
-                  }
-                : (variedTree?.placement ??
-                  rockPlacement ??
-                  (!rock ? treeArt[family]?.[index] : undefined))
+              groveCompanion(sector.landscape, wx, wy) ??
+              (sector.landscape && sector.landscape !== 'wildflowers'
+                ? signatureGroveTree[sector.landscape]
+                : (canopy?.index ?? localSpecies ?? 0))
+            const scale = (mixedTreeRegion ? 0.84 : 1) * pose.scale * (canopy?.scale ?? 1)
             items.push({
-              x: origin.x + cell.x + 0.5 + pose.x + (canopy?.x ?? 0),
-              y: origin.y + cell.y + (rock ? 0.5 : 0.75) + pose.y + (canopy?.y ?? 0),
-              width:
-                tile *
-                (artPlacement?.width ?? (rock ? 1.8 : 1.65)) *
-                scale *
-                pose.scale *
-                (canopy?.scale ?? 1),
-              height:
-                tile *
-                (artPlacement?.height ?? (rock ? 1.7 : 2.55)) *
-                scale *
-                pose.scale *
-                (canopy?.scale ?? 1),
-              image: asset,
+              x: wx + 0.5 + pose.x + (canopy?.x ?? 0),
+              y: wy + 0.75 + pose.y + (canopy?.y ?? 0),
+              width: tile * (canopy?.width ?? 1.9) * scale,
+              height: tile * (canopy?.height ?? 2.8) * scale,
+              image: livingTrees,
               index,
               columns: 4,
               rows: 2,
-              tree: !rock,
-              rock,
-              windFlex: rock
-                ? undefined
-                : treeFlex(sector.id, origin.x + cell.x, origin.y + cell.y, index) || undefined,
-              ...(artPlacement
-                ? {
-                    anchorX: artPlacement.anchorX,
-                    anchorY: artPlacement.anchorY,
-                    source: artPlacement.source,
-                  }
-                : {}),
+              anchorX: 0.5,
+              anchorY: 488 / 512,
+              tree: true,
+              windFlex: treeFlex(sector.id, wx, wy, index) || undefined,
             })
           }
           for (const item of items)
@@ -3633,7 +3612,7 @@ export function createMapRenderer(
             height: size,
             image,
             index: prop.index,
-            columns: prop.sheet === 'regional-scenery' ? 4 : 2,
+            columns: prop.sheet === 'regional-scenery' || prop.sheet === 'void-realm-sites' ? 4 : 2,
             rows: 2,
             anchorY: 0.94,
             tree: false,
@@ -3647,7 +3626,7 @@ export function createMapRenderer(
       if (!cachedScenery)
         for (const landmark of sector.landmarks) {
           if (landmark.id === ASTERWAKE_GOLDEN_TREE_ID) {
-            const oak = images.get('gildroot-oak')
+            const oak = sceneryArt('gildroot-oak')
             if (oak?.complete && oak.naturalWidth)
               addScenery({
                 x: origin.x + ASTERWAKE_GOLDEN_TREE.x + 0.5,
@@ -3658,8 +3637,8 @@ export function createMapRenderer(
                 index: 0,
                 columns: 1,
                 rows: 1,
-                anchorX: 0.42,
-                anchorY: 0.9,
+                anchorX: 0.5,
+                anchorY: 0.95,
                 tree: false,
                 grandFeature: true,
               })
@@ -3672,6 +3651,7 @@ export function createMapRenderer(
               (landmark.id.startsWith('isola-port:')
                 ? images.get('isola-ferry-terminal')
                 : undefined) ??
+              (sector.warpedTheme ? images.get('ferry-void-terminal') : undefined) ??
               (northReach ? images.get('asterwake-ferry-terminal') : undefined) ??
               images.get('ferry-terminal')
             if (terminal?.complete && terminal.naturalWidth) {
@@ -3770,12 +3750,17 @@ export function createMapRenderer(
             continue
           }
           const scenic =
-            landmark.sceneryIndex !== undefined && beauties?.complete && beauties.naturalWidth
+            landmark.sceneryIndex !== undefined &&
+            paintedLandmarks?.complete &&
+            paintedLandmarks.naturalWidth
           const placement = featurePlacements.get(sector.id)?.get(landmark.id)
-          if (placement === null || (landmark.sceneryIndex === 4 && !scenic)) continue
-          const grandIndex = placement?.underpass
-            ? grandBridgeArt(sector, placement.span ?? 0)
-            : undefined
+          if (placement === null) continue
+          const privateTread =
+            placement?.deck && sector.warpedTheme ? voidTerrainIndex[sector.warpedTheme] : undefined
+          const grandIndex =
+            placement?.underpass && privateTread === undefined
+              ? grandBridgeArt(sector, placement.span ?? 0)
+              : undefined
           const grand = images.get('grand-bridges')
           const grandReady = grandIndex !== undefined && grand?.complete && grand.naturalWidth
           const discoveryBridge = placement?.underpass
@@ -3785,9 +3770,12 @@ export function createMapRenderer(
           const discoveryReady =
             discoveryBridge && discoveryImage?.complete && discoveryImage.naturalWidth
           const lavaFalls = placement?.fallMaterial === 'lava'
-          const falls = images.get(lavaFalls ? 'lavafalls' : 'waterfalls')
+          const falls = images.get(
+            lavaFalls ? 'lavafalls' : sector.warpedTheme ? 'void-waterfalls' : 'waterfalls',
+          )
           const fallsReady =
             landmark.sceneryIndex === 4 && placement && falls?.complete && falls.naturalWidth
+          if (landmark.sceneryIndex === 4 && !fallsReady) continue
           const asset = discoveryReady
             ? discoveryImage!
             : grandReady
@@ -3795,19 +3783,28 @@ export function createMapRenderer(
               : fallsReady
                 ? falls!
                 : scenic
-                  ? beauties!
+                  ? paintedLandmarks!
                   : props
-          const index = discoveryReady
-            ? discoveryBridge.index
-            : grandReady
-              ? grandIndex!
-              : fallsReady
-                ? lavaFalls
-                  ? 0
-                  : waterfallArt(sector.regionId)
-                : scenic
-                  ? landmark.sceneryIndex
-                  : landmarkProps[landmark.kind]
+          const index =
+            privateTread !== undefined
+              ? privateTread
+              : discoveryReady
+                ? discoveryBridge.index
+                : grandReady
+                  ? grandIndex!
+                  : fallsReady
+                    ? lavaFalls
+                      ? 0
+                      : sector.warpedTheme
+                        ? sector.warpedTheme === 'amber'
+                          ? 2
+                          : ['amethyst', 'fracture', 'wayfarer'].includes(sector.warpedTheme)
+                            ? 1
+                            : 0
+                        : waterfallArt(sector.regionId)
+                    : scenic
+                      ? landmark.sceneryIndex
+                      : landmarkProps[landmark.kind]
           if (index === undefined) continue
           const ordinarySize = landmark.kind === 'bridge' ? 2.7 : scenic ? 2.4 : 1.55
           const size = tile * landmarkArtSize(sector, landmark, ordinarySize)
@@ -3818,7 +3815,7 @@ export function createMapRenderer(
                   ...placement,
                   source: undefined,
                 }
-              : placement && fallsReady
+              : placement && fallsReady && lavaFalls
                 ? {
                     ...placement,
                     width: 2.65,
@@ -3830,9 +3827,11 @@ export function createMapRenderer(
                 : placement
           const deck = adjusted?.deck && {
             ...adjusted.deck,
-            profile: (discoveryReady || grandReady
-              ? deckProfile
-              : 'footbridge') as BridgeDeck['profile'],
+            profile: (privateTread !== undefined
+              ? 'crystal'
+              : discoveryReady || grandReady
+                ? deckProfile
+                : 'footbridge') as BridgeDeck['profile'],
           }
           const contact =
             !adjusted && asset === props ? legacyStructureContact('props', index) : undefined
@@ -3896,6 +3895,7 @@ export function createMapRenderer(
             waterfallStyle: 'lava',
           })
       }
+      const waterTheme = voidWaterTheme(sector)
       if (ambient && !sector.id.startsWith('ferry:'))
         for (const cell of sector.cells)
           if (
@@ -3918,7 +3918,7 @@ export function createMapRenderer(
                   profile,
                   tile,
                   now,
-                  sector.warpedTheme ?? false,
+                  waterTheme ?? false,
                   surfaceWeather,
                   false,
                 )
@@ -4470,10 +4470,9 @@ export function createMapRenderer(
       const raster =
         cacheBiomeRasters &&
         ((phoneOverview && usesCompactScenery(item)) ||
-          item.image === biomes ||
+          item.image === regionalOutcrops ||
           item.image === livingTrees ||
-          item.image === beauties ||
-          (item.tree && (item.image === forestTrees || item.image === asterwakeWoodland)) ||
+          item.image === paintedLandmarks ||
           (item.image === props && !item.underpass && item.index === 3))
           ? biomeRaster(item)
           : null
@@ -4726,6 +4725,29 @@ export function createMapRenderer(
           tile,
           deck.profile,
           (length, top, cross) => {
+            if (deck.profile === 'crystal') {
+              const tread = images.get('void-bridge-treads')
+              if (!tread?.complete || !tread.naturalWidth) return
+              const cellSize = tread.naturalWidth / 3
+              const swatch = Math.min(cross, tile * 2.5)
+              for (let y = 0; y < cross; y += swatch)
+                for (let x = 0; x < length; x += swatch) {
+                  const w = Math.min(length - x, swatch)
+                  const h = Math.min(cross - y, swatch)
+                  ctx.drawImage(
+                    tread,
+                    (item.index % 3) * cellSize,
+                    Math.floor(item.index / 3) * cellSize,
+                    (w / swatch) * cellSize,
+                    (h / swatch) * cellSize,
+                    x,
+                    top + y,
+                    w,
+                    h,
+                  )
+                }
+              return
+            }
             if (!item.image.complete || !item.image.naturalWidth) return
             sprite(
               ctx,
@@ -4786,6 +4808,25 @@ export function createMapRenderer(
             height * item.height,
           )
           ctx.restore()
+        }
+        if (ambient) {
+          // Soft light follows the painted statue details, never the whole scene.
+          const strength = daylight === 'Night' ? 0.15 : 0.085
+          for (const [u, v, width, colour, phase] of [
+            [0.16, 0.41, 0.044, '255,154,70', 0],
+            [0.22, 0.53, 0.034, '255,193,96', 1.2],
+            [0.79, 0.39, 0.027, '166,144,255', 2.4],
+          ] as const) {
+            const x = spriteX + u * item.width
+            const y = spriteY + v * item.height
+            const radius = width * item.width
+            const pulse = 0.64 + 0.24 * Math.sin(now / 1500 + phase)
+            const glow = ctx.createRadialGradient(x, y, 0, x, y, radius)
+            glow.addColorStop(0, `rgba(${colour},${strength * pulse})`)
+            glow.addColorStop(1, `rgba(${colour},0)`)
+            ctx.fillStyle = glow
+            ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+          }
         }
       }
       if (item.oceanFeature && ambient) {
@@ -5973,6 +6014,7 @@ export function createMapRenderer(
           clearCache()
         }
         chartCoasts.clear()
+        chartBiomeTransitions.clear()
       }
       if (view.position.sectorId !== next.position.sectorId) loadFerryVessel(next.position.sectorId)
       const changedDeck =

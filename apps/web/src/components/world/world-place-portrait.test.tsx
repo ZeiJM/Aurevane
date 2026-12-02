@@ -49,8 +49,8 @@ describe('Places nearby representative portraits', () => {
     ['spring', 'props-v03.webp', '66.66666666666666% 100%'],
     ['waystone', 'props-v03.webp', '100% 100%'],
     ['hamlet', 'buildings-v03.webp', '0% 0%'],
-    ['grove', 'beauties-v03.webp', '66.66666666666666% 100%'],
-    ['anchor', 'beauties-v03.webp', '33.33333333333333% 100%'],
+    ['grove', 'painterly-landmarks-v01.webp', '66.66666666666666% 100%'],
+    ['anchor', 'painterly-landmarks-v01.webp', '33.33333333333333% 100%'],
   ] as const)(
     'uses the existing %s artwork cell without a diamond marker',
     (kind, sheet, position) => {
@@ -79,7 +79,7 @@ describe('Places nearby representative portraits', () => {
     (index, position) => {
       const markup = render('spring', index as number)
       expect(markup).toContain(
-        'background-image:url(/media/art/world/runtime/anime/beauties-v03.webp)',
+        'background-image:url(/media/art/world/runtime/anime/painterly-landmarks-v01.webp)',
       )
       expect(markup).toContain(`background-position:${position}`)
     },

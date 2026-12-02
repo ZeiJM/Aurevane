@@ -1,8 +1,33 @@
 import { hashString } from '@/world/terrain-gen'
 import { sectorMapOrigin } from '@/world/topology'
 import type { WorldCell, WorldSectorView } from '@/world/types'
+import { parseVoidSectorId, type VoidRealmId } from '@/world/void-realms'
 
 export const WARPED_GROUND_COLOR = '#252c3d'
+export const voidTerrainIndex = {
+  haven: 0,
+  ashen: 1,
+  fracture: 2,
+  wayfarer: 3,
+  amber: 4,
+  amethyst: 5,
+} as const
+const realmWaterThemes = {
+  'ivory-veil': 'ashen',
+  'amber-drowned': 'amber',
+  'cinder-choir': 'ashen',
+  'glass-tides': 'fracture',
+  'hollow-orchard': 'haven',
+  'starfall-basin': 'wayfarer',
+  'violet-estuary': 'amethyst',
+  'clockwound-waste': 'amber',
+} satisfies Record<VoidRealmId, keyof typeof voidTerrainIndex>
+
+export function voidWaterTheme(sector: WorldSectorView) {
+  if (!sector.warpedTheme) return undefined
+  const address = parseVoidSectorId(sector.id)
+  return address ? realmWaterThemes[address.realmId] : sector.warpedTheme
+}
 const edges = [
   { dx: 0, dy: -1, x: 0, y: 0 },
   { dx: 1, dy: 0, x: 1, y: 0 },

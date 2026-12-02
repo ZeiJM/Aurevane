@@ -9,6 +9,7 @@ import { GRID_WIDTH, GRID_HEIGHT } from '../src/world/catalog'
 import { atlasNeighbor } from '../src/world/topology'
 import { samePosition } from '../src/world/travel'
 import type { WorldView, WorldPosition } from '../src/world/types'
+import { VIGIL_ARCHIPELAGO, VIGIL_MAINLAND } from '../src/world/discovery-sites'
 import { observeWorldRead } from './world-read-observation'
 
 const imageRuntime = createRequire(__filename)
@@ -332,8 +333,9 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await expect(towns).toBeVisible()
     expect(await towns.locator('option').count()).toBeGreaterThanOrEqual(9)
     const destination = page.getByRole('region', { name: 'Selected destination', exact: true })
+    const vigil = initial.geography === 'isola-archipelago-v1' ? VIGIL_ARCHIPELAGO : VIGIL_MAINLAND
     for (const [sector, name] of [
-      ['atlas:71:16', 'The Shadows’ Vigil'],
+      [vigil.sectorId, 'The Shadows’ Vigil'],
       ['atlas:44:37', 'The Thousand Steps'],
     ] as const) {
       await towns.selectOption(sector)
@@ -365,6 +367,13 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     const currentCoordinates = await page.locator('[data-world-coordinates] span').allTextContents()
     await verdant.click()
     await expect(page.locator('[data-world-coordinates] span')).toHaveText(currentCoordinates)
+    if (info.project.name === 'mobile-chromium') {
+      await expect(page.locator('#world-panel')).toBeHidden()
+      await expect(
+        page.locator('[data-world-map-header]').getByRole('button', { name: 'Travel here' }),
+      ).toBeInViewport()
+      await atlasTab.click()
+    }
     await expect(towns).toHaveValue('verdant-expanse')
     await expect(
       page.getByRole('region', { name: 'Selected destination', exact: true }),

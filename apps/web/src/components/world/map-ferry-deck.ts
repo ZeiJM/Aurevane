@@ -45,7 +45,7 @@ export function ferryWaterFrame(
   }
 }
 
-const ferryVesselVersions = ['v02', 'v03', 'v04'] as const
+const ferryVesselVersions = ['v05', 'v06', 'v07'] as const
 
 export function ferryVesselVersion(sectorId: string) {
   return ferryVesselVersions[hashString(sectorId) % ferryVesselVersions.length]!
@@ -75,11 +75,37 @@ export function ferrySeaSighting(passage: FerryPassage, elapsed: number) {
 type SeaArt = {
   pine?: HTMLImageElement
   cliff?: HTMLImageElement
-  dolphin?: HTMLImageElement
+  wildlife?: HTMLImageElement
+  water?: HTMLImageElement
+  wake?: HTMLImageElement
 }
 
 function ready(image: HTMLImageElement | undefined): image is HTMLImageElement {
   return Boolean(image?.complete && image.naturalWidth)
+}
+
+function paintFerryCreature(
+  context: CanvasRenderingContext2D,
+  sheet: HTMLImageElement,
+  index: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+) {
+  const sw = sheet.naturalWidth / 4
+  const sh = sheet.naturalHeight / 2
+  context.drawImage(
+    sheet,
+    (index % 4) * sw,
+    Math.floor(index / 4) * sh,
+    sw,
+    sh,
+    x - width / 2,
+    y - height / 2,
+    width,
+    height,
+  )
 }
 
 function paintFerrySighting(
@@ -87,8 +113,9 @@ function paintFerrySighting(
   width: number,
   height: number,
   sighting: NonNullable<FerryWaterFrame['sighting']>,
-  dolphin?: HTMLImageElement,
+  wildlife?: HTMLImageElement,
 ) {
+  if (!ready(wildlife)) return
   const { kind, progress, lane, count } = sighting
   const scale = Math.min(1.3, Math.max(0.65, width / 900))
   const forward = kind === 'gulls' ? 1 : -1
@@ -97,7 +124,7 @@ function paintFerrySighting(
   context.save()
   context.translate(x, y)
   context.scale(scale, scale)
-  if (kind === 'dolphins' && ready(dolphin)) {
+  if (kind === 'dolphins') {
     for (let i = 0; i < count; i++) {
       const phase = (progress * 2.4 + i * 0.31) % 1
       const leap = Math.sin(phase * Math.PI)
@@ -105,54 +132,38 @@ function paintFerrySighting(
       const dy = (i % 2) * 16
       context.save()
       context.translate(dx, dy - 23 * leap)
-      context.rotate((phase - 0.4) * -1.2)
-      context.globalAlpha = Math.min(1, leap * 2.1)
-      context.drawImage(dolphin, -20, -11, 40, 26.67)
+      context.rotate((phase - 0.4) * -0.95)
+      context.scale(-1, 1)
+      context.globalAlpha = Math.min(1, 0.2 + leap * 1.7)
+      paintFerryCreature(context, wildlife, leap > 0.46 ? 0 : 6, 0, 0, 49, 38)
       context.restore()
-      context.strokeStyle = `rgba(194,226,218,${(1 - leap) * 0.62})`
+      context.strokeStyle = `rgba(194,226,218,${(1 - leap) * 0.48})`
       context.beginPath()
       context.ellipse(dx, dy + 5, 10 + phase * 10, 3 + phase * 2, 0, 0, Math.PI * 2)
       context.stroke()
     }
   } else if (kind === 'gulls') {
-    for (let i = 0; i < count + 1; i++) {
-      const wing = Math.sin(progress * 41 + i * 1.7) * 6
-      const dx = -i * 21
-      const dy = (i % 3) * 10
-      context.strokeStyle = '#e4e9d9'
-      context.lineWidth = 1.8
-      context.beginPath()
-      context.moveTo(dx - 8, dy - wing)
-      context.quadraticCurveTo(dx - 4, dy - 4, dx, dy + 1)
-      context.quadraticCurveTo(dx + 5, dy - 2, dx + 9, dy - wing)
-      context.stroke()
+    for (let i = 0; i < count; i++) {
+      const wing = Math.sin(progress * 41 + i * 1.7)
+      const frame = wing > 0.36 ? 2 : wing < -0.36 ? 3 : 1
+      paintFerryCreature(context, wildlife, frame, -i * 25, (i % 3) * 11 - wing * 4, 32, 28)
     }
   } else if (kind === 'whale') {
     const surface = Math.sin(progress * Math.PI)
-    context.globalAlpha = surface * 0.62
-    context.fillStyle = '#183d49'
-    context.beginPath()
-    context.ellipse(0, 0, 44, 10, 0.19, 0, Math.PI * 2)
-    context.fill()
-    context.strokeStyle = '#a4d2cc'
-    context.beginPath()
-    context.ellipse(0, 6, 49 + surface * 7, 12, 0.19, 0, Math.PI * 2)
-    context.stroke()
-    const mist = context.createRadialGradient(-22, -12, 1, -22, -12, 14)
-    mist.addColorStop(0, 'rgba(223,240,230,.85)')
-    mist.addColorStop(1, 'rgba(223,240,230,0)')
-    context.fillStyle = mist
-    context.fillRect(-36, -26, 28, 28)
+    context.globalAlpha = surface * 0.84
+    paintFerryCreature(context, wildlife, progress > 0.76 ? 7 : 4, 0, 0, 120, 62)
+    if (progress < 0.7) {
+      const mist = context.createRadialGradient(-28, -14, 1, -28, -14, 14)
+      mist.addColorStop(0, 'rgba(223,240,230,.65)')
+      mist.addColorStop(1, 'rgba(223,240,230,0)')
+      context.fillStyle = mist
+      context.fillRect(-42, -28, 28, 28)
+    }
   } else {
-    for (let i = 0; i < count * 4; i++) {
-      const glint = Math.max(0, Math.sin(progress * 42 + i * 2.4))
-      const dx = (i * 19) % 81
-      const dy = ((i * 37) % 29) + Math.sin(progress * 15 + i) * 3
-      context.strokeStyle = `rgba(179,221,218,${glint * 0.54})`
-      context.beginPath()
-      context.moveTo(dx, dy)
-      context.quadraticCurveTo(dx + 3, dy - 2, dx + 7, dy)
-      context.stroke()
+    for (let i = 0; i < 2; i++) {
+      const glint = 0.64 + Math.sin(progress * 24 + i * 2.4) * 0.16
+      context.globalAlpha = Math.sin(progress * Math.PI) * glint
+      paintFerryCreature(context, wildlife, 5, i * 38, i * 12, 74, 44)
     }
   }
   context.restore()
@@ -175,9 +186,20 @@ export function paintFerrySea(
   context.fillStyle = depth
   context.fillRect(0, 0, width, height)
 
+  const wrap = (value: number, span: number) => ((value % span) + span) % span
+  const water = art.water
+  if (ready(water)) {
+    const size = Math.max(620, Math.ceil(Math.max(width, height) * 0.82))
+    const x = wrap(-frame.advance * 0.42 + frame.drift * 0.12, size) - size
+    const y = wrap(-frame.advance * 0.12, size) - size
+    context.save()
+    context.globalAlpha = 0.79
+    for (let py = y; py < height; py += size)
+      for (let px = x; px < width; px += size) context.drawImage(water, px, py, size, size)
+    context.restore()
+  }
   // Relative motion follows the passage clock even when weather is completely calm.
   const waveCount = lowDetail ? 18 : 42
-  const wrap = (value: number, span: number) => ((value % span) + span) % span
   context.lineWidth = 0.8
   for (let i = 0; i < waveCount; i++) {
     const depth = ((i * 43) % 97) / 97
@@ -187,6 +209,23 @@ export function paintFerrySea(
     const length = 12 + depth * 48
     const lift = Math.sin(frame.phase * (1.4 + depth) + i) * (2 + frame.chop * 3)
     const alpha = (0.11 + depth * 0.1) * (0.65 + frame.chop * 0.65)
+    if (ready(art.wake) && i % 5 === 0) {
+      const size = art.wake.naturalWidth / 2
+      context.save()
+      context.globalAlpha = alpha * (0.7 + 0.3 * Math.sin(frame.phase + i))
+      context.drawImage(
+        art.wake,
+        size,
+        0,
+        size,
+        art.wake.naturalHeight,
+        x,
+        y + lift,
+        length * 1.5,
+        length * 0.42,
+      )
+      context.restore()
+    }
     context.strokeStyle = `rgba(164,213,210,${alpha})`
     context.beginPath()
     context.moveTo(x, y)
@@ -205,7 +244,7 @@ export function paintFerrySea(
     context.drawImage(coast, x, y, coastWidth, coastHeight)
     context.restore()
   }
-  if (frame.sighting) paintFerrySighting(context, width, height, frame.sighting, art.dolphin)
+  if (frame.sighting) paintFerrySighting(context, width, height, frame.sighting, art.wildlife)
 }
 
 export function paintFerryHull(
@@ -215,6 +254,7 @@ export function paintFerryHull(
   frame: FerryWaterFrame,
   lowDetail: boolean,
   hull?: HTMLImageElement,
+  wake?: HTMLImageElement,
 ) {
   const stern = project(1.25, 4.5)
   const bow = project(11.75, 4.5)
@@ -223,6 +263,26 @@ export function paintFerryHull(
   context.translate(stern.x, stern.y + hullDepth * 0.7)
   context.rotate(Math.atan2(bow.y - stern.y, bow.x - stern.x))
   if (frame.underway) {
+    if (ready(wake)) {
+      const source = wake.naturalWidth / 2
+      const phase = Math.sin(frame.phase * 1.15)
+      const width = tile * (5.9 + phase * 0.26)
+      const height = tile * (2.8 + phase * 0.17 + frame.chop * 0.24)
+      context.save()
+      context.globalAlpha = 0.66 + phase * 0.08
+      context.drawImage(
+        wake,
+        0,
+        0,
+        source,
+        wake.naturalHeight,
+        -width + tile * 0.7,
+        -height / 2,
+        width,
+        height,
+      )
+      context.restore()
+    }
     const wash = lowDetail ? 2 : 4
     for (const side of [-1, 1]) {
       for (let i = 0; i < wash; i++) {

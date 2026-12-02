@@ -134,7 +134,7 @@ it('keeps a large formation off neighboring water, missing ground and landmarks 
   })
   const sector: WorldSectorView = { ...source, landmarks: [], exits: [], cells }
   expect(indexMountainPlacements([sector])).toHaveLength(1)
-  const support = (c: (typeof cells)[number]) => c.x === 4 && c.y === 6
+  const support = (c: (typeof cells)[number]) => c.x === 2 && c.y === 4
   for (const terrain of ['~', 'w', 'l', '=']) {
     const changed = {
       ...sector,
@@ -149,11 +149,11 @@ it('keeps a large formation off neighboring water, missing ground and landmarks 
   )
   const neighbor: WorldSectorView = {
     ...sector,
-    id: 'atlas:45:6',
-    atlasColumn: 45,
+    id: 'atlas:46:6',
+    atlasColumn: 46,
     atlasRow: 6,
     cells: [],
-    landmarks: [{ id: 'shrine', kind: 'shrine', name: 'Shrine', x: 12, y: 7 }],
+    landmarks: [{ id: 'shrine', kind: 'shrine', name: 'Shrine', x: 6, y: 7 }],
   }
   expect(indexMountainPlacements([sector, neighbor])).toEqual([])
 })

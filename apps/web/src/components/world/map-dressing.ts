@@ -2,6 +2,7 @@ import type { WorldCell, WorldSectorView } from '@/world/types'
 import type { WorldWeather } from '@/world/environment'
 import { hashString } from '@/world/terrain-gen'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
+import { parseVoidSectorId, type VoidRealmId } from '@/world/void-realms'
 
 export type DressingSheet =
   | 'settlement-dressing'
@@ -10,6 +11,7 @@ export type DressingSheet =
   | 'void-dressing'
   | 'void-relics'
   | 'void-frontier'
+  | 'void-realm-sites'
   | 'wild-verges'
   | 'hamlet-dressing'
   | 'regional-scenery'
@@ -55,6 +57,17 @@ const voidGlow = {
   wayfarer: '#e9ce99',
 } as const
 
+const realmFocalArt: Record<VoidRealmId, number> = {
+  'ivory-veil': 0,
+  'amber-drowned': 1,
+  'cinder-choir': 2,
+  'glass-tides': 3,
+  'hollow-orchard': 4,
+  'starfall-basin': 5,
+  'violet-estuary': 6,
+  'clockwound-waste': 7,
+}
+
 type Point = Pick<WorldCell, 'x' | 'y'>
 const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 
@@ -62,11 +75,17 @@ export function sceneryDressing(sector: WorldSectorView): ScenicDressing[] {
   if (sector.id.startsWith('ferry:')) return []
   if (sector.warpedTheme) {
     const focal = sector.warpedScenery
-    return !sector.charted &&
-      focal &&
-      sector.cells.some(({ x, y, walkable }) => walkable && x === focal.x && y === focal.y)
-      ? [{ ...focal, glow: voidGlow[sector.warpedTheme] }]
-      : []
+    if (
+      sector.charted ||
+      !focal ||
+      !sector.cells.some(({ x, y, walkable }) => walkable && x === focal.x && y === focal.y)
+    )
+      return []
+    const realm = parseVoidSectorId(sector.id)?.realmId
+    const glow = voidGlow[sector.warpedTheme]
+    return realm && focal.sheet === 'void-frontier'
+      ? [{ ...focal, sheet: 'void-realm-sites', index: realmFocalArt[realm], scale: 1.32, glow }]
+      : [{ ...focal, glow }]
   }
 
   const market = sector.landmarks.find(({ kind }) => kind === 'marketplace')

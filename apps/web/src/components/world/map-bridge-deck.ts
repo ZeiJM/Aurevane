@@ -1,7 +1,7 @@
 import { wrappedMapX } from '@/world/topology'
 import type { MapPoint } from './world-motion'
 
-type DeckProfile = 'footbridge' | 'timber' | 'stone' | 'causeway'
+type DeckProfile = 'footbridge' | 'timber' | 'stone' | 'causeway' | 'crystal'
 export interface BridgeDeck {
   point: MapPoint
   along: 'x' | 'y'
@@ -35,13 +35,14 @@ export function paintNorthUpBridge(
   const length = vertical ? end.y - start.y : end.x - start.x
   if (length <= 0) return
   const wooden = profile === 'footbridge' || profile === 'timber'
+  const crystal = profile === 'crystal'
   const cross = left + right
   const face = tile * (wooden ? 0.16 : 0.25)
   ctx.save()
   ctx.translate(start.x, start.y)
   if (vertical) ctx.transform(0, 1, 1, 0, 0, 0)
 
-  ctx.fillStyle = wooden ? '#493527' : '#4a4941'
+  ctx.fillStyle = wooden ? '#493527' : crystal ? '#49405c' : '#4a4941'
   if (wooden) ctx.fillRect(0, right, length, face)
   else {
     ctx.beginPath()
@@ -55,29 +56,34 @@ export function paintNorthUpBridge(
     ctx.fill()
   }
   const tread = ctx.createLinearGradient(0, -left, 0, right)
-  tread.addColorStop(0, wooden ? '#917052' : '#9d9a87')
-  tread.addColorStop(0.48, wooden ? '#b28e64' : '#b5af98')
-  tread.addColorStop(1, wooden ? '#7c5c43' : '#858576')
+  tread.addColorStop(0, wooden ? '#917052' : crystal ? '#746680' : '#9d9a87')
+  tread.addColorStop(0.48, wooden ? '#b28e64' : crystal ? '#aca0c5' : '#b5af98')
+  tread.addColorStop(1, wooden ? '#7c5c43' : crystal ? '#665d80' : '#858576')
   ctx.fillStyle = tread
-  ctx.fillRect(0, -left, length, cross)
+  if (crystal) {
+    ctx.beginPath()
+    ctx.roundRect(0, -left, length, cross, Math.min(cross * 0.13, tile * 0.32))
+    ctx.fill()
+    ctx.clip()
+  } else ctx.fillRect(0, -left, length, cross)
   if (paintTread) {
-    ctx.globalAlpha = 0.28
+    ctx.globalAlpha = crystal ? 0.9 : 0.28
     paintTread(length, -left, cross)
     ctx.globalAlpha = 1
   }
 
   const seam = Math.max(tile * (wooden ? 0.14 : 0.23), length / 96)
   ctx.fillStyle = wooden ? 'rgba(59,36,24,.32)' : 'rgba(57,57,49,.23)'
-  for (let at = seam; at < length; at += seam) {
+  for (let at = seam; !crystal && at < length; at += seam) {
     ctx.fillRect(at, -left, Math.max(1, tile * 0.014), cross)
     if (!wooden) ctx.fillRect(at - seam, (at / seam) % 2 < 1 ? 0 : cross * 0.22, seam, 1)
   }
 
   const rail = tile * (wooden ? 0.06 : 0.1)
-  ctx.fillStyle = wooden ? '#5f4431' : '#666655'
+  ctx.fillStyle = wooden ? '#5f4431' : crystal ? '#4f4363' : '#666655'
   ctx.fillRect(tile * 0.1, -left, Math.max(0, length - tile * 0.2), rail)
   ctx.fillRect(tile * 0.1, right - rail, Math.max(0, length - tile * 0.2), rail)
-  ctx.fillStyle = wooden ? '#a48260' : '#aaa38a'
+  ctx.fillStyle = wooden ? '#a48260' : crystal ? '#d3c6e4' : '#aaa38a'
   const interval = Math.max(tile * 0.65, length / 96)
   for (let at = tile * 0.15; at < length; at += interval) {
     ctx.fillRect(at, -left - rail / 3, rail * 1.5, rail * 1.7)

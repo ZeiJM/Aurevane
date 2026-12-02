@@ -21,21 +21,34 @@ export function asterwakeShore(
   charted: ChartedCell,
   archipelago = false,
 ) {
-  const stride = GRID_WIDTH + 2
-  const mask = new Uint8Array(stride * (GRID_HEIGHT + 2))
+  // The legacy mainland publishes whole land sectors. Reconstruct a wider
+  // beach around those coarse corners while preserving authored island masks.
+  const neighbors = Array.from({ length: 3 }, (_, y) =>
+    Array.from({ length: 3 }, (_, x) => charted(wrapAtlasColumn(column + x - 1), row + y - 1)),
+  )
+  const broadBank =
+    !archipelago &&
+    !neighbors.flat().some((cell) => cell?.charted && cell.regionId === ASTERWAKE_REGION_ID)
+  const pad = broadBank ? 5 : 3
+  const stride = GRID_WIDTH + 2 * pad
+  const mask = new Uint8Array(stride * (GRID_HEIGHT + 2 * pad))
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
-      const sector = charted(wrapAtlasColumn(column + dx), row + dy)
-      if (!sector?.charted || (!archipelago && sector.regionId !== ASTERWAKE_REGION_ID)) continue
-      const fromX = dx < 0 ? -1 : dx > 0 ? GRID_WIDTH : 0
-      const toX = dx === 0 ? GRID_WIDTH - 1 : fromX
-      const fromY = dy < 0 ? -1 : dy > 0 ? GRID_HEIGHT : 0
-      const toY = dy === 0 ? GRID_HEIGHT - 1 : fromY
-      const ocean = archipelago ? sector.oceanTiles : sector.waterTiles
+      const sector = neighbors[dy + 1]![dx + 1]
+      if (!sector?.charted) continue
+      const fromX = dx < 0 ? -pad : dx > 0 ? GRID_WIDTH : 0
+      const toX = dx > 0 ? GRID_WIDTH + pad - 1 : dx === 0 ? GRID_WIDTH - 1 : -1
+      const fromY = dy < 0 ? -pad : dy > 0 ? GRID_HEIGHT : 0
+      const toY = dy > 0 ? GRID_HEIGHT + pad - 1 : dy === 0 ? GRID_HEIGHT - 1 : -1
+      // Legacy mainland waterTiles also contains rivers and ponds. Only the
+      // explicit ocean mask (or Asterwake's ocean-only mask) cuts away land.
+      const ocean =
+        sector.oceanTiles ??
+        (!archipelago && sector.regionId === ASTERWAKE_REGION_ID ? sector.waterTiles : undefined)
       for (let y = fromY; y <= toY; y++) {
         for (let x = fromX; x <= toX; x++) {
           const type = ocean?.[(y - dy * GRID_HEIGHT) * GRID_WIDTH + x - dx * GRID_WIDTH]
-          mask[(y + 1) * stride + x + 1] = type === '~' || type === 'w' ? 0 : 1
+          mask[(y + pad) * stride + x + pad] = type === '~' || type === 'w' ? 0 : 1
         }
       }
     }
@@ -44,27 +57,68 @@ export function asterwakeShore(
   const west = column * GRID_WIDTH
   const worldWidth = ATLAS_COLUMNS * GRID_WIDTH
   const longitudeScale = (2 * Math.PI) / worldWidth
-  const sample: ShoreSample = (x, y) => {
-    const left = Math.min(GRID_WIDTH - 1, Math.floor(x - 0.5)),
-      top = Math.min(GRID_HEIGHT - 1, Math.floor(y - 0.5)),
+  const bilinear: ShoreSample = (x, y) => {
+    const left = Math.max(-pad, Math.min(GRID_WIDTH + pad - 2, Math.floor(x - 0.5))),
+      top = Math.max(-pad, Math.min(GRID_HEIGHT + pad - 2, Math.floor(y - 0.5))),
       fx = x - 0.5 - left,
       fy = y - 0.5 - top,
-      index = (top + 1) * stride + left + 1
+      index = (top + pad) * stride + left + pad
     const north = mask[index]! * (1 - fx) + mask[index + 1]! * fx
     const south = mask[index + stride]! * (1 - fx) + mask[index + stride + 1]! * fx
-    const coverage = north * (1 - fy) + south * fy
-    if (coverage <= 0 || coverage >= 1) return coverage
+    return north * (1 - fy) + south * fy
+  }
+  const sample: ShoreSample = (x, y) => {
     const wx = west + x
     const longitude =
       (wx < 0 ? wx + worldWidth : wx >= worldWidth ? wx - worldWidth : wx) * longitudeScale
     const wy = row * GRID_HEIGHT + y
+    let coverage: number
+    if (broadBank) {
+      const nw = bilinear(x - 2, y - 2)
+      const ne = bilinear(x + 2, y - 2)
+      const sw = bilinear(x - 2, y + 2)
+      const se = bilinear(x + 2, y + 2)
+      const corner = Math.min(1, Math.abs(nw + se - ne - sw))
+      const bend = 0.62 - 0.5 * corner
+      const nx = x + Math.sin(longitude * 107 + wy * 0.24) * bend
+      const ny = y + Math.sin(longitude * 151 - wy * 0.31) * bend
+      const center = bilinear(nx, ny)
+      // A wider circular footprint carries around both headlands and
+      // recessed bays. Use the same world-space samples on both sides.
+      coverage =
+        0.24 * center +
+        0.12 *
+          (bilinear(nx - 2.5, ny) +
+            bilinear(nx + 2.5, ny) +
+            bilinear(nx, ny - 2.5) +
+            bilinear(nx, ny + 2.5)) +
+        0.07 *
+          (bilinear(nx - 1.75, ny - 1.75) +
+            bilinear(nx - 1.75, ny + 1.75) +
+            bilinear(nx + 1.75, ny - 1.75) +
+            bilinear(nx + 1.75, ny + 1.75))
+      const concave = (nw + ne + sw + se - 2) * corner
+      coverage = Math.max(0, Math.min(1, coverage + concave * 0.1))
+    } else {
+      const center = bilinear(x, y)
+      const nw = bilinear(x - 1.35, y - 1.35)
+      const ne = bilinear(x + 1.35, y - 1.35)
+      const sw = bilinear(x - 1.35, y + 1.35)
+      const se = bilinear(x + 1.35, y + 1.35)
+      const bend = Math.min(1, Math.abs(nw + se - ne - sw))
+      // Keep the authored straight sandbars and ferry approaches. At a
+      // convex or concave join, soften only the visible waterline.
+      const curved = (nw + ne + sw + se) * 0.25
+      coverage = center + (curved - center) * bend * 2.8 * center * (1 - center)
+    }
+    if (coverage <= 0 || coverage >= 1) return coverage
     // Several world-space wavelengths soften tile corners and break straight
     // reaches into pockets without changing the fully wet or dry cell centers.
     const contour =
       Math.sin(longitude * 379 + wy * 0.52) * 0.145 +
       Math.sin(longitude * 881 - wy * 1.15) * 0.075 +
       Math.sin(longitude * 2633 + wy * 2.93) * 0.03
-    return coverage + contour * 4 * coverage * (1 - coverage)
+    return coverage + contour * (broadBank ? 1.7 : 4) * coverage * (1 - coverage)
   }
   return sample
 }
@@ -76,7 +130,7 @@ function shoreBreakers(sample: ShoreSample) {
   const paths: Breaker[] = []
   for (let y = 0.5; y < GRID_HEIGHT; y++) {
     for (let x = 0.5; x < GRID_WIDTH; x++) {
-      if (sample(x, y) !== 0) continue
+      if (sample(x, y) >= 0.29) continue
       for (const [dx, dy] of [
         [0, -1],
         [1, 0],
@@ -173,7 +227,6 @@ export function asterwakeOceanFringes(
   const fringes = new Map<string, WorldAtlasCell>()
   const waterTiles = '~'.repeat(GRID_WIDTH * GRID_HEIGHT)
   for (const island of charted.values()) {
-    if (!archipelago && island.regionId !== ASTERWAKE_REGION_ID) continue
     for (let dy = -1; dy <= 1; dy++) {
       const row = island.row + dy
       if (row < 0 || row >= ATLAS_ROWS) continue

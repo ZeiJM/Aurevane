@@ -18,7 +18,7 @@ import { asterwakeSector } from './asterwake'
 import { atlasSectors, connectAtlasSectors } from './atlas'
 import { GRID_HEIGHT, GRID_WIDTH, WORLD_REGIONS } from './catalog'
 import { grandDiscoveryBarrier } from './discovery-collision'
-import { REMOTE_GRAND_CROSSING } from './discovery-sites'
+import { REMOTE_GRAND_CROSSING, vigilRiverDeck, vigilRiverReach } from './discovery-sites'
 import {
   FERRY_TERMINAL_LANDMARK,
   FERRY_TERMINAL_NAMES,
@@ -29,6 +29,7 @@ import { terrainWalkable, worldSurfaceRows } from './terrain'
 import { seeded } from './terrain-gen'
 import { ATLAS_COLUMNS, ATLAS_ROWS } from './topology'
 import type { WorldLandmark, WorldSector } from './types'
+import { willowWaterColumns } from './willow-watercourse'
 
 const islandRegions: Readonly<Record<string, string>> = {
   asterwake: 'asterwake',
@@ -287,12 +288,30 @@ export function buildArchipelagoAtlas() {
           template ? worldSurfaceRows(template) : inlandRows(regionId, id),
         )
       ).map((line) => [...line])
+      const [willowColumn, willowRow] = ARCHIPELAGO_LANDMARK_ADDRESSES['Willow Cascades']
+      const willowSide = column === willowColumn && Math.abs(row - willowRow) <= 1
+      if (willowSide && !template?.townId)
+        for (let y = 0; y < GRID_HEIGHT; y++) {
+          const channel = willowWaterColumns(row - willowRow, y)
+          for (const x of channel)
+            if (mask[y * GRID_WIDTH + x])
+              rows[y]![x] = y === 4 && row > willowRow ? '=' : rows[y]![x] === '=' ? '=' : '~'
+          if (y === 4 && row === willowRow + 1 && channel.length)
+            for (const x of [9, 12]) if (mask[y * GRID_WIDTH + x]) rows[y]![x] = '='
+        }
       const feature = (x: number, y: number) =>
         discoveryTerrain.get(
           archipelagoTileIndex({ x: column * GRID_WIDTH + x, y: row * GRID_HEIGHT + y }),
         )
       for (let y = 0; y < GRID_HEIGHT; y++) {
+        const worldY = row * GRID_HEIGHT + y
+        const reach = vigilRiverReach(worldY, true)
         for (let x = 0; x < GRID_WIDTH; x++) {
+          if (reach && !template?.townId && mask[y * GRID_WIDTH + x]) {
+            const distance = Math.abs(column * GRID_WIDTH + x - reach.center)
+            if (vigilRiverDeck(worldY, true) && distance < reach.radius + 1.5) rows[y]![x] = '='
+            else if (distance < reach.radius) rows[y]![x] = '~'
+          }
           const surface = feature(x, y)
           if (!surface) continue
           if (template?.townId) throw new Error(`Discovery overlaps ${template.townId}`)
@@ -312,6 +331,26 @@ export function buildArchipelagoAtlas() {
         ({ id, x, y }) =>
           !isFerryTerminalLandmark(id) && !feature(x, y) && terrainWalkable(rows[y]?.[x]),
       )
+      if (willowSide && row === willowRow + 1 && rows[4]?.[10] === '=')
+        landmarks.push({
+          id: `${id}:water-bridge`,
+          name: 'Willow Run Bridge',
+          kind: 'bridge',
+          x: 10,
+          y: 4,
+        })
+      if (!template?.townId && vigilRiverDeck(row * GRID_HEIGHT + 4, true)) {
+        const reach = vigilRiverReach(row * GRID_HEIGHT + 4, true)!
+        const x = Math.round(reach.center) - column * GRID_WIDTH
+        if (x >= 0 && x < GRID_WIDTH && rows[4]?.[x] === '=')
+          landmarks.push({
+            id: `${id}:vigil-bridge`,
+            name: 'Vigil River Bridge',
+            kind: 'bridge',
+            x,
+            y: 4,
+          })
+      }
       if (offshore)
         landmarks.push({
           ...offshore.landmark,

@@ -105,7 +105,12 @@ export function paintTerrainContours(
   const cells = sector.cells.filter(
     (cell) =>
       !cell.safe &&
-      (cell.terrain === '.' || cell.terrain === 't' || cell.terrain === '#') &&
+      (cell.terrain === '.' ||
+        cell.terrain === 't' ||
+        cell.terrain === '#' ||
+        // Private rivers leave a narrow band of dry ground inside their
+        // liquid cells. Carry the relief under that band before painting water.
+        (sector.warpedTheme && ['~', 'w', 'j', 'l'].includes(cell.terrain))) &&
       cell.x >= 0 &&
       cell.x < GRID_WIDTH &&
       cell.y >= 0 &&
@@ -129,6 +134,8 @@ export function paintTerrainContours(
   }
   const origin = sectorMapOrigin(sector),
     pixels = raster.pixels.data
+  const coverage = new Uint8Array(GRID_WIDTH * GRID_HEIGHT)
+  for (const cell of cells) coverage[cell.y * GRID_WIDTH + cell.x] = 1
   const shadow = sector.warpedTheme ? [74, 49, 99] : [30, 43, 38],
     light = sector.warpedTheme ? [255, 247, 189] : [251, 244, 210]
   // Each wave is an X phase plus a Y phase. Factor their sine/cosine
@@ -155,8 +162,14 @@ export function paintTerrainContours(
     const bc = -Math.sin(by) * (0.28 * 0.82) + Math.cos(by) * (0.35 * 0.18)
     const bs = -Math.cos(by) * (0.28 * 0.82) - Math.sin(by) * (0.35 * 0.18)
     const cc = Math.cos(cy) * (0.21 * 0.82),
-      cs = -Math.sin(cy) * (0.21 * 0.82)
+      cs = -Math.sin(cy) * (0.21 * 0.82),
+      row = Math.floor(y / contourResolution) * GRID_WIDTH
     for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      if (!coverage[row + Math.floor(x / contourResolution)]) {
+        pixels[i + 3] = 0
+        continue
+      }
       const phase = x * 6
       const shade =
           phases[phase]! * ac +
@@ -165,8 +178,7 @@ export function paintTerrainContours(
           phases[phase + 3]! * bs +
           phases[phase + 4]! * cc +
           phases[phase + 5]! * cs,
-        colour = shade < 0 ? shadow : light,
-        i = (y * width + x) * 4
+        colour = shade < 0 ? shadow : light
       pixels[i] = colour[0]!
       pixels[i + 1] = colour[1]!
       pixels[i + 2] = colour[2]!
@@ -174,17 +186,8 @@ export function paintTerrainContours(
     }
   }
   raster.context.putImageData(raster.pixels, 0, 0)
-  for (const cell of cells)
-    context.drawImage(
-      raster.canvas,
-      cell.x * contourResolution,
-      cell.y * contourResolution,
-      contourResolution,
-      contourResolution,
-      cell.x * tile,
-      cell.y * tile,
-      tile,
-      tile,
-    )
+  // The uploaded pixels already mask the eligible cells. A single composite
+  // avoids asking the browser to produce a separate scaled image for each cell.
+  context.drawImage(raster.canvas, 0, 0, GRID_WIDTH * tile, GRID_HEIGHT * tile)
   return cells.length
 }

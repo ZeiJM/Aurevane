@@ -1,10 +1,11 @@
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
+import { archipelagoDiscoveries } from '@/world/archipelago-discoveries'
 import { GRAND_DISCOVERY_SITES } from '@/world/discovery-sites'
 import { mountainFrontierAt } from '@/world/mountain-frontier'
 import { hashString } from '@/world/terrain-gen'
 import { sectorMapOrigin, wrappedMapX, wrapAtlasColumn } from '@/world/topology'
 import type { WorldSectorView } from '@/world/types'
-import { ART_MAP_X, ART_MAP_Y } from './map-projection'
+import { MAP_X, MAP_Y } from './map-projection'
 import { mapSceneDomain } from './map-scene-domain'
 
 export interface MountainPlacement {
@@ -78,11 +79,12 @@ export function mountainPlacements(
   const terrain = new Map(sector.cells.map((cell) => [cell.y * GRID_WIDTH + cell.x, cell.terrain]))
   const nearSite = (x: number, y: number) =>
     sector.landmarks.some((l) => Math.abs(l.x - x) <= 3.5 && Math.abs(l.y - y) <= 4)
-  const rowIndex = sector.warpedTheme
-    ? 2
-    : sector.regionId === 'frostmere' || (range && row < 17)
-      ? 1
-      : 0
+  const rowIndex =
+    sector.warpedTheme || ['emberreach', 'glasswind-desert'].includes(sector.regionId)
+      ? 2
+      : sector.regionId === 'frostmere' || (range && row < 17)
+        ? 1
+        : 0
   if (landform && !sector.impactSite && !sector.warpedScenery) {
     const seed = hashString('formation:' + sector.id)
     const type = range || (alpine && seed % 4 === 0) ? 1 : alpine || seed % 3 === 0 ? 0 : 2
@@ -121,8 +123,8 @@ export function mountainPlacements(
         cellX: cell.x,
         cellY: cell.y,
         index: rowIndex * 4 + type,
-        widthTiles: (type === 1 ? 8.9 : type === 0 ? 7.4 : 5.8) * size,
-        heightTiles: (type === 1 ? 10.6 : type === 0 ? 7.8 : 5.1) * size,
+        widthTiles: (type === 1 ? 9.7 : type === 0 ? 7.4 : 5.8) * size,
+        heightTiles: (type === 1 ? 11.8 : type === 0 ? 7.8 : 5.1) * size,
         pass: false,
         range,
       }
@@ -150,7 +152,8 @@ export function mountainPlacements(
 
 /** Cull by the painted silhouette, including landmarks across a supplied sector boundary.
  * Index once when the scene changes; the mountaintop can enter the viewport before its ground. */
-export function indexMountainPlacements(sectors: readonly WorldSectorView[]) {
+export function indexMountainPlacements(sectors: readonly WorldSectorView[], archipelago = false) {
+  const discoveries = archipelago ? archipelagoDiscoveries : GRAND_DISCOVERY_SITES
   const sites = sectors.flatMap((sector) => {
     const origin = sectorMapOrigin(sector)
     return sector.landmarks.map((l) => ({
@@ -186,7 +189,7 @@ export function indexMountainPlacements(sectors: readonly WorldSectorView[]) {
         y = origin.y + feature.y
       if (
         sector.charted &&
-        GRAND_DISCOVERY_SITES.some(
+        discoveries.some(
           (site) =>
             x >= site.left - 4 &&
             x < site.left + site.width + 4 &&
@@ -201,10 +204,9 @@ export function indexMountainPlacements(sectors: readonly WorldSectorView[]) {
         for (let cx = Math.floor(x) - 5; cx <= Math.floor(x) + 5; cx++) {
           const dx = cx + 0.5 - x,
             dy = cy + 0.5 - y
-          const width = (ART_MAP_X * (dx - dy)) / (feature.widthTiles * 0.45 + 0.3)
+          const width = (MAP_X * dx) / (feature.widthTiles * 0.45 + 0.3)
           const depth =
-            (ART_MAP_Y * (dx + dy) + feature.heightTiles * 0.045) /
-            (feature.heightTiles * 0.095 + 0.18)
+            (MAP_Y * dy + feature.heightTiles * 0.045) / (feature.heightTiles * 0.095 + 0.18)
           if (width * width + depth * depth > 1) continue
           const surface = terrainAt(domain, cx, cy)
           if (surface !== '#' && surface !== 't' && surface !== '.') return false
@@ -214,8 +216,8 @@ export function indexMountainPlacements(sectors: readonly WorldSectorView[]) {
         if (site.domain !== domain) return false
         const dx = domain === 'atlas' ? wrappedMapX(site.x, x) - x : site.x - x
         const dy = site.y - y
-        const horizontal = Math.abs(ART_MAP_X * (dx - dy))
-        const vertical = ART_MAP_Y * (dx + dy)
+        const horizontal = Math.abs(MAP_X * dx)
+        const vertical = MAP_Y * dy
         return (
           horizontal < feature.widthTiles * 0.46 + 0.65 &&
           vertical < 0.8 &&

@@ -133,7 +133,7 @@ function contourContext() {
 }
 
 it('paints cached broad contours only inside supplied natural cells without altering authority', () => {
-  const { ctx, createElement, scratch } = contourContext()
+  const { ctx, createElement, scratch, rasters } = contourContext()
   const source = sector([
     [0, 0, '.'],
     [1, 0, 't'],
@@ -146,11 +146,29 @@ it('paints cached broad contours only inside supplied natural cells without alte
   ])
   const before = JSON.stringify(source)
   expect(paintTerrainContours(ctx, source, 64)).toBe(3)
-  expect(ctx.drawImage).toHaveBeenCalledTimes(3)
-  for (const [i, call] of vi.mocked(ctx.drawImage).mock.calls.entries())
-    expect(call.slice(-4)).toEqual([i * 64, 0, 64, 64])
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  expect(vi.mocked(ctx.drawImage).mock.calls[0]!.slice(-4)).toEqual([0, 0, 13 * 64, 9 * 64])
+  const pixels = rasters[0]!
+  let painted = 0
+  for (let y = 0; y < 9 * 16; y++)
+    for (let x = 0; x < 13 * 16; x++) {
+      const alpha = pixels[(y * 13 * 16 + x) * 4 + 3]!
+      if (y >= 16 || x >= 3 * 16) expect(alpha).toBe(0)
+      else if (alpha) painted++
+    }
+  expect(painted).toBeGreaterThan(0)
   expect(JSON.stringify(source)).toBe(before)
-  expect(paintTerrainContours(ctx, { ...source, charted: false, warpedTheme: 'ashen' }, 64)).toBe(3)
+  // Private liquid is composited after contours. The continuous ground shade
+  // stays visible in the soft banks that cross the original cell boundaries.
+  expect(paintTerrainContours(ctx, { ...source, charted: false, warpedTheme: 'ashen' }, 64)).toBe(5)
+  let bankPixels = 0
+  for (let y = 0; y < 9 * 16; y++)
+    for (let x = 3 * 16; x < 13 * 16; x++) {
+      const alpha = rasters[1]![(y * 13 * 16 + x) * 4 + 3]!
+      if (y >= 16 || x >= 5 * 16) expect(alpha).toBe(0)
+      else if (alpha) bankPixels++
+    }
+  expect(bankPixels).toBeGreaterThan(0)
   expect(createElement).toHaveBeenCalledOnce()
   expect(scratch.createImageData).toHaveBeenCalledOnce()
   expect(
@@ -177,7 +195,11 @@ it('paints cached broad contours only inside supplied natural cells without alte
 
 it('keeps broad field pixels stationary, continuous at tile/sector corners and periodic across public wrap', () => {
   const { ctx, rasters } = contourContext()
-  const source = { ...sector([[0, 0, '.']]), atlasColumn: 0, atlasRow: 12 }
+  const source = {
+    ...sector(Array.from({ length: 13 * 9 }, (_, i) => [i % 13, Math.floor(i / 13), '.'])),
+    atlasColumn: 0,
+    atlasRow: 12,
+  }
   for (const column of [0, 1, 128, 0])
     paintTerrainContours(ctx, { ...source, atlasColumn: column }, 64)
   expect(rasters[0]).toEqual(rasters[2])
@@ -253,9 +275,12 @@ it('gives broad ridges and basins enough light-and-shadow range to read above de
   const { ctx, rasters } = contourContext()
   const shadowAlpha: number[] = []
   const lightAlpha: number[] = []
+  const surface = sector(
+    Array.from({ length: 13 * 9 }, (_, i) => [i % 13, Math.floor(i / 13), '.']),
+  )
   for (const atlasColumn of [0, 32, 64, 96])
     for (const atlasRow of [8, 24, 40, 56]) {
-      paintTerrainContours(ctx, { ...sector([[0, 0, '.']]), atlasColumn, atlasRow }, 64)
+      paintTerrainContours(ctx, { ...surface, atlasColumn, atlasRow }, 64)
       const pixels = rasters.at(-1)!
       for (let i = 0; i < pixels.length; i += 4)
         (pixels[i]! < 100 ? shadowAlpha : lightAlpha).push(pixels[i + 3]!)
