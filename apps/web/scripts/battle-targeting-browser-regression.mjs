@@ -1083,10 +1083,16 @@ try {
             .locator('i')
             .evaluate((el) => ({
               animation: getComputedStyle(el).animationName,
+              texture: getComputedStyle(el.parentElement, '::before').animationName,
+              mask: getComputedStyle(el.parentElement).maskImage,
+              border: getComputedStyle(el.parentElement).borderTopWidth,
               pointer: getComputedStyle(el.parentElement).pointerEvents,
               zIndex: getComputedStyle(el.parentElement).zIndex,
             }))
           assert.notEqual(effect.animation, 'none')
+          assert.notEqual(effect.texture, 'none')
+          assert.match(effect.mask, /radial-gradient/)
+          assert.equal(effect.border, '0px')
           assert.equal(effect.pointer, 'none')
           assert.equal(effect.zIndex, '1')
           if (preset === 'embers' || preset === 'arcane-pulse') {

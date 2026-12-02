@@ -1,3 +1,4 @@
+import { townArchitectureArt } from './map-town-architecture'
 import { ferryVesselVersion } from './map-ferry-deck'
 import { resolveWorldEnvironment, DEFAULT_WORLD_ENVIRONMENT_SETTINGS } from '@/world/environment'
 import { APPEARANCE_PRESETS, compileAppearanceManifest } from '@/appearance/appearance-manifest'
@@ -20,7 +21,6 @@ import { GRAND_DISCOVERY_SITES, OFFSHORE_DISCOVERY } from '@/world/discovery-sit
 import { WORLD_MAP_WIDTH } from '@/world/topology'
 import { WORLD_MIN_ZOOM } from './world-zoom'
 import legacyTownTopology from '@/world/town-topology.legacy.json'
-import townGrandManifest from '../../../public/media/art/world/runtime/town-grand-architecture-v01.manifest.json'
 import { newWorldState, revealNearby } from '@/world/travel'
 import { localRoute, mapPoint, WorldMotion } from './world-motion'
 import * as navigation from './world-motion'
@@ -29,6 +29,7 @@ import { WorldController } from './world-controller'
 import { MAP_X, MAP_Y, projectMapPoint, unprojectMapPoint } from './map-projection'
 import type { WorldView } from '@/world/types'
 import * as biomes from './map-biome-transitions'
+import * as ambientArt from './map-ambient'
 import * as waterPainting from './map-water'
 import * as vegetation from './map-vegetation'
 import { worldWindTarget } from './map-weather'
@@ -80,7 +81,7 @@ function legacyTownView(sectorId: string, x = 6, y = 4): WorldView {
   return { ...base, sectors: [sector], scenery: [], players: [] }
 }
 
-function scene(reduced = false, initial?: WorldView) {
+function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
   const images: { onload: (() => void) | null }[] = []
   const fills: {
     colour: string
@@ -283,12 +284,26 @@ function scene(reduced = false, initial?: WorldView) {
         images.push(this)
       }
       complete = true
-      naturalWidth = 1200
-      naturalHeight = 1200
+      naturalWidth = 0
+      naturalHeight = 0
       width = 1200
       height = 1200
-      src = ''
+      #src = ''
       onload: (() => void) | null = null
+      get src() {
+        return this.#src
+      }
+      set src(url: string) {
+        this.#src = url
+        if (!url) return
+        if (deferredSheet && url.endsWith(deferredSheet)) {
+          this.complete = false
+          return
+        }
+        this.naturalWidth = this.width
+        this.naturalHeight = this.height
+        this.onload?.()
+      }
     },
   )
   vi.stubGlobal(
@@ -669,7 +684,7 @@ describe('native map input and bounded lifecycle', () => {
       const desertCrop = () =>
         s.draws.some(
           ({ src, args }) =>
-            src.endsWith('regional-ground-v04.webp') &&
+            src.endsWith('regional-ground-v05.webp') &&
             args[0]! >= 300 &&
             args[0]! < 600 &&
             args[1]! >= 600,
@@ -732,7 +747,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.rectangles.some(({ colour }) => colour === '#233d3c')).toBe(false)
       const sampledMaterial = s.draws.find(
         ({ src, args }) =>
-          src.endsWith('verdant-meadow-v03.webp') && args[6] === 17 && args[7] === 17,
+          src.endsWith('verdant-meadow-v04.webp') && args[6] === 17 && args[7] === 17,
       )
       expect(sampledMaterial).toBeDefined()
       s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
@@ -752,7 +767,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.update({ ...view, sectors: [], scenery: [] })
       s.frame(90)
       const groundSheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('verdant-meadow-v03.webp'),
+        (image as HTMLImageElement).src.endsWith('verdant-meadow-v04.webp'),
       )!
       expect(
         s.draws.some(({ image }) =>
@@ -1112,13 +1127,14 @@ describe('native map input and bounded lifecycle', () => {
     const s = scene(true)
     s.frame(40)
     const painted = s.layerCount()
-    for (const [index, image] of s.images.slice(0, 6).entries()) {
+    const requested = s.images.filter((image) => image.onload)
+    for (const [index, image] of requested.slice(0, 6).entries()) {
       if (index === 0) continue // The terrain sheet is the only ground-cache dependency.
       image.onload!()
       s.frame(80 + index * 40)
       expect(s.layerCount()).toBe(painted)
     }
-    s.images[0]!.onload!()
+    requested[0]!.onload!()
     s.frame(400)
     expect(s.layerCount()).toBeGreaterThan(painted)
     s.renderer.dispose()
@@ -1128,22 +1144,50 @@ describe('native map input and bounded lifecycle', () => {
     const s = scene(true)
     try {
       const nature = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('nature-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('living-trees-v02.webp'),
       )!
       Object.assign(nature, { complete: false, naturalWidth: 0 })
       s.renderer.settings({ animate: false, zoom: 0.35 })
       for (let at = 40; at < 5040 && s.frames.size; at += 40) s.frame(at)
       s.canvas.dataset.renderDiagnostics = 'timing'
-      expect(s.draws.filter((draw) => draw.src.endsWith('nature-v02.webp'))).toHaveLength(0)
+      expect(s.draws.filter((draw) => draw.src.endsWith('living-trees-v02.webp'))).toHaveLength(0)
       expect(s.frames.size).toBe(0)
       Object.assign(nature, { complete: true, naturalWidth: 1200 })
       nature.onload!()
       expect(s.frames.size).toBe(1)
       s.frame(5080)
-      expect(s.draws.some((draw) => draw.src.endsWith('nature-v02.webp'))).toBe(true)
+      expect(s.draws.some((draw) => draw.src.endsWith('living-trees-v02.webp'))).toBe(true)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       expect(s.frames.size).toBe(0)
       expect(s.select).not.toHaveBeenCalled()
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('keeps the decoded scenery swap out of the active walk and publishes it after landing', () => {
+    const sheet = 'living-trees-v02.webp'
+    const s = scene(true, undefined, sheet)
+    try {
+      const image = s.images.find((source) => (source as HTMLImageElement).src.endsWith(sheet))!
+      const drawn = () => s.spriteDraws.some(({ src }) => src.endsWith(sheet))
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(drawn()).toBe(false)
+      s.motion.plan(
+        [{ position: { ...s.view.position, x: s.view.position.x + 1 }, durationMs: 240 }],
+        s.view.sectors,
+        40,
+      )
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(80)
+      expect(s.motion.sample(80).moving).toBe(true)
+      Object.assign(image, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+      image.onload!()
+      s.frame(120)
+      expect(drawn()).toBe(false)
+      for (let at = 320; at <= 640 && !drawn(); at += 40) s.frame(at)
+      expect(drawn()).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -1609,7 +1653,7 @@ describe('native map input and bounded lifecycle', () => {
   })
   it('decodes hot scenery before painting and falls back when a sheet fetch fails', async () => {
     const fetchSheet = vi.fn(async (url: string) =>
-      url.endsWith('props-v02.webp')
+      url.endsWith('props-v03.webp')
         ? new Response(null, { status: 503 })
         : new Response(new Blob(['sheet'])),
     )
@@ -1626,7 +1670,7 @@ describe('native map input and bounded lifecycle', () => {
       await vi.waitFor(() => {
         expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length - 1)
         expect(
-          s.images.some((image) => (image as HTMLImageElement).src.endsWith('props-v02.webp')),
+          s.images.some((image) => (image as HTMLImageElement).src.endsWith('props-v03.webp')),
         ).toBe(true)
       })
       expect(fetchSheet).toHaveBeenCalledWith(
@@ -2409,13 +2453,13 @@ describe('native map input and bounded lifecycle', () => {
     for (const image of s.images as HTMLImageElement[])
       if (image.src.endsWith('grand-bridges-v01.webp')) Object.assign(image, { complete: false })
     const props = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('props-v02.webp'),
+      (image as HTMLImageElement).src.endsWith('props-v03.webp'),
     )!
     Object.assign(props, { width: 1774, height: 887, naturalWidth: 1774 })
     s.frame(40)
     const bridge = s.draws.find(
       (draw) =>
-        draw.src.endsWith('props-v02.webp') &&
+        draw.src.endsWith('props-v03.webp') &&
         draw.args[0]! >= 887 &&
         draw.args[0]! < 1331 &&
         draw.args[1]! < 100,
@@ -2528,11 +2572,11 @@ describe('native map input and bounded lifecycle', () => {
           if (image.src.endsWith('grand-bridges-v01.webp'))
             Object.assign(image, { complete: false })
         const sheet = s.images.find((image) =>
-          (image as HTMLImageElement).src.endsWith('props-v02.webp'),
+          (image as HTMLImageElement).src.endsWith('props-v03.webp'),
         )!
         Object.assign(sheet, { width: 1774, height: 887, naturalWidth: 1774 })
         s.frame(40)
-        const bridge = s.draws.find((draw) => draw.src.endsWith('props-v02.webp'))!
+        const bridge = s.draws.find((draw) => draw.src.endsWith('props-v03.webp'))!
         const colour = material === 'water' ? 'rgba(48,108,118,.96)' : 'rgba(183,79,40,.96)'
         expect(s.fills.some((fill) => fill.colour === colour)).toBe(false)
         const boundsOf = (clip: (typeof s.clips)[number]) => {
@@ -2611,7 +2655,7 @@ describe('native map input and bounded lifecycle', () => {
           if (image.src.endsWith('grand-bridges-v01.webp'))
             Object.assign(image, { complete: false })
         const props = s.images.find((image) =>
-          (image as HTMLImageElement).src.endsWith('props-v02.webp'),
+          (image as HTMLImageElement).src.endsWith('props-v03.webp'),
         )!
         Object.assign(props, { width: 1774, height: 887, naturalWidth: 1774 })
         s.renderer.settings({ animate: mode !== 'off', zoom: 1 })
@@ -2621,7 +2665,7 @@ describe('native map input and bounded lifecycle', () => {
         const underpass = () => {
           const bridge = s.draws
             .filter(
-              (draw) => draw.src.endsWith('props-v02.webp') && Math.abs(draw.args[0]! - 950) < 1e-5,
+              (draw) => draw.src.endsWith('props-v03.webp') && Math.abs(draw.args[0]! - 950) < 1e-5,
             )
             .at(-1)!
           const surface = s.draws
@@ -2692,7 +2736,7 @@ describe('native map input and bounded lifecycle', () => {
     })
     try {
       const props = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('props-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('props-v03.webp'),
       )!
       Object.assign(props, { width: 1774, height: 887, naturalWidth: 1774 })
       s.frame(40)
@@ -2739,7 +2783,7 @@ describe('native map input and bounded lifecycle', () => {
     expect(
       s.draws.some(
         (draw) =>
-          draw.src.endsWith('props-v02.webp') &&
+          draw.src.endsWith('props-v03.webp') &&
           draw.args[0]! >= 600 &&
           draw.args[0]! < 900 &&
           draw.args[1]! < 150,
@@ -3654,7 +3698,7 @@ describe('native map input and bounded lifecycle', () => {
       ],
     })
     s.frame(40)
-    const props = s.draws.filter((draw) => draw.src.endsWith('props-v02.webp'))
+    const props = s.draws.filter((draw) => draw.src.endsWith('props-v03.webp'))
     expect(props.length).toBeGreaterThan(0)
     const lastProp = Math.max(...props.map((draw) => draw.order))
     expect(
@@ -4138,7 +4182,7 @@ describe('native map input and bounded lifecycle', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, legacyTownView('verdant-expanse', 5, 4))
     const isTownArt = ({ src }: { src: string }) =>
-      src.endsWith('town-ordinary-architecture-v01.webp')
+      src.endsWith('town-ordinary-architecture-v02.webp')
     try {
       Object.assign(s.canvas, { clientWidth: 389, clientHeight: 669 })
       window.devicePixelRatio = 2.625
@@ -4746,7 +4790,7 @@ describe('native map input and bounded lifecycle', () => {
           [...s.composites]
             .filter(([, sources]) =>
               sources.some((source) =>
-                (source as HTMLImageElement).src?.endsWith('regional-ground-v04.webp'),
+                (source as HTMLImageElement).src?.endsWith('regional-ground-v05.webp'),
               ),
             )
             .map(([layer]) => layer),
@@ -4786,7 +4830,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.settings(settings)
       s.frame(160)
       expect(batches()).toEqual([])
-      expect(s.draws.some(({ src }) => src.endsWith('nature-v02.webp'))).toBe(true)
+      expect(s.spriteDraws.some(({ src }) => src.endsWith('living-trees-v02.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -5198,41 +5242,46 @@ it.each(
   },
 )
 
-it('reuses articulated deer artwork during dusk without replaying live clipping', () => {
+it('paints the dusk deer gait from the shared artwork without rebuilding scenery or clipping limbs', () => {
   const state = newWorldState()
   state.position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
   const initial = projectWorld(state, [], 1000)
+  const wildlife = vi.spyOn(ambientArt, 'createWildlife').mockImplementation(({ id }) =>
+    id === state.position.sectorId
+      ? [
+          {
+            seed: 21,
+            index: 5,
+            flying: false,
+            path: [
+              { x: 4.5, y: 4.5 },
+              { x: 5.5, y: 4.5 },
+            ],
+          },
+        ]
+      : [],
+  )
   const s = scene(false, {
     ...initial,
     environment: { ...initial.environment, minuteOfDay: 1100, weather: 'rain' },
   })
   try {
     s.renderer.settings({ animate: true, zoom: 1 })
-    s.canvas.dataset.renderDiagnostics = 'timing'
     s.frame(40)
-    const deerBodyClips = () =>
-      s.clips.filter(({ points }) => points[0]?.[0] === 29 && points[0]?.[1] === 237)
-    expect(deerBodyClips().length).toBeGreaterThan(0)
-    const animals = Number(s.canvas.dataset.wildlife)
-    expect(animals).toBeGreaterThan(0)
-    s.clips.length = 0
+    const deer = () => s.draws.filter(({ src }) => src.endsWith('painterly-wildlife-v01.webp'))
+    expect(deer()).toHaveLength(3)
+    expect(s.canvas.dataset.wildlife).toBe('1')
+    const initialMatrices = deer().map(({ matrix }) => matrix)
     const layers = s.layerCount()
+    s.draws.length = 0
     s.frame(140)
-    expect(Number(s.canvas.dataset.wildlife)).toBe(animals)
-    expect(deerBodyClips()).toEqual([])
+    expect(deer()).toHaveLength(3)
+    expect(deer().map(({ matrix }) => matrix)).not.toEqual(initialMatrices)
     expect(s.layerCount()).toBe(layers)
-    const costs = JSON.parse(s.canvas.dataset.renderTiming!)
-    expect(costs.wildlifePartBuilds).toBe(0)
-    expect(costs.wildlifePartPixels).toBeGreaterThan(0)
-    expect(costs.wildlifePartPixels).toBeLessThanOrEqual(512_000)
-    s.images.find((image) => (image as HTMLImageElement).src.endsWith('nature-v02.webp'))!.onload!()
-    s.frame(240)
-    expect(JSON.parse(s.canvas.dataset.renderTiming!).wildlifePartBuilds).toBeGreaterThan(0)
-    s.frame(340)
-    expect(JSON.parse(s.canvas.dataset.renderTiming!).wildlifePartBuilds).toBe(0)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
+    wildlife.mockRestore()
   }
 })
 
@@ -5291,7 +5340,7 @@ it.each([
   })
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('hamlet-buildings-v01.webp'),
+      (image as HTMLImageElement).src.endsWith('hamlet-buildings-v02.webp'),
     )
     expect(atlas).toBeDefined()
     Object.assign(atlas!, { width: 768, height: 672, naturalWidth: 768 })
@@ -5321,7 +5370,7 @@ it.each([
     s.renderer.update({ ...initial, sectors: [{ ...root, buildings: [], landmarks: [landmark] }] })
     s.draws.length = 0
     s.frame(80)
-    expect(s.draws.some(({ src }) => src.endsWith('props-v02.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('props-v03.webp'))).toBe(true)
     expect(s.draws.some(({ image }) => image === atlas)).toBe(false)
   } finally {
     s.renderer.dispose()
@@ -5350,10 +5399,10 @@ it.each([
     s.frame(40)
     expect(
       s.images.some((image) =>
-        (image as HTMLImageElement).src.endsWith('hamlet-buildings-v01.webp'),
+        (image as HTMLImageElement).src.endsWith('hamlet-buildings-v02.webp'),
       ),
     ).toBe(false)
-    expect(s.draws.some(({ src }) => src.endsWith('props-v02.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('props-v03.webp'))).toBe(true)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -5473,7 +5522,7 @@ it('draws the new regional material and focal asset at normal zoom', () => {
   const s = scene(true, projectWorld(state, [], 1000))
   try {
     s.frame(40)
-    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v04.webp'))
+    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v05.webp'))
     expect(material.length).toBeGreaterThan(0)
     expect(material.every(({ matrix }) => matrix[0]! > 0 && matrix[3]! > 0)).toBe(true)
     expect(s.draws.some(({ src }) => src.endsWith('town-centres-north-v01.webp'))).toBe(true)
@@ -5490,7 +5539,7 @@ it('samples the seamless snow material in contiguous non-reflected sections', ()
   const s = scene(true, { ...view, sectors: [sector], scenery: [], players: [] })
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('regional-ground-v04.webp'),
+      (image as HTMLImageElement).src.endsWith('regional-ground-v05.webp'),
     )!
     Object.assign(atlas, { width: 1792, height: 896, naturalWidth: 1792 })
     s.frame(40)
@@ -5677,7 +5726,7 @@ it('uses the decoded snowy hamlet sheet only in Frostmere and falls back while i
   const s = scene(false, { ...initial, sectors: [cold] })
   try {
     const winter = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('hamlet-buildings-winter-v01.webp'),
+      (image as HTMLImageElement).src.endsWith('hamlet-buildings-winter-v02.webp'),
     )
     expect(winter).toBeDefined()
     Object.assign(winter!, { width: 768, height: 672, naturalWidth: 768 })
@@ -5687,7 +5736,7 @@ it('uses the decoded snowy hamlet sheet only in Frostmere and falls back while i
     s.renderer.update({ ...initial, sectors: [{ ...cold }] })
     s.draws.length = 0
     s.frame(80)
-    expect(s.draws.some(({ src }) => src.endsWith('hamlet-buildings-v01.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('hamlet-buildings-v02.webp'))).toBe(true)
     expect(s.draws.some(({ image }) => image === winter)).toBe(false)
   } finally {
     s.renderer.dispose()
@@ -5727,7 +5776,7 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
   try {
     s.frame(40)
     const source = s.draws.find(
-      (draw) => draw.src.endsWith('props-v02.webp') && draw.args[4] === 0 && draw.args[5] === 0,
+      (draw) => draw.src.endsWith('props-v03.webp') && draw.args[4] === 0 && draw.args[5] === 0,
     )!
     expect(source).toBeDefined()
     const baked = [...s.composites].find(
@@ -5744,7 +5793,7 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
     for (const now of [80, 120]) {
       s.draws.length = 0
       s.frame(now)
-      expect(s.draws.some((draw) => draw.src.endsWith('props-v02.webp'))).toBe(false)
+      expect(s.draws.some((draw) => draw.src.endsWith('props-v03.webp'))).toBe(false)
       expect(s.draws.some((draw) => draw.image === baked)).toBe(true)
     }
   } finally {
@@ -6078,7 +6127,7 @@ it.each([
   try {
     s.frame(40)
     const material =
-      sectorId === 'verdant-expanse' ? 'verdant-paving-v01.webp' : 'settlement-floors-v01.webp'
+      sectorId === 'verdant-expanse' ? 'verdant-paving-v02.webp' : 'settlement-floors-v02.webp'
     expect(s.draws.some((d) => d.src.endsWith(material))).toBe(true)
   } finally {
     s.renderer.dispose()
@@ -6090,20 +6139,20 @@ it('retains paving fallback until dedicated floors decode, then rebuilds cached 
   const s = scene(true)
   try {
     const floor = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('settlement-floors-v01.webp'),
+      i.src.endsWith('settlement-floors-v02.webp'),
     )!
     const verdant = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('verdant-paving-v01.webp'),
+      i.src.endsWith('verdant-paving-v02.webp'),
     )!
     expect(floor).toBeDefined()
     Object.assign(floor, { complete: false, naturalWidth: 0 })
     Object.assign(verdant, { complete: false, naturalWidth: 0 })
     s.frame(40)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v01.webp'))).toBe(false)
+    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v02.webp'))).toBe(false)
     Object.assign(floor, { complete: true, naturalWidth: 1200 })
     floor.onload!(new Event('load'))
     s.frame(80)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v01.webp'))).toBe(true)
+    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v02.webp'))).toBe(true)
     const layers = s.layerCount()
     s.frame(120)
     expect(s.layerCount()).toBe(layers)
@@ -6122,7 +6171,7 @@ it('uses decoded grand art for town crossings while preserving original-art fall
     expect(art).toBeDefined()
     Object.assign(art, { complete: false, naturalWidth: 0 })
     s.frame(40)
-    expect(s.draws.some((d) => d.src.endsWith('props-v02.webp'))).toBe(true)
+    expect(s.draws.some((d) => d.src.endsWith('props-v03.webp'))).toBe(true)
     Object.assign(art, { complete: true, naturalWidth: 1536, width: 1536, height: 512 })
     art.onload!(new Event('load'))
     s.draws.length = 0
@@ -6225,7 +6274,7 @@ it('draws the approved grand bridge over the offshore channel', () => {
     s.frame(40)
     expect(
       s.draws.some(
-        (draw) => draw.src.endsWith('grand-discoveries-v01.webp') && draw.args[6] > 64 * 7,
+        (draw) => draw.src.endsWith('grand-discoveries-v02.webp') && draw.args[6] > 64 * 7,
       ),
     ).toBe(true)
   } finally {
@@ -6239,7 +6288,7 @@ it('draws the grounded tower at a grand scale on Lanternward Isle', () => {
   try {
     s.frame(40)
     expect(
-      s.draws.some((draw) => draw.src.endsWith('buildings-v02.webp') && draw.args[6] >= 64 * 5),
+      s.draws.some((draw) => draw.src.endsWith('buildings-v03.webp') && draw.args[6] >= 64 * 5),
     ).toBe(true)
   } finally {
     s.renderer.dispose()
@@ -6357,7 +6406,7 @@ it('enlarges a clear-ground shrine without moving its visual foot as nearby grou
     try {
       s.frame(40)
       const shrine = s.draws.find(
-        (d) => d.src.endsWith('props-v02.webp') && d.args[0] === 0 && d.args[1] === 600,
+        (d) => d.src.endsWith('props-v03.webp') && d.args[0] === 0 && d.args[1] === 600,
       )!
       expect(shrine).toBeDefined()
       return {
@@ -6540,7 +6589,7 @@ it.each(
     try {
       const sheet = id === 'elemental-valley' ? 'elemental-waterfall-valley' : 'remote-colosseum'
       const art = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith(`${sheet}-v01.webp`),
+        (image as HTMLImageElement).src.endsWith(`${sheet}-v02.webp`),
       )!
       expect(art).toBeDefined()
       s.frame(40)
@@ -6576,7 +6625,7 @@ it.each(['animated', 'off', 'reduced'] as const)(
     try {
       s.renderer.settings({ animate: mode !== 'off', zoom: 1 })
       s.frame(40)
-      expect(s.draws.some((draw) => draw.src.endsWith('elemental-waterfall-valley-v01.webp'))).toBe(
+      expect(s.draws.some((draw) => draw.src.endsWith('elemental-waterfall-valley-v02.webp'))).toBe(
         true,
       )
       expect(motion.mock.calls.some((call) => call[8] === 'grand')).toBe(mode === 'animated')
@@ -6683,7 +6732,7 @@ it.each(['floor', 'wall'] as const)(
     })
     try {
       s.frame(40)
-      const arena = s.draws.filter((draw) => draw.src.endsWith('remote-colosseum-v01.webp'))
+      const arena = s.draws.filter((draw) => draw.src.endsWith('remote-colosseum-v02.webp'))
       expect(arena.length).toBeGreaterThanOrEqual(2)
       const actors = s.identityDraws.filter((draw) => draw.src === '/arena-traveller.png')
       expect(actors.length).toBeGreaterThan(0)
@@ -6721,11 +6770,11 @@ it.each([
   )!
   expect(building).toBeDefined()
   const index = building.artIndex - 10
-  const source = townGrandManifest.sprites[index]!
+  const source = townArchitectureArt(sector, building)!
   const s = scene(true, view)
   try {
     const art = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('town-grand-architecture-v01.webp'),
+      (image as HTMLImageElement).src.endsWith('town-grand-architecture-v02.webp'),
     )!
     expect(art).toBeDefined()
     Object.assign(art, { width: 2048, height: 1024, naturalWidth: 2048 })
@@ -6794,7 +6843,7 @@ it.each([
       s.frame(40)
       const draw = s.draws.find(
         (d) =>
-          d.src.endsWith('props-v02.webp') &&
+          d.src.endsWith('props-v03.webp') &&
           Math.abs(d.args[0]! - (index % 4) * 300) < 1 &&
           d.args[1] === Math.floor(index / 4) * 600,
       )!
@@ -6828,7 +6877,7 @@ it('renders the remote grand crossing with its measured new bridge art rather th
   try {
     s.frame(40)
     const draw = s.draws.find(
-      (d) => d.src.endsWith('grand-discoveries-v01.webp') && d.args[0] === 0 && d.args[1] === 0,
+      (d) => d.src.endsWith('grand-discoveries-v02.webp') && d.args[0] === 0 && d.args[1] === 0,
     )
     expect(draw).toBeDefined()
     expect(
@@ -6843,24 +6892,22 @@ it('renders the remote grand crossing with its measured new bridge art rather th
 })
 
 it('loads close-view valley details and arena ground material only for their own grand sites', () => {
-  for (const [sectorId, required] of [
-    ['atlas:71:17', ['valley-fire-detail', 'valley-ice-detail', 'valley-cascade-detail']],
-    ['atlas:44:37', ['colosseum-arena-grain']],
+  const arena = 'colosseum-arena-grain-v01.webp'
+  const valley = valleyDetailArt.map(({ sheet }) => `${sheet}-v02.webp`)
+  for (const [sectorId, required, unrelated] of [
+    ['atlas:71:17', valley, [arena]],
+    ['atlas:44:37', [arena], valley],
   ] as const) {
     const view = projectWorld({ ...newWorldState(), position: { sectorId, x: 6, y: 4 } }, [], 1000)
     const s = scene(true, view)
     try {
       s.frame(40)
       for (const sheet of required)
-        expect(
-          s.images.some((image) => (image as HTMLImageElement).src.endsWith(sheet + '-v01.webp')),
-        ).toBe(true)
-      const unrelated =
-        sectorId === 'atlas:71:17' ? ['colosseum-arena-grain'] : valleyDetailArt.map((d) => d.sheet)
+        expect(s.images.some((image) => (image as HTMLImageElement).src.endsWith(sheet))).toBe(true)
       for (const sheet of unrelated)
-        expect(
-          s.images.some((image) => (image as HTMLImageElement).src.endsWith(sheet + '-v01.webp')),
-        ).toBe(false)
+        expect(s.images.some((image) => (image as HTMLImageElement).src.endsWith(sheet))).toBe(
+          false,
+        )
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -6877,10 +6924,10 @@ it('paints context-preserving valley detail frames in the exact selected master 
   const s = scene(true, view)
   try {
     s.frame(40)
-    const master = s.draws.find((draw) => draw.src.endsWith('elemental-waterfall-valley-v01.webp'))!
+    const master = s.draws.find((draw) => draw.src.endsWith('elemental-waterfall-valley-v02.webp'))!
     expect(master).toBeDefined()
     for (const detail of valleyDetailArt) {
-      const draw = s.draws.find((candidate) => candidate.src.endsWith(detail.sheet + '-v01.webp'))
+      const draw = s.draws.find((candidate) => candidate.src.endsWith(detail.sheet + '-v02.webp'))
       expect(draw, detail.sheet).toBeDefined()
       const [x, y, width, height] = detail.target
       expect(draw!.args.slice(4)).toEqual([
@@ -6920,10 +6967,10 @@ it.each([
       for (const detail of valleyDetailArt) {
         expect(
           s.images.some((image) =>
-            (image as HTMLImageElement).src.endsWith(detail.sheet + '-v01.webp'),
+            (image as HTMLImageElement).src.endsWith(detail.sheet + '-v02.webp'),
           ),
         ).toBe(expected)
-        expect(s.draws.some((draw) => draw.src.endsWith(detail.sheet + '-v01.webp'))).toBe(expected)
+        expect(s.draws.some((draw) => draw.src.endsWith(detail.sheet + '-v02.webp'))).toBe(expected)
       }
     } finally {
       s.renderer.dispose()
@@ -7029,7 +7076,7 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     expect(moved.at(-1)!.args).not.toEqual(initial.args)
     expect(s.layerCount()).toBe(before)
     expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
-    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v04.webp'))!
+    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v05.webp'))!
       .onload!()
     s.draws.length = 0
     s.frame(160)
@@ -7054,7 +7101,7 @@ it('loads registered colosseum detail only at useful backing density and paints 
   const state = { ...newWorldState(), position: site.detailPosition! }
   const s = scene(true, projectWorld(state, [], 1000))
   const isDetail = (src: string) =>
-    colosseumDetailArt.some(({ sheet }) => src.endsWith(sheet + '-v01.webp'))
+    colosseumDetailArt.some(({ sheet }) => src.endsWith(sheet + '-v02.webp'))
   try {
     s.renderer.settings({ animate: false, zoom: 0.35, quality: 'low' })
     s.frame(40)
@@ -7154,7 +7201,7 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
             (source as HTMLImageElement).src?.endsWith('inland-liquids-v01.webp'),
           ) &&
           sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('verdant-meadow-v03.webp'),
+            (source as HTMLImageElement).src?.endsWith('verdant-meadow-v04.webp'),
           ),
       )
       expect(grounds.length).toBeGreaterThan(0)

@@ -449,7 +449,7 @@ export function drawPaintedWildlife(
     )
     for (const pair of [0, 1]) {
       const step = (pair ? -gait : gait) * width * 0.12
-      const cutX = (pair - 1) * width / 2
+      const cutX = ((pair - 1) * width) / 2
       ctx.save()
       // The hip stays under the body. The lower band shears toward the planted contact.
       ctx.translate(cutX, base + height * split - bodyShift)

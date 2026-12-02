@@ -440,6 +440,7 @@ const PHONE_TILE_SIZE = 48
 const STATIONARY_SCENERY_PIXEL_LIMIT = 800_000
 const BIOME_RASTER_PIXEL_LIMIT = 4_000_000
 const decodedScenerySheets = new Set([
+  'buildings',
   'nature',
   'living-trees',
   'props',
@@ -1275,7 +1276,13 @@ export function createMapRenderer(
       else publishAndRefresh()
       requestDraw()
     }
-    image.onload = () => ready(() => images.set(key, image))
+    image.onload = () => {
+      const publish = () => {
+        if (!disposed) ready(() => images.set(key, image))
+      }
+      if (typeof image.decode === 'function') void image.decode().then(publish, publish)
+      else publish()
+    }
     images.set(key, new Image())
     const url = worldMapArtSource(`${name}-${version}.${format}`)
     if (!decodedScenerySheets.has(name) || typeof createImageBitmap !== 'function') {
@@ -1313,7 +1320,9 @@ export function createMapRenderer(
         if (!disposed) image.src = url
       })
   }
-  for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)
+  for (const name of ['terrain', 'nature', 'biomes']) load(name)
+  load('buildings', 'v03')
+  load('props', 'v03')
   load('beauties', 'v03')
   load('regional-ground', 'v05')
   load('rounded-outcrops', 'v01')
@@ -1337,10 +1346,10 @@ export function createMapRenderer(
       !images.has('verdant-paving') &&
       renderSectors.some((sector) => sector.townId === 'verdant-expanse')
     )
-      load('verdant-paving', 'v01')
+      load('verdant-paving', 'v02')
     for (const discovery of [...grandDiscoveries, ...oceanDiscoveries])
       if (!images.has(discovery.sheet))
-        load(discovery.sheet, 'coastSide' in discovery ? 'v01' : 'v02')
+        load(discovery.sheet, discovery.sheet === 'ocean-features' ? 'v01' : 'v02')
     if (
       !images.has('grand-discoveries') &&
       renderSectors.some((sector) =>
@@ -1392,7 +1401,7 @@ export function createMapRenderer(
       !images.has('settlement-floors') &&
       renderSectors.some((s) => settlementFloorIndex(s) !== undefined)
     )
-      load('settlement-floors', 'v01')
+      load('settlement-floors', 'v02')
     if (!images.has('impact-basins') && renderSectors.some((s) => impactSite(s)))
       load('impact-basins', 'v01')
     if (
@@ -1450,7 +1459,7 @@ export function createMapRenderer(
           ),
       )
     )
-      load('hamlet-buildings', 'v01')
+      load('hamlet-buildings', 'v02')
     if (
       !images.has('hamlet-buildings-winter') &&
       renderSectors.some(
@@ -1462,7 +1471,7 @@ export function createMapRenderer(
           ),
       )
     )
-      load('hamlet-buildings-winter', 'v01')
+      load('hamlet-buildings-winter', 'v02')
     if (
       !images.has('ferry-pine-coast') &&
       renderSectors.some(({ id }) => id.startsWith('ferry:'))
@@ -2064,29 +2073,27 @@ export function createMapRenderer(
           const index = paintedVerdantFloor ? 0 : dedicatedFloor ? floorIndex! : 4
           const mapX = materialOrigin.x + cell.x
           const mapY = materialOrigin.y + cell.y
-          const flipX = paintedVerdantFloor && Math.floor(mapX / 4) % 2 !== 0
-          const flipY = paintedVerdantFloor && Math.floor(mapY / 4) % 2 !== 0
+          const count = paintedVerdantFloor || dedicatedFloor ? 8 : 4
+          const gutter = paintedVerdantFloor || dedicatedFloor ? 2 : 0
+          const sampleWidth = (sw - 2 * gutter) / count
+          const sampleHeight = (sh - 2 * gutter) / count
           if (winterPath) c.globalAlpha = sector.townId ? 0.78 : 0.6
           else if (paintedVerdantFloor) c.globalAlpha = 0.76
-          else if (dedicatedFloor) c.globalAlpha = 0.95
+          else if (dedicatedFloor) c.globalAlpha = 0.84
           else if (pavement) c.globalAlpha = 0.76
-          if (flipX || flipY) {
-            c.save()
-            c.translate(x + (flipX ? tile + 1 : 0), y + (flipY ? tile + 1 : 0))
-            c.scale(flipX ? -1 : 1, flipY ? -1 : 1)
-          }
           c.drawImage(
             pavingImage,
-            (index % columns) * sw + ((flipX ? 3 - (mapX % 4) : mapX % 4) * sw) / 4,
-            Math.floor(index / columns) * sh + ((flipY ? 3 - (mapY % 4) : mapY % 4) * sh) / 4,
-            sw / 4,
-            sh / 4,
-            flipX || flipY ? 0 : x,
-            flipX || flipY ? 0 : y,
+            (index % columns) * sw + gutter + (((mapX % count) + count) % count) * sampleWidth,
+            Math.floor(index / columns) * sh +
+              gutter +
+              (((mapY % count) + count) % count) * sampleHeight,
+            sampleWidth,
+            sampleHeight,
+            x,
+            y,
             tile + 1,
             tile + 1,
           )
-          if (flipX || flipY) c.restore()
           c.globalAlpha = 1
         }
         c.fillStyle =
@@ -2618,7 +2625,7 @@ export function createMapRenderer(
           colosseumDetailVisible(item, detail.target) &&
           !images.has(detail.sheet)
         )
-          load(detail.sheet, 'v01')
+          load(detail.sheet, 'v02')
     }
     const valley = grandDiscoveries.find((site) => site.id === 'elemental-valley')
     if (valley)
@@ -2627,7 +2634,7 @@ export function createMapRenderer(
           valley.widthTiles * tile * ratio > detail.minProjectedMacroWidth &&
           !images.has(detail.sheet)
         )
-          load(detail.sheet, 'v01')
+          load(detail.sheet, 'v02')
     if (
       grandDiscoveries.some((site) => site.arenaFloor) &&
       !images.has(colosseumArenaMaterial.sheet)
@@ -3037,7 +3044,7 @@ export function createMapRenderer(
       livingTrees = sceneryArt('living-trees'),
       forestTrees = images.get('forest-variety'),
       asterwakeWoodland = images.get('asterwake-woodland'),
-      buildings = images.get('buildings'),
+      buildings = sceneryArt('buildings'),
       props = sceneryArt('props'),
       biomes = images.get('biomes'),
       beauties = images.get('beauties'),
@@ -3587,10 +3594,10 @@ export function createMapRenderer(
         }
         const asset = building.propIndex === undefined ? buildings : props
         if (!asset?.complete || !asset.naturalWidth) continue
-        const contact = legacyStructureContact(
-          building.propIndex === undefined ? 'buildings' : 'props',
-          building.propIndex ?? building.artIndex,
-        )
+        const contact =
+          building.propIndex === undefined
+            ? ([0.5, 486 / 512] as const)
+            : legacyStructureContact('props', building.propIndex)
         addScenery({
           ...point,
           width,
@@ -3720,7 +3727,6 @@ export function createMapRenderer(
           if (landmark.id === OFFSHORE_DISCOVERY.towerLandmarkId) {
             if (!buildings?.complete || !buildings.naturalWidth) continue
             const size = tile * landmarkArtSize(sector, landmark, 1.55)
-            const contact = legacyStructureContact('buildings', 8)
             addScenery({
               x: origin.x + landmark.x + 0.5,
               y: origin.y + landmark.y + 0.5,
@@ -3730,8 +3736,8 @@ export function createMapRenderer(
               index: 8,
               columns: 3,
               rows: 3,
-              anchorX: contact?.[0] ?? 0.5,
-              anchorY: contact?.[1] ?? WORLD_STRUCTURE_FLOOR,
+              anchorX: 0.5,
+              anchorY: 486 / 512,
               tree: false,
             })
             continue
@@ -4567,15 +4573,7 @@ export function createMapRenderer(
       if (object.type === 'animal') {
         const p = screen(object.point)
         const art = object.animal.index < 8 ? paintedWildlife! : paintedWildlifeExtra!
-        drawPaintedWildlife(
-          ctx,
-          scenerySource(art),
-          object.animal,
-          object.pose,
-          p.x,
-          p.y,
-          tile,
-        )
+        drawPaintedWildlife(ctx, scenerySource(art), object.animal, object.pose, p.x, p.y, tile)
         continue
       }
       const item = object.item,
@@ -5570,14 +5568,15 @@ export function createMapRenderer(
     wasMoving = sample.moving
     wasRemoteMoving = remoteMoving
     if (
-      sample.moving ||
-      remoteMoving ||
-      sample.point.x !== camera.x ||
-      sample.point.y !== camera.y ||
-      rasterZoomAt !== null ||
-      pendingGroundRefinement ||
-      (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
-      (animate && !reduced)
+      !frame &&
+      (sample.moving ||
+        remoteMoving ||
+        sample.point.x !== camera.x ||
+        sample.point.y !== camera.y ||
+        rasterZoomAt !== null ||
+        pendingGroundRefinement ||
+        (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
+        (animate && !reduced))
     )
       frame = requestAnimationFrame(loop)
   }

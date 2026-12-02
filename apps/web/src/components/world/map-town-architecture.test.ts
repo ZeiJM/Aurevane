@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import type { WorldBuilding, WorldSectorView } from '@/world/types'
 import { projectMapPoint } from './map-projection'
@@ -24,16 +24,16 @@ const sector = (regionId: string): WorldSectorView => ({
 })
 const building: WorldBuilding = { id: 'building', x: 1, y: 1, width: 4, height: 2, artIndex: 0 }
 describe('regional architectural art registration', () => {
-  it('registers every regional civic building against its measured full-alpha floor pivot', async () => {
-    const manifest = JSON.parse(
-      await readFile(
-        new URL(
-          '../../../public/media/art/world/runtime/town-grand-architecture-v01.manifest.json',
-          import.meta.url,
-        ),
-        'utf8',
-      ),
+  it('aligns each cardinal civic building to its opaque ground contact', async () => {
+    const file = new URL(
+      '../../../public/media/art/world/runtime/anime/town-grand-architecture-v02.webp',
+      import.meta.url,
     )
+    const { data, info } = await sharp(file.pathname)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    expect([info.width, info.height]).toEqual([2048, 1024])
     for (const [regionIndex, region] of TOWN_ARCHITECTURE_REGIONS.entries()) {
       const art = townArchitectureArt(sector(region), { ...building, artIndex: 10 + regionIndex })!
       expect(art).toMatchObject({
@@ -41,14 +41,19 @@ describe('regional architectural art registration', () => {
         index: regionIndex,
         columns: 4,
         rows: 2,
-        anchorX: manifest.sprites[regionIndex].anchorX,
-        anchorY: manifest.sprites[regionIndex].anchorY,
+        anchorX: 0.5,
       })
-      expect(art.anchorX).toBeGreaterThan(0.2)
-      expect(art.anchorX).toBeLessThan(0.8)
+      const left = (regionIndex % 4) * 512
+      const top = Math.floor(regionIndex / 4) * 512
+      let bottom = 0
+      for (let y = 0; y < 512; y++)
+        for (let x = 0; x < 512; x++)
+          if (data[((top + y) * info.width + left + x) * 4 + 3]! >= 128) bottom = y
+      expect(bottom).toBeGreaterThan(450)
+      expect(art.anchorY).toBe((bottom + 1) / 512)
     }
   })
-  it('varies ordinary buildings deterministically and retains existing forms in every region', () => {
+  it('mixes local and standard building forms deterministically in every region', () => {
     for (const region of TOWN_ARCHITECTURE_REGIONS) {
       const shapes = Array.from({ length: 20 }, (_, i) =>
         townArchitectureArt(sector(region), { ...building, id: `building:${i}` }),

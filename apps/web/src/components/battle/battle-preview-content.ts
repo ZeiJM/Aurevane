@@ -28,17 +28,28 @@ import { battleTerrainName, BATTLE_TERRAIN_KEY_DETAILS } from './battle-terrain-
 type IntentPreview = BattlePreviewView['preview']
 type ActionPreview = Extract<IntentPreview, { kind: 'action' }>
 type ProjectedEffect = ActionPreview['projectedEffects'][number]
+const elevationArt = [
+  'terrain.battle.open-stone.v01',
+  'terrain.battle.rise-1.v03',
+  'terrain.battle.rise-2.v03',
+  'terrain.battle.rise-3.v03',
+] as const
+
 export function battleGroundTargetPresentation(
   tile: { terrainId: string; elevation: number },
   overlay?: 'frozen' | 'steam' | 'void' | null,
 ): { assetId: ImageAssetId; label: string; glyph: string } {
   const terrain = battleTerrainName(tile.terrainId)
   const assetId =
-    terrain === 'Difficult terrain'
-      ? 'terrain.battle.rough-moss.v01'
-      : tile.elevation > 0
-        ? 'terrain.battle.raised-ledge.v02'
-        : 'terrain.battle.open-stone.v01'
+    overlay === 'void'
+      ? 'terrain.battle.void-overlay.v03'
+      : overlay
+        ? (`terrain.battle.${overlay}.v03` as const)
+        : tile.terrainId === 'blocked'
+          ? 'terrain.battle.blocked.v03'
+          : terrain === 'Difficult terrain'
+            ? 'terrain.battle.rough.v03'
+            : (elevationArt[Math.min(tile.elevation, 3)] ?? elevationArt[0])
   return {
     assetId,
     label: [

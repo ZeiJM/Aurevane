@@ -221,23 +221,29 @@ export function regionalScenery(sector: WorldSectorView): ScenicDressing[] {
         : sector.regionId === 'aureth-crown' || sector.regionId === 'verdant-expanse'
           ? 0
           : undefined
-  const painted = sector.warpedTheme || !extra ? undefined : painterlyFeatures[sector.regionId]
-  const sheet: DressingSheet = painted !== undefined
-    ? 'painterly-regional-features'
-    : rareScene
-      ? 'rare-scenery'
-      : extra && extraIndex !== undefined
-        ? 'regional-scenery-extra'
-        : 'regional-scenery'
-  const index = painted ?? (rareScene
-    ? sector.warpedTheme
-      ? 1 + ((rare >>> 12) % 3)
-      : 0
-    : sheet === 'regional-scenery-extra'
-      ? extraIndex
-      : sector.warpedTheme
-        ? 7
-        : regionalScenicIndex[sector.regionId])
+  const painted =
+    sector.warpedTheme || rareScene || (seed >>> 11) % 4 !== 0
+      ? undefined
+      : painterlyFeatures[sector.regionId]
+  const sheet: DressingSheet =
+    painted !== undefined
+      ? 'painterly-regional-features'
+      : rareScene
+        ? 'rare-scenery'
+        : extra && extraIndex !== undefined
+          ? 'regional-scenery-extra'
+          : 'regional-scenery'
+  const index =
+    painted ??
+    (rareScene
+      ? sector.warpedTheme
+        ? 1 + ((rare >>> 12) % 3)
+        : 0
+      : sheet === 'regional-scenery-extra'
+        ? extraIndex
+        : sector.warpedTheme
+          ? 7
+          : regionalScenicIndex[sector.regionId])
   if (index === undefined) return []
   const ground = new Map(sector.cells.map((cell) => [`${cell.x}:${cell.y}`, cell]))
   // Private terrain is progressive. Wait for the complete supplied district before

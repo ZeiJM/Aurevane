@@ -23,14 +23,17 @@ import { worldMapArtSource } from '../src/components/world/map-art-source'
 export async function waitForWorldArt(page: Page, view: WorldView) {
   const sheets = new Set([
     'terrain-v02',
-    'buildings-v02',
+    'buildings-v03',
     'nature-v02',
-    'props-v02',
+    'props-v03',
     'biomes-v02',
     'beauties-v03',
     'regional-ground-v05',
     'living-trees-v02',
     'water-materials-v01',
+    'rounded-outcrops-v01',
+    'painterly-wildlife-v01',
+    'painterly-wildlife-extra-v01',
   ])
   const terrain = worldRenderTerrain(view)
   for (const placement of [
@@ -41,13 +44,17 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
       view.atlas,
     ),
   ])
-    sheets.add(`${placement.sheet}-v01`)
+    sheets.add(`${placement.sheet}-${placement.sheet === 'ocean-features' ? 'v01' : 'v02'}`)
   for (const sector of terrain) {
     for (const building of sector.buildings ?? []) {
       const art = crownWallArt(building) ?? townArchitectureArt(sector, building)
-      if (art) sheets.add(`${art.sheet}-v01`)
+      if (art) sheets.add(`${art.sheet}-${art.sheet === 'crown-wall-kit' ? 'v01' : 'v02'}`)
     }
-    if (settlementFloorIndex(sector) !== undefined) sheets.add('settlement-floors-v01')
+    if (settlementFloorIndex(sector) !== undefined) sheets.add('settlement-floors-v02')
+    if (sector.regionId === 'verdant-expanse') sheets.add('verdant-meadow-v04')
+    if (sector.townId === 'verdant-expanse') sheets.add('verdant-paving-v02')
+    if (sector.regionId === 'umbral-march' && sector.buildings?.length)
+      sheets.add('umbral-cardinal-buildings-v01')
     if (sector.warpedTheme) sheets.add('void-ground-v01')
     if (impactSite(sector)) sheets.add('impact-basins-v01')
     if (lavaFallSite(sector)) sheets.add('lavafalls-v01')
@@ -66,8 +73,8 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
     const hamlet =
       sector.charted &&
       sector.landmarks.some((l) => l.kind === 'hamlet' && hamletFamilyIndex(l.name) !== undefined)
-    if (hamlet) sheets.add('hamlet-buildings-v01')
-    if (hamlet && sector.regionId === 'frostmere') sheets.add('hamlet-buildings-winter-v01')
+    if (hamlet) sheets.add('hamlet-buildings-v02')
+    if (hamlet && sector.regionId === 'frostmere') sheets.add('hamlet-buildings-winter-v02')
     if (sector.regionId === 'frostmere') sheets.add('frostmere-v01')
     if (sector.buildings?.length) sheets.add('regional-settlements-v01')
     if (sector.landmarks.some((l) => l.warpedArt !== undefined && l.warpedArt < 6))

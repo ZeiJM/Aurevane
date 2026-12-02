@@ -12,7 +12,9 @@ const WALK_CYCLE_TILES = 1.6
 export function worldWalkPhase(previous: number | null | undefined, dx: number, dy: number) {
   const tiles = Math.hypot(dx, dy)
   if (previous == null || tiles > 1.5) return 0
-  return (previous + (tiles / WALK_CYCLE_TILES) * APPEARANCE_WALK_CYCLE_MS) % APPEARANCE_WALK_CYCLE_MS
+  return (
+    (previous + (tiles / WALK_CYCLE_TILES) * APPEARANCE_WALK_CYCLE_MS) % APPEARANCE_WALK_CYCLE_MS
+  )
 }
 
 /** A rendered image represents the middle of its travel interval. */

@@ -612,7 +612,7 @@ describe('current selection forecast', () => {
         targetOverlay="frozen"
       />,
     )
-    expect(groundMarkup).toContain('terrain-raised-ledge-v02.webp')
+    expect(groundMarkup).toContain('frozen-v03.webp')
     expect(groundMarkup).toContain('Tile 3, 4')
     expect(groundMarkup).toContain('Elevated ground')
     expect(groundMarkup).toContain('Frozen')

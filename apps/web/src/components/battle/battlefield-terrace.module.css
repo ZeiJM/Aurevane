@@ -69,7 +69,7 @@
 }
 
 :global(#battlefield [data-terrace-relief]) {
-  background-image: linear-gradient(var(--terrace-tint, transparent) 0 0), var(--terrace-surface);
+  background-image: var(--terrace-surface);
 }
 
 :global(#battlefield [data-battle-terrace] [data-terrace-relief]) {
@@ -82,17 +82,14 @@
 
 :global(#battlefield [data-battle-terrace] > button[data-terrace-height]) {
   --terrace-material-depth: 34%;
-  --terrace-edge: #c6d1e6;
 }
 
 :global(#battlefield [data-battle-terrace] > button[data-terrace-height='1']) {
   --terrace-material-depth: 14%;
-  --terrace-edge: #a8bfd5;
 }
 
 :global(#battlefield [data-battle-terrace] > button[data-terrace-height='2']) {
   --terrace-material-depth: 24%;
-  --terrace-edge: #b5c7df;
 }
 
 :global(#battlefield [data-terrace-cliff]) {
@@ -104,22 +101,16 @@
   position: absolute;
   inset: auto 0 0;
   height: var(--terrace-material-depth);
-  border-radius: 0 0 26% 26% / 0 0 48% 48%;
   background:
-    linear-gradient(#7189a030, #4d60796b 72%, #35485cc4),
+    radial-gradient(ellipse at 50% 34%, #7189a020, #42596b88 65%, transparent 96%),
     var(--terrace-surface) center 85% / 100% 230%;
+  mask-image: radial-gradient(ellipse 51% 94% at 50% 5%, #000 22%, #0009 60%, transparent 97%);
   pointer-events: none;
 }
 
-/* One summit and a single continuous face, even at the highest elevation. */
-:global(#battlefield [data-terrace-relief='rise']) {
-  box-shadow:
-    inset 0 2px var(--terrace-edge, #a4dbe8),
-    inset 0 -2px #141d31be;
-}
-
-:global(#battlefield [data-terrace-relief='rough']) {
-  box-shadow: inset 0 0 0 1px #adbac654;
+/* Preserve the painted edges when the material sits inside a projected grid cell. */
+:global(#battlefield :is([data-terrace-relief], [data-terrace-weather])) {
+  mask-image: radial-gradient(ellipse 69% 65% at 50% 50%, #000 52%, #000d 72%, transparent);
 }
 
 :global(#battlefield [data-terrace-relief='blocked'])::after {
@@ -354,7 +345,9 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::before {
+  :global(
+    section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit]))
+  )::before {
     animation: battlefieldSkyDrift 28s ease-in-out infinite alternate;
   }
   :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::after {

@@ -1126,19 +1126,18 @@ export function WorldWorkspace({
               <button
                 type="button"
                 disabled={!canTravel}
-                aria-description={
-                  reviewingTravel && view.route.length
-                    ? `Travel to ${destination.name} and replace your current route.`
-                    : `Destination: ${destination.name}`
-                }
+                aria-describedby="world-inline-destination"
                 onClick={
-                  reviewingTravel
-                    ? confirmTravel
-                    : () => setConfirmDestinationId(destination.id)
+                  reviewingTravel ? confirmTravel : () => setConfirmDestinationId(destination.id)
                 }
               >
                 {reviewingTravel ? 'Confirm travel' : 'Travel here'}
               </button>
+              <span id="world-inline-destination" hidden>
+                {reviewingTravel && view.route.length
+                  ? `Travel to ${destination.name} and replace your current route.`
+                  : `Destination: ${destination.name}`}
+              </span>
               {reviewingTravel ? (
                 <button
                   type="button"

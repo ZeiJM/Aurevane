@@ -187,7 +187,7 @@ it('fills regional wilderness with stable local points of interest while leaving
   expect(regionalScenery({ ...privateSector, cells: [natural.cells[0]!] })).toEqual([])
 })
 
-it('uses all twelve ordinary assets and sparse multi-tile celestial/time ruins, weighted toward the Void', () => {
+it('uses all sixteen ordinary assets and sparse multi-tile celestial/time ruins, weighted toward the Void', () => {
   const natural = {
     ...winter,
     townId: undefined,
@@ -227,7 +227,7 @@ it('uses all twelve ordinary assets and sparse multi-tile celestial/time ruins, 
       }),
     ).not.toEqual([prop])
   }
-  expect(ordinary.size).toBe(12)
+  expect(ordinary.size).toBe(16)
   expect([...rare].sort()).toEqual([0, 1, 2, 3])
   expect(voidRare).toBeGreaterThan(0)
   expect(voidRare).toBeLessThan(ordinaryVoid)

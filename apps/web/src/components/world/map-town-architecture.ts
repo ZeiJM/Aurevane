@@ -1,3 +1,4 @@
+import { hashString } from '@/world/terrain-gen'
 import type { WorldBuilding, WorldSectorView } from '@/world/types'
 import { townArchitecturePivots } from './map-town-architecture-pivots'
 
@@ -11,6 +12,9 @@ export const TOWN_ARCHITECTURE_REGIONS = [
   'starfall-highlands',
   'umbral-march',
 ] as const
+// Contact rows measured from the opaque pixels of each 512px atlas cell.
+const civicFloorRows = [479, 481, 467, 461, 466, 465, 476, 459]
+const dwellingFloorRows = [461, 463, 451, 455, 480, 480, 452, 452]
 export interface TownArchitectureArt {
   sheet: 'town-grand-architecture' | 'town-ordinary-architecture'
   index: number
@@ -20,7 +24,7 @@ export interface TownArchitectureArt {
   anchorY: number
   aspect: 1
 }
-/** Both civic and everyday structures use their own regional styles. */
+/** Civic buildings establish the regional silhouette. Homes mix local and standard forms. */
 export function townArchitectureArt(
   sector: WorldSectorView,
   building: WorldBuilding,
@@ -37,9 +41,17 @@ export function townArchitectureArt(
   if (index < 0) return
   const grand = building.artIndex >= 10 && building.artIndex < 18
   if (grand && building.artIndex !== index + 10) return
+  if (!grand && hashString(`${building.id}:construction`) % 3 === 0) return
   const sheet = grand ? 'town-grand-architecture' : 'town-ordinary-architecture'
-  const pivot = townArchitecturePivots[sheet][index]!
-  return { sheet, index, columns: 4, rows: 2, aspect: 1, ...pivot }
+  return {
+    sheet,
+    index,
+    columns: 4,
+    rows: 2,
+    aspect: 1,
+    anchorX: 0.5,
+    anchorY: (grand ? civicFloorRows : dwellingFloorRows)[index]! / 512,
+  }
 }
 /** Wall variants retain their authored material for the two ground axes. */
 export function crownWallArt(building: WorldBuilding) {

@@ -67,8 +67,8 @@ for (const longName of [false, true]) {
     await expectCenteredAccount()
     const { crestWidth: inGameWordmarkWidth, ...inGameHeader } = await headerAppearance()
     await page.goto('/game')
-    const { crestWidth: rosterBrandWidth, ...rosterHeader } = await headerAppearance()
-    expect(rosterHeader).toEqual(inGameHeader)
+    const { crestWidth: rosterBrandWidth, ...rosterHeaderStyle } = await headerAppearance()
+    expect(rosterHeaderStyle).toEqual(inGameHeader)
     if (info.project.name === 'mobile-chromium') {
       expect(inGameWordmarkWidth).toBeGreaterThanOrEqual(100)
       expect(rosterBrandWidth).toBeLessThan(inGameWordmarkWidth)
