@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { executeCombatAction } from '../combat/actions'
+import { finishPv1fTurn } from '../combat/pv1f-action-economy'
 import { currentBarrierAmount } from '../combat/combat-barrier'
 import { captureCombatAbilitySource } from '../combat/combat-behavior-capture'
 import { activateCombatAbility, evaluateCombatAbility } from '../combat/combat-behavior-runtime'
@@ -67,10 +69,10 @@ describe('Discipline expansion', () => {
     })
     expect(new Set(elements)).toEqual(new Set(['water', 'wind', 'earth', 'fire', 'ice', 'storm']))
     for (const [id, statusId] of Object.entries({
-      'kindling-jet': 'frozen',
-      rillglass: 'wet',
-      'scree-break': 'range-down',
-      'leeward-arc': 'conductive',
+      'fire-form': 'frozen',
+      'ice-form': 'wet',
+      earthburst: 'range-down',
+      'gale-spiral': 'conductive',
     })) {
       const skill = ivoryweaver.skills.find((candidate) => candidate.id === `ivoryweaver.${id}`)!
       expect(skill.ability!.behaviors[0]!.requirements).toEqual({
@@ -83,7 +85,8 @@ describe('Discipline expansion', () => {
   })
 })
 
-function ivoryweaverAction(
+function expansionAction(
+  disciplineId: string,
   name: string,
   modes: CombatEffectTimingPolicy['modes'] = {
     'range-down': 'instant',
@@ -92,8 +95,8 @@ function ivoryweaverAction(
   },
 ) {
   const skill = DISCIPLINE_EXPANSION.find(
-    ({ discipline }) => discipline.id === 'ivoryweaver',
-  )!.skills.find(({ id }) => id === `ivoryweaver.${name}`)!
+    ({ discipline }) => discipline.id === disciplineId,
+  )!.skills.find(({ id }) => id === `${disciplineId}.${name}`)!
   const id = skill.id
   const state = preparePv1fTurnEconomy({
     ...percentageDotEncounter(),
@@ -135,14 +138,14 @@ function ivoryweaverAction(
 }
 
 it('settles typed Wind and Earth through the canonical action path', () => {
-  const wind = activateCombatAbility(ivoryweaverAction('crosswind'))
+  const wind = activateCombatAbility(expansionAction('ivoryweaver', 'wind-form'))
   expect(wind.events).toContainEqual(
     expect.objectContaining({ event: 'damage_applied', element: 'wind' }),
   )
   expect(
     wind.state.statusState.find(({ combatantId }) => combatantId === 'enemy')?.statuses,
   ).toContainEqual(expect.objectContaining({ statusId: 'range-down', rangeTiles: 1 }))
-  const earth = activateCombatAbility(ivoryweaverAction('shale-tap'))
+  const earth = activateCombatAbility(expansionAction('ivoryweaver', 'earth-form'))
   expect(earth.events).toContainEqual(
     expect.objectContaining({ event: 'damage_applied', element: 'earth' }),
   )
@@ -150,10 +153,10 @@ it('settles typed Wind and Earth through the canonical action path', () => {
   expect(currentBarrierAmount(earth.state, 'enemy')).toBe(0)
 })
 
-it('requires live Wind setup to make Scree Break legal', () => {
-  const earth = ivoryweaverAction('scree-break')
+it('requires live Wind setup to make Earthburst legal', () => {
+  const earth = expansionAction('ivoryweaver', 'earthburst')
   expect(evaluateCombatAbility(earth).legal).toBe(false)
-  const wind = activateCombatAbility(ivoryweaverAction('crosswind'))
+  const wind = activateCombatAbility(expansionAction('ivoryweaver', 'wind-form'))
   const setupState = { ...earth.state, statusState: wind.state.statusState }
   expect(evaluateCombatAbility({ ...earth, state: setupState }).legal).toBe(true)
   const result = activateCombatAbility({ ...earth, state: setupState })
@@ -164,7 +167,7 @@ it('requires live Wind setup to make Scree Break legal', () => {
 })
 
 it('queues the Wind and Earth riders under default global timing', () => {
-  const wind = activateCombatAbility(ivoryweaverAction('crosswind', {}))
+  const wind = activateCombatAbility(expansionAction('ivoryweaver', 'wind-form', {}))
   expect(wind.state.pendingEffects).toContainEqual(
     expect.objectContaining({
       timingMode: 'delayed',
@@ -172,11 +175,53 @@ it('queues the Wind and Earth riders under default global timing', () => {
       effect: expect.objectContaining({ statusId: 'range-down' }),
     }),
   )
-  const earth = activateCombatAbility(ivoryweaverAction('shale-tap', {}))
+  const earth = activateCombatAbility(expansionAction('ivoryweaver', 'earth-form', {}))
   expect(earth.state.pendingEffects).toContainEqual(
     expect.objectContaining({
       recipientIds: ['actor'],
       effect: expect.objectContaining({ type: 'barrier-change', amount: 3 }),
+    }),
+  )
+})
+
+it('uses the Sablevein Absorb ward to recover part of a surviving hostile hit', () => {
+  const input = expansionAction('sablevein', 'profane-vessel', { 'absorb-hp': 'instant' })
+  const ward = activateCombatAbility({ ...input, selection: { kind: 'self' } })
+  const warded = ward.state as typeof input.state
+  expect(
+    warded.statusState.find(({ combatantId }) => combatantId === 'actor')?.statuses,
+  ).toContainEqual(expect.objectContaining({ statusId: 'absorb-hp' }))
+  const next = finishPv1fTurn(warded, 'west').state
+  const hit = executeCombatAction(
+    next,
+    {
+      id: 'test.absorb-hit',
+      version: 1,
+      sourceType: 'scenario',
+      tags: ['attack'],
+      target: {
+        kind: 'unit',
+        teamPolicy: 'enemy',
+        shape: { kind: 'single' },
+        minimumRange: 1,
+        maximumRange: 1,
+        requiresLineOfSight: false,
+        maximumElevationDifference: null,
+        friendlyFire: 'enemies-only',
+      },
+      cost: { spendsAction: false, mp: 0 },
+      requirements: [],
+      effects: [{ type: 'damage', recipient: 'primary-unit', amount: 100 }],
+    },
+    { kind: 'unit', combatantId: 'actor' },
+    PV1F_COMBAT_CONTENT,
+  )
+  expect(hit.events).toContainEqual(
+    expect.objectContaining({
+      event: 'healing_applied',
+      actionId: 'status.absorb-hp.current.v1',
+      amount: 14,
+      targetCombatantId: 'actor',
     }),
   )
 })

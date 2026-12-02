@@ -61,6 +61,7 @@ const position = (state: CombatEncounterState, id: string) =>
 // combat-endure.test.ts; Blind is covered by combat-mark-blind.contract.test.ts.
 // Range tags are covered by combat-range.test.ts; Seal by combat-seal.test.ts. These later statuses have no application in the pinned October10 records.
 const outsideOctober10Roster = [
+  'absorb-hp', // Covered by discipline-expansion.test.ts.
   'lowered-guard',
   'displaced',
   'blindside-vulnerability',

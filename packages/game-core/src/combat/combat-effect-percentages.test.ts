@@ -618,7 +618,7 @@ describe('999 percent effect potency', () => {
       const content = {
         ...PV1F_COMBAT_CONTENT,
         statuses: [
-          ...PV1F_COMBAT_CONTENT.statuses,
+          ...PV1F_COMBAT_CONTENT.statuses.filter((status) => status.id !== id),
           {
             id,
             version: 1,
