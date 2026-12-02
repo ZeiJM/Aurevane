@@ -335,7 +335,7 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 4% -3% 50%;
+  inset: 4% 2% 50%;
   pointer-events: none;
   background: radial-gradient(ellipse 60% 12% at 50% 61%, #d8effc65, transparent 91%);
   opacity: 0.45;
@@ -345,7 +345,7 @@
     content: '';
     position: absolute;
     z-index: -1;
-    inset: 9% 0 3%;
+    inset: 9% 2% 3%;
     pointer-events: none;
     background:
       radial-gradient(ellipse 17% 4% at 1% 80%, #f7e6be66, transparent),

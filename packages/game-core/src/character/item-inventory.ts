@@ -28,7 +28,7 @@ export function equipmentPositionsForItem(
   item: Pick<Extract<ItemDefinition, { schemaVersion: 2 }>, 'itemClass' | 'equipment'>,
 ): readonly EquipmentPosition[] {
   if (!item.equipment) return []
-  if (item.itemClass === 'eye') return [item.equipment.slot === 'eye' ? 'eye' : 'off-hand']
+  if (item.itemClass === 'eye') return ['eye']
   if (item.itemClass === 'weapon') return ['main-hand']
   if (item.itemClass === 'hand-armor') return ['off-hand']
   if (item.itemClass === 'battle-item') return ['consumable-1', 'consumable-2']

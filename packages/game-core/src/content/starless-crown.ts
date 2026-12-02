@@ -174,7 +174,8 @@ export function starlessEyeItems(contentVersion: 1 | 2 | 3 = 3): RuntimeItemDefi
       sortOrder: 500 + sortOrder,
       media: { artworkId: `item.${itemId}.art.v${contentVersion === 3 ? 2 : 1}` },
       inventoryCategory: 'gear',
-      itemClass: 'eye',
+      // The published relic uses the existing one-hand Off Hand item contract.
+      itemClass: contentVersion === 3 ? 'hand-armor' : 'eye',
       tier: 'S',
       qualityPoints: 15,
       equipment: { slot: contentVersion === 3 ? 'hand' : 'eye', hands: 1 },

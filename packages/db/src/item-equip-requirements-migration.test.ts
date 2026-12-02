@@ -168,6 +168,6 @@ it('admits a single Starless Eye and freezes its definition in the battle loadou
     [user, character],
   )
   expect(capture.rows[0]?.value).toMatchObject({
-    equipment: [{ position: 'off-hand', item: { id: vorathiel!.id, itemClass: 'eye' } }],
+    equipment: [{ position: 'off-hand', item: { id: vorathiel!.id, itemClass: 'hand-armor' } }],
   })
 })

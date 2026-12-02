@@ -162,14 +162,16 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
   )
   integer(row.qualityPoints, equippable ? 1 : 0, equippable ? 100 : 0, 'qualityPoints')
   integer(row.maximumStack, 1, row.inventoryCategory === 'gear' ? 1 : 99, 'maximumStack')
+  const starlessRelic = starlessEyeId(row.id as string) !== null
+  if (starlessRelic && row.itemClass !== (Number(row.contentVersion) >= 3 ? 'hand-armor' : 'eye'))
+    fail('itemClass', 'Starless Crown relics must use the class for their content version.')
   if (equippable) {
     const equipment = record(row.equipment, 'equipment', ['slot', 'hands'])
     if (![1, 2].includes(Number(equipment.hands)) || typeof equipment.hands !== 'number')
       fail('equipment.hands', 'Choose one or two hands.')
     if (row.itemClass === 'eye') {
-      const slot = Number(row.contentVersion) >= 3 ? 'hand' : 'eye'
-      if (!starlessEyeId(row.id as string) || equipment.slot !== slot || equipment.hands !== 1)
-        fail('equipment', 'Starless Crown relics must fit the slot for their content version.')
+      if (!starlessRelic || equipment.slot !== 'eye' || equipment.hands !== 1)
+        fail('equipment', 'Only a historical Starless Crown Eye can occupy the Eye slot.')
     } else if (row.itemClass === 'armor') {
       if (
         typeof equipment.slot !== 'string' ||
@@ -195,7 +197,7 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     fail('tags', 'Use at most 32 unique identity tags.')
   for (const tag of row.tags as unknown[]) identity(tag, 'tags')
   const ability = row.ability === null ? null : parseAbilityDefinition(row.ability)
-  if (row.itemClass === 'eye' && (ability !== null || row.actions !== undefined))
+  if (starlessRelic && (ability !== null || row.actions !== undefined))
     fail('ability', 'Starless Crown Eyes use their inherent authority.')
   if (!equippable && ability !== null)
     fail('ability', 'Noncombat samples cannot execute abilities.')

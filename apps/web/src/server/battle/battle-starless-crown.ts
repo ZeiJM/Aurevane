@@ -24,14 +24,16 @@ function equippedEye(state: StarlessBattle, combatantId: string) {
     state.buildAuthority,
     combatantId,
   )?.extensions.equipmentSkills?.[0]?.equipment.find(
-    (entry) =>
-      entry.item.itemClass === 'eye' && (entry.position === 'off-hand' || entry.position === 'eye'),
+    ({ item, position }) =>
+      starlessEyeId(item.id) !== null &&
+      ((position === 'eye' && item.itemClass === 'eye') ||
+        (position === 'off-hand' && item.itemClass === 'hand-armor')),
   )?.item
 }
 
 export function battleStarlessEye(state: StarlessBattle, combatantId: string) {
   const item = equippedEye(state, combatantId)
-  return item?.itemClass === 'eye' ? starlessEyeId(item.id) : null
+  return item ? starlessEyeId(item.id) : null
 }
 
 export function projectBattleStarlessCrown(state: StarlessBattle, viewer: BattleViewerEntitlement) {

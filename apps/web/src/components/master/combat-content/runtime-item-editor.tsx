@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useSkillEffectTimingPolicy } from '@/components/character/skill-effect-timing-context'
 import type { AuthoredItem } from '@aurevane/game-core/content/authored-content'
+import { starlessEyeId } from '@aurevane/game-core/content/starless-crown'
 import {
   parseRuntimeItemDefinition,
   type RuntimeItemDefinition,
@@ -196,12 +197,15 @@ export function RuntimeItemEditor({
   } catch (cause) {
     issue = cause instanceof Error ? cause.message : 'Complete the Item fields.'
   }
-  if (value.itemClass === 'eye') {
+  if (starlessEyeId(value.id)) {
     return (
       <fieldset className={styles.typedGroup}>
-        <legend>Starless Eye</legend>
+        <legend>Starless Crown relic</legend>
         <p>{value.description}</p>
-        <p>Position: Starless Eye · {value.qualityPoints} QP</p>
+        <p>
+          Position: {value.itemClass === 'eye' ? 'Starless Eye' : 'Off Hand'} ·{' '}
+          {value.qualityPoints} QP
+        </p>
       </fieldset>
     )
   }

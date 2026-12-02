@@ -8,8 +8,6 @@ declare
   signature regprocedure;
   old_slots constant text := $slots$'head','body','pants','boots','main-hand','off-hand','consumable-1','consumable-2','eye'$slots$;
   new_slots constant text := $slots$'head','body','pants','boots','main-hand','off-hand','consumable-1','consumable-2'$slots$;
-  old_rule constant text := $rule$when 'eye' then entry.key<>'eye'$rule$;
-  old_shape constant text := $shape$e is distinct from '{"slot":"eye","hands":1}'::jsonb$shape$;
 begin
   if not pg_try_advisory_xact_lock(hashtextextended('combat-catalogue-publication',0)) then
     raise exception using errcode='PT409', message='ITEM_CATALOGUE_RETRY';
@@ -24,25 +22,14 @@ begin
       raise exception 'STARLESS_EYE_SLOT_PREDECESSOR: %', signature;
     end if;
     definition := replace(definition, old_slots, new_slots);
-    if signature = 'app_private.validate_character_item_equipment_v1(uuid,jsonb,jsonb)'::regprocedure then
-      if strpos(definition, old_rule) = 0 then
-        raise exception 'STARLESS_EYE_ASSIGNMENT_PREDECESSOR';
-      end if;
-      definition := replace(definition, old_rule, $rule$when 'eye' then entry.key<>'off-hand'$rule$);
-    end if;
     execute definition;
   end loop;
 
-  definition := pg_get_functiondef('app_private.assert_runtime_item_shape_v1(jsonb)'::regprocedure);
-  if strpos(definition, old_shape) = 0 then raise exception 'STARLESS_EYE_ITEM_PREDECESSOR'; end if;
-  execute replace(definition, old_shape, $shape$e is distinct from (
-    case when (d->>'contentVersion')::integer >= 3 then '{"slot":"hand","hands":1}'::jsonb
-         else '{"slot":"eye","hands":1}'::jsonb end
-  )$shape$);
 end;
 $$;
 
--- Source versions match starlessEyeItems(3) in the game catalogue.
+-- Source versions use the existing Off Hand type understood by older readers.
+-- They match starlessEyeItems(3) in the game catalogue.
 do $$
 declare
   sources constant jsonb := $relics$[
@@ -58,7 +45,7 @@ declare
       "artworkId": "item.starless-eye-vorathiel.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -86,7 +73,7 @@ declare
       "artworkId": "item.starless-eye-ythara.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -114,7 +101,7 @@ declare
       "artworkId": "item.starless-eye-morvaelis.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -142,7 +129,7 @@ declare
       "artworkId": "item.starless-eye-xaeroth.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -170,7 +157,7 @@ declare
       "artworkId": "item.starless-eye-azhrael.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -198,7 +185,7 @@ declare
       "artworkId": "item.starless-eye-vaelthos.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -226,7 +213,7 @@ declare
       "artworkId": "item.starless-eye-serakiel.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
@@ -254,7 +241,7 @@ declare
       "artworkId": "item.starless-eye-nytharoth.art.v2"
     },
     "inventoryCategory": "gear",
-    "itemClass": "eye",
+    "itemClass": "hand-armor",
     "tier": "S",
     "qualityPoints": 15,
     "equipment": {
