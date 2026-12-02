@@ -123,9 +123,16 @@ export async function handleCombatContentAuthoringRequest(
 
     const actor = await dependencies.getActor()
     const service = dependencies.createService(actor.userId)
-    await service.requireOperator(actor.userId)
+    const role = await service.requireOperator(actor.userId)
     const body = await readBody(request)
     const operation = requiredString(body.operation, 'operation')
+    if (operation === 'create-discipline-expansion-drafts') {
+      if (role !== 'owner')
+        throw new AurevaneError('FORBIDDEN', 'Only the Game Owner can add these drafts.')
+      if (Object.keys(body).length !== 1 || !service.createDisciplineExpansionDrafts)
+        invalid('The Discipline expansion does not accept content overrides.')
+      return success(await service.createDisciplineExpansionDrafts())
+    }
     if (
       operation === 'rollback' ||
       operation === 'restore-basic-draft' ||

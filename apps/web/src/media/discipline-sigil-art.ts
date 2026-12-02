@@ -1,3 +1,4 @@
+import { disciplineExpansionArtwork } from './discipline-expansion-art'
 export const DISCIPLINE_SIGIL_ART = {
   vanguard: '/media/art/discipline-sigils/vanguard-sigil-anime-v01.webp',
   farstrider: '/media/art/discipline-sigils/farstrider-sigil-anime-v01.webp',
@@ -21,5 +22,8 @@ export const DISCIPLINE_SIGIL_ART = {
 export type DisciplineSigilArtId = keyof typeof DISCIPLINE_SIGIL_ART
 
 export function disciplineSigilArtwork(disciplineId: string): string | null {
-  return DISCIPLINE_SIGIL_ART[disciplineId as DisciplineSigilArtId] ?? null
+  return (
+    DISCIPLINE_SIGIL_ART[disciplineId as DisciplineSigilArtId] ??
+    disciplineExpansionArtwork(disciplineId)
+  )
 }

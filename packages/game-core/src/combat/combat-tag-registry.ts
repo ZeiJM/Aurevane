@@ -1,5 +1,4 @@
 import { validateDamageUpTypes, damageUpTypeSummary, type DamageUpType } from './combat-damage-up'
-import type { CombatElement } from './gameplay-tags'
 import {
   COMBAT_BONUS_STATS,
   COMBAT_BONUS_STAT_LABELS,
@@ -40,6 +39,8 @@ import {
   validateGameplayEffectMetadata,
   combatEffectPresentationTags,
   isCleanseChilledEffect,
+  isCombatElement,
+  type CombatElement,
 } from './gameplay-tags'
 import {
   validateCurrentBleedEffect,
@@ -614,10 +615,7 @@ export function validateCombatTagPayload(
       validateDamageUpTypes(value.damageTypes)
       if (value.damageTypes !== undefined && value.elementFilter !== undefined)
         throw new TypeError('Conflicting Damage Up scope fields.')
-      if (
-        value.elementFilter !== undefined &&
-        !['fire', 'water', 'ice', 'storm'].includes(value.elementFilter as string)
-      )
+      if (value.elementFilter !== undefined && !isCombatElement(value.elementFilter))
         throw new TypeError('Unsupported damage bonus element filter.')
       integer(
         value.multiplierBasisPoints,

@@ -11,16 +11,20 @@ import { commitCombatAbilityCommand } from './combat-ability-command'
 import { PV1F_COMBAT_CONTENT } from './pv1f-combat-content'
 import { validateCombatTagPayload } from './combat-tag-registry'
 
-const types = ['pierce', 'fire', 'water', 'ice', 'storm'] as const
+const types = ['pierce', 'fire', 'water', 'ice', 'storm', 'wind', 'earth'] as const
 const scopes = [
   undefined,
-  ...Array.from({ length: 31 }, (_, mask) => types.filter((_, i) => (mask + 1) & (1 << i))),
+  ...Array.from({ length: (1 << types.length) - 1 }, (_, mask) =>
+    types.filter((_, i) => (mask + 1) & (1 << i)),
+  ),
 ]
 const packets = [
   { element: 'fire' as const },
   { element: 'water' as const },
   { element: 'ice' as const },
   { element: 'storm' as const },
+  { element: 'wind' as const },
+  { element: 'earth' as const },
   {},
   { piercing: true },
   { piercing: true, element: 'fire' as const },
@@ -139,7 +143,7 @@ it.each(['ongoing', 'manual', 'automatic'] as const)(
     expect(damage(out)).toEqual(expected(['pierce', 'fire']))
   },
 )
-it.each([[], ['fire', 'fire'], ['earth'], ['all', 'fire']].map((damageTypes) => ({ damageTypes })))(
+it.each([[], ['fire', 'fire'], ['void'], ['all', 'fire']].map((damageTypes) => ({ damageTypes })))(
   'rejects malformed scopes $damageTypes',
   ({ damageTypes }) => {
     expect(
@@ -231,7 +235,7 @@ it('retains distinct scopes and percentages through stacked applications and Cop
   expect(validateCombatEncounterState(state)).toEqual([])
   expect(
     damage(executeCombatAction(state, attack(damagePackets), target, PV1F_COMBAT_CONTENT)),
-  ).toEqual([15, 12, 10, 10, 10, 10, 15])
+  ).toEqual([15, 12, 10, 10, 10, 10, 10, 10, 15])
   expect(
     state.statusState
       .find((row) => row.combatantId === 'actor')!

@@ -273,10 +273,11 @@ it('classifies every status registered for the immutable October10 roster', () =
       'lowered-guard',
       'covert',
       'revealed',
-      // Later mechanics have separate Blindside, Counter, Endure, Mark/Blind Seal and Range contract suites.
+      // Later mechanics have separate contract suites, including Absorb in the Discipline expansion.
       ...PHASE4_STATUSES.filter(
         (s) =>
           ![
+            'absorb-hp',
             'blindside-vulnerability',
             'counter',
             'endure',

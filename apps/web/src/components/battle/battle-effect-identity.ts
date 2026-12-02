@@ -26,6 +26,7 @@ import {
 
 /** Stable reading codes preserve distinct identities, including historical Mark. */
 const identifiers: Readonly<Record<string, string>> = {
+  'absorb-hp': 'ABH',
   endure: 'END',
   counter: 'CTR',
   guarded: 'GUA',

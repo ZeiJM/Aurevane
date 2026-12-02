@@ -37,6 +37,13 @@ function status(
 /** Short names and descriptions are shared by Techniques, combat inspection and AI. */
 export const PHASE4_STATUSES: readonly NamedCombatStatus[] = [
   status(
+    'absorb-hp',
+    'Absorb HP',
+    'Buff',
+    'Recover 14% of actual hostile HP damage received if you survive the command. Barrier damage and reactive damage do not count.',
+    { absorbHpBasisPoints: 1400, amplifyCopyable: false, reactionClass: 'reactive' },
+  ),
+  status(
     'range-up',
     'Range Up',
     'Buff',

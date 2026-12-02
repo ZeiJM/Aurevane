@@ -74,6 +74,7 @@ export interface CombatContentSemanticDiff {
 
 export interface CombatContentAuthoringService {
   recordCommand?(input: unknown): Promise<unknown>
+  createDisciplineExpansionDrafts?(): Promise<{ created: boolean; firstDisciplineId: string }>
   requireOperator(actorUserId: string): Promise<MasterPanelOperatorRole>
   validateSkillDefinition(definition: unknown): CombatContentValidationResult
   validateEssenceDefinition(definition: unknown): CombatContentValidationResult

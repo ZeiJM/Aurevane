@@ -49,7 +49,19 @@ export const GAMEPLAY_TAGS = [
   'Displaced',
 ] as const
 export type GameplayTag = (typeof GAMEPLAY_TAGS)[number]
-export type CombatElement = 'water' | 'storm' | 'fire' | 'ice'
+export const COMBAT_ELEMENT_LABELS = {
+  water: 'Water',
+  storm: 'Storm',
+  fire: 'Fire',
+  ice: 'Ice',
+  wind: 'Wind',
+  earth: 'Earth',
+} as const
+export type CombatElement = keyof typeof COMBAT_ELEMENT_LABELS
+
+export function isCombatElement(element: unknown): element is CombatElement {
+  return typeof element === 'string' && Object.hasOwn(COMBAT_ELEMENT_LABELS, element)
+}
 
 /** Stable aliases read old snapshots without renaming their stored status identities. */
 const STATUS_TAG_ALIASES: Readonly<Record<string, GameplayTag>> = {
@@ -364,11 +376,7 @@ export function validateGameplayEffectMetadata(effect: CombatEffectDefinition): 
     typeof effect.piercing !== 'boolean'
   )
     throw new TypeError('Pierce must be a boolean.')
-  if (
-    effect.type === 'damage' &&
-    effect.element !== undefined &&
-    !['water', 'storm', 'fire', 'ice'].includes(effect.element)
-  )
+  if (effect.type === 'damage' && effect.element !== undefined && !isCombatElement(effect.element))
     throw new TypeError('Unknown damage element.')
   if (
     effect.type === 'create-terrain' &&
@@ -449,16 +457,9 @@ function effectPresentationTags(effect: PresentationEffect): readonly string[] {
     ]
   }
   if (effect.type === 'damage') {
-    const element =
-      effect.element === 'water'
-        ? 'Water Dmg'
-        : effect.element === 'storm'
-          ? 'Storm Dmg'
-          : effect.element === 'fire'
-            ? 'Fire Dmg'
-            : effect.element === 'ice'
-              ? 'Ice Dmg'
-              : 'Dmg'
+    const element = isCombatElement(effect.element)
+      ? `${COMBAT_ELEMENT_LABELS[effect.element]} Dmg`
+      : 'Dmg'
     const label = `${element} [${positiveDisplayInteger(effect.amount, 1)}]`
     return effect.piercing === true ? [label, 'Pierce'] : [label]
   }

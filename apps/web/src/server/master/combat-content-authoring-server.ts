@@ -1,4 +1,5 @@
 import 'server-only'
+import { createDisciplineExpansionDrafts } from './create-discipline-expansion-drafts'
 import { createCombatContentRecordCommand } from './combat-content-record-command'
 
 import { createServerCombatContentResolver } from '@/server/combat/combat-content-resolver'
@@ -19,6 +20,7 @@ export function createServerCombatContentAuthoringService(
   })
   return {
     ...service,
+    createDisciplineExpansionDrafts: () => createDisciplineExpansionDrafts(actorUserId),
     recordCommand: createCombatContentRecordCommand(store, service, actorUserId),
   }
 }

@@ -1,8 +1,13 @@
 import { damageUpMatchesPacket, validateDamageUpTypes } from './combat-damage-up'
-import type { CombatElement } from './gameplay-tags'
 import { CURRENT_EFFECT_BONUS_MULTIPLIER_MAXIMUM_BASIS_POINTS } from './combat-effect-percentages'
 import { combatStatusApplications } from './combat-status-applications'
-import { hasGameplayTag, validateGameplayTag, type GameplayTag } from './gameplay-tags'
+import {
+  hasGameplayTag,
+  isCombatElement,
+  validateGameplayTag,
+  type CombatElement,
+  type GameplayTag,
+} from './gameplay-tags'
 import { hasCurrentBleed, hasCurrentBurn, hasCurrentPoison } from './combat-dots'
 import type { CombatContentCatalog, CombatEncounterState } from './actions'
 import { classifyFacingRelation } from './board'
@@ -36,8 +41,7 @@ export function validateCombatCommandDamageBonuses(value: unknown): void {
       ['sourceInstanceId', 'contentId', 'behaviorId', 'effectId'].some(
         (key) => typeof bonus[key] !== 'string' || !bonus[key] || bonus[key].trim() !== bonus[key],
       ) ||
-      (bonus.elementFilter !== undefined &&
-        !['fire', 'water', 'ice', 'storm'].includes(bonus.elementFilter)) ||
+      (bonus.elementFilter !== undefined && !isCombatElement(bonus.elementFilter)) ||
       !Number.isSafeInteger(bonus.contentVersion) ||
       bonus.contentVersion < 1 ||
       !Number.isSafeInteger(bonus.multiplierBasisPoints) ||

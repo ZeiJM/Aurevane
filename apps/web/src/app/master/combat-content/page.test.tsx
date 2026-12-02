@@ -4,6 +4,7 @@ import { defaultBasicSkills } from '@aurevane/game-core/combat/combat-basic-acti
 import { defaultCombatEffectTimingPolicy } from '@aurevane/game-core/combat/combat-effect-timing'
 import type { CombatContentAuthoringWorkspaceProps } from '@/components/master/combat-content/combat-content-authoring-workspace'
 vi.mock('server-only', () => ({}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 const source = vi.hoisted(() => ({
   read: vi.fn(),
   list: vi.fn(),
@@ -55,7 +56,7 @@ async function pageProps() {
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  source.access.mockResolvedValue({ actor: { userId: 'owner' }, access: {} })
+  source.access.mockResolvedValue({ actor: { userId: 'owner' }, access: { roles: ['game-owner'] } })
   source.store.mockReturnValue({ listRecords: source.list, readRecord: source.record })
   source.read.mockResolvedValue({
     policy: { ...defaultCombatEffectTimingPolicy(), version: 17 },
@@ -158,6 +159,14 @@ it('avoids a record read when the initial category is empty', async () => {
   source.list.mockResolvedValue({ records: [], nextCursor: null })
   expect((await pageProps()).props.initialRecord).toBeNull()
   expect(source.record).not.toHaveBeenCalled()
+})
+it('shows the pack import action only to the Game Owner', async () => {
+  expect((await pageProps()).markup).toContain('Add 12 Discipline drafts')
+  source.access.mockResolvedValueOnce({
+    actor: { userId: 'staff' },
+    access: { roles: ['content-staff'] },
+  })
+  expect((await pageProps()).markup).not.toContain('Add 12 Discipline drafts')
 })
 it('checks panel access before private catalogue or store access', async () => {
   source.access.mockRejectedValue(new Error('denied'))

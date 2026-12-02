@@ -1,3 +1,4 @@
+import { disciplineExpansionArtwork } from './discipline-expansion-art'
 export const APPROVED_RESONANCE_ART = {
   'resonance.lifebinder-vanguard.mercys-edge':
     '/media/art/resonances/resonance-lifebinder-vanguard-mercys-edge-anime-v01.webp',
@@ -276,5 +277,8 @@ export const APPROVED_RESONANCE_ART = {
 export type ApprovedResonanceArtId = keyof typeof APPROVED_RESONANCE_ART
 
 export function resonanceArtwork(resonanceId: string): string | null {
-  return APPROVED_RESONANCE_ART[resonanceId as ApprovedResonanceArtId] ?? null
+  return (
+    APPROVED_RESONANCE_ART[resonanceId as ApprovedResonanceArtId] ??
+    disciplineExpansionArtwork(resonanceId)
+  )
 }

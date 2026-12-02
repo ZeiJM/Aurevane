@@ -36,7 +36,10 @@ import {
 import { COMBAT_TERRAIN_OVERLAY_DETAILS } from '@aurevane/game-core/combat/terrain-overlays'
 import { PV1F_COMBAT_CONTENT } from '@aurevane/game-core/combat/pv1f-action-economy'
 import { combatStatusDetails } from '@aurevane/game-core/combat/status-content'
-import { combatEffectPresentationTags } from '@aurevane/game-core/combat/gameplay-tags'
+import {
+  COMBAT_ELEMENT_LABELS,
+  combatEffectPresentationTags,
+} from '@aurevane/game-core/combat/gameplay-tags'
 import {
   blindsideDamageDescription,
   blindsideDebuffDescription,
@@ -349,16 +352,7 @@ function previewEffectPayload(
       }
     case 'damage':
       return {
-        label:
-          effect.element === 'water'
-            ? 'Water Dmg'
-            : effect.element === 'storm'
-              ? 'Storm Dmg'
-              : effect.element === 'fire'
-                ? 'Fire Dmg'
-                : effect.element === 'ice'
-                  ? 'Ice Dmg'
-                  : 'Dmg',
+        label: effect.element ? `${COMBAT_ELEMENT_LABELS[effect.element]} Dmg` : 'Dmg',
         magnitude: String(effect.amount),
         explanation: `${!options.legacyPierceCritical && (effect.piercing || effect.shattersBarrier) ? 'Pierce cannot critically hit. ' : ''}Skill power ranges from 1 to 20. Final HP damage depends on your attack stat, Level and the target’s defenses and effects.${effect.facingModifiersBasisPoints && !effect.piercing && !effect.shattersBarrier ? ` Facing: front ${effect.facingModifiersBasisPoints.front / 100}%, side ${effect.facingModifiersBasisPoints.side / 100}%, rear ${effect.facingModifiersBasisPoints.rear / 100}%.` : ''}${skillDamageElementInteraction(effect, options.legacyElemental, options.timingPolicy, options.skillEffects, options.explicitElemental, options.groundContactPolicyVersion)}`,
       }
