@@ -58,10 +58,10 @@ it('changes only the current finite timing whitelist and leaves history, auth bo
   expect(await writers(db)).toEqual(
     before.map((row) => ({
       ...row,
-      // Full integration fixture includes the later additive Seal and Range identities.
+      // Full integration fixture includes the later additive Seal, Range, and Absorb HP identities.
       definition: row.definition.replace(
         'entry.key not in (',
-        "entry.key not in ('range-down','range-up','seal','blind',",
+        "entry.key not in ('absorb-hp','range-down','range-up','seal','blind',",
       ),
     })),
   )

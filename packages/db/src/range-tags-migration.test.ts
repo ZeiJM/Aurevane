@@ -69,7 +69,7 @@ it('changes only the current finite timing whitelist and leaves history, auth bo
       ...row,
       definition: row.definition.replace(
         'entry.key not in (',
-        "entry.key not in ('range-down','range-up',",
+        "entry.key not in ('absorb-hp','range-down','range-up',",
       ),
     })),
   )
@@ -89,7 +89,7 @@ it('extends only explicit positive removal and retains every other classifier br
   })
 })
 
-it('publishes all Range timing modes through both real writers while retaining existing overrides and immutable history', async () => {
+it('publishes all Range and Absorb HP timing modes through both real writers while retaining overrides and immutable history', async () => {
   const initial = (
     await db.query(
       'select * from app_private.combat_effect_timing_policy_versions order by version',
@@ -104,6 +104,7 @@ it('publishes all Range timing modes through both real writers while retaining e
         )
       ).rows[0]!.version
       const modes = {
+        'absorb-hp': mode,
         'range-up': mode,
         'range-down': mode,
         slow: 'delayed',

@@ -75,7 +75,7 @@ begin
       join app_private.combat_content_records existing using (content_key)
       where wanted.content_kind <> existing.content_kind
     ) then
-      raise exception using errcode = '40001', message = 'DISCIPLINE_EXPANSION_IDENTITY_CONFLICT';
+      raise exception using errcode = 'PT409', message = 'DISCIPLINE_EXPANSION_IDENTITY_CONFLICT';
     end if;
     return jsonb_build_object('created', false, 'firstDisciplineId', v_first_id);
   end if;
@@ -91,7 +91,7 @@ begin
     loop
       perform public.write_combat_content_record_v1(p_actor_user_id, null, v_entry.id, jsonb_build_object(
         'action', 'create', 'contentKind', v_entry.kind, 'definition', v_entry.definition,
-        'requestId', md5('discipline-expansion-v1:' || v_entry.id)::uuid
+        'requestId', pg_catalog.gen_random_uuid()
       ));
     end loop;
     for v_skill in select value from jsonb_array_elements(v_pack->'skills') loop
@@ -99,7 +99,7 @@ begin
       perform public.write_combat_content_record_v1(p_actor_user_id, null, v_skill->>'id', jsonb_build_object(
         'action', 'create', 'contentKind', 'skill', 'definition', v_skill,
         'parentKey', v_discipline_id, 'expectedParentRevision', v_parent_revision,
-        'requestId', md5('discipline-expansion-v1:' || (v_skill->>'id'))::uuid
+        'requestId', pg_catalog.gen_random_uuid()
       ));
     end loop;
   end loop;
