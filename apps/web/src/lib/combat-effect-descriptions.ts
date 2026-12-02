@@ -1,4 +1,5 @@
 import type { CombatEndureProfile } from '@aurevane/game-core/combat/actions'
+import { combatStatusDetails } from '@aurevane/game-core/combat/status-content'
 
 /** Captured public parameters only; the accumulated damage remains private. */
 export function endureDescription(profile: CombatEndureProfile): string {
@@ -54,6 +55,7 @@ const descriptions: Readonly<Record<string, string>> = {
   move: 'Moves the caster to a reachable, unoccupied Ground tile within the chosen distance and Jump limits.',
   summon:
     'Creates a temporary ally with its own core stats and Skills. Set its lifetime and damage ceiling relative to the summoner’s Basic Attack.',
+  'status:absorb-hp': combatStatusDetails('absorb-hp').description,
   'status:guarded': 'Reduces incoming damage for the chosen duration.',
   'status:exposed': 'Increases damage taken for the chosen duration.',
   'status:lowered-guard':

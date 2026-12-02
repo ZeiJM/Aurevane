@@ -1,6 +1,7 @@
 /** Original rail pictograms convey identity only; captured reports own every rule.
  * Shared 24px canvas, with color inherited from the existing state palette. */
 const effectPaths: Readonly<Record<string, string>> = {
+  'absorb-hp': 'M12 22 5 16a4 4 0 0 1 7-4 4 4 0 0 1 7 4ZM12 2v6M9 5l3 3 3-3',
   reversal: 'M3 8h12a5 5 0 0 1 0 10h-3M3 8l5-5M3 8l5 5M6 21 18 9l3-1-1 3L8 23M4 18l6 5',
   'reversal-strain': 'M4 3l7 7-3 3-6-7ZM14 13l7 7M17 19l3-3M11 9l3-3M9 15l-3 3M14 3h7v6M18 3v3l3 3',
   endure:

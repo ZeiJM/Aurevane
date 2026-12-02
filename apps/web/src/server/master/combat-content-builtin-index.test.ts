@@ -19,6 +19,7 @@ it('supplies editable defaults for individual tags without creating publications
     'counter',
     'range-up',
     'range-down',
+    'absorb-hp',
   ]) {
     const definition = builtinCombatContentDefinition('tag', `tag.${id}`)
     expect(definition).toMatchObject({
@@ -36,7 +37,7 @@ it('builtin SQL identity/search/floor manifest exactly covers the current execut
     readFileSync(resolve(process.cwd(), '../../supabase/content-builtin-manifest.json'), 'utf8'),
   )
   // Applied source manifests remain historical. The additive support migration
-  // adds current Support identities, the replacement class utility and passive stats.
+  // adds current Support identities, the replacement class utility and later effect tags.
   const current = manifest
     .filter(
       (row: { contentKey: string }) =>
@@ -62,6 +63,7 @@ it('builtin SQL identity/search/floor manifest exactly covers the current execut
     ['tag.seal', 'Seal', 'tag'],
     ['tag.range-up', 'Range Up', 'tag'],
     ['tag.range-down', 'Range Down', 'tag'],
+    ['tag.absorb-hp', 'Absorb HP', 'tag'],
   ])
     current.push({
       contentKey,
