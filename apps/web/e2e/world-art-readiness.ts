@@ -17,6 +17,7 @@ import {
   oceanFeaturePlacements,
 } from '../src/components/world/map-grand-discoveries'
 import { buildPublicCoasts } from '../src/components/world/map-coast'
+import { worldMapArtSource } from '../src/components/world/map-art-source'
 
 /** Decode every sheet used by supplied visible/neighbor ground, not only the current sector. */
 export async function waitForWorldArt(page: Page, view: WorldView) {
@@ -27,8 +28,8 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
     'props-v02',
     'biomes-v02',
     'beauties-v03',
-    'regional-ground-v02',
-    'living-trees-v01',
+    'regional-ground-v04',
+    'living-trees-v02',
     'water-materials-v01',
   ])
   const terrain = worldRenderTerrain(view)
@@ -75,16 +76,16 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
       sheets.add('warped-refuges-v01')
   }
   await page.evaluate(
-    async (names) => {
+    async (sources) => {
       await Promise.all(
-        names.map(async (name) => {
+        sources.map(async (source) => {
           const image = new Image()
-          image.src = `/media/art/world/runtime/${name}.webp`
+          image.src = source
           await image.decode()
         }),
       )
     },
-    [...sheets],
+    [...sheets].map((name) => worldMapArtSource(`${name}.webp`)),
   )
   const canvas = page.locator('canvas[data-world-stage]'),
     frame = await canvas.getAttribute('data-frame-now')
