@@ -1790,6 +1790,7 @@ export function registerWorldInputCases({
         await canvas.evaluate((element, scenario) => {
           interface LongHoldState {
             active: boolean
+            keyDownAt?: number
             firstRafAt?: number
             lastRafAt?: number
             lastRenderedAt?: number
@@ -1822,7 +1823,7 @@ export function registerWorldInputCases({
           }
           const stage = element as HTMLCanvasElement & { __releaseLongHold?: LongHoldState }
           const state: LongHoldState = {
-            active: true,
+            active: false,
             durationMs: 0,
             rafFrames: 0,
             renderedFrames: 0,
@@ -1839,8 +1840,10 @@ export function registerWorldInputCases({
             PerformanceObserver.supportedEntryTypes.includes(type),
           )
           const browserTasks = new PerformanceObserver((records) => {
-            if (!state.active) return
+            const keyDownAt = state.keyDownAt
+            if (!state.active || keyDownAt === undefined) return
             for (const entry of records.getEntries()) {
+              if (entry.startTime + entry.duration <= keyDownAt) continue
               const animation =
                 entry.entryType === 'long-animation-frame'
                   ? (entry as PerformanceEntry & {
@@ -1868,21 +1871,25 @@ export function registerWorldInputCases({
           document.addEventListener(
             'keydown',
             (event) => {
-              if (event.key === scenario.key && !event.repeat)
-                stage.dataset.longHoldDownAt = String(performance.now())
+              if (event.key !== scenario.key || event.repeat || state.keyDownAt !== undefined)
+                return
+              // Begin sampling at the input under test, after CDP tracing is active.
+              state.keyDownAt = performance.now()
+              state.active = true
+              requestAnimationFrame(sample)
             },
             { capture: true },
           )
           document.addEventListener(
             'keyup',
             (event) => {
-              if (event.key === scenario.key) {
+              if (event.key === scenario.key && state.active && state.keyDownAt !== undefined) {
                 state.release = {
                   x: Number(stage.dataset.travellerX),
                   y: Number(stage.dataset.travellerY),
                   cameraX: Number(stage.dataset.cameraX),
                   cameraY: Number(stage.dataset.cameraY),
-                  heldMs: performance.now() - Number(stage.dataset.longHoldDownAt),
+                  heldMs: performance.now() - state.keyDownAt,
                 }
                 state.active = false
                 browserTasks.disconnect()
@@ -1904,7 +1911,12 @@ export function registerWorldInputCases({
             { capture: true },
           )
           const sample = (rafAt: number) => {
-            if (!state.active) return
+            const keyDownAt = state.keyDownAt
+            if (!state.active || keyDownAt === undefined) return
+            if (rafAt < keyDownAt) {
+              requestAnimationFrame(sample)
+              return
+            }
             const x = Number(stage.dataset.cameraX),
               y = Number(stage.dataset.cameraY),
               renderedAt = Number(stage.dataset.frameNow)
@@ -1915,18 +1927,18 @@ export function registerWorldInputCases({
                 state.startX = x
                 state.startY = y
               } else {
-                state.durationMs = rafAt - state.firstRafAt
-                const rafGap = rafAt - state.lastRafAt!
-                if (rafGap > state.maxRafGapMs) {
-                  state.maxRafGapMs = rafGap
-                  state.worstRafAt = rafAt
-                }
                 const forward = scenario.axis === 'x' ? x - state.lastX! : y - state.lastY!
                 if (forward < -0.001) state.reversals++
               }
-              if (renderedAt !== state.lastRenderedAt) {
+              state.durationMs = rafAt - keyDownAt
+              const rafGap = rafAt - (state.lastRafAt ?? keyDownAt)
+              if (rafGap > state.maxRafGapMs) {
+                state.maxRafGapMs = rafGap
+                state.worstRafAt = rafAt
+              }
+              if (renderedAt >= keyDownAt && renderedAt !== state.lastRenderedAt) {
                 state.renderedFrames++
-                const renderedGap = renderedAt - (state.lastRenderedAt ?? renderedAt)
+                const renderedGap = renderedAt - (state.lastRenderedAt ?? keyDownAt)
                 if (renderedGap > state.maxRenderedGapMs) {
                   state.maxRenderedGapMs = renderedGap
                   state.worstRenderAt = renderedAt
@@ -1943,7 +1955,6 @@ export function registerWorldInputCases({
             }
             requestAnimationFrame(sample)
           }
-          requestAnimationFrame(sample)
         }, hold)
         await canvas.focus()
         const timingSession = await page.context().newCDPSession(page)
@@ -2040,6 +2051,7 @@ export function registerWorldInputCases({
               contentType: 'application/json',
             })
             expect(released.heldMs).toBeGreaterThanOrEqual(60000)
+            expect(Number(state.firstRafAt)).toBeGreaterThanOrEqual(Number(state.keyDownAt))
             expect(forwardProgress).toBeGreaterThan(295)
             expect(state.sectorTransitions).toBeGreaterThanOrEqual(hold.minimumTransitions)
             expect(state.reversals).toBe(0)
