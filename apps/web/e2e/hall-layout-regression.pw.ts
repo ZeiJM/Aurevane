@@ -302,7 +302,10 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
     const viewport = page.viewportSize()!
     const lastMode = ai.getByRole('navigation', { name: 'AI arenas' }).getByRole('button').last()
     const field = ai.getByLabel('AI sparring arena')
-    for (const size of [{ width: 390, height: 650 }, { width: 320, height: 568 }]) {
+    for (const size of [
+      { width: 390, height: 650 },
+      { width: 320, height: 568 },
+    ]) {
       await page.setViewportSize(size)
       const card = (await lastMode.boundingBox())!
       const fieldTop = await field.evaluate(
