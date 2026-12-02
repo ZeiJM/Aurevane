@@ -744,10 +744,24 @@ export function WorldWorkspace({
       ).npcs?.find(({ id }) => id === speakerId)
       const target = speakerAtClick?.position
       if (!ferryman && target) {
-        if (!worldInteractionRange(motion.sample(performance.now()).position, target)) return
+        const paintedLanding = motion.sample(performance.now()).position
+        if (!worldInteractionRange(paintedLanding, target)) return
         const movementReceipt = instance.pendingMovementReceipt()
         if (movementReceipt && !(await movementReceipt).applied) return
         if (controller.current !== instance) return
+        const approvedLanding = movementReceipt && motion.interactionPosition(performance.now())
+        if (
+          movementReceipt &&
+          (!approvedLanding || !worldInteractionRange(approvedLanding, target)) &&
+          !instance.movementPending &&
+          instance.view.route.some(({ position }) => samePosition(position, paintedLanding))
+        ) {
+          // A delayed walk reply can still describe the start of the route.
+          // Ask the server to settle it before checking the clicked landing again.
+          const settled = await instance.settleArrival()
+          if (!settled.applied || controller.current !== instance || instance.movementPending)
+            return
+        }
       }
       if (target && !(await waitForInteractionLanding(motion, target))) return
       const findTopic = (current: WorldView) =>
