@@ -114,13 +114,13 @@
 }
 
 @media (max-width: 520px) {
-  .brandArtwork {
+  .masthead[data-av-header-mode='public'] .brandArtwork {
     width: 1.9rem;
     overflow: hidden;
     border-radius: 0.35rem;
   }
 
-  .brand {
+  .masthead[data-av-header-mode='public'] .brand {
     width: 2.28rem;
     justify-content: center;
   }

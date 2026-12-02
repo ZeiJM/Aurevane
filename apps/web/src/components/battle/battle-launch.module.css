@@ -2496,6 +2496,13 @@
   overflow: visible;
 }
 
+@media (max-width: 760px) {
+  .page .workspace[data-hall-workspace='ai'] .workspaceBody {
+    /* Keep the cards, field settings and launch action on separate rows. */
+    grid-template-rows: repeat(3, max-content);
+  }
+}
+
 .arenaOptions {
   display: grid;
   gap: 0.4rem;

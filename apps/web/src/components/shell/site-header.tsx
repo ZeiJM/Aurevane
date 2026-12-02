@@ -54,12 +54,14 @@ export function SiteHeader({
     >
       <Link className={styles.brand} href={brandHref} prefetch={false} aria-label={brandLabel}>
         <picture className={styles.brandArtwork} data-av-brand-mark data-av-wordmark>
-          <source
-            media="(max-width: 520px)"
-            srcSet={brandMark.src}
-            width={brandMark.width}
-            height={brandMark.height}
-          />
+          {!primaryNavigation ? (
+            <source
+              media="(max-width: 520px)"
+              srcSet={brandMark.src}
+              width={brandMark.width}
+              height={brandMark.height}
+            />
+          ) : null}
           <Image {...brandWordmark} alt="" loading="eager" unoptimized />
         </picture>
       </Link>

@@ -51,8 +51,13 @@
 
 .heading p {
   margin: 0;
-  color: #e1edf0;
+  padding: 0.16rem 0.42rem;
+  border-radius: 0.3rem;
+  background: var(--av-mist-paper, #f1f1f7);
+  color: var(--av-mist-ink, #30374d);
   font-size: clamp(0.9rem, 1.2vw, 1.1rem);
+  line-height: 1.35;
+  text-shadow: none;
 }
 
 .depart {

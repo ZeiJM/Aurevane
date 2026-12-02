@@ -296,7 +296,23 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
   await page.getByRole('button', { name: 'Sparring Yard', exact: false }).click()
 
   await expect(page.getByLabel('Battle mode')).toHaveValue('recruit-sparring')
-  await expect(page.getByRole('button', { name: 'Enter Battle', exact: true })).toBeEnabled()
+  const enterBattle = page.getByRole('button', { name: 'Enter Battle', exact: true })
+  await expect(enterBattle).toBeEnabled()
+  if (mobile) {
+    const viewport = page.viewportSize()!
+    const lastMode = ai.getByRole('navigation', { name: 'AI arenas' }).getByRole('button').last()
+    const field = ai.getByLabel('AI sparring arena')
+    for (const size of [{ width: 390, height: 650 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(size)
+      const card = (await lastMode.boundingBox())!
+      const fieldTop = await field.evaluate(
+        (node) => node.closest('label')!.getBoundingClientRect().top,
+      )
+      expect(card.y + card.height).toBeLessThanOrEqual(fieldTop)
+      await enterBattle.click({ trial: true })
+    }
+    await page.setViewportSize(viewport)
+  }
   await expect(page.getByText('No battle selected.', { exact: true })).toHaveCount(0)
   if (!mobile) {
     await expect(ai.getByText('Recommended for', { exact: true })).toBeHidden()
