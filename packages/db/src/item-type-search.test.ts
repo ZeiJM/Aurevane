@@ -220,7 +220,7 @@ it.each(['key-asc', 'key-desc', 'name-asc', 'name-desc'])(
     await save({ ...fixtures[6]!, name: 'Bell' })
     const expected =
       sort === 'key-desc'
-        ? ['type.g', 'type.f', 'type.e', 'type.d', 'type.b', ...relics.toReversed()]
+        ? ['type.g', 'type.f', 'type.e', 'type.d', 'type.b', ...[...relics].reverse()]
         : sort === 'name-desc'
           ? [
               ...relics.slice(1).reverse(),
