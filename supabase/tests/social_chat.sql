@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, pg_catalog;
-select plan(71);
+select plan(77);
 
 -- Surface and privileges -------------------------------------------------------------------
 select has_function('public', 'chat_send_v1', array['uuid','uuid','text','text','bigint'], 'send exists');
@@ -213,6 +213,26 @@ select throws_ok(
     (select max(id) from app_private.chat_messages where body = 'reaction smoke')),
   '54000', 'CHAT_REACTION_RATE_LIMITED', 'thirteenth reaction in thirty seconds is rate limited'
 );
+
+
+-- Chat disappears at the one-hour boundary before the cleanup tick.
+insert into app_private.chat_messages(channel_key,kind,body,created_at)
+values ('world','system','expiry-cycle-old',now()-interval '1 hour'),
+       ('world','system','expiry-cycle-young',now()-interval '59 minutes'),
+       ('feed:'||(select c::text from ids where n=1),'system','expiry-cycle-feed',now()-interval '2 hours');
+select is((select count(*)::integer from jsonb_array_elements(public.chat_list_v1(
+  (select u from ids where n=1),(select c from ids where n=1),'world',0,100)) m
+  where m->>'body'='expiry-cycle-old'),0,'one-hour-old lines are never returned');
+select is((select count(*)::integer from app_private.current_chat_messages_v1
+  where body in ('expiry-cycle-young','expiry-cycle-feed')),2,'recent chat and game feed remain readable');
+update app_private.chat_messages set created_at=now()-interval '1 hour' where channel_key=(select key_14 from dm);
+select is(jsonb_array_length(public.chat_inbox_v1((select u from ids where n=5),(select c from ids where n=5))->'whispers'),
+  0,'expired whispers leave the inbox at the same cutoff');
+select ok(app_private.chat_prune_v1() >= 2,'cleanup deletes expired chat across channels');
+select is((select count(*)::integer from app_private.chat_messages
+  where body='expiry-cycle-old' or channel_key=(select key_14 from dm)),0,'old chats are physically deleted');
+select is((select count(*)::integer from app_private.chat_messages
+  where body in ('expiry-cycle-young','expiry-cycle-feed')),2,'cleanup keeps young chat and the private game feed');
 
 select * from finish();
 rollback;

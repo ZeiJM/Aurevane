@@ -50,6 +50,16 @@ const fixtures = [
     }),
   ),
 ]
+const relics = [
+  'starless-eye-azhrael',
+  'starless-eye-morvaelis',
+  'starless-eye-nytharoth',
+  'starless-eye-serakiel',
+  'starless-eye-vaelthos',
+  'starless-eye-vorathiel',
+  'starless-eye-xaeroth',
+  'starless-eye-ythara',
+] as const
 interface ListResult {
   records: {
     contentKey: string
@@ -128,11 +138,11 @@ afterEach(async () => {
 
 it.each([
   ['weapon', ['type.a']],
-  ['armor', ['type.b', 'type.d', 'type.e', 'type.f', 'type.g']],
-  ['hand-armor', ['type.b']],
-  ['hand armor', ['type.b']],
-  ['gloves', ['type.b']],
-  ['gear', ['type.a', 'type.b', 'type.d', 'type.e', 'type.f', 'type.g']],
+  ['armor', [...relics, 'type.b', 'type.d', 'type.e', 'type.f', 'type.g']],
+  ['hand-armor', [...relics, 'type.b']],
+  ['hand armor', [...relics, 'type.b']],
+  ['gloves', [...relics, 'type.b']],
+  ['gear', [...relics, 'type.a', 'type.b', 'type.d', 'type.e', 'type.f', 'type.g']],
   ['battle-item', ['type.c']],
   ['battle items', ['type.c']],
   ['consumable', ['type.c']],
@@ -149,8 +159,8 @@ it.each([
   ['boots', ['type.f']],
   ['main hand', ['type.a']],
   ['main-hand', ['type.a']],
-  ['off hand', ['type.b']],
-  ['off-hand', ['type.b']],
+  ['off hand', [...relics, 'type.b']],
+  ['off-hand', [...relics, 'type.b']],
   [' \tWeApOn\n ', ['type.a']],
 ] as const)(
   'finds source Items by %s without name or identity matches',
@@ -168,8 +178,8 @@ it('retains name/identity substring matches and the metadata-only response', asy
   expect(keys(await list(' \tBell\n '))).toEqual(['type.b'])
   expect(await list('unmatched-type')).toEqual({ records: [], nextCursor: null })
   expect(keys(await list('shield'))).toEqual([])
-  expect(keys(await list(null))).toHaveLength(12)
-  expect(keys(await list(' \t\n '))).toHaveLength(12)
+  expect(keys(await list(null))).toHaveLength(12 + relics.length)
+  expect(keys(await list(' \t\n '))).toHaveLength(12 + relics.length)
 })
 
 it('uses the latest source version without searching superseded source slots', async () => {
@@ -210,17 +220,30 @@ it.each(['key-asc', 'key-desc', 'name-asc', 'name-desc'])(
     await save({ ...fixtures[6]!, name: 'Bell' })
     const expected =
       sort === 'key-desc'
-        ? ['type.g', 'type.f', 'type.e', 'type.d', 'type.b']
+        ? ['type.g', 'type.f', 'type.e', 'type.d', 'type.b', ...[...relics].reverse()]
         : sort === 'name-desc'
-          ? ['type.f', 'type.e', 'type.d', 'type.b', 'type.g']
+          ? [
+              ...relics.slice(1).reverse(),
+              'type.f',
+              'type.e',
+              'type.d',
+              'type.b',
+              'type.g',
+              relics[0],
+            ]
           : sort === 'name-asc'
-            ? ['type.b', 'type.g', 'type.d', 'type.e', 'type.f']
-            : ['type.b', 'type.d', 'type.e', 'type.f', 'type.g']
+            ? [relics[0], 'type.b', 'type.g', 'type.d', 'type.e', 'type.f', ...relics.slice(1)]
+            : [...relics, 'type.b', 'type.d', 'type.e', 'type.f', 'type.g']
     const found: string[] = []
     let selector = JSON.stringify({ sort })
-    for (let page = 0; page < 4; page++) {
+    for (let page = 0; page < Math.ceil(expected.length / 2); page++) {
       const result = await list('armor', selector, 2)
       found.push(...keys(result))
+      if (found.length === expected.length) {
+        expect(result.nextCursor).toBeNull()
+        break
+      }
+      expect(result.nextCursor).not.toBeNull()
       if (!result.nextCursor) break
       selector = JSON.stringify({ sort, after: JSON.parse(result.nextCursor) })
     }
@@ -241,7 +264,7 @@ it('searches archived and disabled Items without invoking the runtime availabili
 })
 
 it('keeps all-kind Item matching while preserving unrelated-kind names and Basic partitions', async () => {
-  expect(keys(await list('gloves', null, 100, null))).toEqual(['type.b'])
+  expect(keys(await list('gloves', null, 100, null))).toEqual([...relics, 'type.b'])
   expect(keys(await list('armor', null, 100, 'skill'))).toEqual([])
   expect(keys(await list('Arc Bolt', null, 100, 'skill'))).toContain('aetherist.arc-bolt')
   const basics = keys(await list(null, null, 100, 'basic'))

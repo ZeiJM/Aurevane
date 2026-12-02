@@ -175,11 +175,13 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     })
       .png()
       .toBuffer()
-    await page.route('**/media/art/world/runtime/**', (route) =>
-      new URL(route.request().url()).pathname.endsWith('/regional-ground-v02.webp')
-        ? route.fulfill({ contentType: 'image/png', body: tileSheet })
-        : route.abort(),
-    )
+    let paletteServed = false
+    await page.route('**/media/art/world/runtime/**', async (route) => {
+      const pathname = new URL(route.request().url()).pathname
+      if (!/\/regional-ground-v\d+\.webp$/.test(pathname)) return route.abort()
+      await route.fulfill({ contentType: 'image/png', body: tileSheet })
+      paletteServed = true
+    })
     const regions = new Map([
       ['58:28', 'verdant-expanse'],
       ['59:28', 'umbral-march'],
@@ -226,6 +228,9 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     // pausing lighting at its current painted state.
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect.poll(() => receipts, { timeout: 25000 }).toBeGreaterThan(0)
+    await expect
+      .poll(() => paletteServed, { message: 'Renderer requested the calibrated palette' })
+      .toBe(true)
     await expect(page.getByText('12:00 · Day · Clear · Frozen', { exact: true })).toBeVisible()
     await openMapSettings(page)
     await page.getByRole('checkbox', { name: 'Ambient animation', exact: true }).uncheck()

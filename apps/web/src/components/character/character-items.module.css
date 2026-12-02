@@ -185,9 +185,6 @@
 .equipmentCell[data-equipment-position='consumable-2'] {
   grid-area: 4 / 3;
 }
-.equipmentCell[data-equipment-position='eye'] {
-  grid-area: 4 / 2;
-}
 .equipmentCell {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -786,8 +783,7 @@
     padding: 8px;
   }
   .page .equipment {
-    --av-eye-column-width: calc(var(--av-item-art-size) + 3.75rem);
-    grid-template-columns: minmax(0, 1fr) minmax(var(--av-eye-column-width), 0.72fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(3.7rem, 0.65fr) minmax(0, 1fr);
     grid-template-rows: repeat(4, calc(var(--av-item-art-size) + 14px));
     gap: 3px 6px;
     padding-block: 2px;
@@ -845,9 +841,6 @@
   }
   .page .mannequin {
     grid-area: 1 / 3;
-  }
-  .page [data-equipment-position='eye'] {
-    grid-area: 2 / 3;
   }
   .page [data-equipment-position='head'] {
     grid-area: 1 / 1;
@@ -944,10 +937,12 @@
   --equipment-icon-size: clamp(1.65rem, 4vw, 2.5rem);
   grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 0.8fr) minmax(0, 1fr);
   grid-template-rows: repeat(4, minmax(3.2rem, auto));
-  align-content: center;
-  gap: 0.35rem;
+  align-content: start;
+  gap: 0.45rem;
   border-color: var(--av-mist-line);
   background: radial-gradient(ellipse at center, #d7d3ed76, transparent 72%);
+  flex: none;
+  padding-block: 0.5rem;
 }
 .page .equipmentCell[data-equipment-position] {
   grid-template-rows: 1fr;
@@ -1022,7 +1017,7 @@
   grid-area: 1 / 2 / 5 / 3;
 }
 .equipment .mannequin img {
-  width: 135%;
+  width: 100%;
   filter: drop-shadow(0 5px 9px #30284642);
 }
 .equipment .mannequinHalo {
@@ -1035,7 +1030,7 @@
 @media (max-width: 760px) {
   .page .equipment {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: 7.25rem;
+    grid-template-rows: 5.8rem;
     grid-auto-rows: minmax(3.2rem, auto);
   }
   .page .equipment .mannequin {
@@ -1087,10 +1082,7 @@
     line-height: 1.15;
   }
   .page .equipment .mannequin {
-    grid-area: 1 / 3;
-  }
-  .page .equipment .equipmentCell[data-equipment-position='eye'] {
-    grid-area: 2 / 3;
+    grid-area: 1 / 3 / 3 / 4;
   }
   .page .equipment .equipmentCell[data-equipment-position='head'] {
     grid-area: 1 / 1;

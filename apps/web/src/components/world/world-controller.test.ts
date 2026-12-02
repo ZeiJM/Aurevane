@@ -55,6 +55,164 @@ it('keeps the approved route when a background tick loses its response', async (
   expect(error).not.toHaveBeenCalled()
 })
 
+it('refreshes after a pending move when the browser reconnects', async () => {
+  const initial = { ...view, route: [] }
+  const moved = { ...initial, version: 2 }
+  const fresh = { ...initial, version: 3 }
+  const held = deferred()
+  const refresh = vi.fn().mockResolvedValue(fresh)
+  const controller = new WorldController(initial, {
+    command: () => held.promise,
+    refresh,
+    accept: vi.fn(),
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  const movement = controller.send({ kind: 'stop' })
+  expect(controller.pendingMovementReceipt()).toBe(movement)
+  controller.reconnect()
+  controller.reconnect()
+  expect(refresh).not.toHaveBeenCalled()
+  held.resolve(moved)
+  await expect(movement).resolves.toEqual({ applied: true, view: moved })
+  await vi.waitFor(() => expect(controller.view).toBe(fresh))
+  expect(refresh).toHaveBeenCalledOnce()
+  controller.dispose()
+})
+
+it('clears a temporary connection warning after a successful retry', async () => {
+  const current = { ...view, route: [] }
+  const refresh = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValue(current)
+  const connection = vi.fn()
+  const error = vi.fn()
+  const controller = new WorldController(current, {
+    command: async () => current,
+    refresh,
+    accept: vi.fn(),
+    error,
+    connection,
+    busy: vi.fn(),
+  })
+  await controller.refresh()
+  await controller.refresh()
+  expect(connection.mock.calls).toEqual([[true]])
+  await controller.refresh()
+  expect(connection.mock.calls).toEqual([[true], [false]])
+  expect(error).not.toHaveBeenCalled()
+  controller.dispose()
+})
+
+it('shares one write for a repeated keyboard target while its reply is outstanding', async () => {
+  const pending = deferred()
+  const command = vi.fn().mockReturnValue(pending.promise)
+  const controller = new WorldController(view, {
+    command,
+    accept: vi.fn(),
+    refresh: vi.fn(),
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  const tap = {
+    kind: 'walk',
+    direction: 'east',
+    destination: { sectorId: 'a', x: 3, y: 1 },
+  } as const
+  const result = controller.send(tap)
+  expect(controller.send({ ...tap, destination: { ...tap.destination } })).toBe(result)
+  pending.resolve({ ...view, version: 2 })
+  await expect(result).resolves.toMatchObject({ applied: true })
+  expect(command).toHaveBeenCalledOnce()
+  controller.dispose()
+})
+
+it('discards queued key movement and never retries an interrupted key after reconnecting', async () => {
+  const initial = { ...view, route: [] }
+  const fresh = { ...initial, version: 2 }
+  let lost!: (reason: Error) => void
+  const command = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          lost = reject
+        }),
+    )
+    .mockResolvedValue({ ...fresh, version: 3 })
+  const refresh = vi.fn().mockResolvedValue(fresh)
+  const controller = new WorldController(initial, {
+    command,
+    refresh,
+    accept: vi.fn(),
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  const east = {
+    kind: 'walk',
+    direction: 'east',
+    destination: { sectorId: 'a', x: 2, y: 1 },
+  } as const
+  const south = {
+    kind: 'walk',
+    direction: 'south',
+    destination: { sectorId: 'a', x: 1, y: 2 },
+  } as const
+  const inFlight = controller.send(east)
+  const queued = controller.send(south)
+  controller.disconnect()
+  await expect(queued).resolves.toEqual({ applied: false })
+  await expect(controller.send(south)).resolves.toEqual({ applied: false })
+  controller.reconnect()
+  lost(new TypeError('Failed to fetch'))
+  await expect(inFlight).resolves.toEqual({ applied: false })
+  await vi.waitFor(() => expect(controller.view).toBe(fresh))
+  expect(command).toHaveBeenCalledOnce()
+  await expect(controller.send(south)).resolves.toMatchObject({ applied: true })
+  expect(command.mock.calls[1]![1]).toBe(fresh)
+  controller.dispose()
+})
+
+it('accepts a new press of the same key while an interrupted request unwinds', async () => {
+  const initial = { ...view, route: [] }
+  const recovered = { ...initial, version: 2 }
+  let drop!: (reason: Error) => void
+  const command = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          drop = reject
+        }),
+    )
+    .mockResolvedValue(recovered)
+  const controller = new WorldController(initial, {
+    command,
+    refresh: async () => recovered,
+    accept: vi.fn(),
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  const tap = {
+    kind: 'walk',
+    direction: 'east',
+    destination: { sectorId: 'a', x: 2, y: 1 },
+  } as const
+  const interrupted = controller.send(tap)
+  controller.disconnect()
+  controller.reconnect()
+  const fresh = controller.send(tap)
+  expect(fresh).not.toBe(interrupted)
+  drop(new TypeError('Failed to fetch'))
+  await expect(interrupted).resolves.toEqual({ applied: false })
+  await expect(fresh).resolves.toEqual({ applied: true, view: recovered })
+  expect(command).toHaveBeenCalledTimes(2)
+  expect(command.mock.calls[0]![3]).not.toBe(command.mock.calls[1]![3])
+  controller.dispose()
+})
+
 it('keeps a ferry reservation pending past the movement deadline and accepts its single receipt', async () => {
   vi.useFakeTimers()
   try {
@@ -773,7 +931,7 @@ describe('world command ordering', () => {
         direction: 'south',
       } as const
       const latest = controller.send(turn)
-      await vi.advanceTimersByTimeAsync(4999)
+      await vi.advanceTimersByTimeAsync(1499)
       expect(command).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(1)
       expect(await stalled).toEqual({ applied: false })

@@ -744,13 +744,6 @@ export function BattleLaunch({
           hidden={section !== 'spectate'}
         >
           <div className={styles.workspaceBody} data-hall-scroll-body="true">
-            <figure className={styles.spectateVista}>
-              <figcaption>
-                <h2>Spectate a battle</h2>
-                <p>Use a Battle Key to watch a live match.</p>
-              </figcaption>
-            </figure>
-
             <footer className={styles.spectateActions} data-hall-action-row="true">
               <div className={styles.keyEntry}>
                 <input

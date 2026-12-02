@@ -1,6 +1,16 @@
 {
   "assets": [
     {
+      "name": "Isola Atlas globe texture with the expanded Uncharted Lands",
+      "file": "isola-globe-v04.webp",
+      "dimensions": [3328, 1152],
+      "sha256": "992ddc3445c92e3817ef0feed198b6a4393d98729e7ada232fe0edcd6ee5cd80",
+      "source": {
+        "method": "Baked from the shared public Isola terrain mask and the separate painterly Uncharted Lands relief",
+        "script": "apps/web/scripts/paint-isola-archipelago.mjs"
+      }
+    },
+    {
       "name": "Isola Atlas globe texture",
       "file": "isola-globe-v02.webp",
       "dimensions": [3328, 1152],

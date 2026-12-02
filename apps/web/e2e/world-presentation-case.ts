@@ -4,7 +4,7 @@ import {
   openWorldTab,
   closeWorldDrawer,
 } from './world-map-settings-helpers'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test'
 import { GRID_WIDTH, GRID_HEIGHT, STEP_MS } from '../src/world/catalog'
 import type { WorldView } from '../src/world/types'
 import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
@@ -29,7 +29,7 @@ import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { samePosition } from '../src/world/travel'
 import type { WorldMovementReceipt } from '../src/world/movement-receipt'
-import { APPEARANCE_FRAME } from '../src/appearance/appearance-manifest'
+import { APPEARANCE_FRAME, APPEARANCE_MOTION_FRAME } from '../src/appearance/appearance-manifest'
 import { writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
@@ -233,7 +233,21 @@ export async function verifyWorldPresentation(
       expect(asset.hotspotAlpha).toBeGreaterThan(200)
     }
   }
+  let worldAtlas: Response | undefined
+  const recordWorldAtlas = (response: Response) => {
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v1\.webp$/.test(response.url()))
+      worldAtlas = response
+  }
+  page.on('response', recordWorldAtlas)
   await enter(page)
+  await expect.poll(() => worldAtlas?.status()).toBe(200)
+  page.off('response', recordWorldAtlas)
+  expect(worldAtlas!.headers()['content-type']).toBe('image/webp')
+  expect(await sharp(await worldAtlas!.body()).metadata()).toMatchObject({
+    width: APPEARANCE_MOTION_FRAME.columns * APPEARANCE_MOTION_FRAME.width * 2,
+    height: APPEARANCE_MOTION_FRAME.height * 4,
+    hasAlpha: true,
+  })
   const initial = await world(page)
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
@@ -243,6 +257,43 @@ export async function verifyWorldPresentation(
   const canvas = page.locator('canvas[data-world-stage]'),
     workspace = page.locator('[data-world-workspace]'),
     panel = page.getByRole('complementary', { name: 'World details', exact: true })
+  const worldChat = page.locator('[data-world-chat]')
+  const drawer = info.project.name === 'mobile-chromium'
+  const initialChat = drawer ? null : await worldChat.boundingBox()
+  await openWorldTab(page, /^Nearby/)
+  const normalBounds = (await panel.boundingBox())!
+  for (const label of ['Places', 'Missions', 'Nearby']) {
+    await openWorldTab(page, new RegExp(`^${label}`))
+    expect((await panel.boundingBox())!.height).toBeCloseTo(normalBounds.height, 0)
+    if (initialChat) expect((await worldChat.boundingBox())!.y).toBeCloseTo(initialChat.y, 0)
+    await panel.getByRole('button', { name: `Maximize ${label}` }).click()
+    expect((await panel.boundingBox())!.height).toBeGreaterThan(normalBounds.height)
+    await expect(worldChat).toBeHidden()
+    await panel.getByRole('button', { name: `Minimize ${label}` }).click()
+    expect((await panel.boundingBox())!.height).toBeCloseTo(normalBounds.height, 0)
+  }
+  if (initialChat) await expect(worldChat).toBeVisible()
+  const conditions = workspace.locator('[data-world-day-phase]').locator('..')
+  await expect(conditions).toBeVisible()
+  const { background, ratios } = await conditions.evaluate((badge) => {
+    const luminance = (color: string) => {
+      const [r, g, b] = (color.match(/\d+/g) ?? []).map((part) => {
+        const channel = Number(part) / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const background = getComputedStyle(badge).backgroundColor
+    const surface = luminance(background)
+    const ratios = Array.from(badge.children, (label) => {
+      const text = luminance(getComputedStyle(label).color)
+      return (Math.max(surface, text) + 0.05) / (Math.min(surface, text) + 0.05)
+    })
+    return { background, ratios }
+  })
+  expect(background).toMatch(/^rgb\(/)
+  expect(ratios).toHaveLength(3)
+  expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')

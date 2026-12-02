@@ -505,7 +505,11 @@ export async function commitWorldCommand(
     if (regional && !isolaGeography)
       throw new AurevaneError('INVALID_REQUEST', 'That ferry service is unavailable.')
     const { error } = await createSupabaseAdminClient().rpc(
-      regional ? 'commit_world_isola_ferry_v2' : 'commit_world_ferry_v4',
+      regional
+        ? 'commit_world_isola_ferry_v3'
+        : isolaGeography
+          ? 'commit_world_ferry_v5'
+          : 'commit_world_ferry_v4',
       {
         p_user_id: userId,
         p_character_id: characterId,

@@ -5,7 +5,11 @@ export const dynamic = 'force-dynamic'
 export default async function AudioPage() {
   await requireRoamingCharacter()
   return (
-    <SettingsScene title="Audio" description="Adjust the sounds of your journey.">
+    <SettingsScene
+      assetId="environment.adventure.arcane-horizon"
+      title="Audio"
+      description="Adjust the sounds of your journey."
+    >
       <AudioWorkspace />
     </SettingsScene>
   )

@@ -71,7 +71,13 @@ export function AppearanceBuilderDialog({
 
   return (
     <>
-      <button ref={trigger} type="button" aria-haspopup="dialog" onClick={() => void open()}>
+      <button
+        ref={trigger}
+        type="button"
+        className={styles.openBuilder}
+        aria-haspopup="dialog"
+        onClick={() => void open()}
+      >
         {label}
       </button>
       <dialog

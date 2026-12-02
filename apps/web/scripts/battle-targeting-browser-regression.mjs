@@ -201,8 +201,10 @@ try {
         cliff: display('3:4'),
         cliffs: Array.from(element.querySelectorAll('button[data-terrace-height]'), (cell) => {
           const face = cell.querySelector('[data-terrace-cliff]')
-          const top = cell.querySelector('[data-terrace-relief="rise"]')
+          const top = cell.querySelector('[data-terrace-relief]')
+          if (!face || !top) throw new Error(`Missing relief for tile ${cell.dataset.battleTile}`)
           return {
+            terrain: cell.dataset.terrain,
             faceCount: cell.querySelectorAll('[data-terrace-cliff]').length,
             material: getComputedStyle(face).backgroundImage,
             height: face.offsetHeight,
@@ -224,7 +226,8 @@ try {
     assert.ok(relief.behind.covered > 0, 'A visible actor behind a higher summit has a silhouette')
     for (const cliff of relief.cliffs) {
       assert.equal(cliff.faceCount, 1)
-      assert.match(cliff.material, /terrace-cliff-slate-v01\.webp/)
+      const material = cliff.terrain === 'open' ? `rise-${cliff.elevation}` : cliff.terrain
+      assert.ok(cliff.material.includes(`/${material}-v02.webp`), cliff.material)
       assert.equal(cliff.faceWidth, cliff.tileWidth)
       assert.equal(cliff.topWidth, cliff.tileWidth)
       assert.equal(cliff.insideTile, true)

@@ -4,6 +4,7 @@ import type { WorldLivePlayers } from '@/world/live-presence'
 const sceneKey = (view: WorldView) =>
   [...new Set(view.sectors.map((sector) => sector.id))].sort().join('\n')
 const receiptKey = (view: WorldView) => `${view.characterId}:${sceneKey(view)}`
+const PRESENCE_REQUEST_TIMEOUT_MS = 5000
 
 /** Private invalidations and peer reads run independently of travel commands. */
 export class WorldLivePresence {
@@ -91,6 +92,10 @@ export class WorldLivePresence {
       void this.read()
     }, 100)
   }
+  reconnect() {
+    this.cancelRead()
+    this.invalidate(true)
+  }
 
   private async read() {
     if (this.disposed || !this.context || this.request || !this.dirty) return
@@ -99,6 +104,7 @@ export class WorldLivePresence {
     if (context !== this.context || view.sectors !== this.sectors || view.atlas !== this.atlas)
       return
     const request = new AbortController()
+    const timeout = setTimeout(() => request.abort(), PRESENCE_REQUEST_TIMEOUT_MS)
     this.request = request
     this.dirty = false
     try {
@@ -124,6 +130,7 @@ export class WorldLivePresence {
     } catch {
       // The existing owned polling channel remains available during disconnects.
     } finally {
+      clearTimeout(timeout)
       if (this.request === request) {
         this.request = null
         if (this.dirty) this.invalidate()

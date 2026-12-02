@@ -27,7 +27,7 @@ export function WorldPlacePortrait({ place }: { place: WorldLandmark }) {
         className={styles.placePortrait}
         aria-hidden="true"
         style={{
-          backgroundImage: `url(${worldMapArtSource('ferry-terminal-v02.webp')})`,
+          backgroundImage: `url(${worldMapArtSource('ferry-terminal-v03.webp')})`,
           backgroundPosition: 'center',
           backgroundSize: 'cover',
         }}

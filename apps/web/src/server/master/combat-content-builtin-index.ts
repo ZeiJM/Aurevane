@@ -105,7 +105,10 @@ export function exactBuiltinCombatContentDefinition(
       (item) => item.id === key && item.contentVersion === version,
     )
     const definition =
-      current ?? (version === 1 ? starlessEyeItems(1).find((item) => item.id === key) : null)
+      current ??
+      (version === 1 || version === 2
+        ? starlessEyeItems(version).find((item) => item.id === key)
+        : null)
     return (definition as unknown as CombatContentDefinition) ?? null
   }
   const current = builtinCombatContentDefinition(kind, key)

@@ -158,14 +158,16 @@ it('admits a single Starless Eye and freezes its definition in the battle loadou
   const stacks = (await read()).stacks
   const first = stacks.find((stack) => stack.itemId === vorathiel!.id)!
   const second = stacks.find((stack) => stack.itemId === ythara!.id)!
-  await equip(1, { eye: first.id })
-  await rejects(() => equip(2, { eye: first.id, head: second.id }), 'ITEM_SLOT')
-  expect((await read()).equipment).toEqual({ eye: first.id })
+  await rejects(() => equip(1, { eye: first.id }), 'ITEM_SLOT')
+  await rejects(() => equip(1, { 'main-hand': first.id }), 'ITEM_SLOT')
+  await equip(1, { 'off-hand': first.id })
+  await rejects(() => equip(2, { 'off-hand': first.id, head: second.id }), 'ITEM_SLOT')
+  expect((await read()).equipment).toEqual({ 'off-hand': first.id })
   const capture = await db.query<{ value: unknown }>(
     'select public.read_character_battle_equipment_v1($1,$2) value',
     [user, character],
   )
   expect(capture.rows[0]?.value).toMatchObject({
-    equipment: [{ position: 'eye', item: { id: vorathiel!.id, itemClass: 'eye' } }],
+    equipment: [{ position: 'off-hand', item: { id: vorathiel!.id, itemClass: 'hand-armor' } }],
   })
 })

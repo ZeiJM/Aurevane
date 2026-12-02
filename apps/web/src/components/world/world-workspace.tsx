@@ -202,16 +202,19 @@ export function WorldWorkspace({
     [view, setView] = useState(initialView),
     [mode, setMode] = useState<'local' | 'global'>('local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
+  const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
   const [whisper, setWhisper] = useState<{ characterId: string; name: string } | null>(null)
   const [message, setMessage] = useState('')
+  const [connectionDegraded, setConnectionDegraded] = useState(false)
   const drawerLayout = useSyncExternalStore(
     subscribeWorldDrawerLayout,
     readWorldDrawerLayout,
     () => true,
   )
-  const chatVisible = !drawerLayout || (mode === 'local' && drawer === 'chat')
+  const localDetailsExpanded = mode === 'local' && detailsExpanded
+  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !localDetailsExpanded
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -243,6 +246,7 @@ export function WorldWorkspace({
   const [interactionPosition, setInteractionPosition] = useState<WorldPosition | null>(
     initialView.position,
   )
+  const [npcInteractionPosition, setNpcInteractionPosition] = useState(initialView.position)
   const updateLanding = useRef<(() => void) | null>(null)
   const zoomLocked = useSyncExternalStore(subscribeZoomLock, readZoomLock, () => false)
   const mapQuality = useSyncExternalStore(subscribeMapQuality, readMapQuality, defaultMapQuality)
@@ -325,9 +329,13 @@ export function WorldWorkspace({
       const now = performance.now()
       const position = motion.approvedPosition(now)
       setApprovedPosition((previous) => (samePosition(previous, position) ? previous : position))
-      const landing = motion.interactionPosition(now)
+      const painted = motion.sample(now).position
+      const landing = motion.interactionPosition(now, painted)
       setInteractionPosition((previous) =>
         previous && landing && samePosition(previous, landing) ? previous : landing,
+      )
+      setNpcInteractionPosition((previous) =>
+        samePosition(previous, painted) ? previous : painted,
       )
       const delay = motion.nextInteractionTransitionDelay(now)
       if (delay !== null) arrivalTimer = window.setTimeout(scheduleArrival, Math.max(1, delay))
@@ -435,6 +443,9 @@ export function WorldWorkspace({
       },
       error: (text) => {
         if (mounted) setMessage(text)
+      },
+      connection: (degraded) => {
+        if (mounted) setConnectionDegraded(degraded)
       },
       busy: (intent) => {
         if (mounted) setActive(intent?.kind === 'tick' ? null : intent)
@@ -552,8 +563,13 @@ export function WorldWorkspace({
       }
     }
     document.addEventListener('visibilitychange', visible)
-    const reconnect = () => void instance.refresh(true, { quietTimeout: true })
+    const reconnect = () => {
+      instance.reconnect()
+      live.reconnect()
+    }
+    const disconnect = () => instance.disconnect()
     window.addEventListener('online', reconnect)
+    window.addEventListener('offline', disconnect)
     return () => {
       mounted = false
       live.dispose()
@@ -564,6 +580,7 @@ export function WorldWorkspace({
       if (sceneTimer !== null) clearTimeout(sceneTimer)
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('online', reconnect)
+      window.removeEventListener('offline', disconnect)
       updateLanding.current = null
       controller.current = null
     }
@@ -726,6 +743,12 @@ export function WorldWorkspace({
         ferryman ? worldViewWithFerryman(starting, interactionPosition?.sectorId) : starting
       ).npcs?.find(({ id }) => id === speakerId)
       const target = speakerAtClick?.position
+      if (!ferryman && target) {
+        if (!worldInteractionRange(motion.sample(performance.now()).position, target)) return
+        const movementReceipt = instance.pendingMovementReceipt()
+        if (movementReceipt && !(await movementReceipt).applied) return
+        if (controller.current !== instance) return
+      }
       if (target && !(await waitForInteractionLanding(motion, target))) return
       const findTopic = (current: WorldView) =>
         ferryman
@@ -818,6 +841,12 @@ export function WorldWorkspace({
   )
   const inReach = (target: WorldPosition) =>
     interactionPosition !== null && worldInteractionRange(interactionPosition, target)
+  // Preview the Talk affordance at the painted tile. Opening a conversation
+  // still waits for owned movement and the server's one-tile range check.
+  const inTalkReach = (npc: NonNullable<WorldView['npcs']>[number]) =>
+    npc.id === FERRY_CONVERSATION_ID
+      ? inReach(npc.position)
+      : worldInteractionRange(npcInteractionPosition, npc.position)
   const ferry = view.ferry
   const ferryman = ferrymanTopic(ferry, view.serverNow)
   const ferrymanInReach = mapView.npcs?.some(
@@ -829,7 +858,10 @@ export function WorldWorkspace({
     active?.kind === 'board-ferry' ||
     active?.kind === 'leave-ferry' ||
     active?.kind === 'cancel-ferry-booking'
-  const currentMessage = message || (ferry?.passage ? null : view.movementBlocked)
+  const currentMessage =
+    message ||
+    (connectionDegraded ? 'World travel is temporarily unavailable. Reconnecting…' : null) ||
+    (ferry?.passage ? null : view.movementBlocked)
   const sectorsById = useMemo(() => new Map(view.sectors.map((s) => [s.id, s])), [view.sectors])
   const currentSector = sectorsById.get(approvedPosition.sectorId)
   const local = currentSector ?? view.sectors[0]!
@@ -865,7 +897,7 @@ export function WorldWorkspace({
         .get(interactionPosition.sectorId)
         ?.cells.find((cell) => cell.x === interactionPosition.x && cell.y === interactionPosition.y)
     : undefined
-  const quickTalk = nearbyNpcs.filter((npc) => inReach(npc.position))
+  const quickTalk = nearbyNpcs.filter(inTalkReach)
   const quickAttack = nearby.filter(
     (player) =>
       inReach(player.position) &&
@@ -903,12 +935,7 @@ export function WorldWorkspace({
     if (next) setQuickChoiceId(next.key)
   }
   const nearbyCount = nearby.length + nearbyNpcs.length
-  const detailsSize =
-    mode === 'global' || tab === 'missions'
-      ? 'expanded'
-      : tab === 'nearby' && nearbyCount === 0
-        ? 'compact'
-        : undefined
+  const detailsLabel = tab === 'nearby' ? 'Nearby' : tab === 'places' ? 'Places' : 'Missions'
   const destination = view.atlas?.find((cell) => cell.id === destinationId && cell.charted)
   const favoriteKey = 'aurevane.worldFavorite.' + view.characterId
   const readWorldFavorite = useCallback(() => {
@@ -938,20 +965,21 @@ export function WorldWorkspace({
   const keyLocations = useMemo(
     () =>
       [
-        ...worldKeyLocations({ atlas: view.atlas, anchors: view.anchors }, favoriteSectorId).map(
-          (cell) => ({
-            id: cell.id,
-            name: cell.name,
-            label: `${sectorLabel(cell)} · ${cell.name}`,
-          }),
-        ),
+        ...worldKeyLocations(
+          { atlas: view.atlas, anchors: view.anchors, geography: view.geography },
+          favoriteSectorId,
+        ).map((cell) => ({
+          id: cell.id,
+          name: cell.name,
+          label: `${sectorLabel(cell)} · ${cell.name}`,
+        })),
         {
           id: UNCHARTED_FERRY_CHART_ID,
           name: FERRY_TERMINAL_NAMES.uncharted,
           label: `Uncharted Lands · ${FERRY_TERMINAL_NAMES.uncharted}`,
         },
       ].sort((a, b) => a.name.localeCompare(b.name, 'en')),
-    [view.atlas, view.anchors, favoriteSectorId],
+    [view.atlas, view.anchors, view.geography, favoriteSectorId],
   )
   const typedNumber = readSectorNumber(sectorJump)
   const regionalChart = view.geography === 'isola-archipelago-v1' ? view.atlas : undefined
@@ -1101,7 +1129,7 @@ export function WorldWorkspace({
       <div
         className={styles.body}
         data-world-drawer={drawer ?? undefined}
-        data-world-details-size={detailsSize}
+        data-world-details-expanded={localDetailsExpanded || undefined}
       >
         <div className={styles.detailsRail}>
           <div
@@ -1196,10 +1224,23 @@ export function WorldWorkspace({
             aria-label="World details"
           >
             {mode === 'local' ? (
-              <p className={styles.conditions} aria-label="World conditions">
-                {time} · {dayPhase} · {weatherLabel}
-                {view.environment.frozen ? ' · Frozen' : ''}
-              </p>
+              <div className={styles.conditions}>
+                <span aria-label="World conditions">
+                  {time} · {dayPhase} · {weatherLabel}
+                  {view.environment.frozen ? ' · Frozen' : ''}
+                </span>
+                <button
+                  type="button"
+                  className={styles.detailsResize}
+                  aria-label={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
+                  title={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
+                  aria-controls={tab + '-content'}
+                  aria-expanded={detailsExpanded}
+                  onClick={() => setDetailsExpanded(!detailsExpanded)}
+                >
+                  <InterfaceIcon name={detailsExpanded ? 'minimize' : 'maximize'} />
+                </button>
+              </div>
             ) : null}
             <div className={styles.panelScroll}>
               {mode === 'global' ? (
@@ -1362,7 +1403,7 @@ export function WorldWorkspace({
                       ) : null}
                       {nearbyNpcs.map((npc) => {
                         const target = npc.position
-                        const ready = inReach(target)
+                        const ready = inTalkReach(npc)
                         return (
                           <WorldNearbyNpc
                             key={npc.id}

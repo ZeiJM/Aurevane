@@ -278,7 +278,7 @@ describe('battle final-turn frozen build authority', () => {
                 schemaVersion: 2,
                 inventoryRevision: 1,
                 selectedSupport: { kind: 'basic', actionId: 'basic.recover' },
-                equipment: [{ position: 'eye', item: eye, ownedStackId: 'private-eye-stack' }],
+                equipment: [{ position: 'off-hand', item: eye, ownedStackId: 'private-eye-stack' }],
               },
             ],
           },

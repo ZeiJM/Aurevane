@@ -1,6 +1,5 @@
 import { AccountBannedError } from '@aurevane/game-core/errors'
 import { redirect } from 'next/navigation'
-import { Kicker, Surface } from '@aurevane/ui'
 import type { PersistedCharacter } from '@aurevane/game-core/character/persistence'
 import type { Route } from 'next'
 import type { ReactNode } from 'react'
@@ -54,25 +53,23 @@ function ShellCharacterPortrait({
 
 export function AuthenticatedGameRecoveryContent() {
   return (
-    <Surface className={styles.primaryCard} tone="elevated">
-      <Kicker marker="◇">Game service interruption</Kicker>
-      <h1>Your session is safe. The road is briefly closed.</h1>
-      <p className={styles.lead}>
-        AUREVANE verified your sign-in, but it could not safely load the private account and
-        character state required to continue. No character or progression state was changed.
-      </p>
-      <div className={styles.characterState} data-testid="persistence-recovery">
-        <span>Private game state unavailable</span>
-        <strong>Retry when account services are ready.</strong>
-        <p>
-          Retry the private-state load, or use Account to sign out. AUREVANE will not create partial
-          character state to bypass the problem.
+    <section className={styles.recovery} aria-labelledby="game-recovery-title">
+      <div className={styles.recoveryContent}>
+        <p className={styles.recoveryStatus}>Game service interruption</p>
+        <h1 id="game-recovery-title">The road is briefly closed.</h1>
+        <p className={styles.recoveryLead}>
+          You’re still signed in. Aurevane couldn’t load your account and character right now. Your
+          character and progress are unchanged.
         </p>
-        <form action="/game" method="get">
-          <button type="submit">Retry private-state load</button>
-        </form>
+        <div className={styles.recoveryPanel} data-testid="persistence-recovery">
+          <h2>Private game state unavailable</h2>
+          <p>Try loading your game again, or use the Account menu to sign out.</p>
+          <form action="/game" method="get">
+            <button type="submit">Retry private-state load</button>
+          </form>
+        </div>
       </div>
-    </Surface>
+    </section>
   )
 }
 

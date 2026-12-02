@@ -706,3 +706,19 @@
     background-position: var(--last-frame) var(--sprite-row);
   }
 }
+
+.openBuilder {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--av-iris);
+  border-radius: 0.6rem;
+  color: var(--av-iris-on);
+  background: var(--av-iris);
+  font: 650 0.875rem / 1.2 var(--av-font-body);
+}
+
+.openBuilder:hover {
+  background: var(--av-iris-hover);
+}

@@ -1,6 +1,4 @@
 import { AccountBannedError } from '@aurevane/game-core/errors'
-import { SkillEffectTimingProvider } from '@/components/character/skill-effect-timing-context'
-import { readCombatEffectTimingPolicy } from '@/server/master/combat-effect-timing-policy-store'
 import { availableSupernaturalChoiceTransitions } from '@aurevane/game-core/character/supernatural-content'
 import { buildCharacterProfileReadModel } from '@aurevane/game-core/character/profile'
 import { isAurevaneError } from '@aurevane/game-core/errors'
@@ -22,13 +20,11 @@ import { loadCharacterProfileDisplay } from '@/server/character/character-profil
 import { loadCharacterItems } from '@/server/character/character-items-service'
 import { createSupabaseCharacterItemsRepository } from '@/server/character/supabase-character-items-repository'
 import { loadCharacterTitleState } from '@/server/character/character-title-service'
-import { resolveCurrentCharacterSkillDetails } from '@/server/character/current-skill-detail-loader'
 import { findAuthoredSupernaturalStoryState } from '@/server/character/supernatural-story-state-service'
 import { loadSelectedCharacter } from '@/server/character/selected-character'
 import { createSupabaseCharacterAttributeRepository } from '@/server/character/supabase-character-attribute-repository'
 import { createSupabaseCharacterBuildRepository } from '@/server/character/supabase-character-build-repository'
 import { createSupabaseSupernaturalStoryStateRepository } from '@/server/character/supabase-supernatural-story-state-repository'
-import { createServerCombatContentResolver } from '@/server/combat/combat-content-resolver'
 import { serverLogger } from '@/server/logging'
 import { loadLevelProgressionCurve } from '@/server/progression/progression-service'
 import { createSupabaseProgressionRepository } from '@/server/progression/supabase-progression-repository'
@@ -40,12 +36,7 @@ function isPersistenceUnavailable(error: unknown) {
 }
 
 function renderPersistenceRecovery(
-  stage:
-    | 'selected_character'
-    | 'level_curve'
-    | 'discipline_build'
-    | 'attribute_allocation'
-    | 'effect_timing',
+  stage: 'selected_character' | 'level_curve' | 'discipline_build' | 'attribute_allocation',
 ) {
   serverLogger.error('character_profile.persistence_unavailable', {
     route: '/game/character',
@@ -99,31 +90,20 @@ export default async function CharacterProfilePage() {
     character,
     createSupabaseCharacterBuildRepository(),
   )
-  const currentDisciplineSkillsPromise = disciplineBuildPromise.then((disciplineBuild) =>
-    resolveCurrentCharacterSkillDetails(
-      disciplineBuild.disciplineSkills,
-      createServerCombatContentResolver(),
-    ),
-  )
-
   const [
-    timingPolicyResult,
     levelCurveResult,
     disciplineBuildResult,
-    currentDisciplineSkillsResult,
     attributeAllocationResult,
     titleStateResult,
     displayStateResult,
     supernaturalStateResult,
     equipmentResult,
   ] = await Promise.allSettled([
-    readCombatEffectTimingPolicy(),
     loadLevelProgressionCurve(
       character.progressionCycle.number,
       createSupabaseProgressionRepository(),
     ),
     disciplineBuildPromise,
-    currentDisciplineSkillsPromise,
     loadCharacterAttributeAllocation(
       actor.userId,
       character,
@@ -139,11 +119,6 @@ export default async function CharacterProfilePage() {
     loadCharacterItems(actor.userId, character.id, createSupabaseCharacterItemsRepository(false)),
   ])
 
-  if (timingPolicyResult.status === 'rejected') {
-    if (isPersistenceUnavailable(timingPolicyResult.reason))
-      return renderPersistenceRecovery('effect_timing')
-    throw timingPolicyResult.reason
-  }
   if (levelCurveResult.status === 'rejected') {
     if (isPersistenceUnavailable(levelCurveResult.reason)) {
       return renderPersistenceRecovery('level_curve')
@@ -155,12 +130,6 @@ export default async function CharacterProfilePage() {
       return renderPersistenceRecovery('discipline_build')
     }
     throw disciplineBuildResult.reason
-  }
-  if (currentDisciplineSkillsResult.status === 'rejected') {
-    if (isPersistenceUnavailable(currentDisciplineSkillsResult.reason)) {
-      return renderPersistenceRecovery('discipline_build')
-    }
-    throw currentDisciplineSkillsResult.reason
   }
   if (attributeAllocationResult.status === 'rejected') {
     if (isPersistenceUnavailable(attributeAllocationResult.reason)) {
@@ -188,7 +157,6 @@ export default async function CharacterProfilePage() {
   }
   const levelCurve = levelCurveResult.value
   const disciplineBuild = disciplineBuildResult.value
-  const currentDisciplineSkills = currentDisciplineSkillsResult.value
   const attributeAllocation = attributeAllocationResult.value
   const personalTitle =
     titleStateResult.status === 'fulfilled' ? titleStateResult.value.personalTitle : null
@@ -210,36 +178,24 @@ export default async function CharacterProfilePage() {
       )
     : []
   return (
-    <SkillEffectTimingProvider policy={timingPolicyResult.value}>
-      <CharacterProfileShell
-        profile={buildCharacterProfileReadModel(character, levelCurve)}
-        attributeAllocation={attributeAllocation}
-        disciplineBuild={{
-          buildVersion: disciplineBuild.build.buildVersion,
-          current: disciplineBuild.current,
-          currentSecondary: disciplineBuild.currentSecondary,
-          availablePrimaries: disciplineBuild.availablePrimaries,
-          availableSecondaries: disciplineBuild.availableSecondaries,
-          attunement: disciplineBuild.attunement,
-          disciplineSkills: {
-            capacity: currentDisciplineSkills.capacity,
-            learnedSkills: currentDisciplineSkills.learnedSkills,
-            equippedSkills: currentDisciplineSkills.equippedSkills,
-            extensions: currentDisciplineSkills.extensions,
-          },
-        }}
-        personalTitle={personalTitle}
-        imageUrl={imageUrl}
-        equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
-        equipmentBonuses={
-          equipmentResult.status === 'fulfilled' &&
-          equipmentResult.value &&
-          !equipmentResult.value.equipmentIssue
-            ? (equipmentResult.value.statBonuses ?? null)
-            : null
-        }
-        supernatural={{ state: supernaturalState, choices: supernaturalChoices }}
-      />
-    </SkillEffectTimingProvider>
+    <CharacterProfileShell
+      profile={buildCharacterProfileReadModel(character, levelCurve)}
+      attributeAllocation={attributeAllocation}
+      disciplineBuild={{
+        current: disciplineBuild.current,
+        currentSecondary: disciplineBuild.currentSecondary,
+      }}
+      personalTitle={personalTitle}
+      imageUrl={imageUrl}
+      equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
+      equipmentBonuses={
+        equipmentResult.status === 'fulfilled' &&
+        equipmentResult.value &&
+        !equipmentResult.value.equipmentIssue
+          ? (equipmentResult.value.statBonuses ?? null)
+          : null
+      }
+      supernatural={{ state: supernaturalState, choices: supernaturalChoices }}
+    />
   )
 }

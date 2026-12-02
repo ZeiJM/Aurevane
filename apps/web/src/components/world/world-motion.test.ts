@@ -1114,6 +1114,15 @@ describe('world visual motion', () => {
       expect(motion.sample(3 * durationMs).moving).toBe(false)
     },
   )
+  it('finishes a released tap at one tile without restarting its current step', () => {
+    const motion = new WorldMotion(view)
+    motion.planDirectional(route[2]!.position, 'east', view.sectors, 0)
+    const midStep = motion.sample(100)
+    motion.endPreviewAt(route[0]!.position, 100)
+    expect(motion.sample(100)).toEqual(midStep)
+    expect(motion.sample(199).moving).toBe(true)
+    expect(motion.sample(800)).toMatchObject({ position: route[0]!.position, moving: false })
+  })
   it('bounds an unconfirmed preview and never interpolates into an unloaded sector', () => {
     const motion = new WorldMotion(view)
     motion.plan(

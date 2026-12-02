@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ASTERWAKE_GOLDEN_TREE, asterwakeSector } from './asterwake'
-import { buildArchipelagoAtlas } from './archipelago-atlas'
+import { archipelagoLocalTile, buildArchipelagoAtlas } from './archipelago-atlas'
 import { archipelagoFerryUnderpass, buildArchipelagoBridges } from './archipelago-bridges'
 import { buildArchipelagoFerries } from './archipelago-crossings'
 import {
@@ -21,9 +21,15 @@ import {
   type ArchipelagoTile,
 } from './archipelago-geography'
 import { CHARTED_SECTORS, GRID_HEIGHT, GRID_WIDTH, WORLD_REGIONS } from './catalog'
-import { FERRY_ASTERWAKE_DOCK, FERRY_MAINLAND_DOCK, FERRY_NORTH_DOCK } from './ferry'
+import {
+  FERRY_ASTERWAKE_DOCK,
+  FERRY_MAINLAND_DOCK,
+  FERRY_NORTH_DOCK,
+  publicFerryTerminals,
+} from './ferry'
 import { terrainWalkable } from './terrain'
 import { ATLAS_COLUMNS, ATLAS_ROWS } from './topology'
+import { findWorldRoute } from './travel'
 
 describe('Isola archipelago migration candidate', () => {
   let land: Uint8Array
@@ -196,7 +202,7 @@ describe('Isola archipelago migration candidate', () => {
       expect(archipelagoIslandAt(land, archipelagoTile(address)), id).toBeDefined()
   })
 
-  it('keeps Asterwake terrain and all three existing boarding coordinates', () => {
+  it('keeps Asterwake terrain and the old boarding pads dry for in-flight passengers', () => {
     for (const [dock, island] of [
       [FERRY_ASTERWAKE_DOCK, 'asterwake'],
       [FERRY_MAINLAND_DOCK, 'lantern-quay'],
@@ -226,6 +232,50 @@ describe('Isola archipelago migration candidate', () => {
     expect(
       walkFrom(gildtide.terminal).has(archipelagoTileIndex(archipelagoTile([column, row]))),
     ).toBe(true)
+  })
+
+  it('puts every active ferry on the shore with a walkable jetty over blocked sea', () => {
+    const { sectors } = buildArchipelagoAtlas()
+    const byAddress = new Map(
+      sectors.map((sector) => [`${sector.atlasColumn}:${sector.atlasRow}`, sector]),
+    )
+    const activePublicDocks = publicFerryTerminals(true)
+    for (const [id, terminal] of ferries.terminals) {
+      expect(terminal.terminal).toEqual(terminal.shore)
+      const origin = archipelagoLocalTile(terminal.shore)
+      const coast = byAddress.get(`${origin.column}:${origin.row}`)!
+      const pier = archipelagoLocalTile(terminal.sea)
+      const deck = byAddress.get(`${pier.column}:${pier.row}`)!
+      expect(coast.ferryDock, id).toMatchObject({ x: origin.x, y: origin.y })
+      if ('dock' in terminal) {
+        expect(activePublicDocks.map(({ dock }) => dock)).toContainEqual({
+          sectorId: coast.id,
+          x: origin.x,
+          y: origin.y,
+        })
+      }
+      expect(deck.oceanTiles?.[pier.y * GRID_WIDTH + pier.x], id).toBe('~')
+      expect(deck.rows[pier.y]?.[pier.x], id).toBe('j')
+      expect(
+        findWorldRoute(
+          { sectorId: coast.id, x: origin.x, y: origin.y },
+          { sectorId: deck.id, x: pier.x, y: pier.y },
+          coast === deck ? [coast] : [coast, deck],
+        ),
+        id,
+      ).toHaveLength(1)
+      const openWater = deck.rows.flatMap((line, y) =>
+        [...line].flatMap((tile, x) => (tile === '~' ? [{ x, y }] : [])),
+      )[0]!
+      expect(
+        findWorldRoute(
+          { sectorId: deck.id, x: pier.x, y: pier.y },
+          { sectorId: deck.id, ...openWater },
+          [deck],
+        ),
+        id,
+      ).toBeNull()
+    }
   })
 
   it('has three charted bridge connections with dry decks and unobstructed sailing lanes below', () => {

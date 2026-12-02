@@ -15,7 +15,7 @@ import type { EssenceDefinition } from '@aurevane/game-core/combat/essence'
 import type { MatureSkillDefinition } from '@aurevane/game-core/combat/mature-skills'
 import type { AnyResonanceDefinition } from '@aurevane/game-core/combat/resonance'
 import { Surface } from '@aurevane/ui'
-import { EQUIPMENT_POSITIONS } from '@aurevane/game-core/character/item-inventory'
+import { LIVE_EQUIPMENT_POSITIONS } from '@aurevane/game-core/character/item-inventory'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { CharacterItemsView } from '@/server/character/character-items-service'
@@ -30,6 +30,7 @@ import { type SupernaturalChoiceOption } from '@/components/character/character-
 import { getStarterPortraitImageAssetId } from '@/media/character'
 import { liveCharacterAppearanceUrl } from '@/appearance/appearance-live'
 
+import { positionNames } from './item-equipment-preview'
 import styles from './character-profile-shell.module.css'
 
 interface PrimaryOption {
@@ -147,6 +148,10 @@ export function characterDisciplineSummary(
   )
 }
 
+type CharacterProfileProps = Omit<CharacterWorkspaceProps, 'disciplineBuild'> & {
+  disciplineBuild: Pick<CharacterWorkspaceProps['disciplineBuild'], 'current' | 'currentSecondary'>
+}
+
 export function CharacterProfileShell({
   profile,
   attributeAllocation,
@@ -155,7 +160,7 @@ export function CharacterProfileShell({
   imageUrl = null,
   equipmentBonuses,
   equipment,
-}: CharacterWorkspaceProps) {
+}: CharacterProfileProps) {
   const attributePolicy = disciplineAttributePolicyForProfile(disciplineBuild.current.profile)
   const focusAttributes: readonly CharacterAttributeId[] = attributePolicy?.focusAttributes ?? []
   const buildTypeLabel = disciplineBuild.currentSecondary ? 'Resonance Build' : 'Essence Build'
@@ -264,7 +269,6 @@ export function CharacterProfileShell({
             <Link href="/game/account/titles" prefetch={false}>
               Appearance &amp; Title
             </Link>
-            <a href="#derived-title">Combat stats</a>
           </div>
         </aside>
       </ProfileStickySummary>
@@ -309,10 +313,10 @@ export function CharacterProfileShell({
         <h2 id="profile-gear-title">Equipped Items</h2>
         {equipment ? (
           <div className={styles.gearSlots}>
-            {EQUIPMENT_POSITIONS.map((position) => {
+            {LIVE_EQUIPMENT_POSITIONS.map((position) => {
               const stackId = equipment.equipment[position]
               const item = equipment.stacks.find((stack) => stack.id === stackId)?.item
-              const label = position === 'eye' ? 'Starless Eye' : position.replaceAll('-', ' ')
+              const label = positionNames[position]
               return (
                 <Link
                   key={position}

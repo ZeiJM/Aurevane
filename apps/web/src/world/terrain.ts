@@ -1,8 +1,9 @@
-/** Every authored dry surface is traversable, including rock and building footprints. */
+/** Authored dry surfaces and raised ferry jetties are traversable. */
 export function terrainWalkable(terrain: string | undefined): boolean {
   return (
     terrain === '.' ||
     terrain === '=' ||
+    terrain === 'j' ||
     terrain === 's' ||
     terrain === 't' ||
     terrain === '#' ||

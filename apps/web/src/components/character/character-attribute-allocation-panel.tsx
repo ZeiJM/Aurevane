@@ -246,7 +246,7 @@ export function CharacterAttributeAllocationPanel({
                       data-testid="attribute-redistribution-lower-art"
                     >
                       <Image
-                        src="/media/art/concept-ui/world-v01.webp"
+                        src="/media/art/adventure/arcane-horizon-v01.webp"
                         alt=""
                         fill
                         sizes="(min-width: 761px) 34vw, 100vw"

@@ -156,7 +156,7 @@ const starlessRelicNames: Record<StarlessEyeId, string> = {
   ythara: 'Ythara’s Unborn Mirror',
 }
 
-export function starlessEyeItems(contentVersion: 1 | 2 = 2): RuntimeItemDefinition[] {
+export function starlessEyeItems(contentVersion: 1 | 2 | 3 = 3): RuntimeItemDefinition[] {
   return STARLESS_EYE_IDS.map((id, sortOrder) => {
     const eye = STARLESS_CROWN[id]
     const itemId = itemPrefix + id
@@ -172,12 +172,13 @@ export function starlessEyeItems(contentVersion: 1 | 2 = 2): RuntimeItemDefiniti
           : `Grants the Eye of ${eye.name}, ${eye.title}. ${technique} Equipping this relic replaces Inspect.`,
       enabled: true,
       sortOrder: 500 + sortOrder,
-      media: { artworkId: `item.${itemId}.art.v1` },
+      media: { artworkId: `item.${itemId}.art.v${contentVersion === 3 ? 2 : 1}` },
       inventoryCategory: 'gear',
-      itemClass: 'eye',
+      // The published relic uses the existing one-hand Off Hand item contract.
+      itemClass: contentVersion === 3 ? 'hand-armor' : 'eye',
       tier: 'S',
       qualityPoints: 15,
-      equipment: { slot: 'eye', hands: 1 },
+      equipment: { slot: contentVersion === 3 ? 'hand' : 'eye', hands: 1 },
       maximumStack: 1,
       requirements: null,
       ability: null,

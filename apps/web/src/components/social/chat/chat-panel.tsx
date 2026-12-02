@@ -68,6 +68,13 @@ function channelScope(channel: ChannelId, inbox: ChatInbox | null): string | und
 }
 
 const FEED_POLL_MS = 2500
+const SOCIAL_MESSAGE_TTL_MS = 60 * 60 * 1000
+
+function expiresAt(createdAt?: string) {
+  if (!createdAt) return Infinity
+  const postedAt = Date.parse(createdAt)
+  return Number.isFinite(postedAt) ? postedAt + SOCIAL_MESSAGE_TTL_MS : Infinity
+}
 
 export function ChatPanel({
   selfName,
@@ -196,6 +203,33 @@ export function ChatPanel({
       stopPolling()
     }
   }, [active, wireChannel, view])
+
+  useEffect(() => {
+    if (wireChannel === 'feed') return
+    const deadline = Math.min(
+      expiresAt(replyTo?.createdAt),
+      ...messages.flatMap((message) => [
+        expiresAt(message.createdAt),
+        expiresAt(message.replyTo?.createdAt),
+      ]),
+    )
+    if (!Number.isFinite(deadline)) return
+    const timer = setTimeout(
+      () => {
+        const now = Date.now()
+        setMessages((current) =>
+          current
+            .filter((message) => expiresAt(message.createdAt) > now)
+            .map((message) =>
+              expiresAt(message.replyTo?.createdAt) > now ? message : { ...message, replyTo: null },
+            ),
+        )
+        setReplyTo((current) => (expiresAt(current?.createdAt) > now ? current : null))
+      },
+      Math.max(1, deadline - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [messages, replyTo, wireChannel])
 
   // Typing state expires in the database after five seconds; display only active
   // participants in private DM/group channels, never while appearing offline.

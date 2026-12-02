@@ -24,6 +24,7 @@ import {
   test,
   type APIResponse,
   type Page,
+  type Route,
   type Response as BrowserResponse,
   type TestInfo,
 } from '@playwright/test'
@@ -31,7 +32,7 @@ import type { SetPracticePlanRequest } from '@aurevane/validation/player/wayfare
 import { provisionAccountAndEnterCharacter, openOfflineTraining } from './pv1f-test-helpers'
 import { STEP_MS, WORLD_REGIONS } from '../src/world/catalog'
 import { newWorldState, samePosition } from '../src/world/travel'
-import { FERRY_MAINLAND_DOCK, FERRY_TERMINAL_NAMES } from '../src/world/ferry'
+import { FERRY_MAINLAND_DOCK, FERRY_SHORE_VECTOR, FERRY_TERMINAL_NAMES } from '../src/world/ferry'
 import { OFFSHORE_DISCOVERY } from '../src/world/discovery-sites'
 import type { WorldView } from '../src/world/types'
 import { verifyWorldPresentation, registerWorldInputCases } from './world-presentation-case'
@@ -1590,6 +1591,99 @@ test('Nearby Approach stops beside the watch officer and opens Talk with a compa
   }
 })
 
+test('Talk appears on the painted adjacent tile before the movement reply', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Exercise a delayed Talk click once.')
+  await enter(page)
+  const initial = await world(page)
+  place(initial.characterId, 'verdant-expanse', 6, 4, true)
+  await reloadWorld(page)
+  await openWorldTab(page, /Nearby/)
+  const approach = page
+    .locator('[data-world-nearby-npc="eastern-watch-officer"]')
+    .getByRole('button', { name: 'Approach Tamsin Reed (Watch Officer)' })
+  const canvas = page.locator('canvas[data-world-stage]')
+  await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
+  const talk = page
+    .locator('[data-world-quick-action]')
+    .and(page.getByRole('button', { name: 'Talk to Tamsin Reed (Watch Officer)' }))
+  const dialogue = page.getByRole('dialog', { name: 'Tamsin Reed (Watch Officer)' })
+  await expect(talk).toHaveCount(0)
+  let delayed = false
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const holdWalk = async (route: Route) => {
+    const request = route.request()
+    if (delayed || request.method() !== 'POST' || request.postDataJSON()?.intent?.kind !== 'walk')
+      return await route.continue()
+    delayed = true
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({ response })
+  }
+  await page.route('**/api/world', holdWalk)
+  try {
+    await approach.click()
+    await expect.poll(() => delayed).toBe(true)
+    await expect(talk).toBeVisible({ timeout: 1500 })
+    await talk.click()
+    await expect(dialogue).toHaveCount(0)
+    release()
+    await expect(dialogue.getByRole('button', { name: 'Accept objective' })).toBeVisible()
+    const arrived = await world(page)
+    expect(arrived.position).toEqual({ sectorId: 'verdant-expanse', x: 3, y: 4 })
+  } finally {
+    release()
+    await page.unroute('**/api/world', holdWalk)
+  }
+})
+
+test('a keyboard tap stops at one tile while its single movement reply is delayed', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Exercise a delayed keyboard tap once.')
+  await enter(page)
+  const initial = await world(page)
+  place(initial.characterId, 'atlas:58:28', 6, 4)
+  await reloadWorld(page)
+  const canvas = page.locator('canvas[data-world-stage]')
+  await expect(canvas).toHaveAttribute('data-traveller-x', /\d/)
+  const start = Number(await canvas.getAttribute('data-traveller-x'))
+  let writes = 0
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const holdTap = async (route: Route) => {
+    const request = route.request()
+    if (request.method() !== 'POST' || request.postDataJSON()?.intent?.direction !== 'east')
+      return await route.continue()
+    if (++writes !== 1) return await route.continue()
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({ response })
+  }
+  await page.route('**/api/world', holdTap)
+  try {
+    await canvas.press('ArrowRight')
+    await expect
+      .poll(async () => Number(await canvas.getAttribute('data-traveller-x')))
+      .toBeCloseTo(start + 1, 5)
+    await page.waitForTimeout(250)
+    expect(Number(await canvas.getAttribute('data-traveller-x'))).toBeCloseTo(start + 1, 5)
+    release()
+    await expect.poll(async () => (await world(page)).position.x).toBe(7)
+    await expect.poll(async () => (await world(page)).route.length).toBe(0)
+    expect(writes).toBe(1)
+  } finally {
+    release()
+    await page.unroute('**/api/world', holdTap)
+  }
+})
+
 test('held movement advances while its first server receipt is delayed', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop-chromium', 'Exercise delayed keyboard input once.')
   await enter(page)
@@ -2266,18 +2360,24 @@ test('settles an arrived ferry at the active Uncharted coast and lets the passen
   expect(terminal.landmarks).toContainEqual(
     expect.objectContaining({ name: FERRY_TERMINAL_NAMES.uncharted }),
   )
-  const west = terminal.ferryDock?.shoreSide === 'west'
+  expect(terminal.ferryDock).toMatchObject({ x: dock.x, y: dock.y })
+  const { shoreSide } = terminal.ferryDock!
+  const shore = FERRY_SHORE_VECTOR[shoreSide]
+  const jetty = { sectorId: dock.sectorId, x: dock.x + shore.x, y: dock.y + shore.y }
   expect(terminal.cells).toContainEqual(
     expect.objectContaining({
-      x: dock.x - (west ? 1 : 0),
-      y: dock.y + (west ? 0 : 1),
-      terrain: '~',
-      walkable: false,
+      x: jetty.x,
+      y: jetty.y,
+      terrain: 'j',
+      walkable: true,
     }),
   )
+  expect(terminal.cells).toContainEqual(expect.objectContaining({ terrain: '~', walkable: false }))
   expect(scene.atlas!.every((cell) => !cell.id.startsWith('void:'))).toBe(true)
   const station = page.getByRole('region', { name: 'Ferry station' })
   await expect(station.getByRole('button', { name: /Talk to .+ \(Ferryman\)/ })).toBeVisible()
+  await stageWalk(page, jetty, scene)
+  await expect.poll(async () => (await world(page)).position).toEqual(jetty)
   const walk = { ...dock, x: dock.x + 2 }
   await stageWalk(page, walk)
   await expect.poll(async () => (await world(page)).position).toEqual(walk)

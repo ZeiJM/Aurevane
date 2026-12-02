@@ -431,8 +431,7 @@ export class WorldMotion {
   }
   /** Display actions on the painted landing of an approved route. A click
    * still uses the due-step clock and the server's current position. */
-  interactionPosition(now: number): WorldPosition | null {
-    const visible = this.sample(now).position
+  interactionPosition(now: number, visible = this.sample(now).position): WorldPosition | null {
     if (samePosition(visible, this.approvedPosition(now))) return visible
     if (this.approvedFirstAt === null) return null
     let deadline = this.approvedFirstAt
@@ -875,6 +874,19 @@ export class WorldMotion {
     this.standing = current.position
     this.route = []
     this.startedAt = now
+    this.extendApprovedVisual = false
+  }
+  /** Keep a tap's in-progress edge and remove its unpainted keyboard lookahead. */
+  endPreviewAt(position: WorldPosition, now: number) {
+    const landing = this.route.findIndex((step) => samePosition(step.position, position))
+    if (landing < 0) return
+    const prefix = this.route.slice(0, landing + 1)
+    if (
+      this.visualElapsed(this.suspendedAt ?? now) >
+      prefix.reduce((ms, step) => ms + step.duration, 0)
+    )
+      return
+    this.route = prefix
     this.extendApprovedVisual = false
   }
   /** Hide any unpainted part of the next edge once the visible landing has been reached. */

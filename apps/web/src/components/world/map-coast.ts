@@ -24,6 +24,7 @@ export function publicGroundCoversViewport(
   tile: number,
   width: number,
   height: number,
+  sampledShore = false,
 ) {
   if (
     ![width, height, tile, camera.x, camera.y].every(Number.isFinite) ||
@@ -49,8 +50,11 @@ export function publicGroundCoversViewport(
       ground.add(`${sector.atlasColumn}:${sector.atlasRow}`)
   }
   // Pad the world rectangle around the viewport. Leave room for the filtered edge of the last backing pixel.
-  const horizontal = (width / 2 + 2) / (tile * MAP_X)
-  const vertical = (height / 2 + 2) / (tile * MAP_Y)
+  // The sampled coast can be transparent within a dry sector's edge when the
+  // neighbouring sector is ocean. Prove coverage of the sampling border too.
+  const shoreMargin = sampledShore ? 1 : 0
+  const horizontal = (width / 2 + 2) / (tile * MAP_X) + shoreMargin
+  const vertical = (height / 2 + 2) / (tile * MAP_Y) + shoreMargin
   const left = Math.floor((camera.x - horizontal) / GRID_WIDTH)
   const right = Math.floor((camera.x + horizontal) / GRID_WIDTH)
   const top = Math.floor((camera.y - vertical) / GRID_HEIGHT)
@@ -210,11 +214,13 @@ function trace(
   tile: number,
   distance: number,
   reverse = false,
+  broken = false,
 ) {
   const steps = Math.max(6, (edge.to - edge.from) * 3)
   for (let i = 0; i <= steps; i++) {
     const point = coastPoint(edge, reverse ? 1 - i / steps : i / steps, distance)
-    if (i === 0 && !reverse) context.moveTo(point[0] * tile, point[1] * tile)
+    if ((i === 0 && !reverse) || (broken && (i + edge.seed) % 7 === 0))
+      context.moveTo(point[0] * tile, point[1] * tile)
     else context.lineTo(point[0] * tile, point[1] * tile)
   }
 }
@@ -554,7 +560,7 @@ export function paintCoastSea(
       context.strokeStyle = '#d1e3cd'
       context.lineWidth = tile * (0.013 + roughness * 0.01 + breaker * (0.022 + roughness * 0.026))
       context.beginPath()
-      trace(context, edge, tile, 0.08 + (1 - phase) * (1.15 + roughness * 0.62))
+      trace(context, edge, tile, 0.08 + (1 - phase) * (1.15 + roughness * 0.62), false, true)
       context.stroke()
     }
     context.globalAlpha = 1
@@ -572,22 +578,7 @@ function openSeaPattern(context: CanvasRenderingContext2D, image: HTMLImageEleme
   const cached = seaPatterns.get(context)
   if (cached?.source === image) return cached.pattern
   if (!image.complete || !image.naturalWidth) return
-  const swatch = document.createElement('canvas')
-  swatch.width = swatch.height = 256
-  const ctx = swatch.getContext('2d')!
-  const sx = image.naturalWidth / 2 + 2
-  const sw = image.naturalWidth / 2 - 4
-  const sh = image.naturalHeight / 2 - 4
-  for (const [x, y] of [
-    [0, 0],
-    [1, 0],
-    [0, 1],
-    [1, 1],
-  ] as const) {
-    ctx.setTransform(x ? -1 : 1, 0, 0, y ? -1 : 1, x * 256, y * 256)
-    ctx.drawImage(image, sx, 2, sw, sh, 0, 0, 128, 128)
-  }
-  const pattern = context.createPattern(swatch, 'repeat')
+  const pattern = context.createPattern(image, 'repeat')
   if (pattern) seaPatterns.set(context, { source: image, pattern })
   return pattern
 }
@@ -631,12 +622,21 @@ export function paintOpenSea(
   context.fillStyle = depth
   context.fillRect(0, 0, width, height)
   const grain = material && openSeaPattern(context, material)
-  if (grain && typeof DOMMatrix !== 'undefined') {
-    const phase = project({ x: Math.floor(camera.x / 8) * 8, y: Math.floor(camera.y / 8) * 8 })
-    const size = (tile * 8) / 256
-    grain.setTransform(new DOMMatrix([MAP_X * size, 0, 0, MAP_Y * size, phase.x, phase.y]))
+  if (material && grain && typeof DOMMatrix !== 'undefined') {
+    const phase = project({ x: Math.floor(camera.x / 16) * 16, y: Math.floor(camera.y / 16) * 16 })
+    const size = tile * 16
+    grain.setTransform(
+      new DOMMatrix([
+        (MAP_X * size) / material.naturalWidth,
+        0,
+        0,
+        (MAP_Y * size) / material.naturalHeight,
+        phase.x,
+        phase.y,
+      ]),
+    )
     context.fillStyle = grain
-    context.globalAlpha = 0.38
+    context.globalAlpha = 0.78
     context.fillRect(0, 0, width, height)
     context.globalAlpha = 1
   }
@@ -697,15 +697,25 @@ export function paintOpenSea(
         c1 = crest(-1 / 6, bend),
         c2 = crest(1 / 6, bend * 0.65),
         end = crest(0.5)
-      context.globalAlpha = (0.15 + roughness * 0.16) * (animate ? swell * swell : 0.72)
-      context.strokeStyle = seed % 3 ? '#a6cbd0' : '#6fa9b9'
-      context.lineWidth = Math.max(0.45, tile * 0.008) * (1 + roughness * 0.8)
+      const whitecap =
+        animate && seed % 5 === 0 ? Math.max(0, Math.sin(phase * Math.PI - 0.45)) ** 14 : 0
+      context.globalAlpha =
+        (0.15 + roughness * 0.16) * (animate ? swell * swell : 0.72) + whitecap * 0.35
+      context.strokeStyle = whitecap > 0.1 ? '#dcece5' : seed % 3 ? '#a6cbd0' : '#6fa9b9'
+      context.lineWidth = Math.max(0.45, tile * 0.008) * (1 + roughness * 0.8 + whitecap * 1.15)
       context.beginPath()
       context.moveTo(start.x, start.y)
       context.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y)
+      if (whitecap > 0.35) {
+        const spray = crest(-0.08, bend + 0.035)
+        const fall = crest(0.19, bend + 0.02)
+        context.moveTo(spray.x, spray.y)
+        context.lineTo(fall.x, fall.y)
+      }
       // Sparse rain rings share the same fixed crest budget.
       if (rain > 0.015 && seed % 3 === 0 && phase < 0.35) {
         const radius = tile * (0.015 + phase * 0.25)
+        context.moveTo(p.x + radius, p.y)
         context.ellipse(p.x, p.y, radius, radius * 0.52, 0, 0, Math.PI * 2)
       }
       context.stroke()

@@ -136,7 +136,13 @@ describe('lazy private Void world integration', () => {
     expect(walking.discoveries).toEqual(state.discoveries)
     expect(projectWorld(walking, [], 0).route).toEqual(walking.route)
     const westShore = resolveSector(sectorId)!
-    const water = { sectorId, x: 0, y }
+    const jetty = { sectorId, x: 0, y }
+    expect(isWalkable(westShore, jetty)).toBe(true)
+    expect(
+      resolveWorldIntent(state, { kind: 'walk', destination: jetty }, 0).route.at(-1)?.position,
+    ).toEqual(jetty)
+    const water = { sectorId, x: 0, y: y + 1 }
+    expect(westShore.rows[water.y]?.[water.x]).toBe('~')
     expect(isWalkable(westShore, water)).toBe(false)
     expect(() => resolveWorldIntent(state, { kind: 'walk', destination: water }, 0)).toThrow(
       'walkable route',

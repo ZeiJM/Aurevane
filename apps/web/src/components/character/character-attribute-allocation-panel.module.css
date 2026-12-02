@@ -10,7 +10,7 @@
 .close,
 .controls button {
   border: 1px solid var(--av-border-strong);
-  border-radius: 0.2rem;
+  border-radius: 0.56rem;
   color: inherit;
   background: transparent;
   cursor: pointer;
@@ -36,9 +36,9 @@
 
 .confirmReset {
   min-width: 18rem;
-  border: 1px solid rgba(212, 175, 88, 0.92);
-  color: #f8f0dd;
-  background: linear-gradient(180deg, rgba(49, 71, 70, 0.98), rgba(27, 47, 49, 0.98)), #213739;
+  border: 1px solid var(--av-iris);
+  color: var(--av-iris-on);
+  background: var(--av-iris);
   box-shadow:
     inset 0 0 0 1px rgba(244, 221, 160, 0.12),
     0 0.25rem 0.8rem rgba(28, 37, 34, 0.12);
@@ -46,9 +46,9 @@
 }
 
 .spendButton {
-  border-color: rgba(207, 169, 93, 0.55);
-  color: var(--av-text);
-  background: linear-gradient(135deg, #dbc68c, #caa258);
+  border-color: var(--av-iris-edge);
+  color: var(--av-iris-on);
+  background: var(--av-iris);
 }
 
 .close {
@@ -84,17 +84,17 @@
 }
 
 .dialog {
-  --av-text: #29322c;
-  --av-text-dim: #5d584b;
-  --av-accent: #4d5038;
-  --av-border-strong: #8f7e60;
-  --av-moonstone: #c8b99e;
+  --av-text: var(--av-mist-ink);
+  --av-text-dim: var(--av-mist-muted);
+  --av-accent: var(--av-iris);
+  --av-border-strong: var(--av-iris-edge);
+  --av-moonstone: var(--av-mist-paper);
   width: min(55rem, 96vw);
   max-height: 90dvh;
   overflow: auto;
   padding: 1.5rem;
-  border: 1px solid var(--av-gold-rule);
-  border-radius: 0.25rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 1rem;
   color: var(--av-text);
   background: var(--av-moonstone);
   box-shadow:
@@ -133,7 +133,7 @@
   bottom: -0.48rem;
   left: 50%;
   padding: 0 0.5rem;
-  color: #c49f4d;
+  color: var(--av-iris-edge);
   background: var(--av-moonstone);
   transform: translateX(-50%);
   font-size: 0.8125rem;
@@ -212,9 +212,9 @@
   gap: 0.85rem;
   min-height: 4.15rem;
   padding: 0.72rem 0.8rem;
-  border: 1px solid #9e8d6d;
+  border: 1px solid var(--av-mist-line);
   border-radius: 0.25rem;
-  color: #29322c;
+  color: var(--av-mist-ink);
   background: linear-gradient(145deg, #e9ddc7, #d8c9ad);
   box-shadow:
     inset 0 1px #fff2d8,
@@ -295,7 +295,7 @@
   top: -0.5rem;
   left: 50%;
   padding: 0 0.55rem;
-  color: #c49f4d;
+  color: var(--av-iris-edge);
   background: var(--av-moonstone);
   transform: translateX(-50%);
   font-size: 0.8rem;
@@ -645,7 +645,7 @@
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
   padding: 1rem;
-  background: linear-gradient(140deg, #455349, #263439);
+  background: linear-gradient(145deg, #766f99, #41395e);
 }
 .dialog[data-has-portrait='true'] .portraitFrame {
   box-sizing: border-box;
@@ -753,4 +753,27 @@
   .panel .resetButton {
     min-height: 2.75rem !important;
   }
+}
+
+.dialog .attribute {
+  border-color: var(--av-mist-line);
+  border-radius: 0.66rem;
+  color: var(--av-mist-ink);
+  background: var(--av-mist-raised);
+  box-shadow: none;
+}
+
+.dialog .header h2 {
+  font-family: var(--av-font-body);
+  font-weight: 720;
+}
+
+.dialog .actions {
+  background: var(--av-mist-paper);
+}
+
+.dialog .controls button:not(:disabled),
+.dialog .close {
+  background: var(--av-iris-quiet);
+  color: var(--av-iris);
 }

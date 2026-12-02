@@ -1,14 +1,26 @@
 {
-  "file": "uncharted-slate-plateaus-v01.webp",
+  "file": "uncharted-slate-plateaus-v02.webp",
   "role": "Illustrative Atlas material, separate from private Uncharted Lands terrain",
-  "dimensions": [1280, 720],
-  "sha256": "aeca6273e0f96ef91ce6b419dedae9d4875269666ac3098e4cb34b694e967b29",
+  "dimensions": [1200, 600],
+  "sha256": "be1c44f5877606361fbe7a6bbb0cde7995e4f0b3200c9acbc971c48a213a62a6",
   "source": {
     "method": "generated",
     "provider": "OpenAI image generation",
-    "createdAt": "2026-11-29",
-    "styleReference": "../../adventure/spellwater-terrain-v01.webp",
-    "master": "exec-1e8fc31c-9c4b-4548-a022-aec68526cec3.png",
-    "sha256": "bbab40caa93713abfe6eb0d97afad201b797e6116c8bee2f72a2ea3130bf4549"
+    "createdAt": "2026-12-01",
+    "master": "exec-75c6a2fa-a132-4858-b660-b652fdb3276c.png",
+    "sha256": "f293b5a07013afcfcfda9d4103a6dba3e86ef3dd7bab3ea195763072e7e6edf1"
+  },
+  "previousVersion": {
+    "file": "uncharted-slate-plateaus-v01.webp",
+    "dimensions": [1280, 720],
+    "sha256": "aeca6273e0f96ef91ce6b419dedae9d4875269666ac3098e4cb34b694e967b29",
+    "source": {
+      "method": "generated",
+      "provider": "OpenAI image generation",
+      "createdAt": "2026-11-29",
+      "styleReference": "../../adventure/spellwater-terrain-v01.webp",
+      "master": "exec-1e8fc31c-9c4b-4548-a022-aec68526cec3.png",
+      "sha256": "bbab40caa93713abfe6eb0d97afad201b797e6116c8bee2f72a2ea3130bf4549"
+    }
   }
 }

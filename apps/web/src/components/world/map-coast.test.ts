@@ -496,6 +496,7 @@ function oceanCanvas() {
     fillRect: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
+    lineTo: vi.fn(),
     bezierCurveTo: vi.fn(),
     ellipse: vi.fn(),
     stroke: vi.fn(),

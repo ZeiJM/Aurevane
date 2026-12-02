@@ -29,6 +29,7 @@ function contentKey(sector: WorldSectorView): string {
     sector.sceneColumn,
     sector.sceneRow,
     sector.warpedTheme,
+    sector.oceanTiles,
     sector.warpedScenery,
     sector.ferryDock,
     sector.townId,
@@ -119,6 +120,10 @@ function publicRenderTerrain(
       north: (ATLAS_ROWS - metadata.row) * GRID_HEIGHT,
       art: null,
       charted: true,
+      oceanTiles: metadata.oceanTiles,
+      ...(metadata.terminal && metadata.terminalShoreSide
+        ? { ferryDock: { ...metadata.terminal, shoreSide: metadata.terminalShoreSide } }
+        : {}),
       landscape: landscape ?? undefined,
       buildings,
       landmarks,

@@ -237,18 +237,23 @@
   height: 100%;
   min-height: 0;
   grid-template-rows: 8rem minmax(0, 1fr);
-  border-color: #9c8563;
-  background: var(--av-moonstone);
+  border-color: var(--av-mist-line);
+  border-radius: 0.9rem;
+  background:
+    var(--av-scenic-wash),
+    var(--av-aether-pasture) center / cover;
   color: var(--av-charcoal);
 }
 .hero {
   padding: 1rem 1.5rem;
   background:
-    linear-gradient(90deg, #162935de, #16293530 85%),
+    var(--av-scenic-wash),
     var(--av-expedition-horizon) center 48% / cover;
 }
 .hero h1 {
-  font-size: 2.5rem;
+  font-size: clamp(1.85rem, 4vw, 2.5rem);
+  color: var(--av-mist-ink);
+  text-shadow: none;
 }
 .description {
   display: none;
@@ -263,7 +268,8 @@
   padding: 1.5rem;
   background: var(--av-moonstone-elevated);
   color: var(--av-charcoal);
-  border: 1px solid #98aab2;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.8rem;
 }
 .emptyState h2 {
   color: var(--av-charcoal);

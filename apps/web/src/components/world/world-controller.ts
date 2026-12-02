@@ -2,6 +2,7 @@ import { mergeWorldAttackReceipt, type WorldAttackReceipt } from '@/world/attack
 import { STEP_MS } from '@/world/catalog'
 import { retainWorldSceneReferences } from '@/world/presence'
 import { mergeWorldMovement, type WorldMovementReceipt } from '@/world/movement-receipt'
+import { samePosition } from '@/world/travel'
 import type { WorldIntent, WorldView } from '@/world/types'
 
 export class WorldConflict extends Error {}
@@ -13,8 +14,12 @@ type Job = {
   sequence: number
   resolve: (receipt: Receipt) => void
   promise: Promise<Receipt>
+  interrupted?: boolean
 }
 const movement = (intent: WorldIntent) => ['walk', 'autopath', 'stop'].includes(intent.kind)
+const keyboardWalk = (intent: WorldIntent): intent is Extract<WorldIntent, { kind: 'walk' }> =>
+  intent.kind === 'walk' && intent.direction !== undefined
+const WORLD_KEYBOARD_TIMEOUT_MS = 1500
 const WORLD_REQUEST_TIMEOUT_MS = 5000
 const WORLD_READ_TIMEOUT_MS = 12000
 const WORLD_ACTION_TIMEOUT_MS = 15000
@@ -55,6 +60,9 @@ export class WorldController {
   private pendingMovementScene = false
   private lastSceneAt = -Infinity
   private lastSceneSector: string | null = null
+  private reconnectPending = false
+  private connectionDegraded = false
+  private offline = false
   constructor(
     public view: WorldView,
     private transport: {
@@ -70,6 +78,7 @@ export class WorldController {
       presentation?: (view: WorldView) => void
       sceneCovered?: (view: WorldView) => boolean
       error: (message: string) => void
+      connection?: (degraded: boolean) => void
       busy: (intent: WorldIntent | null) => void
     },
   ) {}
@@ -78,6 +87,38 @@ export class WorldController {
   }
   get movementPending() {
     return [this.currentJob, ...this.queue].some((job) => job && movement(job.intent))
+  }
+  pendingMovementReceipt() {
+    return (
+      this.queue.findLast((job) => movement(job.intent)) ??
+      (this.currentJob && movement(this.currentJob.intent) ? this.currentJob : null)
+    )?.promise
+  }
+  reconnect() {
+    if (this.disposed) return
+    this.offline = false
+    this.reconnectPending = true
+    this.cancelIdleRead()
+    void this.drain()
+  }
+  disconnect() {
+    if (this.disposed || this.offline) return
+    this.offline = true
+    this.reconnectPending = false
+    this.cancelIdleRead()
+    if (this.currentJob && keyboardWalk(this.currentJob.intent)) this.currentJob.interrupted = true
+    this.queue = this.queue.filter((job) => {
+      if (!keyboardWalk(job.intent)) return true
+      job.resolve({ applied: false })
+      return false
+    })
+    this.setConnectionDegraded(true)
+  }
+  private setConnectionDegraded(degraded: boolean) {
+    degraded ||= this.offline
+    if (this.disposed || this.connectionDegraded === degraded) return
+    this.connectionDegraded = degraded
+    this.transport.connection?.(degraded)
   }
   settleArrival() {
     if (this.currentJob?.intent.kind === 'tick') return this.currentJob.promise
@@ -117,6 +158,18 @@ export class WorldController {
   send(intent: WorldIntent): Promise<Receipt> {
     if (this.disposed || this.view.battleSessionId || (intent.kind === 'tick' && this.pending))
       return Promise.resolve({ applied: false })
+    if (keyboardWalk(intent)) {
+      if (this.offline) return Promise.resolve({ applied: false })
+      const latest = this.queue.at(-1) ?? this.currentJob
+      if (
+        latest &&
+        !latest.interrupted &&
+        keyboardWalk(latest.intent) &&
+        latest.intent.direction === intent.direction &&
+        samePosition(latest.intent.destination, intent.destination)
+      )
+        return latest.promise
+    }
     if (!movement(intent) && intent.kind !== 'tick') {
       const duplicate = [this.currentJob, ...this.queue].find(
         (job) => job && JSON.stringify(job.intent) === JSON.stringify(intent),
@@ -158,6 +211,7 @@ export class WorldController {
   }
   private accept(view: WorldView, reconcile: boolean) {
     if (this.disposed || view.version < this.view.version) return
+    this.setConnectionDegraded(false)
     this.view = view
     this.transport.accept(
       view,
@@ -389,7 +443,7 @@ export class WorldController {
     }
   }
   async refresh(resumeMovement = false, { quietTimeout = false } = {}) {
-    if (this.disposed) return
+    if (this.disposed || this.offline) return
     if (resumeMovement) this.cancelIdleRead()
     if (this.pending || this.disposed) return
     if (
@@ -415,12 +469,10 @@ export class WorldController {
       )
       if (this.idleRead === read && !read.signal.aborted) this.accept(view, true)
     } catch (error) {
-      if (
-        !this.disposed &&
-        this.idleRead === read &&
-        !read.signal.aborted &&
-        !(quietTimeout && isTransient(error))
-      )
+      if (this.disposed || this.idleRead !== read || read.signal.aborted) return
+      const transient = isTransient(error)
+      if (transient) this.setConnectionDegraded(true)
+      if (!transient || (!quietTimeout && !this.transport.connection))
         this.transport.error(
           error instanceof Error ? error.message : 'The world could not be refreshed.',
         )
@@ -438,13 +490,22 @@ export class WorldController {
     const job = this.queue.shift()
     if (!job) {
       this.transport.busy(null)
+      if (this.reconnectPending) {
+        this.reconnectPending = false
+        void this.refresh(true, { quietTimeout: true })
+      }
       return
     }
     this.running = true
     this.currentJob = job
     this.transport.busy(job.intent)
-    const timeout =
-      movement(job.intent) || job.intent.kind === 'tick'
+    // Keyboard goals expire quickly because the player may already be holding
+    // a different heading. Explicit travel, bookings and other actions keep
+    // their existing request budgets.
+    const directional = keyboardWalk(job.intent)
+    const timeout = directional
+      ? WORLD_KEYBOARD_TIMEOUT_MS
+      : movement(job.intent) || job.intent.kind === 'tick'
         ? WORLD_REQUEST_TIMEOUT_MS
         : WORLD_ACTION_TIMEOUT_MS
     const execute = async (source: WorldView) => {
@@ -463,6 +524,8 @@ export class WorldController {
         if (
           !movement(job.intent) ||
           !isTransient(error) ||
+          this.offline ||
+          job.interrupted ||
           this.disposed ||
           this.queue.length ||
           job.sequence !== this.latestMovement
@@ -478,15 +541,19 @@ export class WorldController {
         receipt = await execute(source)
       } catch (error) {
         if (!(error instanceof WorldConflict)) throw error
+        if (job.interrupted) {
+          job.resolve({ applied: false })
+          return
+        }
         this.accept(
           await requestWithDeadline(
             (signal) => this.transport.refresh(signal),
             undefined,
-            WORLD_READ_TIMEOUT_MS,
+            directional ? WORLD_KEYBOARD_TIMEOUT_MS : WORLD_READ_TIMEOUT_MS,
           ),
           false,
         )
-        if (movement(job.intent) && job.sequence < this.latestMovement) {
+        if (movement(job.intent) && (job.sequence < this.latestMovement || job.interrupted)) {
           job.resolve({ applied: false })
           return
         }
@@ -514,6 +581,7 @@ export class WorldController {
           acceptReceipt = false
         } else view = current === source ? validated : mergeWorldMovement(current, receipt)
       } else view = receipt as WorldView
+      this.setConnectionDegraded(false)
       const reconcile = !movement(job.intent) || job.sequence === this.latestMovement
       if (acceptReceipt)
         this.accept(view, reconcile && !this.queue.some((next) => movement(next.intent)))
@@ -527,15 +595,17 @@ export class WorldController {
       job.resolve({ applied: true, view })
     } catch (error) {
       const transient = isTransient(error)
+      if (transient) this.setConnectionDegraded(true)
       if (
         !this.disposed &&
         !(job.intent.kind === 'tick' && transient) &&
         (!movement(job.intent) || job.sequence === this.latestMovement)
       ) {
         if (!transient) this.transport.accept(this.view, true)
-        this.transport.error(
-          error instanceof Error ? error.message : 'Travel is briefly unavailable.',
-        )
+        if (!transient || !this.transport.connection)
+          this.transport.error(
+            error instanceof Error ? error.message : 'Travel is briefly unavailable.',
+          )
       }
       job.resolve({ applied: false })
     } finally {

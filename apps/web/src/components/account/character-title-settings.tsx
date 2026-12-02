@@ -62,6 +62,7 @@ export function CharacterTitleSettings({
 
   return (
     <SettingsScene
+      assetId="environment.adventure.arcane-horizon"
       title="Appearance & Title"
       description="Shape your character’s look and choose a title."
     >

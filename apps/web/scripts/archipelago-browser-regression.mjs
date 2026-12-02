@@ -52,11 +52,13 @@ try {
     phone: { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true },
   })) {
     for (const [scene, asset] of Object.entries({
-      globe: 'isola-globe-v02.webp',
-      uncharted: 'isola-globe-v02.webp',
-      harbor: 'isola-ferry-terminal-v01.webp',
+      globe: 'isola-globe-v04.webp',
+      uncharted: 'isola-globe-v04.webp',
+      harbor: 'isola-ferry-terminal-v02.webp',
       bridge: 'wisteria-span-v01.webp',
       moontide: 'moontide-crossing-v01.webp',
+      river: 'inland-liquids-v01.webp',
+      lava: 'inland-liquids-v01.webp',
     })) {
       const page = await browser.newPage(options)
       const errors = []
@@ -64,12 +66,11 @@ try {
       const loaded = page.waitForResponse(
         (response) => response.url().endsWith(`/${asset}`) && response.ok(),
       )
-      const vessel =
-        scene === 'bridge' || scene === 'moontide'
-          ? page.waitForResponse(
-              (response) => /ferry-passenger-hull-\w+\.webp$/.test(response.url()) && response.ok(),
-            )
-          : null
+      const vessel = ['harbor', 'bridge', 'moontide'].includes(scene)
+        ? page.waitForResponse(
+            (response) => /ferry-passenger-hull-\w+\.webp$/.test(response.url()) && response.ok(),
+          )
+        : null
       await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=${scene}`)
       await page.waitForSelector('body[data-ready="true"]')
       await loaded

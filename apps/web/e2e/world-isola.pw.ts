@@ -28,7 +28,7 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     characterName: `Isola ${suffix}`,
   })
   const globe = page.waitForResponse(
-    (response) => response.url().endsWith('/isola-globe-v02.webp') && response.ok(),
+    (response) => response.url().endsWith('/isola-globe-v04.webp') && response.ok(),
   )
   await page.goto('/game/world')
   await expect(page.locator('[data-world-workspace]')).toBeVisible()
@@ -76,24 +76,26 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
   expect(container).toBeTruthy()
   expect(initial.characterId).toMatch(/^[\da-f-]{36}$/)
   const port = { sectorId: 'atlas:42:30', x: 10, y: 3 }
-  execFileSync('docker', [
-    'exec',
-    container!,
-    'psql',
-    '-U',
-    'postgres',
-    '-d',
-    'postgres',
-    '-v',
-    'ON_ERROR_STOP=1',
-    '-c',
-    `update app_private.character_world_state set state = state || '${JSON.stringify({
-      position: port,
-      route: [],
-      nextStepAt: null,
-      safe: true,
-    })}'::jsonb where character_id='${initial.characterId}'::uuid`,
-  ])
+  const placeExplorer = (position: { sectorId: string; x: number; y: number }) =>
+    execFileSync('docker', [
+      'exec',
+      container!,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      `update app_private.character_world_state set state = state || '${JSON.stringify({
+        position,
+        route: [],
+        nextStepAt: null,
+        safe: true,
+      })}'::jsonb where character_id='${initial.characterId}'::uuid`,
+    ])
+  placeExplorer(port)
   await page.reload()
   const atDock = await read()
   expect(atDock.position).toEqual(port)
@@ -120,5 +122,23 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     .poll(async () => (await read()).ferry?.ticket?.direction)
     .toBe('isola:crown-to-glasswind:forward')
   await page.screenshot({ path: info.outputPath('isola-ferry-terminal.png') })
+
+  const lantern = { sectorId: 'atlas:126:35', x: 3, y: 0 }
+  const jetty = { ...lantern, y: 1 }
+  placeExplorer(lantern)
+  await page.reload()
+  const lanternView = await read()
+  expect(lanternView.position).toEqual(lantern)
+  const harbor = lanternView.sectors.find(({ id }) => id === lantern.sectorId)!
+  expect(harbor.ferryDock).toMatchObject({ x: lantern.x, y: lantern.y, shoreSide: 'south' })
+  expect(harbor.cells.find(({ x, y }) => x === jetty.x && y === jetty.y)).toMatchObject({
+    terrain: 'j',
+    walkable: true,
+  })
+  const canvas = page.locator('canvas[data-world-stage]')
+  await expect(canvas).toBeVisible()
+  await canvas.press('ArrowDown')
+  await expect.poll(async () => (await read()).position).toEqual(jetty)
+  await page.screenshot({ path: info.outputPath('isola-walkable-jetty.png') })
   expect(errors).toEqual([])
 })

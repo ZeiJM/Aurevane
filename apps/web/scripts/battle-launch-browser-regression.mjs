@@ -48,7 +48,6 @@ await fs.writeFile(
       'sitewide-layout-v2',
       'approved-adventure',
       'approved-mist',
-      'approved-mist',
     ].map((name) => `@/app/${name}.css`),
   ]
     .map((path) => `import '${path}'`)
@@ -229,6 +228,15 @@ try {
     }
     await page.getByRole('button', { name: 'Guided Fundamentals', exact: false }).click()
     assert.equal(await allies.count(), 0)
+    if (viewport.width >= 1001) {
+      await page.getByRole('button', { name: 'PVP', exact: true }).click()
+      const pvp = page.locator('[data-hall-workspace="pvp"]')
+      const used = await pvp.evaluate((workspace) => {
+        const stage = workspace.firstElementChild.getBoundingClientRect()
+        return stage.height / workspace.getBoundingClientRect().height
+      })
+      assert.ok(used > 0.9, `${stem}: PvP uses ${Math.round(used * 100)}% of workspace height`)
+    }
   }
   for (const viewport of [
     { width: 320, height: 568 },
