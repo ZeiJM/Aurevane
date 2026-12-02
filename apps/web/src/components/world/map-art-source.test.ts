@@ -27,3 +27,47 @@ describe('repainted World art', () => {
     )
   })
 })
+
+describe('new World source artwork', () => {
+  const world = new URL('../', art)
+
+  it.each([
+    ['asterwake-ferry-terminal-v03.webp', 'runtime/anime', 640, 616, true],
+    ['ferry-terminal-v03.webp', 'runtime/anime', 634, 640, true],
+    ['isola-ferry-terminal-v02.webp', 'archipelago', 635, 640, true],
+    ['living-trees-v02.webp', 'runtime/anime', 1536, 1024, true],
+    ['regional-ground-v03.webp', 'runtime/anime', 1024, 512, false],
+    ['verdant-meadow-v02.webp', 'runtime/anime', 256, 256, false],
+  ])(
+    'decodes %s at its registered size with the expected transparency',
+    async (name, folder, width, height, hasAlpha) => {
+      expect(worldMapArtSource(name)).toBe(`/media/art/world/${folder}/${name}`)
+      const image = sharp(await readFile(new URL(`${folder}/${name}`, world)))
+      expect(await image.metadata()).toMatchObject({ format: 'webp', width, height, hasAlpha })
+      if (hasAlpha) {
+        const mask = await image.extractChannel(3).raw().toBuffer()
+        expect(mask.filter((alpha) => alpha === 0).length).toBeGreaterThan(width * height * 0.25)
+        expect(mask.filter((alpha) => alpha >= 192).length).toBeGreaterThan(width * height * 0.33)
+      }
+    },
+  )
+
+  it('anchors each of the eight living tree silhouettes inside its own atlas cell', async () => {
+    const atlas = await readFile(new URL('anime/living-trees-v02.webp', art))
+    for (let index = 0; index < 8; index++) {
+      const mask = await sharp(atlas)
+        .extract({
+          left: (index % 4) * 384,
+          top: Math.floor(index / 4) * 512,
+          width: 384,
+          height: 512,
+        })
+        .extractChannel(3)
+        .raw()
+        .toBuffer()
+      const floor = Math.floor(mask.findLastIndex((alpha) => alpha >= 96) / 384)
+      expect(floor).toBeGreaterThanOrEqual(480)
+      expect(floor).toBeLessThanOrEqual(496)
+    }
+  })
+})

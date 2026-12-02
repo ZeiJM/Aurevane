@@ -1,7 +1,14 @@
 import animeAssets from './map-anime-assets.json'
 
 const base = '/media/art/world/runtime/'
-const anime = new Set(animeAssets)
+const anime = new Set([
+  ...animeAssets,
+  'asterwake-ferry-terminal-v03.webp',
+  'ferry-terminal-v03.webp',
+  'living-trees-v02.webp',
+  'regional-ground-v03.webp',
+  'verdant-meadow-v02.webp',
+])
 const archipelago = new Set([
   'isola-ferry-terminal-v01.webp',
   'isola-ferry-terminal-v02.webp',
@@ -9,7 +16,7 @@ const archipelago = new Set([
   'moontide-crossing-v01.webp',
 ])
 
-/** Use the repainted atlas with the same cells and anchors as its original. */
+/** Resolve the currently authored map artwork without changing its atlas layout. */
 export function worldMapArtSource(sheet: string) {
   if (archipelago.has(sheet)) return `/media/art/world/archipelago/${sheet}`
   return `${base}${anime.has(sheet) ? 'anime/' : ''}${sheet}`
