@@ -54,7 +54,7 @@ try {
     for (const [scene, asset] of Object.entries({
       globe: 'isola-globe-v04.webp',
       uncharted: 'isola-globe-v04.webp',
-      harbor: 'isola-ferry-terminal-v02.webp',
+      harbor: 'isola-ferry-terminal-v03.webp',
       bridge: 'wisteria-span-v01.webp',
       moontide: 'moontide-crossing-v01.webp',
       river: 'inland-liquids-v01.webp',
