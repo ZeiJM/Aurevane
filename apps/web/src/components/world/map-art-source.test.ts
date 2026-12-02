@@ -38,6 +38,8 @@ describe('new World source artwork', () => {
     ['living-trees-v02.webp', 'runtime/anime', 1536, 1024, true],
     ['regional-ground-v04.webp', 'runtime/anime', 1792, 896, false],
     ['verdant-meadow-v03.webp', 'runtime/anime', 448, 448, false],
+    ['regional-ground-v05.webp', 'runtime/anime', 2048, 1024, false],
+    ['verdant-meadow-v04.webp', 'runtime/anime', 512, 512, false],
     ['ocean-swell-v01.webp', 'runtime/anime', 640, 640, false],
     ['inland-liquids-v01.webp', 'runtime/anime', 896, 896, false],
   ])(

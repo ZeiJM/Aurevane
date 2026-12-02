@@ -157,7 +157,8 @@
 
 @keyframes aether-light {
   to {
-    opacity: 0.4;
+    opacity: 0.34;
+    transform: translate3d(2%, -1%, 0);
   }
 }
 

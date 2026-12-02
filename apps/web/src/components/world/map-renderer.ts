@@ -1339,7 +1339,8 @@ export function createMapRenderer(
     )
       load('verdant-paving', 'v01')
     for (const discovery of [...grandDiscoveries, ...oceanDiscoveries])
-      if (!images.has(discovery.sheet)) load(discovery.sheet, 'v01')
+      if (!images.has(discovery.sheet))
+        load(discovery.sheet, 'coastSide' in discovery ? 'v01' : 'v02')
     if (
       !images.has('grand-discoveries') &&
       renderSectors.some((sector) =>
@@ -1349,7 +1350,7 @@ export function createMapRenderer(
         ),
       )
     )
-      load('grand-discoveries', 'v01')
+      load('grand-discoveries', 'v02')
     if (
       !images.has('umbral-cardinal-buildings') &&
       renderSectors.some(
@@ -1366,7 +1367,7 @@ export function createMapRenderer(
       for (const building of sector.buildings ?? []) {
         const art = crownWallArt(building) ?? townArchitectureArt(sector, building)
         if (art && !images.has(art.sheet))
-          load(art.sheet, art.sheet === 'town-grand-architecture' ? 'v02' : 'v01')
+          load(art.sheet, art.sheet === 'crown-wall-kit' ? 'v01' : 'v02')
       }
     if (
       !images.has('inland-liquids') &&

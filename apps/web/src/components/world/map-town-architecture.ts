@@ -1,4 +1,3 @@
-import { hashString } from '@/world/terrain-gen'
 import type { WorldBuilding, WorldSectorView } from '@/world/types'
 import { townArchitecturePivots } from './map-town-architecture-pivots'
 
@@ -21,7 +20,7 @@ export interface TownArchitectureArt {
   anchorY: number
   aspect: 1
 }
-/** New civic silhouettes use canonical regional indices; ordinary buildings mix stable old/new forms. */
+/** Both civic and everyday structures use their own regional styles. */
 export function townArchitectureArt(
   sector: WorldSectorView,
   building: WorldBuilding,
@@ -38,7 +37,6 @@ export function townArchitectureArt(
   if (index < 0) return
   const grand = building.artIndex >= 10 && building.artIndex < 18
   if (grand && building.artIndex !== index + 10) return
-  if (!grand && hashString(`${building.id}:construction`) % 3 === 0) return
   const sheet = grand ? 'town-grand-architecture' : 'town-ordinary-architecture'
   const pivot = townArchitecturePivots[sheet][index]!
   return { sheet, index, columns: 4, rows: 2, aspect: 1, ...pivot }
