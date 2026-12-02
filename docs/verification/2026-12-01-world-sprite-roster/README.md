@@ -61,3 +61,9 @@ The upgraded fixture had a 33.5 ms p95 interval between paints on both viewports
 The local Chromium captures use the game canvas with production assets, a fixture character and the public Isola geography. Hollow Quay shows the revised painterly ground, animated sea, and ferry approach beside the outer jetty. The Atlas shows the enlarged standalone Uncharted Lands with illustrated forest ridges and slate mountains.
 
 [Hollow Quay and ferry](hollow-quay.webp) · [Uncharted Lands Atlas](uncharted-lands.webp)
+
+## Inland water and lava
+
+The game renderer uses the same curved banks in detailed terrain and the distant public chart. Narrow reaches taper, and the inside of a bend meets the banks on its two adjoining tiles. Generated shallow, channel, lake and lava textures share a repeating world-space registration. The Willow Cascades and Emberreach fixture captures show the two materials around their existing falls and bridges.
+
+[Willow Cascades river](willow-cascades.webp) · [Emberreach lavafall](emberreach-lavafall.webp)

@@ -57,6 +57,8 @@ try {
       harbor: 'isola-ferry-terminal-v02.webp',
       bridge: 'wisteria-span-v01.webp',
       moontide: 'moontide-crossing-v01.webp',
+      river: 'inland-liquids-v01.webp',
+      lava: 'inland-liquids-v01.webp',
     })) {
       const page = await browser.newPage(options)
       const errors = []

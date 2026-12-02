@@ -7151,7 +7151,7 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
         ([layer, sources]) =>
           (layer as HTMLCanvasElement).width > 100 &&
           sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('water-materials-v01.webp'),
+            (source as HTMLImageElement).src?.endsWith('inland-liquids-v01.webp'),
           ) &&
           sources.some((source) =>
             (source as HTMLImageElement).src?.endsWith('verdant-meadow-v03.webp'),

@@ -1,13 +1,15 @@
 import { mapSceneDomain } from './map-scene-domain'
 import { sectorMapOrigin } from '@/world/topology'
-import { ATLAS_COLUMNS, ATLAS_ROWS } from '@/world/topology'
+import { ATLAS_COLUMNS, ATLAS_ROWS, wrapAtlasColumn } from '@/world/topology'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
 import { hashString } from '@/world/terrain-gen'
-import type { WorldCell as TerrainCell, WorldSectorView } from '@/world/types'
+import type { WorldAtlasCell, WorldCell as TerrainCell, WorldSectorView } from '@/world/types'
 
 type Point = readonly [number, number]
 type Curve = readonly [Point, Point, Point, Point]
 type Side = 0 | 1 | 2 | 3
+type Liquid = 'water' | 'lava'
+type CornerCut = { before: number; after: number }
 type WaterfallStyle = 'water' | 'grand' | 'lava'
 const worldWidth = ATLAS_COLUMNS * GRID_WIDTH
 const wrapX = (x: number) => ((x % worldWidth) + worldWidth) % worldWidth
@@ -110,6 +112,7 @@ export interface WaterCell {
   seed: number
   channel: boolean
   banks: Bank[]
+  cornerCuts?: Partial<Record<Side, CornerCut>>
   flow: Curve
   /** Cosmetic distance from a supplied dry bank, capped at three water cells. */
   depth?: number
@@ -204,6 +207,7 @@ function bankCurves(
   worldY: number,
   shallow: boolean,
   namespace: string,
+  width = [0, 0, 0],
 ): Curve[] {
   const vertical = side === 1 || side === 3
   const along = vertical ? worldY : worldX
@@ -215,14 +219,23 @@ function bankCurves(
   const broad = vertical || namespace !== 'atlas' ? 0.72 : longitudeFrequency(0.72)
   const fine = vertical || namespace !== 'atlas' ? 8.8 : longitudeFrequency(8.8)
   const privateShore = namespace.startsWith('void:') || namespace === 'uncharted:legacy'
-  const broadAmplitude = privateShore ? (shallow ? 0.092 : 0.105) : shallow ? 0.053 : 0.044
+  const broadAmplitude = privateShore ? (shallow ? 0.092 : 0.105) : shallow ? 0.063 : 0.055
   const fineAmplitude = shallow ? 0.024 : 0.039
-  const mean = privateShore ? (shallow ? 0.32 : 0.174) : shallow ? 0.23 : 0.112
+  const mean = privateShore ? (shallow ? 0.32 : 0.174) : shallow ? 0.23 : 0.104
+  const widthAt = (t: number, slope: boolean) => {
+    const half = t < 0.5 ? 0 : 1
+    const phase = t * 2 - half
+    const start = width[half]!
+    const change = width[half + 1]! - start
+    return slope ? 12 * change * phase * (1 - phase) : start + change * phase ** 2 * (3 - 2 * phase)
+  }
   const inset = (t: number) =>
     mean +
+    widthAt(t, false) +
     Math.sin((along + t) * broad + salt) * broadAmplitude +
     Math.sin((along + t) * fine + across * 0.43 + salt) * fineAmplitude
   const derivative = (t: number) =>
+    widthAt(t, true) +
     Math.cos((along + t) * broad + salt) * broad * broadAmplitude +
     Math.cos((along + t) * fine + across * 0.43 + salt) * fine * fineAmplitude
   return [0, 0.25, 0.5, 0.75].map((t) => [
@@ -282,14 +295,107 @@ function currentCurve(
   return [a, inward(a, start), inward(b, end), b]
 }
 
+const liquidMatches = (material: Liquid, terrain: string | undefined) =>
+  material === 'water' ? isWaterTerrain(terrain) : terrain === 'l'
+
+function streamBankWidth(
+  side: Side,
+  material: Liquid,
+  terrainAt: (dx: number, dy: number) => string | undefined,
+) {
+  const [bx, by] = directions[side]
+  const sx = by === 0 ? 0 : 1
+  const sy = bx === 0 ? 0 : 1
+  const dry = (terrain: string | undefined) =>
+    terrain !== undefined && terrain !== '?' && terrain !== '=' && !liquidMatches(material, terrain)
+  const narrow = (along: number) => {
+    const x = sx * along
+    const y = sy * along
+    return (
+      liquidMatches(material, terrainAt(x, y)) &&
+      dry(terrainAt(x + bx, y + by)) &&
+      dry(terrainAt(x - bx, y - by)) &&
+      (liquidMatches(material, terrainAt(x - sx, y - sy)) ||
+        liquidMatches(material, terrainAt(x + sx, y + sy)))
+    )
+  }
+  const middle = narrow(0) ? 0.12 : 0
+  // Both tiles at a join use the same width and zero width slope at the edge.
+  const sideWidth = (index: number) => (middle + (narrow(index) ? 0.12 : 0)) / 2
+  return [sideWidth(-1), middle, sideWidth(1)]
+}
+
+function waterProfile(
+  x: number,
+  y: number,
+  worldX: number,
+  worldY: number,
+  terrain: string,
+  material: Liquid,
+  namespace: string,
+  terrainAt: (dx: number, dy: number) => string | undefined,
+  neighbours: readonly (string | undefined)[],
+): WaterCell {
+  const banks: Bank[] = []
+  const connected = neighbours.map((neighbor, side) => {
+    if (liquidMatches(material, neighbor)) return true
+    // Withheld neighbors never become banks or exposed corners.
+    if (neighbor !== undefined && neighbor !== '?') {
+      const face = side as Side
+      const width = streamBankWidth(face, material, terrainAt)
+      banks.push({
+        side: face,
+        edge: bankCurves(face, worldX, worldY, false, namespace, width),
+        shallow: bankCurves(face, worldX, worldY, true, namespace, width),
+      })
+    }
+    return false
+  })
+  let cornerCuts: WaterCell['cornerCuts']
+  for (const side of [0, 1, 2, 3] as const) {
+    const next = ((side + 1) % 4) as Side
+    if (!connected[side] || !connected[next]) continue
+    const [ax, ay] = directions[side]
+    const [bx, by] = directions[next]
+    const diagonal = terrainAt(ax + bx, ay + by)
+    if (!diagonal || diagonal === '?' || diagonal === '=' || liquidMatches(material, diagonal))
+      continue
+    // The open edges stop exactly where the adjacent tiles' banks meet them.
+    const insetAtCorner = (bank: Side, dx: number, dy: number, far: boolean) => {
+      const width = streamBankWidth(bank, material, (x, y) => terrainAt(x + dx, y + dy))
+      const curve = bankCurves(bank, worldX + dx, worldY + dy, false, namespace, width)
+      const [x, y] = far ? curve[3]![3] : curve[0]![0]
+      return bank === 0 ? y : bank === 1 ? 1 - x : bank === 2 ? 1 - y : x
+    }
+    if (!liquidMatches(material, terrainAt(ax, ay)) || !liquidMatches(material, terrainAt(bx, by)))
+      continue
+    cornerCuts ??= {}
+    cornerCuts[side] = {
+      before: insetAtCorner(next, ax, ay, side === 0 || side === 3),
+      after: insetAtCorner(side, bx, by, next === 0 || next === 3),
+    }
+  }
+  const connections = connected.filter(Boolean).length
+  return {
+    x,
+    y,
+    seed: hashString(`${namespace}:${worldX}:${worldY}:${material}`),
+    channel: connections > 0 && connections <= 2,
+    banks,
+    cornerCuts,
+    flow: currentCurve(worldX, worldY, connected, namespace === 'atlas'),
+    depth: banks.length || terrain === 'w' ? 0 : 3,
+    shallow: terrain === 'w',
+  }
+}
+
 /** Only supplied cells participate. Private/legacy sectors have their own namespace. */
 export function buildWaterField(
   sectors: readonly WorldSectorView[],
-  material: 'water' | 'lava' = 'water',
+  material: Liquid = 'water',
 ): Map<string, WaterSector> {
   const liquid = material === 'lava' ? 'l' : '~'
-  const matches = (terrain: string | undefined) =>
-    material === 'water' ? isWaterTerrain(terrain) : terrain === liquid
+  const matches = (terrain: string | undefined) => liquidMatches(material, terrain)
   // Most movement windows contain no lava. Keep their empty entries without
   // constructing an address for every dry cell or resolving private domains.
   if (!sectors.some((sector) => sector.cells.some((cell) => matches(cell.terrain))))
@@ -341,28 +447,17 @@ export function buildWaterField(
           }
         return neighbour?.terrain === '?' ? undefined : neighbour?.terrain
       })
-      const banks: Bank[] = []
-      neighbours.forEach((material, side) => {
-        // Unknown cells are neither invented land nor an exposed shoreline.
-        if (material === undefined || matches(material)) return
-        banks.push({
-          side: side as Side,
-          edge: bankCurves(side as Side, wx, wy, false, namespace(sector)),
-          shallow: bankCurves(side as Side, wx, wy, true, namespace(sector)),
-        })
-      })
-      const connected = neighbours.map((material) => matches(material))
-      const connectionCount = connected.filter(Boolean).length
-      const profile: WaterCell = {
-        x: cell.x,
-        y: cell.y,
-        seed: hashString(`${namespace(sector)}:${wx}:${wy}:${material}`),
-        channel: connectionCount > 0 && connectionCount <= 2,
-        banks,
-        flow: currentCurve(wx, wy, connected, namespace(sector) === 'atlas'),
-        depth: banks.length || cell.terrain === 'w' ? 0 : 3,
-        shallow: cell.terrain === 'w',
-      }
+      const profile = waterProfile(
+        cell.x,
+        cell.y,
+        wx,
+        wy,
+        cell.terrain,
+        material,
+        namespace(sector),
+        (dx, dy) => terrainAt(namespace(sector), wx + dx, wy + dy)?.terrain,
+        neighbours,
+      )
       cells.set(cellKey(cell.x, cell.y), profile)
       water.set(address(sector, wx, wy), profile)
     }
@@ -517,8 +612,12 @@ function traceWaterSurface(context: WaterPath, cell: WaterCell, tile: number) {
         ? bank.edge
         : [...bank.edge].reverse().map(([a, b, c, d]): Curve => [d, c, b, a])
       : [flat]
-    const from = bank && banks.has(((side + 3) % 4) as Side) ? 0.46 : 0
-    const to = bank && banks.has(((side + 1) % 4) as Side) ? 0.54 : 1
+    const previous = ((side + 3) % 4) as Side
+    const from = bank && banks.has(previous) ? 0.46 : (cell.cornerCuts?.[previous]?.after ?? 0)
+    const to =
+      bank && banks.has(((side + 1) % 4) as Side)
+        ? 0.54
+        : 1 - (cell.cornerCuts?.[side]?.before ?? 0)
     const pieces: Curve[] = []
     for (let i = 0; i < curves.length; i++) {
       const low = Math.max(from, i / curves.length),
@@ -541,7 +640,20 @@ function traceWaterSurface(context: WaterPath, cell: WaterCell, tile: number) {
       following = next.pieces[0]!
     const p = end[3],
       q = following[0]
-    if (current.bank && next.bank) {
+    const cut = cell.cornerCuts?.[side as Side]
+    if (cut) {
+      const [dx, dy] = directions[side as Side]
+      const [nx, ny] = directions[((side + 1) % 4) as Side]
+      const handle = Math.min(cut.before, cut.after) * 0.55
+      context.bezierCurveTo(
+        (p[0] - dx * handle) * tile,
+        (p[1] - dy * handle) * tile,
+        (q[0] - nx * handle) * tile,
+        (q[1] - ny * handle) * tile,
+        q[0] * tile,
+        q[1] * tile,
+      )
+    } else if (current.bank && next.bank) {
       // Tangent-aligned corner joins connect the same shared bank curves;
       // straight rectangular sides cannot reappear between rounded corners.
       const incoming = [p[0] - end[2][0], p[1] - end[2][1]]
@@ -656,6 +768,72 @@ export function clipWaterSurface(context: CanvasRenderingContext2D, cell: WaterC
   context.clip()
 }
 
+/** Render the same bank geometry on the lightweight public chart. */
+export function paintChartLiquids(
+  context: CanvasRenderingContext2D,
+  sector: WorldAtlasCell,
+  tile: number,
+  charted: (column: number, row: number) => WorldAtlasCell | undefined,
+  artwork?: HTMLImageElement,
+) {
+  if (!sector.waterTiles) return
+  const originX = sector.column * GRID_WIDTH
+  const originY = sector.row * GRID_HEIGHT
+  const terrainAt = (x: number, y: number) => {
+    const dc = Math.floor(x / GRID_WIDTH)
+    const dr = Math.floor(y / GRID_HEIGHT)
+    const neighboring =
+      dc || dr ? charted(wrapAtlasColumn(sector.column + dc), sector.row + dr) : sector
+    if (!neighboring?.charted) return
+    const index = (y - dr * GRID_HEIGHT) * GRID_WIDTH + x - dc * GRID_WIDTH
+    return neighboring.oceanTiles?.[index] === '~' ? '~' : (neighboring.waterTiles?.[index] ?? '.')
+  }
+  const fills = new Map<Liquid, CanvasGradient>()
+  for (let i = 0; i < sector.waterTiles.length; i++) {
+    const terrain = sector.waterTiles[i]!
+    const material = isWaterTerrain(terrain) ? 'water' : terrain === 'l' ? 'lava' : null
+    if (!material || sector.oceanTiles?.[i] === '~') continue
+    const x = i % GRID_WIDTH
+    const y = Math.floor(i / GRID_WIDTH)
+    const near = (dx: number, dy: number) => terrainAt(x + dx, y + dy)
+    const profile = waterProfile(
+      x,
+      y,
+      originX + x,
+      originY + y,
+      terrain,
+      material,
+      'atlas',
+      near,
+      directions.map(([dx, dy]) => near(dx, dy)),
+    )
+    let fill = fills.get(material)
+    if (!fill) {
+      fill = liquidMaterial(context, material, tile, originX, originY)
+      fills.set(material, fill)
+    }
+    context.save()
+    context.translate(x * tile, y * tile)
+    clipWaterSurface(context, profile, tile)
+    context.translate(-x * tile, -y * tile)
+    context.fillStyle = fill
+    context.fillRect(x * tile, y * tile, tile, tile)
+    if (artwork?.complete && artwork.naturalWidth) {
+      context.translate(x * tile, y * tile)
+      paintInlandMaterial(
+        context,
+        artwork,
+        material === 'lava' ? 3 : 1,
+        0.52,
+        tile,
+        originX + x,
+        originY + y,
+      )
+    }
+    context.restore()
+  }
+}
+
 function paintDepth(
   context: CanvasRenderingContext2D,
   cell: WaterCell,
@@ -748,7 +926,7 @@ function paintLakeSurface(
  * Blend wet sediment into the dry side of a supplied bank. The ground cache
  * owns this soft transition; the existing moving water still uses its clip.
  */
-export function paintWaterBankTransition(
+export function paintLiquidBankTransition(
   context: CanvasRenderingContext2D,
   cell: { x: number; y: number },
   tile: number,
@@ -756,7 +934,8 @@ export function paintWaterBankTransition(
   seed: number,
 ) {
   for (const [side, [dx, dy]] of directions.entries()) {
-    if (!isWaterTerrain(terrainAt(cell.x + dx, cell.y + dy))) continue
+    const material = terrainAt(cell.x + dx, cell.y + dy)
+    if (!isWaterTerrain(material) && material !== 'l') continue
     const edge = side as Side
     const depth = 0.23 + 0.15 * (1 + Math.sin(seed * 0.14 + side * 2.3))
     const point = (along: number, inset: number) => {
@@ -764,9 +943,10 @@ export function paintWaterBankTransition(
       return [(cell.x + x) * tile, (cell.y + y) * tile] as const
     }
     const wash = context.createLinearGradient(...point(0.5, 0), ...point(0.5, depth))
-    wash.addColorStop(0, '#536c5a88')
-    wash.addColorStop(0.4, '#5e74614d')
-    wash.addColorStop(1, '#657c6500')
+    const lava = material === 'l'
+    wash.addColorStop(0, lava ? '#422a2aaa' : '#536c5a88')
+    wash.addColorStop(0.4, lava ? '#63403761' : '#5e74614d')
+    wash.addColorStop(1, lava ? '#63403700' : '#657c6500')
     context.beginPath()
     context.moveTo(...point(0, 0))
     context.lineTo(...point(1, 0))
@@ -775,6 +955,37 @@ export function paintWaterBankTransition(
     context.fillStyle = wash
     context.fill()
   }
+}
+
+/** Carry the painted surface across the same eight-cell period at every zoom. */
+function paintInlandMaterial(
+  context: CanvasRenderingContext2D,
+  art: HTMLImageElement,
+  index: number,
+  opacity: number,
+  tile: number,
+  x: number,
+  y: number,
+) {
+  const width = art.naturalWidth / 2
+  const height = art.naturalHeight / 2
+  const stepX = (width - 4) / 8
+  const stepY = (height - 4) / 8
+  const offset = (coordinate: number) => ((coordinate % 8) + 8) % 8
+  context.save()
+  context.globalAlpha = opacity
+  context.drawImage(
+    art,
+    (index % 2) * width + 2 + offset(x) * stepX,
+    Math.floor(index / 2) * height + 2 + offset(y) * stepY,
+    stepX,
+    stepY,
+    0,
+    0,
+    tile,
+    tile,
+  )
+  context.restore()
 }
 
 /** Static depth, reflected colour and broken filaments belong in the ground cache. */
@@ -787,6 +998,7 @@ export function paintWaterGround(
   worldX = cell.x,
   worldY = cell.y,
   lakeArt?: HTMLImageElement,
+  inlandArt?: HTMLImageElement,
 ) {
   const palette = waterPalette(tint)
   context.save()
@@ -828,11 +1040,15 @@ export function paintWaterGround(
     palette?.shallow ?? [111, 190, 171],
     palette?.deep ?? [20, 74, 100],
   )
-  paintTexture(palette ? 3 : 1, palette ? 0.12 : 0.2)
-  if (!palette) {
-    paintTexture(2, 0.12)
-    paintLakeSurface(context, cell, tile, worldX, worldY, lakeArt)
+  const paintedInland = !palette && inlandArt?.complete && inlandArt.naturalWidth
+  if (paintedInland) {
+    paintInlandMaterial(context, inlandArt, 1, 0.61, tile, worldX, worldY)
+    if (cell.basin) paintInlandMaterial(context, inlandArt, 2, 0.16, tile, worldX, worldY)
+  } else {
+    paintTexture(palette ? 3 : 1, palette ? 0.12 : 0.2)
+    if (!palette) paintTexture(2, 0.12)
   }
+  if (!palette) paintLakeSurface(context, cell, tile, worldX, worldY, lakeArt)
   // Shared corner depth already shades the river bed. Broad per-cell flow
   // strokes end at the clip boundary and stamp dark tile-shaped slabs where
   // a narrow channel joins a pool. Keep the finer flow filaments below.
@@ -866,7 +1082,8 @@ export function paintWaterGround(
     if (!palette) {
       context.save()
       context.clip()
-      paintTexture(0, 0.24)
+      if (paintedInland) paintInlandMaterial(context, inlandArt, 0, 0.42, tile, worldX, worldY)
+      else paintTexture(0, 0.24)
       context.restore()
     }
     context.beginPath()
@@ -1036,13 +1253,22 @@ export function liquidMaterial(
 }
 
 /** Cached cooling plates and hot seams stay inside the supplied lava cell. */
-export function paintLavaGround(context: CanvasRenderingContext2D, cell: WaterCell, tile: number) {
+export function paintLavaGround(
+  context: CanvasRenderingContext2D,
+  cell: WaterCell,
+  tile: number,
+  inlandArt?: HTMLImageElement,
+  worldX = cell.x,
+  worldY = cell.y,
+) {
   context.save()
   context.translate(cell.x * tile, cell.y * tile)
   clipCell(context, tile)
   clipWaterSurface(context, cell, tile)
   paintDepth(context, cell, tile, [72, 37, 38], [235, 109, 39])
-  if (cell.channel) {
+  const paintedInland = inlandArt?.complete && inlandArt.naturalWidth
+  if (paintedInland) paintInlandMaterial(context, inlandArt, 3, 0.74, tile, worldX, worldY)
+  if (!paintedInland && cell.channel) {
     // Molten flow stays broad and luminous beneath its irregular cooling crust.
     for (const [width, colour] of [
       [0.68, 'rgba(241,106,27,.46)'],
@@ -1059,7 +1285,7 @@ export function paintLavaGround(context: CanvasRenderingContext2D, cell: WaterCe
 
   // Broken, irregular cooling plates expose the warmer material beneath.
   // This deterministic detail runs only when the caller rebuilds its ground cache.
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; !paintedInland && i < 7; i++) {
     const salt = hashString(`${cell.seed}:${i}:crust`)
     const cx = 0.09 + (salt % 811) / 1000,
       cy = 0.08 + ((salt >>> 10) % 821) / 1000,

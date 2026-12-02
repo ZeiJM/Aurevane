@@ -106,11 +106,12 @@ import {
   clipWaterSurface,
   isWaterTerrain,
   liquidMaterial,
+  paintChartLiquids,
   paintLavaMotion,
   paintLavaGround,
   type WaterCell,
   paintWaterGround,
-  paintWaterBankTransition,
+  paintLiquidBankTransition,
   paintWaterMotion,
   paintWaterfallMotion,
 } from './map-water'
@@ -989,7 +990,10 @@ export function createMapRenderer(
     }
   >()
   // Small presentation-only rasters for charted ground beyond the streamed scene.
-  const chartBackdrops = new Map<string, { metadata: WorldAtlasCell; ground: StaticMapRaster }>()
+  const chartBackdrops = new Map<
+    string,
+    { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean }
+  >()
   const chartMaterials = new Map<string, StaticMapRaster>()
   const groundProjections = createGroundProjectionCache()
   const snapshot = (source: HTMLCanvasElement) => {
@@ -1224,6 +1228,14 @@ export function createMapRenderer(
       woodland = new WeakMap()
     if (name === 'terrain' || name === 'regional-ground' || name === 'verdant-meadow') clearCache()
     else {
+      if (name === 'inland-liquids') {
+        for (const [id, backdrop] of chartBackdrops) {
+          if (!backdrop.pendingInlandArt) continue
+          releaseStaticRaster(backdrop.ground)
+          chartBackdrops.delete(id)
+        }
+        clearStationaryGround()
+      }
       // Late specialty art affects only the sectors that painted its fallback.
       // Rebuilding every dry sector on a lake/floor decode stalls the whole viewport.
       for (const [id, entry] of cache) {
@@ -1239,7 +1251,12 @@ export function createMapRenderer(
   }
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
-    if (name === 'terrain' || name === 'regional-ground' || name === 'water-materials')
+    if (
+      name === 'terrain' ||
+      name === 'regional-ground' ||
+      name === 'water-materials' ||
+      name === 'inland-liquids'
+    )
       image.fetchPriority = 'high'
     const ready = () => {
       // A late image decode can otherwise evict and rebuild several visible
@@ -1324,6 +1341,18 @@ export function createMapRenderer(
         const art = crownWallArt(building) ?? townArchitectureArt(sector, building)
         if (art && !images.has(art.sheet)) load(art.sheet, 'v01')
       }
+    if (
+      !images.has('inland-liquids') &&
+      renderSectors.some((sector) =>
+        sector.cells.some(
+          (cell) =>
+            (cell.terrain === 'l' || isWaterTerrain(cell.terrain)) &&
+            sector.regionId !== ASTERWAKE_REGION_ID &&
+            sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~',
+        ),
+      )
+    )
+      load('inland-liquids', 'v01')
     if (
       !images.has('natural-lakes') &&
       [...waterField.values()].some((sector) =>
@@ -1634,26 +1663,16 @@ export function createMapRenderer(
       canvas.height = GRID_HEIGHT * chartCellSize
       const c = canvas.getContext('2d')!
       if (!sector.id.startsWith('asterwake-offshore:')) paintChartMaterial(c, sector, chartCellSize)
-      if (!island) {
-        const ox = sector.column * GRID_WIDTH,
-          oy = sector.row * GRID_HEIGHT
-        let water: CanvasGradient | undefined, lava: CanvasGradient | undefined
-        for (let y = 0; y < GRID_HEIGHT; y++) {
-          const row = sector.waterTiles?.slice(y * GRID_WIDTH, (y + 1) * GRID_WIDTH) ?? ''
-          for (const run of row.matchAll(/~+|w+|l+/g)) {
-            c.fillStyle =
-              run[0][0] === 'l'
-                ? (lava ??= liquidMaterial(c, 'lava', chartCellSize, ox, oy))
-                : (water ??= liquidMaterial(c, 'water', chartCellSize, ox, oy))
-            c.fillRect(
-              run.index * chartCellSize,
-              y * chartCellSize,
-              run[0].length * chartCellSize,
-              chartCellSize,
-            )
-          }
-        }
-      }
+      const pendingInlandArt =
+        !island &&
+        !images.get('inland-liquids')?.naturalWidth &&
+        [...(sector.waterTiles ?? '')].some(
+          (terrain, index) =>
+            (terrain === 'l' || isWaterTerrain(terrain)) && sector.oceanTiles?.[index] !== '~',
+        )
+      if (pendingInlandArt && !images.has('inland-liquids')) load('inland-liquids', 'v01')
+      if (!island)
+        paintChartLiquids(c, sector, chartCellSize, lookupChart, images.get('inland-liquids'))
       const ocean = isIsola ? sector.oceanTiles : island ? sector.waterTiles : undefined
       if (shore)
         paintAsterwakeShore(
@@ -1670,7 +1689,7 @@ export function createMapRenderer(
         releaseStaticRaster(chartBackdrops.get(first)!.ground)
         chartBackdrops.delete(first)
       }
-      saved = { metadata: sector, ground: snapshot(canvas) }
+      saved = { metadata: sector, ground: snapshot(canvas), pendingInlandArt }
       chartBackdrops.set(sector.id, saved)
     }
     drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
@@ -1768,8 +1787,9 @@ export function createMapRenderer(
           worldX,
           worldY,
           images.get('natural-lakes'),
+          images.get('inland-liquids'),
         )
-      else paintLavaGround(target, profile, tile)
+      else paintLavaGround(target, profile, tile, images.get('inland-liquids'), worldX, worldY)
       target.restore()
     }
     const paintMaterial = terrainMaterialPainter(
@@ -1794,7 +1814,7 @@ export function createMapRenderer(
             ? lava
             : undefined
         const profile = liquid?.get(`${cell.x}:${cell.y}`)
-        if (!islandOcean && profile?.banks.length === 0) continue
+        if (!islandOcean && profile?.banks.length === 0 && !profile.cornerCuts) continue
         paintMaterial(c, cell, sector.regionId)
       }
     }
@@ -1939,18 +1959,26 @@ export function createMapRenderer(
       // darker overlaps or antialiased seams under the pitched projection.
       c.beginPath()
       const water = waterField.get(sector.id)?.cells
-      for (const cell of sector.cells)
+      const lava = lavaField.get(sector.id)?.cells
+      for (const cell of sector.cells) {
+        const profile = (cell.terrain === 'l' ? lava : water)?.get(`${cell.x}:${cell.y}`)
         if (
           (!isWaterTerrain(cell.terrain) && cell.terrain !== 'l') ||
-          water?.get(`${cell.x}:${cell.y}`)?.banks.length
+          profile?.banks.length ||
+          profile?.cornerCuts
         )
           c.rect(cell.x * tile, cell.y * tile, tile, tile)
+      }
       c.fillStyle = warped
       c.globalAlpha = 0.68
       c.fill()
       c.globalAlpha = 1
     }
     const terrainAt = (x: number, y: number) => trailTerrain.get(`${x}:${y}`)?.terrain
+    const hasInlandLiquid = Boolean(
+      (!islandOcean && waterField.get(sector.id)?.cells.size) ||
+      lavaField.get(sector.id)?.cells.size,
+    )
     for (const cell of sector.cells) {
       const x = cell.x * tile,
         y = cell.y * tile
@@ -2059,8 +2087,8 @@ export function createMapRenderer(
           )
       }
       if (islandOcean && isWaterTerrain(cell.terrain)) continue
-      if (!warped && cell.terrain === '.' && waterAdjacent(trailTerrain, cell.x, cell.y)) {
-        paintWaterBankTransition(
+      if (!warped && cell.terrain === '.' && hasInlandLiquid) {
+        paintLiquidBankTransition(
           c,
           cell,
           tile,
@@ -2179,6 +2207,8 @@ export function createMapRenderer(
     if (warped && awaiting('void-ground')) pendingMaterials.push('void-ground')
     if (awaiting('impact-basins') && impactSite(sector)) pendingMaterials.push('impact-basins')
     const wetCells = waterField.get(sector.id)?.cells
+    if (hasInlandLiquid && !onFerry && awaiting('inland-liquids'))
+      pendingMaterials.push('inland-liquids')
     if (wetCells?.size && !onFerry) {
       if (awaiting('water-materials')) pendingMaterials.push('water-materials')
       if (awaiting('natural-lakes') && [...wetCells.values()].some((cell) => cell.basin))

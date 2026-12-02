@@ -39,6 +39,7 @@ describe('new World source artwork', () => {
     ['regional-ground-v04.webp', 'runtime/anime', 1792, 896, false],
     ['verdant-meadow-v03.webp', 'runtime/anime', 448, 448, false],
     ['ocean-swell-v01.webp', 'runtime/anime', 640, 640, false],
+    ['inland-liquids-v01.webp', 'runtime/anime', 896, 896, false],
   ])(
     'decodes %s at its registered size with the expected transparency',
     async (name, folder, width, height, hasAlpha) => {

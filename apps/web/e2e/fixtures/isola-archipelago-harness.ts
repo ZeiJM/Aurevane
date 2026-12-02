@@ -67,7 +67,16 @@ if (mode === 'globe' || mode === 'uncharted') {
       : mode === 'moontide'
         ? bridges.find(({ id }) => id === 'moontide-crossing')
         : undefined
-  const tile = bridge?.underpass ?? ferries.terminals.get('hollow-quay')!.terminal
+  const inland = sectors.find(
+    ({ name, id }) =>
+      (mode === 'river' && name === 'Willow Cascades') || (mode === 'lava' && id === 'emberreach'),
+  )
+  const tile = inland
+    ? {
+        x: inland.atlasColumn! * GRID_WIDTH + (mode === 'river' ? 8 : 9),
+        y: inland.atlasRow! * GRID_HEIGHT + 4,
+      }
+    : (bridge?.underpass ?? ferries.terminals.get('hollow-quay')!.terminal)
   const column = Math.floor(tile.x / GRID_WIDTH),
     row = Math.floor(tile.y / GRID_HEIGHT)
   const center = sectors.find((sector) => sector.atlasColumn === column && sector.atlasRow === row)!
@@ -80,7 +89,7 @@ if (mode === 'globe' || mode === 'uncharted') {
   const serviceIndex = ferries.crossings.findIndex(
     ({ id }) => id === (bridge?.ferryService ?? 'hollow-to-umbral'),
   )
-  const crossing = ferries.crossings[serviceIndex]
+  const crossing = inland ? undefined : ferries.crossings[serviceIndex]
   const offset = isolaFerryOffset(serviceIndex)
   const sample = bridge
     ? (crossing?.lane.findIndex(({ x, y }) => tile.x === x && tile.y === y) ?? -1)

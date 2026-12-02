@@ -9,6 +9,7 @@ const anime = new Set([
   'regional-ground-v04.webp',
   'verdant-meadow-v03.webp',
   'ocean-swell-v01.webp',
+  'inland-liquids-v01.webp',
 ])
 const archipelago = new Set([
   'isola-ferry-terminal-v01.webp',

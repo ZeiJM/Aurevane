@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { atlasSectors } from '@/world/atlas'
 import { terrainWalkable } from '@/world/terrain'
-import type { WorldSectorView } from '@/world/types'
+import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
+import type { WorldAtlasCell, WorldSectorView } from '@/world/types'
 import * as sceneDomains from './map-scene-domain'
 import {
   buildWaterField,
   liquidMaterial,
+  paintChartLiquids,
   paintWaterfallMotion,
   paintWaterMotion,
   paintWaterGround,
@@ -1358,6 +1360,10 @@ it('clips long opposed river banks to actual meanders and shares the clipped ban
     ).flat(),
   )
   const profiles = buildWaterField([source]).get(source.id)!.cells
+  const banks = profiles.get('5:4')!.banks
+  const left = banks.find(({ side }) => side === 3)!.edge[2]![0][0]
+  const rightBank = banks.find(({ side }) => side === 1)!.edge[2]![0][0]
+  expect(rightBank - left).toBeLessThan(0.7)
   const a = waterCanvas(),
     b = waterCanvas()
   clipWaterSurface(a as unknown as CanvasRenderingContext2D, profiles.get('5:4')!, 64)
@@ -1422,4 +1428,67 @@ it('clips long opposed river banks to actual meanders and shares the clipped ban
   expect(
     knownOnly.bezierCurveTo.mock.calls.every((c) => [c[0], c[2], c[4]].every((x) => x < 32)),
   ).toBe(true)
+})
+
+it.each(['water', 'lava'] as const)(
+  'rounds an inside %s turn into both adjoining banks',
+  (material) => {
+    const wet = material === 'lava' ? 'l' : '~'
+    const cells: [number, number, string][] = [
+      [5, 5, wet],
+      [6, 5, wet],
+      [5, 6, wet],
+      [6, 6, '.'],
+    ]
+    const view = sector('bend', 0, cells)
+    const water = buildWaterField([view], material).get(view.id)!.cells
+    const bend = water.get('5:5')!
+    const cut = bend.cornerCuts?.[1]
+    expect(cut?.before).toBeGreaterThan(0)
+    expect(cut?.after).toBeGreaterThan(0)
+    const eastBank = water.get('6:5')!.banks.find(({ side }) => side === 2)!
+    const southBank = water.get('5:6')!.banks.find(({ side }) => side === 1)!
+    expect(cut?.before).toBeCloseTo(1 - eastBank.edge[0]![0][1], 12)
+    expect(cut?.after).toBeCloseTo(1 - southBank.edge[0]![0][0], 12)
+    const context = waterCanvas()
+    clipWaterSurface(context as unknown as CanvasRenderingContext2D, bend, 64)
+    expect(context.lineTo.mock.calls).not.toContainEqual([64, 64])
+    const withheld = sector('bend', 0, cells.slice(0, 3))
+    expect(
+      buildWaterField([withheld], material).get(withheld.id)!.cells.get('5:5')?.cornerCuts,
+    ).toBeUndefined()
+  },
+)
+
+it('clips public inland water and lava without painting the ocean as a river', () => {
+  const length = GRID_WIDTH * GRID_HEIGHT
+  const water = Array<string>(length).fill('.')
+  const ocean = Array<string>(length).fill('.')
+  water[14] = water[0] = '~'
+  water[22] = 'l'
+  ocean[0] = '~'
+  const chart: WorldAtlasCell = {
+    id: 'atlas:2:2',
+    name: 'Chart',
+    column: 2,
+    row: 2,
+    coordinate: '',
+    charted: true,
+    regionId: 'emberreach',
+    waterTiles: water.join(''),
+    oceanTiles: ocean.join(''),
+  }
+  const canvas = {
+    ...waterCanvas(),
+    translate: vi.fn(),
+    fillRect: vi.fn(),
+    createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+  }
+  paintChartLiquids(canvas as unknown as CanvasRenderingContext2D, chart, 16, () => undefined)
+  expect(canvas.clip).toHaveBeenCalledTimes(2)
+  expect(canvas.bezierCurveTo.mock.calls.length).toBeGreaterThan(20)
+  expect(canvas.fillRect.mock.calls).toEqual([
+    [16, 16, 16, 16],
+    [144, 16, 16, 16],
+  ])
 })
