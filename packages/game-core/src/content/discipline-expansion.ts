@@ -227,7 +227,6 @@ const rangeDown = (recipient: Recipient = 'primary-unit') =>
   status('range-down', 1, { recipient, rangeTiles: 1 })
 const rangeUp = (recipient: Recipient = 'actor') =>
   status('range-up', 1, { recipient, rangeTiles: 1 })
-const mark = () => status('mark', 1, { potencyBasisPoints: 1000 })
 const suppress = (percent: number, recipient: Recipient = 'primary-unit') =>
   status('suppress', 1, { recipient, potencyBasisPoints: percent * 100 })
 const hex = (percent: number) => status('hexed', 1, { potencyBasisPoints: percent * 100 })
