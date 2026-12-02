@@ -30,6 +30,7 @@ import { type SupernaturalChoiceOption } from '@/components/character/character-
 import { getStarterPortraitImageAssetId } from '@/media/character'
 import { liveCharacterAppearanceUrl } from '@/appearance/appearance-live'
 
+import { positionNames } from './item-equipment-preview'
 import styles from './character-profile-shell.module.css'
 
 interface PrimaryOption {
@@ -315,7 +316,7 @@ export function CharacterProfileShell({
             {LIVE_EQUIPMENT_POSITIONS.map((position) => {
               const stackId = equipment.equipment[position]
               const item = equipment.stacks.find((stack) => stack.id === stackId)?.item
-              const label = position.replaceAll('-', ' ')
+              const label = positionNames[position]
               return (
                 <Link
                   key={position}

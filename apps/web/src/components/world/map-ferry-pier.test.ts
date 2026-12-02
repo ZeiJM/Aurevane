@@ -7,7 +7,12 @@ import { wrapAtlasColumn } from '@/world/topology'
 import { resolveSector } from '@/server/world/world-content'
 import { worldFerryDock } from '@/server/world/world-ferry'
 import { voidRealmFerryDock } from '@/server/world/void-realms'
-import { ferryPierPlacement, ferryPierScreenBounds, keepFerryHullClear } from './map-ferry-pier'
+import {
+  ferryMooringApproach,
+  ferryPierPlacement,
+  ferryPierScreenBounds,
+  keepFerryHullClear,
+} from './map-ferry-pier'
 import { isWaterTerrain } from './map-water'
 
 vi.mock('server-only', () => ({}))
@@ -89,3 +94,21 @@ it.each(['north', 'east', 'south', 'west'] as const)(
     ).toBe(true)
   },
 )
+
+it('keeps a west-coast ferry beside the outer pier while departing from its shoreline route tile', () => {
+  const dock = { x: 8.5, y: 8.5 }
+  const pier = ferryPierPlacement(dock, 'west', ({ x }) => x < 8)!
+  const berths = [{ dock, pier }]
+  const gap = 0.1
+  const width = 3.5
+  const height = 2.25
+  const project = (point: typeof dock) => point
+  const bounds = ferryPierScreenBounds(pier, project, 1)
+  const point = ferryMooringApproach({ x: 7.5, y: 8.5 }, berths)
+  expect(point).toEqual(pier.mooring)
+  const hull = keepFerryHullClear(point, width, height, [{ bounds, side: pier.mooringSide }], gap)
+  expect(hull.x + width + gap).toBeLessThan(8)
+  expect(hull.y + height + gap).toBeLessThanOrEqual(bounds.top + 1e-7)
+  const atSea = { x: 3.5, y: 8.5 }
+  expect(ferryMooringApproach(atSea, berths)).toBe(atSea)
+})

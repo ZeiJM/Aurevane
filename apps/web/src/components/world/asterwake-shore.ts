@@ -41,8 +41,9 @@ export function asterwakeShore(
     }
   }
   if (mask.every((sample) => sample === 1) || mask.every((sample) => sample === 0)) return undefined
-  const half = ATLAS_COLUMNS / 2
-  const west = (wrapAtlasColumn(column + half) - half) * GRID_WIDTH
+  const west = column * GRID_WIDTH
+  const worldWidth = ATLAS_COLUMNS * GRID_WIDTH
+  const longitudeScale = (2 * Math.PI) / worldWidth
   const sample: ShoreSample = (x, y) => {
     const left = Math.min(GRID_WIDTH - 1, Math.floor(x - 0.5)),
       top = Math.min(GRID_HEIGHT - 1, Math.floor(y - 0.5)),
@@ -52,14 +53,17 @@ export function asterwakeShore(
     const north = mask[index]! * (1 - fx) + mask[index + 1]! * fx
     const south = mask[index + stride]! * (1 - fx) + mask[index + stride + 1]! * fx
     const coverage = north * (1 - fy) + south * fy
-    const wx = west + x,
-      wy = row * GRID_HEIGHT + y
+    if (coverage <= 0 || coverage >= 1) return coverage
+    const wx = west + x
+    const longitude =
+      (wx < 0 ? wx + worldWidth : wx >= worldWidth ? wx - worldWidth : wx) * longitudeScale
+    const wy = row * GRID_HEIGHT + y
     // Several world-space wavelengths soften tile corners and break straight
     // reaches into pockets without changing the fully wet or dry cell centers.
     const contour =
-      Math.sin(wx * 0.91 + wy * 0.59) * 0.13 +
-      Math.sin(wx * 1.73 - wy * 1.39) * 0.075 +
-      Math.sin(wx * 3.79 + wy * 2.93) * 0.035
+      Math.sin(longitude * 379 + wy * 0.52) * 0.145 +
+      Math.sin(longitude * 881 - wy * 1.15) * 0.075 +
+      Math.sin(longitude * 2633 + wy * 2.93) * 0.03
     return coverage + contour * 4 * coverage * (1 - coverage)
   }
   return sample
@@ -122,19 +126,38 @@ export function paintIslandSurf(
     const phase = elapsed - Math.floor(elapsed)
     const crest = shoreBlend(0.12, 0.7, phase) * (1 - shoreBlend(0.72, 0.95, phase))
     if (crest < 0.04) continue
-    const reach = offset - (1 - phase) * 0.39
-    const half = 0.12 + (seed % 53) / 300 + wind * 0.04
+    const reach = offset - (1 - phase) * 0.4
+    const half = 0.23 + (seed % 53) / 250 + wind * 0.06
     const px = (x + dx * reach) * tile
     const py = (y + dy * reach) * tile
     const sideX = -dy * half * tile
     const sideY = dx * half * tile
-    const curl = (0.03 + wind * 0.07) * tile
-    context.globalAlpha = crest * (0.48 + wind * 0.25)
-    context.strokeStyle = '#e1eee4'
-    context.lineWidth = Math.max(0.6, tile * (0.025 + crest * 0.023))
+    const curl = (0.065 + wind * 0.08) * tile
+    context.globalAlpha = crest * (0.59 + wind * 0.23)
+    context.strokeStyle = '#e6f5e9'
+    context.lineWidth = Math.max(0.6, tile * (0.024 + crest * 0.023))
     context.beginPath()
     context.moveTo(px - sideX, py - sideY)
-    context.quadraticCurveTo(px + dx * curl, py + dy * curl, px + sideX, py + sideY)
+    context.quadraticCurveTo(
+      px + dx * curl - sideX * 0.2,
+      py + dy * curl - sideY * 0.2,
+      px + sideX,
+      py + sideY,
+    )
+    if (crest > 0.54) {
+      // A shorter, offset fragment gives the crest a breaking edge under
+      // the same stroke and draw budget.
+      const wash = tile * (0.062 + (seed % 7) * 0.007)
+      const sx = px - dx * wash
+      const sy = py - dy * wash
+      context.moveTo(sx - sideX * 0.57, sy - sideY * 0.57)
+      context.quadraticCurveTo(
+        sx + dx * curl * 0.3,
+        sy + dy * curl * 0.3,
+        sx + sideX * 0.26,
+        sy + sideY * 0.26,
+      )
+    }
     context.stroke()
     if (++painted >= budget) break
   }
@@ -178,6 +201,8 @@ export function paintAsterwakeShore(
   context: CanvasRenderingContext2D,
   tile: number,
   sample: ShoreSample,
+  originX: number,
+  originY: number,
 ) {
   const density = 8
   const layer = document.createElement('canvas')
@@ -188,13 +213,24 @@ export function paintAsterwakeShore(
   const shore = surface.createImageData(layer.width, layer.height)
   for (let y = 0; y < layer.height; y++) {
     for (let x = 0; x < layer.width; x++) {
-      const coverage = sample((x + 0.5) / density, (y + 0.5) / density)
+      const localX = (x + 0.5) / density
+      const localY = (y + 0.5) / density
+      const coverage = sample(localX, localY)
+      if (coverage <= 0) continue
       const index = (y * layer.width + x) * 4
       mask.data[index + 3] = 255 * shoreBlend(0.43, 0.72, coverage)
-      const sediment = shoreBlend(0.39, 0.63, coverage)
-      shore.data[index] = 61 + sediment * 120
-      shore.data[index + 1] = 115 + sediment * 43
-      shore.data[index + 2] = 114 - sediment * 10
+      if (coverage >= 0.91) continue
+      const sediment = shoreBlend(0.35, 0.67, coverage)
+      const wx = originX + localX
+      const wy = originY + localY
+      const flecks = Math.sin(wx * 9.1 + wy * 3.7) * Math.sin(wy * 11.4 - wx * 2.6)
+      const foam =
+        shoreBlend(0.14, 0.25, coverage) *
+        (1 - shoreBlend(0.25, 0.38, coverage)) *
+        shoreBlend(-0.32, 0.82, flecks)
+      shore.data[index] = 47 + sediment * 146 + foam * 129
+      shore.data[index + 1] = 118 + sediment * 40 + foam * 84
+      shore.data[index + 2] = 111 - sediment * 25 + foam * 92
       shore.data[index + 3] =
         237 * shoreBlend(0.02, 0.44, coverage) * (1 - shoreBlend(0.49, 0.91, coverage))
     }

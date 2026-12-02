@@ -257,8 +257,11 @@ async function captureDesktopHallGeometry(
       .soft(metrics.spectate.noteFontSize, `${name}: access note stays readable`)
       .toBeGreaterThanOrEqual(14)
     expect
-      .soft(metrics.spectate.hasSpectateIntroduction, `${name}: Spectate introduction is present`)
-      .toBe(true)
+      .soft(
+        metrics.spectate.hasSpectateIntroduction,
+        `${name}: Spectate opens directly to Battle Key`,
+      )
+      .toBe(false)
     expect.soft(metrics.spectate.bodyOverflow, `${name}: content is not masked`).toBe('visible')
   }
 }

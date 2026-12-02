@@ -578,22 +578,7 @@ function openSeaPattern(context: CanvasRenderingContext2D, image: HTMLImageEleme
   const cached = seaPatterns.get(context)
   if (cached?.source === image) return cached.pattern
   if (!image.complete || !image.naturalWidth) return
-  const swatch = document.createElement('canvas')
-  swatch.width = swatch.height = 256
-  const ctx = swatch.getContext('2d')!
-  const sx = image.naturalWidth / 2 + 2
-  const sw = image.naturalWidth / 2 - 4
-  const sh = image.naturalHeight / 2 - 4
-  for (const [x, y] of [
-    [0, 0],
-    [1, 0],
-    [0, 1],
-    [1, 1],
-  ] as const) {
-    ctx.setTransform(x ? -1 : 1, 0, 0, y ? -1 : 1, x * 256, y * 256)
-    ctx.drawImage(image, sx, 2, sw, sh, 0, 0, 128, 128)
-  }
-  const pattern = context.createPattern(swatch, 'repeat')
+  const pattern = context.createPattern(image, 'repeat')
   if (pattern) seaPatterns.set(context, { source: image, pattern })
   return pattern
 }
@@ -637,12 +622,21 @@ export function paintOpenSea(
   context.fillStyle = depth
   context.fillRect(0, 0, width, height)
   const grain = material && openSeaPattern(context, material)
-  if (grain && typeof DOMMatrix !== 'undefined') {
-    const phase = project({ x: Math.floor(camera.x / 8) * 8, y: Math.floor(camera.y / 8) * 8 })
-    const size = (tile * 8) / 256
-    grain.setTransform(new DOMMatrix([MAP_X * size, 0, 0, MAP_Y * size, phase.x, phase.y]))
+  if (material && grain && typeof DOMMatrix !== 'undefined') {
+    const phase = project({ x: Math.floor(camera.x / 16) * 16, y: Math.floor(camera.y / 16) * 16 })
+    const size = tile * 16
+    grain.setTransform(
+      new DOMMatrix([
+        (MAP_X * size) / material.naturalWidth,
+        0,
+        0,
+        (MAP_Y * size) / material.naturalHeight,
+        phase.x,
+        phase.y,
+      ]),
+    )
     context.fillStyle = grain
-    context.globalAlpha = 0.38
+    context.globalAlpha = 0.78
     context.fillRect(0, 0, width, height)
     context.globalAlpha = 1
   }

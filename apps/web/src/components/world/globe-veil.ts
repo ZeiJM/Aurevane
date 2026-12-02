@@ -8,7 +8,7 @@ import {
 /** The cartographer's illustrative cover is not a set of game coordinates. */
 export const UNCHARTED_VEIL_FOCUS = { longitude: 180, latitude: -61 } as const
 /** Chart artwork extents. The hidden land and ferry arrival are server-owned. */
-export const ISOLA_UNCHARTED_EXTENT = { longitude: 39, latitude: 19 } as const
+export const ISOLA_UNCHARTED_EXTENT = { longitude: 45, latitude: 21 } as const
 let cached: { width: number; height: number; pixels: Uint8Array } | undefined
 let cachedPainting: GlobeMaterialPainting | undefined
 let cachedIsola = false

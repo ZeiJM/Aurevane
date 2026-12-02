@@ -22,6 +22,7 @@ import { paintArchipelagoBridge } from './map-archipelago-bridge'
 import { mapSceneDomain } from './map-scene-domain'
 import { worldMapArtSource } from './map-art-source'
 import {
+  ferryMooringApproach,
   ferryPierPlacement,
   ferryPierScreenBounds,
   keepFerryHullClear,
@@ -316,28 +317,33 @@ function terrainMaterialPainter(
             : material[1]
     const wx = originX + cell.x
     const wy = originY + cell.y
-    // Reflect alternating blocks so their edges meet without a repeated seam.
-    const flipX = (meadow || painted || loading) && Math.floor(wx / 4) % 2 !== 0
-    const flipY = (meadow || painted || loading) && Math.floor(wy / 4) % 2 !== 0
+    const seamless = !loading && (meadow || (painted && privateIndex === undefined))
+    const count = seamless ? 8 : 4
+    // The authored public materials wrap over eight cells. Reflection still
+    // joins legacy fallback and private sheets at their original edges.
+    const reflect = !seamless && (painted || loading)
+    const flipX = reflect && Math.floor(wx / 4) % 2 !== 0
+    const flipY = reflect && Math.floor(wy / 4) % 2 !== 0
     const flipped = flipX || flipY
     if (flipped) {
       target.save()
       target.translate(x + (flipX ? tile + 1 : 0), y + (flipY ? tile + 1 : 0))
       target.scale(flipX ? -1 : 1, flipY ? -1 : 1)
     }
-    const sx = flipX ? 3 - (wx % 4) : wx % 4
-    const sy = flipY ? 3 - (wy % 4) : wy % 4
-    // Compressed atlas borders can carry neighbouring colour on both
-    // public and private sheets. Reflect the clean interior.
+    const sampleX = ((wx % count) + count) % count
+    const sampleY = ((wy % count) + count) % count
+    const sx = flipX ? 3 - sampleX : sampleX
+    const sy = flipY ? 3 - sampleY : sampleY
+    // Skip the atlas gutters so resampling never mixes adjacent biomes.
     const inset = (meadow || painted) && !loading ? 2 : 0
     const sampleWidth = sw - inset * 2,
       sampleHeight = sh - inset * 2
     target.drawImage(
       source,
-      (index % columns) * sw + inset + (sx * sampleWidth) / 4,
-      Math.floor(index / columns) * sh + inset + (sy * sampleHeight) / 4,
-      sampleWidth / 4,
-      sampleHeight / 4,
+      (index % columns) * sw + inset + (sx * sampleWidth) / count,
+      Math.floor(index / columns) * sh + inset + (sy * sampleHeight) / count,
+      sampleWidth / count,
+      sampleHeight / count,
       flipped ? 0 : x,
       flipped ? 0 : y,
       tile + 1,
@@ -1281,15 +1287,21 @@ export function createMapRenderer(
   }
   for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)
   load('beauties', 'v03')
-  load('regional-ground', 'v03')
+  load('regional-ground', 'v04')
   load('living-trees', 'v02')
   load('water-materials', 'v01')
   const loadRegionalArt = () => {
     if (
+      !images.has('ocean-swell') &&
+      (view.geography === 'isola-archipelago-v1' ||
+        renderSectors.some(({ regionId }) => regionId === ASTERWAKE_REGION_ID))
+    )
+      load('ocean-swell', 'v01')
+    if (
       !images.has('verdant-meadow') &&
       renderSectors.some((sector) => sector.charted && sector.regionId === 'verdant-expanse')
     )
-      load('verdant-meadow', 'v02')
+      load('verdant-meadow', 'v03')
     if (
       !images.has('verdant-paving') &&
       renderSectors.some((sector) => sector.townId === 'verdant-expanse')
@@ -1559,7 +1571,7 @@ export function createMapRenderer(
   ) {
     let material = chartMaterials.get(sector.regionId)
     if (!material) {
-      // Reflected four-cell patches repeat every eight world cells in both axes.
+      // Both authored and fallback materials repeat every eight world cells.
       const swatch = document.createElement('canvas')
       swatch.width = swatch.height = 8 * chartCellSize
       const c = swatch.getContext('2d')!
@@ -1643,7 +1655,14 @@ export function createMapRenderer(
         }
       }
       const ocean = isIsola ? sector.oceanTiles : island ? sector.waterTiles : undefined
-      if (shore) paintAsterwakeShore(c, chartCellSize, shore)
+      if (shore)
+        paintAsterwakeShore(
+          c,
+          chartCellSize,
+          shore,
+          sector.column * GRID_WIDTH,
+          sector.row * GRID_HEIGHT,
+        )
       else if (ocean && !/[^~w]/.test(ocean)) c.clearRect(0, 0, canvas.width, canvas.height)
       if (saved) releaseStaticRaster(saved.ground)
       else if (chartBackdrops.size >= 64) {
@@ -2079,7 +2098,7 @@ export function createMapRenderer(
         tile,
         pavement?.color ?? (sector.regionId === WINTER_ART ? '#a4aaa4' : '#95856a'),
       )
-    if (islandShore) paintAsterwakeShore(c, tile, islandShore)
+    if (islandShore) paintAsterwakeShore(c, tile, islandShore, materialOrigin.x, materialOrigin.y)
     else if (!archipelagoShore)
       paintCoastLand(c, coastField.get(sector.id) ?? [], tile, sector.regionId, sector)
     // Small unoccluded liquid surfaces share the terrain cache and its pixel cap.
@@ -2727,9 +2746,7 @@ export function createMapRenderer(
           ambient,
           surfaceWeather,
           quality === 'low' ? 18 : 48,
-          view.geography === 'isola-archipelago-v1' || regionId === ASTERWAKE_REGION_ID
-            ? images.get('water-materials')
-            : undefined,
+          images.get('ocean-swell'),
         )
       }
     }
@@ -3824,7 +3841,8 @@ export function createMapRenderer(
       for (const lane of view.isolaFerryLanes ?? []) {
         const passage = projectIsolaVessel(lane, ferryTime)
         if (!passage) continue
-        const point = screen({ x: wrappedMapX(passage.x, camera.x), y: passage.y })
+        const routePoint = { x: wrappedMapX(passage.x, camera.x), y: passage.y }
+        const point = screen(ferryMooringApproach(routePoint, piers))
         if (
           point.x < -tile * 3 ||
           point.x > width + tile * 3 ||

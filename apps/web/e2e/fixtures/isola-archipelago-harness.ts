@@ -18,7 +18,7 @@ import type { WorldSectorView, WorldView } from '@/world/types'
 
 const canvas = document.querySelector('canvas')!
 const mode = new URLSearchParams(location.search).get('scene')
-const artwork = '/media/art/world/archipelago/isola-globe-v03.webp'
+const artwork = '/media/art/world/archipelago/isola-globe-v04.webp'
 if (mode === 'globe' || mode === 'uncharted') {
   const camera =
     mode === 'globe' ? { longitude: 3, latitude: 6 } : { longitude: 148, latitude: -48 }
@@ -77,14 +77,19 @@ if (mode === 'globe' || mode === 'uncharted') {
       Math.abs(sector.atlasRow! - row) <= 4,
   )
   const position = { sectorId: center.id, x: tile.x % GRID_WIDTH, y: tile.y % GRID_HEIGHT }
-  const serviceIndex = ferries.crossings.findIndex(({ id }) => id === bridge?.ferryService)
+  const serviceIndex = ferries.crossings.findIndex(
+    ({ id }) => id === (bridge?.ferryService ?? 'hollow-to-umbral'),
+  )
   const crossing = ferries.crossings[serviceIndex]
   const offset = isolaFerryOffset(serviceIndex)
-  const underpass = crossing?.lane.findIndex(({ x, y }) => tile.x === x && tile.y === y) ?? -1
+  const sample = bridge
+    ? (crossing?.lane.findIndex(({ x, y }) => tile.x === x && tile.y === y) ?? -1)
+    : 0
   const now =
-    crossing && underpass >= 0
+    crossing && sample >= 0
       ? nextFerryDepartureAtOffset(Date.now(), offset) +
-        (underpass * REGULAR_FERRY_TIMETABLE.durationMs) / (crossing.lane.length - 1)
+        (sample * REGULAR_FERRY_TIMETABLE.durationMs) / (crossing.lane.length - 1) +
+        1
       : Date.now()
   const view: WorldView = {
     geography: 'isola-archipelago-v1',

@@ -36,8 +36,9 @@ describe('new World source artwork', () => {
     ['ferry-terminal-v03.webp', 'runtime/anime', 634, 640, true],
     ['isola-ferry-terminal-v02.webp', 'archipelago', 635, 640, true],
     ['living-trees-v02.webp', 'runtime/anime', 1536, 1024, true],
-    ['regional-ground-v03.webp', 'runtime/anime', 1024, 512, false],
-    ['verdant-meadow-v02.webp', 'runtime/anime', 256, 256, false],
+    ['regional-ground-v04.webp', 'runtime/anime', 1792, 896, false],
+    ['verdant-meadow-v03.webp', 'runtime/anime', 448, 448, false],
+    ['ocean-swell-v01.webp', 'runtime/anime', 640, 640, false],
   ])(
     'decodes %s at its registered size with the expected transparency',
     async (name, folder, width, height, hasAlpha) => {

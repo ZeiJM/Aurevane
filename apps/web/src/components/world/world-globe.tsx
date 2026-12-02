@@ -49,7 +49,7 @@ const cellLocation = ({ column, row }: { column: number; row: number }, x: numbe
 
 export const GLOBE_FOCUS_EVENT = 'aurevane-world-globe-focus'
 const worldGlobeArtwork = worldMapArtSource('globe-materials-v02.webp')
-const archipelagoArtwork = '/media/art/world/archipelago/isola-globe-v03.webp'
+const archipelagoArtwork = '/media/art/world/archipelago/isola-globe-v04.webp'
 export const warmWorldGlobeArtwork = (geography?: WorldView['geography']) => {
   void loadGlobeImage(
     geography === 'isola-archipelago-v1' ? archipelagoArtwork : worldGlobeArtwork,

@@ -55,6 +55,29 @@ export function ferryPierScreenBounds(
   }
 }
 
+/** Ease the passenger hull to the outer berth as the route reaches its shoreline tile. */
+export function ferryMooringApproach(
+  point: MapPoint,
+  berths: readonly { dock: MapPoint; pier: FerryPier }[],
+): MapPoint {
+  let nearest: FerryPier | undefined
+  let distance = 4.5
+  for (const { dock, pier } of berths) {
+    const away = Math.hypot(point.x - dock.x, point.y - dock.y)
+    if (away < distance) {
+      nearest = pier
+      distance = away
+    }
+  }
+  if (!nearest) return point
+  const t = Math.min(1, (4.5 - distance) / 3.25)
+  const weight = t * t * (3 - 2 * t)
+  return {
+    x: point.x + (nearest.mooring.x - point.x) * weight,
+    y: point.y + (nearest.mooring.y - point.y) * weight,
+  }
+}
+
 export function keepFerryHullClear(
   anchor: MapPoint,
   width: number,

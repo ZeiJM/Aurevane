@@ -2628,6 +2628,7 @@
   .page .workspace[data-hall-workspace='pvp'] {
     height: auto;
     align-self: start;
+    padding-block: 0.45rem;
   }
   .page .pvpChoice {
     grid-template-columns: 2.25rem minmax(0, 1fr);

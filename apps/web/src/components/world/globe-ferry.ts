@@ -5,7 +5,7 @@ import type { GlobeLocation } from '@/world/globe-math'
 export const UNCHARTED_FERRY_CHART_ID = 'charted-veilwatch-harbor'
 export const UNCHARTED_FERRY_CHART_LOCATION = { longitude: 163, latitude: -25.65 } as const
 
-export const ISOLA_VEILWATCH_CHART_LOCATION = { longitude: 177, latitude: -44 } as const
+export const ISOLA_VEILWATCH_CHART_LOCATION = { longitude: 177, latitude: -42 } as const
 
 /** A chart approximation only. Never takes or exposes a private dock coordinate. */
 export function globeFerryPosition(

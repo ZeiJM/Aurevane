@@ -6,8 +6,9 @@ const anime = new Set([
   'asterwake-ferry-terminal-v03.webp',
   'ferry-terminal-v03.webp',
   'living-trees-v02.webp',
-  'regional-ground-v03.webp',
-  'verdant-meadow-v02.webp',
+  'regional-ground-v04.webp',
+  'verdant-meadow-v03.webp',
+  'ocean-swell-v01.webp',
 ])
 const archipelago = new Set([
   'isola-ferry-terminal-v01.webp',

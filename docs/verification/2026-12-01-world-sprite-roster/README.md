@@ -55,3 +55,9 @@ The upgraded fixture had a 33.5 ms p95 interval between paints on both viewports
 ![The updated roster in the local World map](roster-in-world.webp)
 
 [Updated roster walking in all four directions](roster-walk.webm). The Chromium fixture also accepted all four arrow keys and all four WASD bindings with the upgraded sheets loaded.
+
+## World art and ferry approach
+
+The local Chromium captures use the game canvas with production assets, a fixture character and the public Isola geography. Hollow Quay shows the revised painterly ground, animated sea, and ferry approach beside the outer jetty. The Atlas shows the enlarged standalone Uncharted Lands with illustrated forest ridges and slate mountains.
+
+[Hollow Quay and ferry](hollow-quay.webp) · [Uncharted Lands Atlas](uncharted-lands.webp)

@@ -669,7 +669,7 @@ describe('native map input and bounded lifecycle', () => {
       const desertCrop = () =>
         s.draws.some(
           ({ src, args }) =>
-            src.endsWith('regional-ground-v03.webp') &&
+            src.endsWith('regional-ground-v04.webp') &&
             args[0]! >= 300 &&
             args[0]! < 600 &&
             args[1]! >= 600,
@@ -732,7 +732,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.rectangles.some(({ colour }) => colour === '#233d3c')).toBe(false)
       const sampledMaterial = s.draws.find(
         ({ src, args }) =>
-          src.endsWith('verdant-meadow-v02.webp') && args[6] === 17 && args[7] === 17,
+          src.endsWith('verdant-meadow-v03.webp') && args[6] === 17 && args[7] === 17,
       )
       expect(sampledMaterial).toBeDefined()
       s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
@@ -752,7 +752,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.update({ ...view, sectors: [], scenery: [] })
       s.frame(90)
       const groundSheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('verdant-meadow-v02.webp'),
+        (image as HTMLImageElement).src.endsWith('verdant-meadow-v03.webp'),
       )!
       expect(
         s.draws.some(({ image }) =>
@@ -4746,7 +4746,7 @@ describe('native map input and bounded lifecycle', () => {
           [...s.composites]
             .filter(([, sources]) =>
               sources.some((source) =>
-                (source as HTMLImageElement).src?.endsWith('regional-ground-v03.webp'),
+                (source as HTMLImageElement).src?.endsWith('regional-ground-v04.webp'),
               ),
             )
             .map(([layer]) => layer),
@@ -5473,9 +5473,9 @@ it('draws the new regional material and focal asset at normal zoom', () => {
   const s = scene(true, projectWorld(state, [], 1000))
   try {
     s.frame(40)
-    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v03.webp'))
+    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v04.webp'))
     expect(material.length).toBeGreaterThan(0)
-    expect(material.some(({ matrix }) => matrix[0]! < 0 || matrix[3]! < 0)).toBe(true)
+    expect(material.every(({ matrix }) => matrix[0]! > 0 && matrix[3]! > 0)).toBe(true)
     expect(s.draws.some(({ src }) => src.endsWith('town-centres-north-v01.webp'))).toBe(true)
   } finally {
     s.renderer.dispose()
@@ -5483,36 +5483,35 @@ it('draws the new regional material and focal asset at normal zoom', () => {
   }
 })
 
-it('keeps mirrored snow material inside the clean atlas interior without gaps between quarters', () => {
+it('samples the seamless snow material in contiguous non-reflected sections', () => {
   const state = { ...newWorldState(), position: { sectorId: 'frostmere', x: 6, y: 4 } }
   const view = projectWorld(state, [], 1000)
   const sector = view.sectors.find((candidate) => candidate.id === 'frostmere')!
   const s = scene(true, { ...view, sectors: [sector], scenery: [], players: [] })
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('regional-ground-v03.webp'),
+      (image as HTMLImageElement).src.endsWith('regional-ground-v04.webp'),
     )!
-    Object.assign(atlas, { width: 1024, height: 512, naturalWidth: 1024 })
+    Object.assign(atlas, { width: 1792, height: 896, naturalWidth: 1792 })
     s.frame(40)
     const samples = s.draws.filter(({ image }) => image === atlas).map(({ args }) => args)
     expect(samples.length).toBeGreaterThan(0)
-    // The decoded sheet has discoloured compression pixels at biome borders.
-    // Reflection repeats that single border into a long visible grid line.
+    // The atlas includes two wrapping texels at each edge for clean resampling.
     for (const [x, y, width, height] of samples) {
-      expect(x).toBeGreaterThanOrEqual(514)
+      expect(x).toBeGreaterThanOrEqual(898)
       expect(y).toBeGreaterThanOrEqual(2)
-      expect(x! + width!).toBeLessThanOrEqual(766)
-      expect(y! + height!).toBeLessThanOrEqual(254)
+      expect(x! + width!).toBeLessThanOrEqual(1342)
+      expect(y! + height!).toBeLessThanOrEqual(446)
     }
     for (const axis of [0, 1]) {
       const intervals = [
         ...new Map(samples.map((args) => [args[axis]!, args[axis + 2]!])).entries(),
       ].sort(([a], [b]) => a - b)
-      expect(intervals).toHaveLength(4)
+      expect(intervals).toHaveLength(8)
       for (let i = 1; i < intervals.length; i++)
         expect(intervals[i]![0]).toBe(intervals[i - 1]![0] + intervals[i - 1]![1])
     }
-    expect(s.draws.some(({ image, matrix }) => image === atlas && matrix[0]! < 0)).toBe(true)
+    expect(s.draws.some(({ image, matrix }) => image === atlas && matrix[0]! < 0)).toBe(false)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -7030,7 +7029,7 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     expect(moved.at(-1)!.args).not.toEqual(initial.args)
     expect(s.layerCount()).toBe(before)
     expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
-    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v03.webp'))!
+    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v04.webp'))!
       .onload!()
     s.draws.length = 0
     s.frame(160)
@@ -7155,7 +7154,7 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
             (source as HTMLImageElement).src?.endsWith('water-materials-v01.webp'),
           ) &&
           sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('verdant-meadow-v02.webp'),
+            (source as HTMLImageElement).src?.endsWith('verdant-meadow-v03.webp'),
           ),
       )
       expect(grounds.length).toBeGreaterThan(0)
