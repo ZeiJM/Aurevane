@@ -330,15 +330,16 @@
   }
 }
 
-/* The scenery layers are behind the board on touch screens and frame its sides on desktop. */
+/* Move a feathered copy of the painted sky behind the board. */
 :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 4% 2% 50%;
+  inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse 60% 12% at 50% 61%, #d8effc65, transparent 91%);
-  opacity: 0.45;
+  background: inherit;
+  mask-image: linear-gradient(#000 0, #000 8%, transparent 23%);
+  opacity: 0;
 }
 @media (min-width: 981px) {
   :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::after {
@@ -354,9 +355,21 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::before,
+  :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::before {
+    animation: battlefieldSkyDrift 28s ease-in-out infinite alternate;
+  }
   :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::after {
     animation: battlefieldAmbientLight 14s ease-in-out infinite alternate;
+  }
+}
+@keyframes battlefieldSkyDrift {
+  from {
+    transform: translate3d(-1.2%, -0.15%, 0) scale(1.035);
+    opacity: 0.44;
+  }
+  to {
+    transform: translate3d(1.2%, 0.15%, 0) scale(1.035);
+    opacity: 0.58;
   }
 }
 @keyframes battlefieldAmbientLight {

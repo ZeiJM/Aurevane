@@ -13,6 +13,11 @@ const FOX = 4
 const DEER = 5
 const HARE = 6
 const SHORE_BIRD = 7
+const BADGER = 8
+const PIKA = 9
+const LIZARD = 10
+const LYNX = 11
+const isHopper = (index: number) => index === HARE || index === PIKA
 const woods = new Set(['aureth-crown', 'verdant-expanse', 'frostmere', 'umbral-march'])
 const shore = new Set(['aureth-crown', 'verdant-expanse', 'frostmere', 'hollow-coast'])
 const snowfields = new Set(['frostmere', 'starfall-highlands'])
@@ -37,7 +42,9 @@ export function createWildlife(sector: WorldSectorView): Wildlife[] {
   const wooded = woods.has(sector.regionId)
   const coastal = shore.has(sector.regionId)
   const snowy = snowfields.has(sector.regionId)
-  if (!wooded && !coastal && !snowy) return []
+  const dry = sector.regionId === 'glasswind-desert' || sector.regionId === 'emberreach'
+  if ((!wooded && !coastal && !snowy && !dry) || hashString(sector.id + ':wildlife-spawn') % 4)
+    return []
 
   const excluded = new Set<number>()
   const water = new Set<number>()
@@ -60,11 +67,15 @@ export function createWildlife(sector: WorldSectorView): Wildlife[] {
       ? [SHORE_BIRD]
       : trees.has(key)
         ? wooded
-          ? [FOX, DEER]
+          ? sector.regionId === 'frostmere'
+            ? [FOX, DEER, LYNX]
+            : [FOX, DEER, BADGER]
           : []
         : snowy
-          ? [HARE]
-          : []
+          ? [HARE, PIKA]
+          : dry
+            ? [LIZARD]
+            : []
     if (species.length === 0) return false
     habitats.set(key, species)
     return true
@@ -107,6 +118,8 @@ export function wildlifeVisible(
 ) {
   if (animal.index === DEER && daylight !== 'Dusk') return false
   if (animal.index === HARE && daylight !== 'Dawn') return false
+  if (animal.index === BADGER && daylight !== 'Dusk' && daylight !== 'Night') return false
+  if (animal.index === LIZARD && daylight !== 'Day') return false
   return (weather !== 'storm' && weather !== 'fog') || animal.seed % 3 === 0
 }
 export interface WildlifePose {
@@ -147,8 +160,8 @@ export function wildlifePose(animal: Wildlife, now: number, animate: boolean): W
     bob: animate && animal.flying ? Math.sin(now / 260 + animal.seed) * 2.5 : 0,
     gait,
     step,
-    hop: animal.index === 6 ? Math.max(0, bounce) : 0,
-    crouch: animal.index === 6 ? Math.max(0, -bounce) : 0,
+    hop: isHopper(animal.index) ? Math.max(0, bounce) : 0,
+    crouch: isHopper(animal.index) ? Math.max(0, -bounce) : 0,
     wing: animate && animal.flying ? Math.sin(now / 110 + animal.seed) : 0,
   }
 }

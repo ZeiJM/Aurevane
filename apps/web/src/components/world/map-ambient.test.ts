@@ -23,17 +23,18 @@ function countryside(regionId: string, terrain: (x: number, y: number) => string
 }
 
 function population(sector: ReturnType<typeof countryside>) {
-  return Array.from({ length: 60 }, (_, i) =>
+  return Array.from({ length: 160 }, (_, i) =>
     createWildlife({ ...sector, id: `${sector.id}-${i}` }),
   ).flat()
 }
 
 it('keeps wildlife sparse across countryside while retaining independently seeded animals', () => {
   const sector = countryside('verdant-expanse', (x) => (x < 2 ? '~' : x >= 9 ? 't' : '.'))
-  const wildlife = Array.from({ length: 30 }, (_, i) =>
+  const wildlife = Array.from({ length: 120 }, (_, i) =>
     createWildlife({ ...sector, id: 'density-' + i }),
   )
   expect(wildlife.every((animals) => animals.length <= 1)).toBe(true)
+  expect(wildlife.filter((animals) => animals.length > 0).length).toBeLessThan(42)
   expect(wildlife.flat().some((animal) => animal.flying)).toBe(true)
   expect(wildlife.flat().some((animal) => !animal.flying)).toBe(true)
   expect(createWildlife(sector)).toEqual(createWildlife(sector))
@@ -41,8 +42,7 @@ it('keeps wildlife sparse across countryside while retaining independently seede
 
 it('wanders along legal connected ground with pauses instead of sliding in place', () => {
   const sector = countryside('frostmere')
-  const wildlife = createWildlife(sector)
-  const animal = wildlife.find((a) => !a.flying)!
+  const animal = population(sector).find((a) => !a.flying)!
   expect(animal.path.length).toBeGreaterThan(1)
   const poses = Array.from({ length: 120 }, (_, i) => wildlifePose(animal, i * 300, true))
   const xs = poses.map((p) => p.x),
@@ -70,9 +70,11 @@ it('uses shore, woodland and open snow species only in their allowed habitats', 
   const snow = population(countryside('frostmere'))
 
   expect(new Set(shore.map(({ index }) => index))).toEqual(new Set([7]))
-  expect(new Set(woods.map(({ index }) => index))).toEqual(new Set([4, 5]))
-  expect(new Set(snow.map(({ index }) => index))).toEqual(new Set([6]))
-  expect(population(countryside('glasswind-desert'))).toEqual([])
+  expect(new Set(woods.map(({ index }) => index))).toEqual(new Set([4, 5, 8]))
+  expect(new Set(snow.map(({ index }) => index))).toEqual(new Set([6, 9]))
+  expect(new Set(population(countryside('glasswind-desert')).map(({ index }) => index))).toEqual(
+    new Set([10]),
+  )
   expect(shore.every(({ path }) => path.every(({ x }) => x >= 2 && x < 4))).toBe(true)
 })
 

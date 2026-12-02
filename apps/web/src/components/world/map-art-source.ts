@@ -10,6 +10,14 @@ const anime = new Set([
   'verdant-meadow-v03.webp',
   'ocean-swell-v01.webp',
   'inland-liquids-v01.webp',
+  'regional-ground-v05.webp',
+  'verdant-meadow-v04.webp',
+  'rounded-outcrops-v01.webp',
+  'painterly-regional-features-v01.webp',
+  'painterly-wildlife-v01.webp',
+  'painterly-wildlife-extra-v01.webp',
+  'town-grand-architecture-v02.webp',
+  'umbral-cardinal-buildings-v01.webp',
 ])
 const archipelago = new Set([
   'isola-ferry-terminal-v01.webp',

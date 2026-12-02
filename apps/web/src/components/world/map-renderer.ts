@@ -137,7 +137,7 @@ import {
   worldWindTarget,
   type WorldWind,
 } from './map-weather'
-import { createWildlifePartCache, drawWildlife } from './map-wildlife'
+import { drawPaintedWildlife } from './map-wildlife'
 import { buildBiomeTransitions } from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
@@ -446,6 +446,11 @@ const decodedScenerySheets = new Set([
   'mountains',
   'mountains-hd',
   'remote-colosseum',
+  'rounded-outcrops',
+  'painterly-regional-features',
+  'painterly-wildlife',
+  'painterly-wildlife-extra',
+  'umbral-cardinal-buildings',
   ...colosseumDetailArt.map(({ sheet }) => sheet),
 ])
 type DecodedSceneryArt = {
@@ -873,7 +878,7 @@ export function createMapRenderer(
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
   const heldKeys = new Map<string, MapDirection>()
-  const pendingArtRefreshes = new Set<string>()
+  const pendingArtRefreshes = new Map<string, () => void>()
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
@@ -975,6 +980,7 @@ export function createMapRenderer(
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
   const decodedScenery = new Map<string, DecodedSceneryArt>()
+  const pendingSceneryBitmaps = new Set<ImageBitmap>()
   const decodeRequests = new AbortController()
   const sceneryArt = (key: string) => decodedScenery.get(key) ?? images.get(key)
   const cache = new Map<
@@ -1006,7 +1012,6 @@ export function createMapRenderer(
   }
   const actorFrames = createMapActorFrames()
   const compactPortraits = createMapPortraitCrops()
-  const wildlifeParts = createWildlifePartCache()
   const weatherVeil = createWeatherVeilCache()
   const lighting = createWorldLightingCache()
   const biomeRasters = new Map<string, StaticMapRaster>()
@@ -1214,7 +1219,6 @@ export function createMapRenderer(
     clearStationaryScenery()
   }
   const applyArtRefresh = (name: string) => {
-    if (name === 'nature') wildlifeParts.clear()
     if (
       [
         'nature',
@@ -1223,6 +1227,7 @@ export function createMapRenderer(
         'living-trees',
         'forest-variety',
         'asterwake-woodland',
+        'rounded-outcrops',
       ].includes(name)
     )
       woodland = new WeakMap()
@@ -1258,17 +1263,20 @@ export function createMapRenderer(
       name === 'inland-liquids'
     )
       image.fetchPriority = 'high'
-    const ready = () => {
-      // A late image decode can otherwise evict and rebuild several visible
-      // rasters inside an active walk. Keep the completed art available, but
-      // replace fallback caches only after local and remote motion settle.
+    const ready = (publish: () => void) => {
+      const publishAndRefresh = () => {
+        publish()
+        applyArtRefresh(name)
+      }
+      // Publish decoded art and invalidate its caches together. Otherwise a
+      // live image swap can rebuild scenery mid-stride.
       if (heldKeys.size || heldDirection || wasMoving || wasRemoteMoving)
-        pendingArtRefreshes.add(name)
-      else applyArtRefresh(name)
+        pendingArtRefreshes.set(key, publishAndRefresh)
+      else publishAndRefresh()
       requestDraw()
     }
-    image.onload = ready
-    images.set(key, image)
+    image.onload = () => ready(() => images.set(key, image))
+    images.set(key, new Image())
     const url = worldMapArtSource(`${name}-${version}.${format}`)
     if (!decodedScenerySheets.has(name) || typeof createImageBitmap !== 'function') {
       image.src = url
@@ -1287,16 +1295,19 @@ export function createMapRenderer(
           bitmap.close()
           return
         }
-        decodedScenery.set(key, {
-          bitmap,
-          src: url,
-          complete: true,
-          width: bitmap.width,
-          height: bitmap.height,
-          naturalWidth: bitmap.width,
-          naturalHeight: bitmap.height,
+        pendingSceneryBitmaps.add(bitmap)
+        ready(() => {
+          pendingSceneryBitmaps.delete(bitmap)
+          decodedScenery.set(key, {
+            bitmap,
+            src: url,
+            complete: true,
+            width: bitmap.width,
+            height: bitmap.height,
+            naturalWidth: bitmap.width,
+            naturalHeight: bitmap.height,
+          })
         })
-        ready()
       })
       .catch(() => {
         if (!disposed) image.src = url
@@ -1304,7 +1315,10 @@ export function createMapRenderer(
   }
   for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)
   load('beauties', 'v03')
-  load('regional-ground', 'v04')
+  load('regional-ground', 'v05')
+  load('rounded-outcrops', 'v01')
+  load('painterly-wildlife', 'v01')
+  load('painterly-wildlife-extra', 'v01')
   load('living-trees', 'v02')
   load('water-materials', 'v01')
   const loadRegionalArt = () => {
@@ -1318,7 +1332,7 @@ export function createMapRenderer(
       !images.has('verdant-meadow') &&
       renderSectors.some((sector) => sector.charted && sector.regionId === 'verdant-expanse')
     )
-      load('verdant-meadow', 'v03')
+      load('verdant-meadow', 'v04')
     if (
       !images.has('verdant-paving') &&
       renderSectors.some((sector) => sector.townId === 'verdant-expanse')
@@ -1336,10 +1350,23 @@ export function createMapRenderer(
       )
     )
       load('grand-discoveries', 'v01')
+    if (
+      !images.has('umbral-cardinal-buildings') &&
+      renderSectors.some(
+        (sector) =>
+          sector.regionId === 'umbral-march' &&
+          !sector.warpedTheme &&
+          sector.buildings?.some(
+            (building) => building.propIndex === undefined && building.artIndex < 9,
+          ),
+      )
+    )
+      load('umbral-cardinal-buildings', 'v01')
     for (const sector of renderSectors)
       for (const building of sector.buildings ?? []) {
         const art = crownWallArt(building) ?? townArchitectureArt(sector, building)
-        if (art && !images.has(art.sheet)) load(art.sheet, 'v01')
+        if (art && !images.has(art.sheet))
+          load(art.sheet, art.sheet === 'town-grand-architecture' ? 'v02' : 'v01')
       }
     if (
       !images.has('inland-liquids') &&
@@ -2500,7 +2527,6 @@ export function createMapRenderer(
   function draw(now: number, rafAt: number, remoteMoving: boolean) {
     hitTargets = []
     groundProjections.beginFrame()
-    wildlifeParts.beginFrame()
     weatherVeil.beginFrame()
     const start = performance.now(),
       sample = motion.sample(now),
@@ -3016,13 +3042,25 @@ export function createMapRenderer(
       beauties = images.get('beauties'),
       winterArt = images.get(WINTER_ART),
       settlementArt = images.get('regional-settlements'),
+      umbralBuildings = sceneryArt('umbral-cardinal-buildings'),
       hamletBuildings = images.get('hamlet-buildings'),
       winterHamletBuildings = images.get('hamlet-buildings-winter'),
       warpedLandmarks = images.get('warped-landmarks'),
-      warpedRefuges = images.get('warped-refuges')
+      warpedRefuges = images.get('warped-refuges'),
+      roundedOutcrops = sceneryArt('rounded-outcrops'),
+      paintedWildlife = sceneryArt('painterly-wildlife'),
+      paintedWildlifeExtra = sceneryArt('painterly-wildlife-extra')
     // Wind and culling follow the camera each frame. Species and growth can
     // be reused until terrain, available artwork, dock clearances or scale change.
-    const availableTreeArt = [nature, livingTrees, forestTrees, asterwakeWoodland, biomes, beauties]
+    const availableTreeArt = [
+      nature,
+      livingTrees,
+      forestTrees,
+      asterwakeWoodland,
+      biomes,
+      beauties,
+      roundedOutcrops,
+    ]
       .map((image) => (image?.complete ? image.naturalWidth : 0))
       .join(',')
     const woodlandKey = `${tile}:${availableTreeArt}:${docks.map(({ x, y }) => `${x},${y}`).join(';')}`
@@ -3294,6 +3332,31 @@ export function createMapRenderer(
                   : warpedRock === null
                     ? 1
                     : 0.63 + (warpedRock % 6) * 0.095
+            if (
+              rock &&
+              !sector.warpedTheme &&
+              sector.regionId !== 'emberreach' &&
+              sector.regionId !== 'frostmere' &&
+              sector.regionId !== 'glasswind-desert' &&
+              roundedOutcrops?.complete &&
+              roundedOutcrops.naturalWidth
+            ) {
+              const variant = hashString(`outcrop:${sector.id}:${cell.x}:${cell.y}`) % 4
+              items.push({
+                x: wx + 0.5,
+                y: wy + 0.5,
+                width: tile * 1.12 * scale,
+                height: tile * scale,
+                image: roundedOutcrops,
+                index: variant,
+                columns: 2,
+                rows: 2,
+                anchorY: 0.65,
+                tree: false,
+                rock: true,
+              })
+              continue
+            }
             // Rock floors require their measured biome crop; a tree-sheet fallback
             // includes neighbouring canopies and empty padding beneath its roots.
             if (rock && (!biomes?.complete || !biomes.naturalWidth)) continue
@@ -3454,6 +3517,27 @@ export function createMapRenderer(
             tree: false,
             forge: winterIndex === 1,
             chimney: winterChimneys[winterIndex],
+          })
+          continue
+        }
+        if (
+          sector.regionId === 'umbral-march' &&
+          !sector.warpedTheme &&
+          building.propIndex === undefined &&
+          building.artIndex < 9 &&
+          umbralBuildings?.naturalWidth
+        ) {
+          addScenery({
+            ...point,
+            width,
+            height: width,
+            image: umbralBuildings,
+            index: hashString(building.id) % 4,
+            columns: 4,
+            rows: 1,
+            anchorX: 0.5,
+            anchorY: 487 / 512,
+            tree: false,
           })
           continue
         }
@@ -3947,11 +4031,12 @@ export function createMapRenderer(
       pose: WildlifePose
     }[] = []
     const daylight = worldDayPhase(visualMinuteOfDay)
-    if (nature?.complete && nature.naturalWidth)
+    if (paintedWildlife?.naturalWidth || paintedWildlifeExtra?.naturalWidth)
       for (const sector of visible) {
         const origin = sectorOrigin(sector)
         for (const animal of wildlife.get(sector) ?? []) {
-          if (!wildlifeVisible(animal, daylight, weather)) continue
+          const art = animal.index < 8 ? paintedWildlife : paintedWildlifeExtra
+          if (!art?.naturalWidth || !wildlifeVisible(animal, daylight, weather)) continue
           const pose = wildlifePose(animal, now, ambient)
           const point = { x: origin.x + pose.x, y: origin.y + pose.y },
             p = screen(point)
@@ -4480,15 +4565,15 @@ export function createMapRenderer(
       }
       if (object.type === 'animal') {
         const p = screen(object.point)
-        drawWildlife(
+        const art = object.animal.index < 8 ? paintedWildlife! : paintedWildlifeExtra!
+        drawPaintedWildlife(
           ctx,
-          scenerySource(nature!),
+          scenerySource(art),
           object.animal,
           object.pose,
           p.x,
           p.y,
           tile,
-          ambient ? wildlifeParts : undefined,
         )
         continue
       }
@@ -4915,8 +5000,6 @@ export function createMapRenderer(
     if (timing) {
       const ended = performance.now()
       timing.sceneryMs = ended - phaseAt
-      timing.wildlifePartBuilds = wildlifeParts.builds
-      timing.wildlifePartPixels = wildlifeParts.pixels
       phaseAt = ended
     }
     // Time changes light gradually. Night never removes the ability to read terrain.
@@ -5438,7 +5521,7 @@ export function createMapRenderer(
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
       deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
     if (!deferGroundRefinement && !remoteMoving && pendingArtRefreshes.size) {
-      for (const name of pendingArtRefreshes) applyArtRefresh(name)
+      for (const publish of pendingArtRefreshes.values()) publish()
       pendingArtRefreshes.clear()
       dirty = true
     }
@@ -5983,10 +6066,12 @@ export function createMapRenderer(
       decodeRequests.abort()
       for (const { bitmap } of decodedScenery.values()) bitmap.close()
       decodedScenery.clear()
+      for (const bitmap of pendingSceneryBitmaps) bitmap.close()
+      pendingSceneryBitmaps.clear()
+      pendingArtRefreshes.clear()
       remoteMotion.dispose()
       compactPortraits.clear()
       actorFrames.clear()
-      wildlifeParts.clear()
       weatherVeil.clear()
       lighting.clear()
       for (const cloud of clouds) releaseStaticRaster(cloud)

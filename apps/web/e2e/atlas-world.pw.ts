@@ -2157,6 +2157,23 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect((await world(page)).route).toEqual(before.route)
   expect(commands).toEqual([])
   await capture(page, info, 'alphabetical-key-locations')
+
+  if (info.project.name === 'mobile-chromium') {
+    const locations = page.getByRole('tab', { name: 'Locations', exact: true })
+    await locations.click()
+    await expect(page.locator('#world-panel')).toBeHidden()
+    await page.getByRole('button', { name: `Select ${known[0]!.name} town` }).click()
+    await expect(selected(known[0]!.id)).toBeVisible()
+    await expect(locations).toHaveAttribute('aria-selected', 'false')
+    await expect(page.locator('#world-panel')).toBeHidden()
+    const header = page.locator('[data-world-map-header]')
+    await header.getByRole('button', { name: 'Travel here', exact: true }).click()
+    await expect(header.getByRole('button', { name: 'Confirm travel' })).toBeInViewport()
+    await expect(page.locator('#world-panel')).toBeHidden()
+    await header.getByRole('button', { name: 'Cancel', exact: true }).click()
+    expect((await world(page)).position).toEqual(before.position)
+    expect(commands).toEqual([])
+  }
 })
 
 test('ambient clouds, water and wildlife remain alive with bounded effects and can be paused', async ({

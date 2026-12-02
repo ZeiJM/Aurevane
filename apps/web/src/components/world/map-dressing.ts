@@ -15,6 +15,7 @@ export type DressingSheet =
   | 'regional-scenery'
   | 'regional-scenery-extra'
   | 'rare-scenery'
+  | 'painterly-regional-features'
 export interface ScenicDressing {
   x: number
   y: number
@@ -192,6 +193,17 @@ const regionalScenicIndex: Readonly<Partial<Record<string, number>>> = {
 }
 
 /** Scenic points, not new interactions: one complete known footprint, clear of routes/sites. */
+const painterlyFeatures: Partial<Record<string, number>> = {
+  'verdant-expanse': 0,
+  'umbral-march': 0,
+  'aureth-crown': 0,
+  emberreach: 1,
+  frostmere: 2,
+  'starfall-highlands': 2,
+  'glasswind-desert': 3,
+  'hollow-coast': 3,
+}
+
 export function regionalScenery(sector: WorldSectorView): ScenicDressing[] {
   if (sector.townId || sector.id.startsWith('ferry:') || (!sector.charted && !sector.warpedTheme))
     return []
@@ -209,12 +221,15 @@ export function regionalScenery(sector: WorldSectorView): ScenicDressing[] {
         : sector.regionId === 'aureth-crown' || sector.regionId === 'verdant-expanse'
           ? 0
           : undefined
-  const sheet: DressingSheet = rareScene
-    ? 'rare-scenery'
-    : extra && extraIndex !== undefined
-      ? 'regional-scenery-extra'
-      : 'regional-scenery'
-  const index = rareScene
+  const painted = sector.warpedTheme || !extra ? undefined : painterlyFeatures[sector.regionId]
+  const sheet: DressingSheet = painted !== undefined
+    ? 'painterly-regional-features'
+    : rareScene
+      ? 'rare-scenery'
+      : extra && extraIndex !== undefined
+        ? 'regional-scenery-extra'
+        : 'regional-scenery'
+  const index = painted ?? (rareScene
     ? sector.warpedTheme
       ? 1 + ((rare >>> 12) % 3)
       : 0
@@ -222,7 +237,7 @@ export function regionalScenery(sector: WorldSectorView): ScenicDressing[] {
       ? extraIndex
       : sector.warpedTheme
         ? 7
-        : regionalScenicIndex[sector.regionId]
+        : regionalScenicIndex[sector.regionId])
   if (index === undefined) return []
   const ground = new Map(sector.cells.map((cell) => [`${cell.x}:${cell.y}`, cell]))
   // Private terrain is progressive. Wait for the complete supplied district before

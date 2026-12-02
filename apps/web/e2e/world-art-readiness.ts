@@ -28,7 +28,7 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
     'props-v02',
     'biomes-v02',
     'beauties-v03',
-    'regional-ground-v04',
+    'regional-ground-v05',
     'living-trees-v02',
     'water-materials-v01',
   ])
