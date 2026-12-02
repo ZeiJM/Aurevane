@@ -40,7 +40,11 @@ export default async function ControlsSettingsPage() {
   const combatKeybinds = combatKeybindsResult.value
 
   return (
-    <SettingsScene title="Controls & Keybinds" description="Customize your experience.">
+    <SettingsScene
+      assetId="environment.adventure.arcane-expanse"
+      title="Controls & Keybinds"
+      description="Customize your experience."
+    >
       <CombatControlsSettings initialBindings={combatKeybinds} />
     </SettingsScene>
   )

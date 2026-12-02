@@ -1,6 +1,6 @@
 # Painterly World sprite reference
 
-PR #1068 contains a reference scout and the shared World walk-phase change. The authored catalog contains 80 identities and 160 variant sheets. World also accepts earlier composable wardrobe recipes. Those appearances still need their own reviewed sprite artwork.
+PR #1068 contains a reference scout, the shared World walk-phase change and two-row World sheets for the 160 authored variants. The roster sheets use the existing painted facings for each identity. Earlier composable wardrobes retain their appearance selections through versioned World sheets.
 
 ![The reference scout among eight existing characters in the local World scene](scout-in-world.webp)
 
@@ -33,3 +33,14 @@ The fixture ran the real World canvas renderer on the same local terrain and rou
 At 390×844 with nine actors and 48 px per tile, the scout run observed 219 draws and a 2.40 ms p95 draw time. Desktop and mobile both accepted all four arrow directions, all four WASD directions and click-to-walk. Facing persisted after each stop. The clip was recorded in a separate run. Decoded bytes are the source dimensions multiplied by four. The memory and payload savings include the move to a two-row World-only sheet. The single paired run measures the reference sprite in a local scene and does not establish whole-roster or production performance.
 
 The existing World renderer, north-up projection, movement and appearance tests passed locally with the new distance-based phase. The final roster and authenticated browser checks are tracked in [the art request](../../../content/art-requests/ART-WORLD-CHARACTER-SPRITES-20261201.md).
+
+## Roster asset comparison
+
+The build prepared all 160 authored World sheets. Each decoded with transparency at 3,072×256, with eight distinct nonempty walking frames per facing. The World renderer uses its existing actor and image budgets.
+
+| Asset measurement               | Existing authored sheets | World-only sheets |
+| ------------------------------- | -----------------------: | ----------------: |
+| Decoded RGBA bytes per sheet    |                9,437,184 |         3,145,728 |
+| Total encoded bytes, 160 sheets |               83,796,902 |        36,257,446 |
+
+The local Chromium figures above measure the reference scout. A paired World timing run on the upgraded roster remains pending.

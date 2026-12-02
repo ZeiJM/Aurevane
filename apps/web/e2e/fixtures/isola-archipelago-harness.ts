@@ -18,7 +18,7 @@ import type { WorldSectorView, WorldView } from '@/world/types'
 
 const canvas = document.querySelector('canvas')!
 const mode = new URLSearchParams(location.search).get('scene')
-const artwork = '/media/art/world/archipelago/isola-globe-v02.webp'
+const artwork = '/media/art/world/archipelago/isola-globe-v03.webp'
 if (mode === 'globe' || mode === 'uncharted') {
   const camera =
     mode === 'globe' ? { longitude: 3, latitude: 6 } : { longitude: 148, latitude: -48 }

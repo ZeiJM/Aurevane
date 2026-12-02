@@ -85,7 +85,7 @@ const CREATED_AT = '2026-09-04T03:45:00.000Z'
 const PLAYER_ID = `character:${CHARACTER_ID}`
 
 it('pins an equipped Eye in a default PvE encounter and uses it for preview and commit', async () => {
-  const eye = starlessEyeItems().find((item) => item.id === 'starless-eye-nytharoth')!
+  const eye = starlessEyeItems(2).find((item) => item.id === 'starless-eye-nytharoth')!
   const loadBattleEquipment = vi.fn(async (): Promise<BattleEquipmentCapture> => ({
     schemaVersion: 2,
     inventoryRevision: 4,

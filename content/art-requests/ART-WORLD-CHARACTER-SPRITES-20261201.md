@@ -4,7 +4,7 @@
 
 **Scope:** The existing World player and NPC appearance roster in PR #1068
 
-**Status:** Reference scout rendered. Roster production and review pending.
+**Status:** Reference scout rendered. All 160 authored variants have versioned World sheets. Desktop and mobile roster review is pending.
 
 The white-haired scout establishes the reference for the slightly overhead north-up camera, the split navy cloak, platinum hair and the gold-and-silver Aurevane clasp. Develop each existing character from their own art so that hair, outfit, equipment silhouette and skin tone remain recognizable. Preserve existing players’ selected appearances and NPC identities.
 
@@ -21,3 +21,5 @@ Use one articulated model per identity or composable appearance. Render front, b
 Review the complete roster’s silhouettes at normal zoom on desktop and mobile. Verify arrow keys, WASD, click-to-walk, starts, stops and quick reversals. Compare the upgraded roster on the same populated route and report p95 frame time, decoded RGBA sprite bytes and cold asset payload size. Include real World screenshots and a clip showing all four directions.
 
 The reproducible scout render and its World preview evidence are in [the sprite verification folder](../../docs/verification/2026-12-01-world-sprite-roster/).
+
+The roster pass uses each character's existing painted views to retain its appearance. It adds a distinct eight-frame gait to every facing. Recipes 1–6 render their selected wardrobe into the same two-row format. The source facings and their handedness follow the existing art. The scout is the separately rigged reference for any later hand-authored replacements.

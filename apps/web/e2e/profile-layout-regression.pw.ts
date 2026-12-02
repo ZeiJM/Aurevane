@@ -143,7 +143,8 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         ).toBeLessThanOrEqual(1)
       if (!mobile) {
         const equipment = page.getByRole('complementary', { name: 'Equipped Items' })
-        await expect(equipment.getByRole('link', { name: 'Starless Eye: Empty' })).toBeInViewport()
+        await expect(equipment.getByRole('link', { name: /^Off Hand:/ })).toBeInViewport()
+        await expect(equipment.getByRole('link', { name: /^Starless Eye:/ })).toHaveCount(0)
         await expect(
           equipment.getByRole('link', { name: 'Open Items', exact: true }),
         ).toBeInViewport({ ratio: 1 })
@@ -254,11 +255,12 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
         .locator('[data-profile-summary]')
         .getByRole('link', { name: 'Appearance & Title' })
         .boundingBox()
-      const combat = await page
-        .locator('[data-profile-summary]')
-        .getByRole('link', { name: 'Combat stats' })
-        .boundingBox()
-      expect(appearance!.y).toBeCloseTo(combat!.y, 0)
+      await expect(page.getByRole('link', { name: 'Combat stats', exact: true })).toHaveCount(0)
+      const resources = await page.getByRole('complementary', { name: 'Resources' }).boundingBox()
+      expect(appearance!.x + appearance!.width / 2).toBeCloseTo(
+        resources!.x + resources!.width / 2,
+        0,
+      )
       if (mobile) {
         const masthead = await shell.locator(':scope > header').boundingBox()
         const summary = await shell.locator('[data-profile-summary]').boundingBox()

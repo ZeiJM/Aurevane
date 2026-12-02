@@ -167,8 +167,9 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     if (![1, 2].includes(Number(equipment.hands)) || typeof equipment.hands !== 'number')
       fail('equipment.hands', 'Choose one or two hands.')
     if (row.itemClass === 'eye') {
-      if (!starlessEyeId(row.id as string) || equipment.slot !== 'eye' || equipment.hands !== 1)
-        fail('equipment', 'Only a Starless Crown Eye can occupy the Eye slot.')
+      const slot = Number(row.contentVersion) >= 3 ? 'hand' : 'eye'
+      if (!starlessEyeId(row.id as string) || equipment.slot !== slot || equipment.hands !== 1)
+        fail('equipment', 'Starless Crown relics must fit the slot for their content version.')
     } else if (row.itemClass === 'armor') {
       if (
         typeof equipment.slot !== 'string' ||

@@ -2,7 +2,7 @@
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  EQUIPMENT_POSITIONS,
+  LIVE_EQUIPMENT_POSITIONS,
   type EquipmentPosition,
 } from '@aurevane/game-core/character/item-inventory'
 import {
@@ -67,7 +67,7 @@ export function CharacterItems({
       stackId: string
       revision: number
     } | null>(null)
-  const equipmentArtwork = getImageAsset(`ui.equipment.${presentationId}.v1`)
+  const equipmentArtwork = getImageAsset('ui.equipment.armory.v2')
   const pending = useRef(false)
   const mounted = useRef(true)
   const readLatest = useCallback(async () => {
@@ -193,13 +193,17 @@ export function CharacterItems({
   const chosen = view.stacks.find((s) => s.id === selected)
   const confirmingDiscard =
     discardConfirmation?.stackId === chosen?.id && discardConfirmation?.revision === view.revision
-  const assigned = chosen ? EQUIPMENT_POSITIONS.filter((p) => view.equipment[p] === chosen.id) : []
+  const assigned = chosen
+    ? LIVE_EQUIPMENT_POSITIONS.filter((p) => view.equipment[p] === chosen.id)
+    : []
   const candidatePositions = chosen?.item ? itemPositions(chosen.item) : []
   const targetPosition = candidatePositions.find((p) => !view.equipment[p]) ?? candidatePositions[0]
   const proposal =
     chosen && targetPosition ? equipmentProposal(view, chosen, targetPosition, []) : null
   const removals =
-    inspectionPosition && assigned.includes(inspectionPosition) ? [inspectionPosition] : assigned
+    inspectionPosition && assigned.some((position) => position === inspectionPosition)
+      ? [inspectionPosition]
+      : assigned
   const statChanges = chosen
     ? equipmentStatChanges(
         view.statBonuses,
@@ -233,7 +237,7 @@ export function CharacterItems({
         if (!stack.item?.enabled || !itemPositions(stack.item).includes(pickerPosition))
           return false
         if (equipmentProposal(view, stack, pickerPosition, []).shortage) return false
-        return !EQUIPMENT_POSITIONS.some(
+        return !LIVE_EQUIPMENT_POSITIONS.some(
           (p) =>
             p !== pickerPosition &&
             view.stacks.find((other) => other.id === view.equipment[p])?.itemId === stack.itemId,
@@ -332,7 +336,7 @@ export function CharacterItems({
                 />
               ) : null}
             </div>
-            {EQUIPMENT_POSITIONS.map((p) => {
+            {LIVE_EQUIPMENT_POSITIONS.map((p) => {
               const s = view.stacks.find((s) => s.id === view.equipment[p])
               const blocked = p === 'off-hand' && main?.equipment?.hands === 2
               return (

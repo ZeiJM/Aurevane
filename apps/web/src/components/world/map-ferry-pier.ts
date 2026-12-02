@@ -25,11 +25,60 @@ export function ferryPierPlacement(
   const along = at(first + Math.max(0, tiles - 0.6))
   const starboard = { x: along.x + cross.x, y: along.y + cross.y }
   const port = { x: along.x - cross.x, y: along.y - cross.y }
-  const mooring = waterAt(starboard) ? starboard : waterAt(port) ? port : to
-  return { from, to, normal, cross, length: tiles - 0.08, mooring }
+  const side = waterAt(starboard) ? 1 : waterAt(port) ? -1 : 0
+  const mooring = side === 1 ? starboard : side === -1 ? port : to
+  const mooringSide = side ? { x: cross.x * side, y: cross.y * side } : normal
+  return { from, to, normal, cross, length: tiles - 0.08, mooring, mooringSide }
 }
 
 type FerryPier = NonNullable<ReturnType<typeof ferryPierPlacement>>
+type ScreenRect = { left: number; right: number; top: number; bottom: number }
+const pierHalfWidth = 0.39
+
+export function ferryPierScreenBounds(
+  pier: FerryPier,
+  project: (point: MapPoint) => MapPoint,
+  tile: number,
+): ScreenRect {
+  const { from, to, cross } = pier
+  const corners = [from, to].flatMap((end) =>
+    [-pierHalfWidth, pierHalfWidth].map((side) =>
+      project({ x: end.x + cross.x * side, y: end.y + cross.y * side }),
+    ),
+  )
+  // Include the plank fascia and pilings in the boat clearance.
+  return {
+    left: Math.min(...corners.map(({ x }) => x)) - tile * 0.07,
+    right: Math.max(...corners.map(({ x }) => x)) + tile * 0.07,
+    top: Math.min(...corners.map(({ y }) => y)) - tile * 0.31,
+    bottom: Math.max(...corners.map(({ y }) => y)) + tile * 0.17,
+  }
+}
+
+export function keepFerryHullClear(
+  anchor: MapPoint,
+  width: number,
+  height: number,
+  jetties: readonly { bounds: ScreenRect; side: MapPoint }[],
+  gap: number,
+) {
+  let x = anchor.x - width * 0.46
+  let y = anchor.y - height * 0.76
+  for (const { bounds, side } of jetties) {
+    if (
+      x >= bounds.right + gap ||
+      x + width <= bounds.left - gap ||
+      y >= bounds.bottom + gap ||
+      y + height <= bounds.top - gap
+    )
+      continue
+    if (side.x < 0) x = bounds.left - width - gap
+    else if (side.x > 0) x = bounds.right + gap
+    else if (side.y < 0) y = bounds.top - height - gap
+    else y = bounds.bottom + gap
+  }
+  return { x, y }
+}
 
 export function paintFerryPier(
   ctx: CanvasRenderingContext2D,
@@ -44,7 +93,7 @@ export function paintFerryPier(
       x: from.x + normal.x * along + cross.x * side,
       y: from.y + normal.y * along + cross.y * side,
     })
-  const halfWidth = 0.39
+  const halfWidth = pierHalfWidth
   const level = tile * 0.14
   const corners = [
     point(0, -halfWidth),

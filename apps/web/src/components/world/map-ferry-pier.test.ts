@@ -7,7 +7,7 @@ import { wrapAtlasColumn } from '@/world/topology'
 import { resolveSector } from '@/server/world/world-content'
 import { worldFerryDock } from '@/server/world/world-ferry'
 import { voidRealmFerryDock } from '@/server/world/void-realms'
-import { ferryPierPlacement } from './map-ferry-pier'
+import { ferryPierPlacement, ferryPierScreenBounds, keepFerryHullClear } from './map-ferry-pier'
 import { isWaterTerrain } from './map-water'
 
 vi.mock('server-only', () => ({}))
@@ -60,3 +60,32 @@ it('does not draw a pier or mooring through dry or withheld terrain', () => {
   const pier = ferryPierPlacement({ x: 3.5, y: 6.5 }, 'west', ({ x }) => Math.floor(x) === 2)
   expect(pier?.to.x).toBeGreaterThan(2)
 })
+
+it.each(['north', 'east', 'south', 'west'] as const)(
+  'keeps the full docked hull clear of a %s-facing jetty',
+  (side) => {
+    const tile = 64
+    const project = ({ x, y }: { x: number; y: number }) => ({
+      x: x * tile * 0.96,
+      y: y * tile * 0.82,
+    })
+    const pier = ferryPierPlacement({ x: 8.5, y: 8.5 }, side, () => true)!
+    const bounds = ferryPierScreenBounds(pier, project, tile)
+    const width = tile * 5.3
+    const height = width * (2 / 3)
+    const gap = tile * 0.1
+    const { x, y } = keepFerryHullClear(
+      project(pier.mooring),
+      width,
+      height,
+      [{ bounds, side: pier.mooringSide }],
+      gap,
+    )
+    expect(
+      x + width <= bounds.left - gap + 1e-7 ||
+        x >= bounds.right + gap - 1e-7 ||
+        y + height <= bounds.top - gap + 1e-7 ||
+        y >= bounds.bottom + gap - 1e-7,
+    ).toBe(true)
+  },
+)

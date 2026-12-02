@@ -7,7 +7,8 @@
         ".next/**",
         "!.next/cache/**",
         "dist/**",
-        "public/media/audio/sfx/phase4/*-v02-*.wav"
+        "public/media/audio/sfx/phase4/*-v02-*.wav",
+        "public/media/art/character-catalogue/*/variant-*/world-motion-v1.webp"
       ],
       "env": [
         "NEXT_PUBLIC_AUREVANE_ENV",

@@ -214,11 +214,13 @@ function trace(
   tile: number,
   distance: number,
   reverse = false,
+  broken = false,
 ) {
   const steps = Math.max(6, (edge.to - edge.from) * 3)
   for (let i = 0; i <= steps; i++) {
     const point = coastPoint(edge, reverse ? 1 - i / steps : i / steps, distance)
-    if (i === 0 && !reverse) context.moveTo(point[0] * tile, point[1] * tile)
+    if ((i === 0 && !reverse) || (broken && (i + edge.seed) % 7 === 0))
+      context.moveTo(point[0] * tile, point[1] * tile)
     else context.lineTo(point[0] * tile, point[1] * tile)
   }
 }
@@ -558,7 +560,7 @@ export function paintCoastSea(
       context.strokeStyle = '#d1e3cd'
       context.lineWidth = tile * (0.013 + roughness * 0.01 + breaker * (0.022 + roughness * 0.026))
       context.beginPath()
-      trace(context, edge, tile, 0.08 + (1 - phase) * (1.15 + roughness * 0.62))
+      trace(context, edge, tile, 0.08 + (1 - phase) * (1.15 + roughness * 0.62), false, true)
       context.stroke()
     }
     context.globalAlpha = 1
@@ -701,12 +703,21 @@ export function paintOpenSea(
         c1 = crest(-1 / 6, bend),
         c2 = crest(1 / 6, bend * 0.65),
         end = crest(0.5)
-      context.globalAlpha = (0.15 + roughness * 0.16) * (animate ? swell * swell : 0.72)
-      context.strokeStyle = seed % 3 ? '#a6cbd0' : '#6fa9b9'
-      context.lineWidth = Math.max(0.45, tile * 0.008) * (1 + roughness * 0.8)
+      const whitecap =
+        animate && seed % 5 === 0 ? Math.max(0, Math.sin(phase * Math.PI - 0.45)) ** 14 : 0
+      context.globalAlpha =
+        (0.15 + roughness * 0.16) * (animate ? swell * swell : 0.72) + whitecap * 0.35
+      context.strokeStyle = whitecap > 0.1 ? '#dcece5' : seed % 3 ? '#a6cbd0' : '#6fa9b9'
+      context.lineWidth = Math.max(0.45, tile * 0.008) * (1 + roughness * 0.8 + whitecap * 1.15)
       context.beginPath()
       context.moveTo(start.x, start.y)
       context.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y)
+      if (whitecap > 0.35) {
+        const spray = crest(-0.08, bend + 0.035)
+        const fall = crest(0.19, bend + 0.02)
+        context.moveTo(spray.x, spray.y)
+        context.lineTo(fall.x, fall.y)
+      }
       // Sparse rain rings share the same fixed crest budget.
       if (rain > 0.015 && seed % 3 === 0 && phase < 0.35) {
         const radius = tile * (0.015 + phase * 0.25)

@@ -19,6 +19,8 @@ const paths = {
     'M5 10a5 5 0 0 1 9-3m-5-4V2M4 5 2.5 3.5M3 9H1m5 7a4 4 0 0 1 4-4 5 5 0 0 1 9.5 1.5H20a3 3 0 0 1 0 6H9a3 3 0 0 1-3-3Z',
   details:
     'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm8 0v14m3-10h2m-2 3h2',
+  maximize: 'M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5',
+  minimize: 'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4',
   close: 'm6 6 12 12M18 6 6 18',
   chevron: 'm7 10 5 5 5-5',
   swap: 'M20 7a9 9 0 1 0 1 9M20 3v5h-5',

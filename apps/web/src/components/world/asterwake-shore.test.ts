@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
 import type { WorldAtlasCell } from '@/world/types'
-import { asterwakeOceanFringes, asterwakeShore } from './asterwake-shore'
+import { asterwakeOceanFringes, asterwakeShore, paintIslandSurf } from './asterwake-shore'
 
 function island(column: number, waterTiles?: string): WorldAtlasCell {
   return {
@@ -31,8 +31,8 @@ it('joins the visual shoreline across the longitude seam and preserves water and
   expect(sampleWest(GRID_WIDTH - 0.5, 3.5)).toBe(0)
   expect(sampleEast(0.5, 4.5)).toBe(1)
   const waterline = sampleEast(0, 4)
-  expect(waterline).toBeGreaterThan(0.45)
-  expect(waterline).toBeLessThan(0.55)
+  expect(waterline).toBeGreaterThan(0.25)
+  expect(waterline).toBeLessThan(0.75)
   expect(sampleWest(GRID_WIDTH, 4)).toBe(waterline)
 })
 
@@ -43,7 +43,41 @@ it('treats an uncharted neighbor as ocean even when it carries dry tile data', (
   )!
 
   expect(sample(GRID_WIDTH - 0.5, 4.5)).toBe(1)
-  expect(sample(GRID_WIDTH, 4.5)).toBeLessThan(0.55)
+  expect(sample(GRID_WIDTH + 0.5, 4.5)).toBe(0)
+})
+
+it('varies long straight beaches and bounds the breaking surf to the visible wet cells', () => {
+  const cells = Array.from({ length: GRID_HEIGHT }, (_, y) =>
+    (y < 4 ? '~' : '.').repeat(GRID_WIDTH),
+  ).join('')
+  const coast = island(5, cells)
+  const sample = asterwakeShore(5, 10, (x, y) => (x === 5 && y === 10 ? coast : undefined))!
+  const waterline = Array.from({ length: GRID_WIDTH - 2 }, (_, x) => sample(x + 1.5, 4))
+  expect(Math.max(...waterline) - Math.min(...waterline)).toBeGreaterThan(0.18)
+  const context = {
+    save: vi.fn(),
+    restore: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    stroke: vi.fn(),
+  }
+  const paint = (budget: number, onScreen: (x: number, y: number) => boolean) =>
+    paintIslandSurf(
+      context as unknown as CanvasRenderingContext2D,
+      sample,
+      64,
+      3000,
+      0,
+      0,
+      0.03,
+      budget,
+      onScreen,
+    )
+  expect(paint(2, () => false)).toBe(0)
+  expect(paint(2, (x, y) => x > 1 && x < GRID_WIDTH - 1 && y === 3.5)).toBe(2)
+  expect(context.stroke).toHaveBeenCalledTimes(2)
+  for (const [, y] of context.moveTo.mock.calls) expect(y).toBeLessThan(4.3 * 64)
 })
 
 it('continues the shallow fringe into otherwise empty offshore sectors', () => {

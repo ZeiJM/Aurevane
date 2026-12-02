@@ -27,7 +27,11 @@ export const metadata: Metadata = {
   title,
   description,
   icons: {
-    icon: { url: brandMark.src, sizes: '180x180', type: 'image/png' },
+    icon: {
+      url: '/media/art/branding/aurevane-favicon-v02.png',
+      sizes: '64x64',
+      type: 'image/png',
+    },
     apple: { url: brandMark.src, sizes: '180x180', type: 'image/png' },
   },
   openGraph: {

@@ -28,7 +28,7 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     characterName: `Isola ${suffix}`,
   })
   const globe = page.waitForResponse(
-    (response) => response.url().endsWith('/isola-globe-v02.webp') && response.ok(),
+    (response) => response.url().endsWith('/isola-globe-v03.webp') && response.ok(),
   )
   await page.goto('/game/world')
   await expect(page.locator('[data-world-workspace]')).toBeVisible()

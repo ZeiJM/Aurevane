@@ -796,42 +796,6 @@
   font: 700 0.68rem/1 var(--av-font-body);
 }
 
-.spectateVista {
-  display: grid;
-  align-content: center;
-  min-width: 0;
-  height: clamp(5rem, 14vw, 8rem);
-  margin: 0;
-  padding: 0.65rem clamp(0.85rem, 2vw, 1.6rem);
-  border: 1px solid var(--av-mist-line);
-  border-radius: 0.7rem;
-  color: var(--av-mist-ink);
-  background:
-    linear-gradient(90deg, #f0eef8 0%, #f0eef8ed 34%, #eeeaf485 70%, #e0dced2b),
-    var(--av-expedition-arena) center 42% / cover;
-}
-
-.spectateVista h2 {
-  margin: 0;
-  font: 730 clamp(1.15rem, 2.5vw, 1.65rem) / 1.15 var(--av-font-body);
-  letter-spacing: -0.025em;
-}
-
-.spectateVista p {
-  margin: 0.22rem 0 0;
-  color: var(--av-mist-muted);
-  font-size: 0.85rem;
-  line-height: 1.3;
-}
-
-@media (max-width: 760px) {
-  .spectateVista {
-    background:
-      linear-gradient(90deg, #f0eef8 5%, #f0eef8df 69%, #eeeaf46b),
-      var(--av-expedition-arena) center 42% / cover;
-  }
-}
-
 .spectateActions {
   display: grid;
   justify-items: center;
@@ -918,14 +882,9 @@
 
   .workspace[data-hall-workspace='spectate'] .workspaceBody {
     height: 100%;
-    grid-template-rows: clamp(10rem, 24vh, 13rem) auto auto;
-    align-content: space-between;
+    grid-template-rows: auto auto;
+    align-content: start;
     row-gap: clamp(0.85rem, 2.2vh, 1.5rem);
-  }
-
-  .workspace[data-hall-workspace='spectate'] .spectateVista {
-    height: 100%;
-    min-height: 0;
   }
 }
 
@@ -1325,10 +1284,6 @@
   :is(.page, .pvpDialog) input {
     font-size: 1rem;
   }
-
-  .spectateVista {
-    height: 10rem;
-  }
 }
 
 /* Reference 09: full courtyard scene with compact setup at its lower edge. */
@@ -1516,10 +1471,6 @@
   }
   .spectateActions {
     padding-block: 0;
-  }
-  .workspace[data-hall-workspace='spectate'] .spectateVista {
-    height: 100%;
-    min-height: 0;
   }
   .keyEntry {
     width: min(52rem, 100%);
@@ -1979,13 +1930,10 @@
   }
   .workspace[data-hall-workspace='spectate'] .workspaceBody {
     display: grid;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
     gap: clamp(0.65rem, 1.2vh, 1rem);
     align-content: start;
     min-width: 0;
-  }
-  .workspace[data-hall-workspace='spectate'] .spectateVista {
-    height: clamp(5rem, 12vh, 7rem);
   }
   .spectateActions {
     width: 100%;
@@ -2014,9 +1962,6 @@
   }
   .workspace[data-hall-workspace='spectate'] .workspaceBody {
     gap: 0.35rem;
-  }
-  .workspace[data-hall-workspace='spectate'] .spectateVista {
-    height: 4.75rem;
   }
   .workspace[data-hall-workspace='spectate'] .readOnlyNote {
     padding: 0.3rem 0.6rem;
@@ -2207,10 +2152,6 @@
 
   .page .workspace[data-hall-workspace='spectate'] {
     grid-template-rows: minmax(0, 1fr);
-  }
-
-  .page .spectateVista {
-    height: clamp(5rem, 13dvh, 7rem);
   }
 
   .page .readOnlyNote {
@@ -2626,5 +2567,72 @@
   }
   .page .workspace[data-hall-workspace='spectate'] .readOnlyNote p {
     font-size: 0.875rem;
+  }
+}
+
+/* Shared choice geometry keeps the field settings readable at both breakpoints. */
+.page .workspace[data-hall-workspace='ai'] .arenaOptions .arenaControlRow > label,
+.page .workspace[data-hall-workspace='ai'] .arenaOptions .participants label,
+.pvpDialog .formatRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  color: var(--av-mist-ink);
+}
+.page .arenaOptions .participants {
+  margin: 0;
+  padding: 0.4rem 0.55rem 0.55rem;
+  background: var(--av-mist-raised);
+}
+.page .arenaOptions .participants select,
+.pvpDialog select {
+  width: 100%;
+  border-color: var(--av-mist-line);
+  border-radius: 0.62rem;
+  background-color: var(--av-mist-paper);
+}
+.pvpDialog .formatDescription {
+  margin-inline-start: 0;
+}
+.pvpDialog [data-pvp-setting-options] {
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.68rem;
+  background: var(--av-mist-raised);
+}
+.pvpDialog [data-pvp-setting-options] button {
+  min-height: 44px;
+  border-radius: 0.5rem;
+}
+.pvpDialogClose {
+  border-radius: 0.55rem;
+}
+.page .workspace[data-hall-workspace='pvp'] .workspaceBody {
+  align-content: start;
+  gap: 0.62rem;
+}
+.page .pvpChoice {
+  min-height: 5.5rem;
+  align-content: center;
+  padding: 0.66rem;
+}
+@media (min-width: 1001px) {
+  .page .workspace[data-hall-workspace='pvp'] {
+    height: auto;
+    align-self: start;
+  }
+  .page .pvpChoice {
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    column-gap: 0.64rem;
+    justify-items: start;
+    text-align: start;
+  }
+  .page .pvpChoice > span {
+    grid-row: span 2;
+    align-self: center;
+  }
+  .page .pvpChoice :is(strong, small) {
+    grid-column: 2;
   }
 }

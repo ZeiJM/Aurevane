@@ -179,10 +179,7 @@
   position: relative;
   overflow: hidden;
 }
-.body[data-world-details-size='compact'] {
-  grid-template-rows: auto minmax(0, min(8.25rem, 31%)) minmax(0, 1fr);
-}
-.body[data-world-details-size='expanded'] {
+.workspace[data-world-view='globe'] .body {
   grid-template-rows: auto minmax(0, 0.98fr) minmax(0, 1.02fr);
 }
 .detailsRail {
@@ -1497,12 +1494,34 @@
 }
 
 .conditions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
   margin: 0;
-  padding: 0.29rem 0.56rem;
+  padding: 0.16rem 0.44rem 0.16rem 0.56rem;
   color: var(--console-muted);
   background: #b9c5d073;
   font: 600 0.72rem / 1.3 var(--av-font-body, system-ui, sans-serif);
   border-bottom: 1px solid var(--console-line);
+}
+.detailsResize {
+  display: grid;
+  flex: none;
+  width: 2rem;
+  height: 1.8rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--av-iris);
+  cursor: pointer;
+}
+.detailsResize svg {
+  width: 1.05rem;
+  height: 1.05rem;
 }
 /* World Atlas: an uncluttered cosmic stage with the tools inside the actual
    details panel. No decorative longitude grid or circular measuring ring. */
@@ -1813,18 +1832,6 @@
     --world-chat-row: minmax(0, 1.3fr);
     grid-template-rows: auto var(--world-details-row) var(--world-chat-row);
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]):has(
-      > .body[data-world-details-size='compact']
-    ) {
-    --world-details-row: minmax(0, min(8.25rem, 31%));
-    --world-chat-row: minmax(0, 1fr);
-  }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]):has(
-      > .body[data-world-details-size='expanded']
-    ) {
-    --world-details-row: minmax(0, 0.9fr);
-    --world-chat-row: minmax(0, 1.1fr);
-  }
   .workspace[data-world-view='sector']:not([data-world-drawer-layout]) > .header {
     grid-area: 1 / 1;
   }
@@ -1851,6 +1858,11 @@
   }
   .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .chatHost {
     grid-area: 3 / 2;
+  }
+  .workspace[data-world-view='sector']:not([data-world-drawer-layout])
+    .body[data-world-details-expanded]
+    .detailsRail {
+    grid-row: 1 / -1;
   }
 }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
@@ -1974,17 +1986,26 @@
   }
 }
 
-/* The detail sheet grows with its contents. Keep short Atlas and Nearby
-   panels clear of the playable map and scroll long lists inside the sheet. */
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
-  .workspace .sidebar.open {
+  .workspace[data-world-view='globe'] .sidebar.open {
     height: auto;
     max-height: min(31rem, calc(100% - 4.82rem));
     border-radius: 0.9rem;
     overflow: hidden;
   }
-  .workspace .sidebar.open .panelScroll {
+  .workspace[data-world-view='globe'] .sidebar.open .panelScroll {
     flex: 0 1 auto;
     min-height: 0;
+  }
+  .workspace[data-world-view='sector'] .sidebar.open {
+    height: min(21rem, 57%, calc(100% - 4.82rem));
+    overflow: hidden;
+  }
+  .workspace[data-world-view='sector'] .body[data-world-details-expanded] .sidebar.open {
+    height: calc(100% - 4.82rem);
+  }
+  .detailsResize {
+    width: 2.65rem;
+    height: 2.65rem;
   }
 }

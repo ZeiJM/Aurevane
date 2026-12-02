@@ -407,8 +407,8 @@ try {
       JSON.stringify({ viewport, fit }),
     )
     const equipment = shellPage.getByRole('region', { name: 'Equipment', exact: true })
-    await expect(equipment.getByRole('button')).toHaveCount(9)
-    await expect(equipment.getByRole('button', { name: /^Starless Eye:/ })).toBeVisible()
+    await expect(equipment.getByRole('button')).toHaveCount(8)
+    await expect(equipment.getByRole('button', { name: /^Starless Eye:/ })).toHaveCount(0)
     for (const category of ['Gear', 'Consumables']) {
       await shellPage.getByRole('button', { name: category, exact: true }).click()
       await expect(shellPage.locator(`[aria-label="${category} inventory slots"]`)).toBeVisible()
@@ -588,7 +588,7 @@ try {
       JSON.stringify({ viewport, imageGeometry, referenceSize }),
     )
     if (viewport.width >= 981) {
-      for (const position of ['Consumable 2', 'Starless Eye']) {
+      for (const position of ['Consumable 2', 'Off Hand']) {
         const slot = equipment.getByRole('button', { name: new RegExp('^' + position + ':') })
         await slot.scrollIntoViewIfNeeded()
         const bounds = await slot.boundingBox()
@@ -683,13 +683,10 @@ try {
       waitUntil: 'networkidle',
     })
     const template = page.locator(`[data-equipment-template="${presentation}"] img`)
-    await expect(template).toHaveAttribute(
-      'src',
-      `/media/art/items/equipment-${presentation}-v01.webp`,
-    )
+    await expect(template).toHaveAttribute('src', '/media/art/items/equipment-armory-v02.webp')
     await template.evaluate((image) => image.decode())
     assert.ok(await template.evaluate((image) => image.naturalHeight > 0))
-    await expect(page.locator('[data-equipment-position]')).toHaveCount(9)
+    await expect(page.locator('[data-equipment-position]')).toHaveCount(8)
     await page.screenshot({ path: resolve(output, `arsenal-equipment-${presentation}.png`) })
     await page.close()
   }

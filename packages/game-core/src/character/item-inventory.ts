@@ -9,7 +9,7 @@ import {
   type ItemDefinition,
   type ItemInventoryCategory,
 } from '../content/items'
-export const EQUIPMENT_POSITIONS = [
+export const LIVE_EQUIPMENT_POSITIONS = [
   'head',
   'body',
   'pants',
@@ -18,17 +18,17 @@ export const EQUIPMENT_POSITIONS = [
   'off-hand',
   'consumable-1',
   'consumable-2',
-  'eye',
 ] as const
+export const EQUIPMENT_POSITIONS = [...LIVE_EQUIPMENT_POSITIONS, 'eye'] as const
 export type EquipmentPosition = (typeof EQUIPMENT_POSITIONS)[number]
 export type EquipmentAssignments = Readonly<Partial<Record<EquipmentPosition, string>>>
 export type ItemCatalogue = Readonly<Record<string, ItemDefinition>>
-/** Current equipment roles; retained battle captures use their own versioned policy. */
+/** A published item version determines its slot, including archived battle equipment. */
 export function equipmentPositionsForItem(
   item: Pick<Extract<ItemDefinition, { schemaVersion: 2 }>, 'itemClass' | 'equipment'>,
 ): readonly EquipmentPosition[] {
   if (!item.equipment) return []
-  if (item.itemClass === 'eye') return ['eye']
+  if (item.itemClass === 'eye') return [item.equipment.slot === 'eye' ? 'eye' : 'off-hand']
   if (item.itemClass === 'weapon') return ['main-hand']
   if (item.itemClass === 'hand-armor') return ['off-hand']
   if (item.itemClass === 'battle-item') return ['consumable-1', 'consumable-2']

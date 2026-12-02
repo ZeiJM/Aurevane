@@ -152,13 +152,13 @@ for (let py = 0; py < textureHeight; py++) {
     const sx = Math.floor((px * veil.width) / textureWidth)
     const sy = Math.floor((py * veil.height) / textureHeight)
     const illustration =
-      (veil.pixels[(sy * veil.width + sx) * 4 + 3] / 255) * geo.globeSmooth(5, 10, toLand[index])
+      (veil.pixels[(sy * veil.width + sx) * 4 + 3] / 255) * geo.globeSmooth(8, 14, toLand[index])
     const ux = clampImageCoordinate(
-      unchartedInfo.width * (0.5 + (((sx + 512) % 1024) - 512) / 150),
+      unchartedInfo.width * (0.5 + (((sx + 512) % 1024) - 512) / 255),
       unchartedInfo.width,
     )
     const uy = clampImageCoordinate(
-      unchartedInfo.height * (0.5 + (sy - 429) / 68),
+      unchartedInfo.height * (0.5 + (sy - 429) / 114),
       unchartedInfo.height,
     )
     for (let channel = 0; channel < 3; channel++) {
@@ -173,4 +173,4 @@ for (let py = 0; py < textureHeight; py++) {
 }
 await sharp(raw, { raw: { width: textureWidth, height: textureHeight, channels: 3 } })
   .webp({ quality: 86 })
-  .toFile(resolve(art, 'archipelago/isola-globe-v02.webp'))
+  .toFile(resolve(art, 'archipelago/isola-globe-v03.webp'))

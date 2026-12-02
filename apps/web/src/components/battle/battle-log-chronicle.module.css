@@ -7,10 +7,11 @@
   overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #9b835c #d2c3a5;
+  scrollbar-color: var(--av-iris-edge) var(--av-mist-raised);
   padding: 0.4rem 0.65rem 0.65rem;
-  color: #302a23;
-  background: linear-gradient(115deg, #eee4d0, #d9cbae);
+  color: var(--av-mist-ink);
+  background: var(--av-mist-paper);
+  border-radius: 0 0 0.66rem 0.66rem;
   font: 400 0.8125rem/1.3 var(--av-font-body);
   overflow-wrap: anywhere;
 }
@@ -22,7 +23,7 @@
   align-items: center;
   gap: 0.45rem;
   margin: 0 0 0.35rem;
-  color: #695c46;
+  color: var(--av-iris);
   font: 700 0.8125rem/1.2 var(--av-font-display);
   letter-spacing: 0.09em;
 }
@@ -31,7 +32,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: #9b865854;
+  background: var(--av-mist-line);
 }
 .roundToggle {
   display: inline-flex;
@@ -47,7 +48,7 @@
   cursor: pointer;
 }
 .roundToggle:focus-visible {
-  outline: 2px solid #82672e;
+  outline: 2px solid var(--av-iris);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -63,13 +64,13 @@
 }
 .actor {
   min-width: 0;
-  border-left: 1px solid #9b865866;
+  border-left: 1px solid var(--av-iris-edge);
   padding-left: 0.45rem;
 }
 .actor + .actor {
   margin-top: 0.55rem;
   padding-top: 0.4rem;
-  border-top: 1px solid #9b865842;
+  border-top: 1px solid var(--av-mist-line);
 }
 .actor > h3 {
   margin: 0 0 0.25rem;
@@ -96,7 +97,7 @@
   vertical-align: 0.08em;
 }
 .chronicle .narration {
-  color: #423a2e;
+  color: var(--av-mist-ink);
   font-size: 14px;
 }
 .chronicle .outcomes {
@@ -129,7 +130,7 @@
 .technique[data-chronicle-family='essence'] h4,
 .technique[data-chronicle-family='ascension'] h4,
 .technique[data-chronicle-family='severence'] h4 {
-  color: #82672e;
+  color: var(--av-iris);
 }
 .effect {
   all: unset;
@@ -138,7 +139,7 @@
   text-underline-offset: 0.14em;
 }
 .effect:focus-visible {
-  outline: 2px solid #82672e;
+  outline: 2px solid var(--av-iris);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -148,7 +149,7 @@
 }
 
 .recipient {
-  color: #302a23;
+  color: var(--av-mist-ink);
   font-weight: 400;
 }
 
@@ -309,7 +310,8 @@
   border-radius: 0.35rem;
   padding: 0.5rem;
   color: #eae0cf;
-  background: #0b2330;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
   box-shadow: 0 0.6rem 2rem #000b;
 }
 .compactPopupHeader {
@@ -320,7 +322,8 @@
   top: -0.5rem;
   z-index: 2;
   padding: 0.3rem 0;
-  background: #0b2330;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
   border-bottom: 1px solid #84704f;
 }
 .compactPopupHeader strong {
@@ -329,9 +332,10 @@
 .compactPopupHeader button {
   min-width: 2rem;
   min-height: 2rem;
-  border: 1px solid #84704f;
-  color: #f2e2c0;
-  background: #253f4b;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.45rem;
+  color: var(--av-iris);
+  background: var(--av-iris-quiet);
   cursor: pointer;
 }
 
@@ -342,9 +346,10 @@
   min-height: 0;
   padding: 0.45rem;
   gap: 0.4rem;
-  border: 1px solid #b69a62;
-  color: #eee3cf;
-  background: #0b2330;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.65rem;
+  background: var(--av-mist-raised);
+  color: var(--av-mist-ink);
   overflow: hidden;
 }
 .cockpitDetails .compactPopupHeader {

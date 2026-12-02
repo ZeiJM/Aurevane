@@ -394,8 +394,11 @@
   width: 100%;
   padding: 1rem;
   color: var(--av-charcoal);
-  background: linear-gradient(135deg, var(--av-moonstone), var(--av-moonstone-quiet));
-  border: 1px solid var(--av-gold-rule);
+  background:
+    var(--av-scenic-wash),
+    var(--av-aether-pasture) center top / cover;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.9rem;
   gap: 1rem;
 }
 .intro {
@@ -404,16 +407,16 @@
 }
 .intro h1 {
   font-size: 2.5rem;
-  color: #344037;
+  color: var(--av-mist-ink);
 }
 .lede {
-  color: #535e50;
+  color: var(--av-mist-muted);
   font-size: 0.87rem;
   line-height: 1.5;
 }
 .heroMedia {
   min-height: 9rem;
-  border-radius: 2px;
+  border-radius: 0.68rem;
 }
 .heroImage {
   filter: none;
@@ -429,16 +432,16 @@
   top: 0;
   padding: 0.8rem;
   background: var(--av-moonstone-quiet);
-  border: 1px solid #8ea5af;
+  border: 1px solid var(--av-mist-line);
 }
 .nav a,
 .navLabel {
-  color: #424f3f;
+  color: var(--av-mist-ink);
   font-size: 0.86rem;
 }
 .content {
   background: var(--av-moonstone-elevated);
-  border: 1px solid #98adb6;
+  border: 1px solid var(--av-mist-line);
   padding: 0.9rem;
 }
 .ruleSection {
@@ -447,13 +450,13 @@
 .ruleHeader h2,
 .bodyBlock h3,
 .principles h2 {
-  color: #374235;
+  color: var(--av-mist-ink);
 }
 .ruleHeader p,
 .bodyBlock p,
 .bodyBlock li,
 .principles li {
-  color: #535e4d;
+  color: var(--av-mist-muted);
   font-size: 0.9rem;
   line-height: 1.6;
 }
@@ -466,7 +469,7 @@
 }
 .principles {
   background: var(--av-moonstone);
-  border: 1px solid #98adb6;
+  border: 1px solid var(--av-mist-line);
   padding: 0.8rem;
 }
 @media (max-width: 760px) {

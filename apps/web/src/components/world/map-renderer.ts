@@ -1,7 +1,12 @@
 import { groundMaterialPreview } from './map-ground-preview'
 import type { MapDirection } from '@/world/wild-ids'
 import { colosseumDetailArt } from './map-colosseum-detail-art'
-import { asterwakeOceanFringes, asterwakeShore, paintAsterwakeShore } from './asterwake-shore'
+import {
+  asterwakeOceanFringes,
+  asterwakeShore,
+  paintAsterwakeShore,
+  paintIslandSurf,
+} from './asterwake-shore'
 import { createMapPortraitCrops } from './map-portrait-crops'
 import { createMapActorFrames } from './map-actor-frames'
 import { worldWalkPhase } from './map-actor-walk'
@@ -16,7 +21,12 @@ import { ARCHIPELAGO_BRIDGES } from '@/world/archipelago-bridges'
 import { paintArchipelagoBridge } from './map-archipelago-bridge'
 import { mapSceneDomain } from './map-scene-domain'
 import { worldMapArtSource } from './map-art-source'
-import { ferryPierPlacement, paintFerryPier } from './map-ferry-pier'
+import {
+  ferryPierPlacement,
+  ferryPierScreenBounds,
+  keepFerryHullClear,
+  paintFerryPier,
+} from './map-ferry-pier'
 import {
   forestCanopy,
   groveCompanion,
@@ -239,6 +249,7 @@ const regionalGround: Readonly<Partial<Record<string, number>>> = {
   'glasswind-desert': 5,
   'hollow-coast': 6,
   'umbral-march': 7,
+  [ASTERWAKE_REGION_ID]: 7,
 }
 const voidGroundIndex = {
   haven: 0,
@@ -1271,15 +1282,15 @@ export function createMapRenderer(
   }
   for (const name of ['terrain', 'buildings', 'nature', 'props', 'biomes']) load(name)
   load('beauties', 'v03')
-  load('regional-ground', 'v02')
-  load('living-trees', 'v01')
+  load('regional-ground', 'v03')
+  load('living-trees', 'v02')
   load('water-materials', 'v01')
   const loadRegionalArt = () => {
     if (
       !images.has('verdant-meadow') &&
       renderSectors.some((sector) => sector.charted && sector.regionId === 'verdant-expanse')
     )
-      load('verdant-meadow', 'v01')
+      load('verdant-meadow', 'v02')
     if (
       !images.has('verdant-paving') &&
       renderSectors.some((sector) => sector.townId === 'verdant-expanse')
@@ -1396,7 +1407,7 @@ export function createMapRenderer(
       !images.has('ferry-terminal') &&
       renderSectors.some((sector) => sector.landmarks.some(({ id }) => isFerryTerminalLandmark(id)))
     ) {
-      load('ferry-terminal', 'v02')
+      load('ferry-terminal', 'v03')
       load('ferry-deck-planks', 'v01')
     }
     if (
@@ -1405,7 +1416,7 @@ export function createMapRenderer(
         sector.landmarks.some(({ id }) => id.startsWith('isola-port:')),
       )
     )
-      load('isola-ferry-terminal', 'v01')
+      load('isola-ferry-terminal', 'v02')
     if (
       !images.has('asterwake-woodland') &&
       renderSectors.some(({ regionId }) => regionId === ASTERWAKE_REGION_ID)
@@ -1415,7 +1426,7 @@ export function createMapRenderer(
       !images.has('asterwake-ferry-terminal') &&
       renderSectors.some(({ id }) => id === FERRY_ASTERWAKE_DOCK.sectorId)
     )
-      load('asterwake-ferry-terminal', 'v02')
+      load('asterwake-ferry-terminal', 'v03')
     if (
       !images.has('gildroot-oak') &&
       renderSectors.some(({ id }) => id === ASTERWAKE_GOLDEN_TREE.sectorId)
@@ -2431,6 +2442,7 @@ export function createMapRenderer(
     if (!image) {
       image = new Image()
       image.onload = requestDraw
+      image.onerror = requestDraw
       image.src = src
       portraits.set(src, image)
       while (portraits.size > PORTRAIT_CACHE_LIMIT) portraits.delete(portraits.keys().next().value!)
@@ -2716,9 +2728,31 @@ export function createMapRenderer(
           ambient,
           surfaceWeather,
           quality === 'low' ? 18 : 48,
-          view.geography === 'isola-archipelago-v1' ? images.get('water-materials') : undefined,
+          view.geography === 'isola-archipelago-v1' || regionId === ASTERWAKE_REGION_ID
+            ? images.get('water-materials')
+            : undefined,
         )
       }
+    }
+    let remainingBreakers = budget.surf * 4
+    const paintShoreSurf = (column: number, row: number, p: MapPoint) => {
+      if (!ambient || !openSeaVisible || remainingBreakers === 0) return
+      const shore = chartShore(column, row, view.geography === 'isola-archipelago-v1')
+      if (!shore) return
+      ctx.save()
+      ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
+      remainingBreakers -= paintIslandSurf(
+        ctx,
+        shore,
+        tile,
+        now,
+        wrapAtlasColumn(column) * GRID_WIDTH,
+        row * GRID_HEIGHT,
+        surfaceWeather.windSpeed,
+        remainingBreakers,
+        (x, y) => liquidVisible({ x: p.x + x * tile * MAP_X, y: p.y + y * tile * MAP_Y }),
+      )
+      ctx.restore()
     }
     // A route/read can briefly outpace full scenery. The public chart can paint
     // dry ground immediately without changing collision, fog, or real water.
@@ -2783,6 +2817,8 @@ export function createMapRenderer(
           paintChartGround(ctx, sector)
           if (edges.length) paintCoastLand(ctx, edges, tile, sector.regionId, address)
           ctx.restore()
+          if (sector.regionId === ASTERWAKE_REGION_ID || view.geography === 'isola-archipelago-v1')
+            paintShoreSurf(sector.column, sector.row, p)
         }
     }
     // Use bilinear sampling for the balanced stage where the compositor has
@@ -2863,7 +2899,16 @@ export function createMapRenderer(
       const sector = visible.find(({ id }) => id === dock.sectorId)!
       const domain = mapSceneDomain(sector)
       const pier = ferryPierPlacement(dock, dock.shoreSide, (point) => pierTerrainAt(point, domain))
-      return pier ? [{ dock, pier }] : []
+      return pier
+        ? [
+            {
+              dock,
+              pier,
+              bounds: ferryPierScreenBounds(pier, screen, tile),
+              side: pier.mooringSide,
+            },
+          ]
+        : []
     })
     const dockBySector = new Map(docks.map((dock) => [dock.sectorId, dock]))
     const bridgeBanks: MapPoint[] = []
@@ -3048,6 +3093,15 @@ export function createMapRenderer(
         }
         ctx.restore()
       }
+      if (
+        !ferryFrame &&
+        groundInView(p) &&
+        sector.atlasColumn !== undefined &&
+        sector.atlasRow !== undefined &&
+        (sector.regionId === ASTERWAKE_REGION_ID ||
+          (sector.charted && view.geography === 'isola-archipelago-v1'))
+      )
+        paintShoreSurf(sector.atlasColumn, sector.atlasRow, p)
       if (
         !cachedScenery &&
         !sector.id.startsWith('ferry:') &&
@@ -3485,7 +3539,9 @@ export function createMapRenderer(
             if (terminal?.complete && terminal.naturalWidth) {
               const size = tile * (northReach ? 2.95 : 2.65)
               addScenery({
-                x: dock.x + (dock.shoreSide === 'west' ? 0.76 : -0.53),
+                x:
+                  dock.x +
+                  (dock.shoreSide === 'west' ? 0.76 : dock.shoreSide === 'east' ? -0.76 : 0),
                 y: dock.y + (dock.shoreSide === 'north' ? 0.74 : -0.36),
                 width: size,
                 height: (size * terminal.naturalHeight) / terminal.naturalWidth,
@@ -3493,10 +3549,9 @@ export function createMapRenderer(
                 index: 0,
                 columns: 1,
                 rows: 1,
-                anchorX: northReach ? 0.43 : 0.5,
-                anchorY: northReach ? 0.93 : 0.91,
+                anchorX: 0.5,
+                anchorY: 0.95,
                 tree: false,
-                mirror: !northReach && dock.shoreSide !== 'north',
               })
             }
             continue
@@ -3748,16 +3803,21 @@ export function createMapRenderer(
     for (const { pier } of piers)
       paintFerryPier(ctx, pier, screen, tile, images.get('ferry-deck-planks'))
     const ferryTime = view.serverNow + Math.max(0, now - ferryClockAt)
-    for (const { dock, pier } of piers) {
+    for (const berth of piers) {
+      const { dock, pier } = berth
       if (!dock.port || !ferryAtPort(dock.port, ferryTime)) continue
       const departure = nextFerryDeparture(dock.port, ferryTime)
       const vessel = loadFerryVessel(`ferry:${FERRY_DIRECTIONS[dock.port]}:${departure}`)
       if (!vessel?.complete || !vessel.naturalWidth) continue
       const vesselWidth = tile * 5.3
       const vesselHeight = vesselWidth * (vessel.naturalHeight / vessel.naturalWidth)
-      const mooring = screen(pier.mooring)
-      const x = mooring.x - vesselWidth * 0.46
-      const y = mooring.y - vesselHeight * 0.76
+      const { x, y } = keepFerryHullClear(
+        screen(pier.mooring),
+        vesselWidth,
+        vesselHeight,
+        [berth],
+        tile * 0.1,
+      )
       if (x < width && x + vesselWidth > 0 && y < height && y + vesselHeight > 0)
         ctx.drawImage(vessel, x, y, vesselWidth, vesselHeight)
     }
@@ -3777,13 +3837,8 @@ export function createMapRenderer(
         if (!vessel?.complete || !vessel.naturalWidth) continue
         const vesselWidth = tile * 3.5
         const vesselHeight = (vesselWidth * vessel.naturalHeight) / vessel.naturalWidth
-        ctx.drawImage(
-          vessel,
-          point.x - vesselWidth * 0.46,
-          point.y - vesselHeight * 0.76,
-          vesselWidth,
-          vesselHeight,
-        )
+        const hull = keepFerryHullClear(point, vesselWidth, vesselHeight, piers, tile * 0.1)
+        ctx.drawImage(vessel, hull.x, hull.y, vesselWidth, vesselHeight)
       }
       for (const bridge of ARCHIPELAGO_BRIDGES) {
         const project = ({ x, y }: MapPoint) =>
@@ -3974,7 +4029,7 @@ export function createMapRenderer(
     const requestedImages = new Set<string>()
     const localImage = selfStack.people[0]?.image ?? null
     const selfIcon = compactPortraitSource(localImage)
-    const selfAtlas = manifestFor(localImage)?.motionAtlas
+    const selfAtlas = manifestFor(localImage)?.worldMotionAtlas
     if (selfIcon) requestedImages.add(selfIcon)
     if (selfAtlas) requestedImages.add(selfAtlas)
     const visibleImage = (source: string | null) => {
@@ -4009,7 +4064,12 @@ export function createMapRenderer(
       const asset = manifestFor(image)
       if (!asset) return null
       requestedActors++
-      const atlas = visibleImage(asset.motionAtlas)
+      const worldAtlas = visibleImage(asset.worldMotionAtlas)
+      const failedAtlas = portraits.get(asset.worldMotionAtlas)
+      const atlas =
+        !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
+          ? visibleImage(asset.motionAtlas)
+          : worldAtlas
       const previous = previousActorPositions.get(id)
       const dx = previous ? wrappedMapX(point.x, previous.point.x) - previous.point.x : 0
       const dy = previous ? point.y - previous.point.y : 0
@@ -5891,7 +5951,10 @@ export function createMapRenderer(
       document.removeEventListener('focusin', focusChanged)
       clearCache()
       for (const image of images.values()) image.onload = null
-      for (const image of portraits.values()) image.onload = null
+      for (const image of portraits.values()) {
+        image.onload = null
+        image.onerror = null
+      }
       media.removeEventListener('change', onReduced)
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointermove', move)

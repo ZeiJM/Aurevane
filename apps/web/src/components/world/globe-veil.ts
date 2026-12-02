@@ -7,6 +7,8 @@ import {
 
 /** The cartographer's illustrative cover is not a set of game coordinates. */
 export const UNCHARTED_VEIL_FOCUS = { longitude: 180, latitude: -61 } as const
+/** Chart artwork extents. The hidden land and ferry arrival are server-owned. */
+export const ISOLA_UNCHARTED_EXTENT = { longitude: 39, latitude: 19 } as const
 let cached: { width: number; height: number; pixels: Uint8Array } | undefined
 let cachedPainting: GlobeMaterialPainting | undefined
 let cachedIsola = false
@@ -25,16 +27,28 @@ export function globeVeilTexture(painting?: GlobeMaterialPainting, isola = false
       const longitude = ((x + 0.5) / width) * 360 - 180,
         latitude = 90 - ((y + 0.5) / height) * 180
       const dx =
-        (((longitude - UNCHARTED_VEIL_FOCUS.longitude + 540) % 360) - 180) / (isola ? 24 : 127)
-      const dy = (latitude - UNCHARTED_VEIL_FOCUS.latitude) / (isola ? 11 : 34)
+        (((longitude - UNCHARTED_VEIL_FOCUS.longitude + 540) % 360) - 180) /
+        (isola ? ISOLA_UNCHARTED_EXTENT.longitude : 127)
+      const dy =
+        (latitude - UNCHARTED_VEIL_FOCUS.latitude) / (isola ? ISOLA_UNCHARTED_EXTENT.latitude : 34)
       if (Math.abs(dx) > 1.6 || Math.abs(dy) > 1.6) continue
-      const coast =
+      const relief =
         Math.min(
           Math.hypot((dx + 0.1) * 0.92, (dy - 0.14) * 1.1),
           Math.hypot((dx - 0.25) * 1.4, (dy + 0.31) * 1.7),
         ) +
         Math.sin(dy * 11 + dx * 5) * 0.065 +
         Math.cos(dx * 16 - dy * 8) * 0.047
+      // Deep inlets cut into one continuous island. Two offset headlands
+      // give its east and west shores different shapes at globe scale.
+      const coast = isola
+        ? Math.min(
+            relief + 0.16 * Math.exp(-((dx - 0.31) ** 2 * 45 + (dy - 0.89) ** 2 * 11)),
+            Math.hypot((dx + 0.77) * 3.0, (dy + 0.17) * 2.23),
+            Math.hypot((dx - 0.58) * 2.6, (dy - 0.32) * 2.38),
+          ) +
+          Math.sin(dx * 22 + dy * 13) * 0.035
+        : relief
       const alpha = 1 - globeSmooth(0.86, 1.03, coast)
       if (!alpha) continue
       const u = dx * 14,

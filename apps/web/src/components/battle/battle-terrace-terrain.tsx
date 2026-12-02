@@ -18,7 +18,7 @@ export function BattleTerraceTerrain({
   overlay?: CombatTerrainOverlay['kind']
   position: { x: number; y: number }
 }) {
-  const relief = height > 0 ? 'rise' : terrain
+  const relief = terrain === 'open' && height > 0 ? 'rise' : terrain
   const motionPhase =
     overlay || relief === 'blocked'
       ? ({

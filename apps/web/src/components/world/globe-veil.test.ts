@@ -62,3 +62,31 @@ it('shows earthy dry land and pale obscuring cloud banks rather than one blank p
       brightness[Math.floor(brightness.length * 0.05)]!,
   ).toBeGreaterThan(45)
 })
+
+it('joins the enlarged Isola illustration as one standalone landmass across the longitude seam', () => {
+  const { width, height, pixels } = globeVeilTexture(undefined, true)
+  const land = new Set<number>()
+  for (let index = 0; index < width * height; index++) {
+    if (pixels[index * 4 + 3]! > 128) land.add(index)
+  }
+  expect(land.size).toBeGreaterThan(14_000)
+  expect(land.size).toBeLessThan(27_000)
+  const first = land.values().next().value!
+  const visited = new Set([first])
+  const queue = [first]
+  for (const point of queue) {
+    const x = point % width
+    const row = point - x
+    for (const next of [
+      row + ((x + 1) % width),
+      row + ((x + width - 1) % width),
+      point - width,
+      point + width,
+    ]) {
+      if (!land.has(next) || visited.has(next)) continue
+      visited.add(next)
+      queue.push(next)
+    }
+  }
+  expect(visited.size).toBe(land.size)
+})

@@ -4,6 +4,7 @@ const base = '/media/art/world/runtime/'
 const anime = new Set(animeAssets)
 const archipelago = new Set([
   'isola-ferry-terminal-v01.webp',
+  'isola-ferry-terminal-v02.webp',
   'wisteria-span-v01.webp',
   'moontide-crossing-v01.webp',
 ])

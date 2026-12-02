@@ -406,6 +406,7 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
       icon: `${base}/icon.svg`,
       atlas: motionAtlas,
       motionAtlas,
+      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/world-motion-v1.webp`,
       frame: APPEARANCE_MOTION_FRAME,
     })
   }
@@ -438,6 +439,7 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
     icon: `${base}/${portraitPrefix}icon.svg`,
     atlas: `${base}/${assetPrefix}atlas.svg`,
     motionAtlas: `${base}/${assetPrefix}${blueprint.v === 6 ? 'motion-v3' : 'motion-v2'}.svg`,
+    worldMotionAtlas: `${base}/world-motion-v1.webp`,
     frame: APPEARANCE_FRAME,
   })
 }

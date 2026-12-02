@@ -122,10 +122,13 @@ function LockedAttunementCard({ label }: { label: 'Essence' | 'Resonance' }) {
 
 export function CharacterArsenalShell({
   profile,
-  attributeAllocation,
   disciplineBuild,
   itemsView,
-}: CharacterWorkspaceProps & { itemsView?: CharacterItemsView | null }) {
+}: {
+  profile: Pick<CharacterWorkspaceProps['profile'], 'characterId' | 'attributes'>
+  disciplineBuild: CharacterWorkspaceProps['disciplineBuild']
+  itemsView?: CharacterItemsView | null
+}) {
   const learnedSkillCatalogKey = disciplineBuild.disciplineSkills.learnedSkills
     .map((entry) => entry.definition.id + '@' + entry.definition.contentVersion)
     .sort()
@@ -298,7 +301,7 @@ export function CharacterArsenalShell({
 
           <CharacterSkillBuildPanel
             key={skillBuildKey}
-            characterId={attributeAllocation.characterId}
+            characterId={profile.characterId}
             initialBuildVersion={disciplineBuild.buildVersion}
             disciplineNames={disciplineBuild.disciplineNames}
             initialSupportActionId={supportActionId}

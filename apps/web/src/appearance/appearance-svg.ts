@@ -592,12 +592,14 @@ function renderSpriteAtlas(
   definitions: string,
   draw: (facing: AppearanceFacing, pose: AppearancePose, frame: number) => string,
   motion = false,
+  worldOnly = false,
 ) {
   const { width, height, frames, columns, rows } = motion
     ? APPEARANCE_MOTION_FRAME
     : APPEARANCE_FRAME
   const frameIndex = motion ? appearanceMotionFrameIndex : appearanceFrameIndex
-  const drawings = APPEARANCE_POSES.flatMap((pose) =>
+  const poses = worldOnly ? APPEARANCE_POSES.slice(0, 2) : APPEARANCE_POSES
+  const drawings = poses.flatMap((pose) =>
     APPEARANCE_FACINGS.flatMap((facing) =>
       Array.from(
         { length: pose === 'idle' || pose === 'walk' ? frames : APPEARANCE_FRAME.frames },
@@ -608,7 +610,11 @@ function renderSpriteAtlas(
       ),
     ),
   )
-  return svg(columns * width, rows * height, definitions + drawings.join(''))
+  return svg(
+    columns * width,
+    (worldOnly ? poses.length : rows) * height,
+    definitions + drawings.join(''),
+  )
 }
 
 const paintedWalkClips = `
@@ -692,6 +698,7 @@ function renderPaintedCharacterAtlas(
   blueprint: AnyPaintedAppearanceBlueprint,
   motion: boolean,
   depthWalk: boolean,
+  worldOnly: boolean,
 ) {
   const { outerwear, clothColor, gear, gearColor } = blueprint
   const source =
@@ -792,7 +799,13 @@ function renderPaintedCharacterAtlas(
       )
     },
     motion,
+    worldOnly,
   )
+}
+
+export function renderWorldAppearance(blueprint: Exclude<AppearanceBlueprint, { v: 7 }>) {
+  const motion = blueprint.v === 6 ? 'motion-v3' : 'motion-v2'
+  return renderAppearanceAsset(blueprint, motion, false, false, true)
 }
 
 export function renderAppearanceAsset(
@@ -800,6 +813,7 @@ export function renderAppearanceAsset(
   asset: AppearanceAsset,
   illustrated = false,
   posedPortrait = false,
+  worldOnly = false,
 ): string {
   if (blueprint.v === 7) throw new TypeError('Authored appearances use their original art assets')
   const newMotion = asset === 'motion-v3' && blueprint.v === 6
@@ -863,6 +877,7 @@ export function renderAppearanceAsset(
           return paintedSprite(facing, pose, frame, art(facing, painting), motion)
         },
         motion,
+        worldOnly,
       )
     }
     const study = newMotion ? featuredStudy(blueprint) : matchingPaintedStudy(blueprint)
@@ -893,6 +908,7 @@ export function renderAppearanceAsset(
           return paintedSprite(facing, pose, frame, art(facing, painting), motion)
         },
         motion,
+        worldOnly,
       )
     }
     const heads = APPEARANCE_FACINGS.map((facing) =>
@@ -913,11 +929,12 @@ export function renderAppearanceAsset(
           stance,
         ),
       motion,
+      worldOnly,
     )
   }
   if (blueprint.v === 4 || blueprint.v === 5 || blueprint.v === 6)
     return asset === 'atlas' || motion
-      ? renderPaintedCharacterAtlas(blueprint, motion, depthWalk)
+      ? renderPaintedCharacterAtlas(blueprint, motion, depthWalk, worldOnly)
       : paintedCharacterPortrait(blueprint, asset === 'icon' ? 'neutral' : asset, asset === 'icon')
   const preset = matchingPresetIndex(blueprint)
   if (asset !== 'atlas' && !motion) {
@@ -970,5 +987,6 @@ export function renderAppearanceAsset(
         : paintedSprite(facing, pose, frame, body, motion)
     },
     motion,
+    worldOnly,
   )
 }

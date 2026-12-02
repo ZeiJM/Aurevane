@@ -4,13 +4,13 @@
   width: 100%;
   min-width: 0;
   padding: 0.35rem;
-  color: #30392f;
+  color: var(--av-mist-ink);
   background: linear-gradient(180deg, #ffffff08, transparent);
 }
 
 .intro {
   margin: 0;
-  color: #4b5548;
+  color: var(--av-mist-muted);
   font-size: 0.8125rem;
   line-height: 1.3;
 }
@@ -30,9 +30,9 @@
   gap: 0.4rem;
   min-width: 0;
   padding: 0.3rem 0.4rem;
-  border: 1px solid #96806177;
-  border-radius: 0.2rem;
-  background: #e1d7c377;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.55rem;
+  background: var(--av-mist-paper);
 }
 
 .row > div {
@@ -41,21 +41,21 @@
 
 .row strong {
   display: block;
-  color: #30392f;
-  font: 500 0.875rem/1.15 var(--av-font-display);
+  color: var(--av-mist-ink);
+  font: 650 0.875rem/1.15 var(--av-font-body);
 }
 
 .row small {
   display: block;
   margin-top: 0.12rem;
-  color: #4b5548;
+  color: var(--av-mist-muted);
   font-size: 0.8125rem;
   line-height: 1.15;
 }
 
 .key {
   min-width: 0;
-  color: #f2e8d4;
+  color: var(--av-iris);
   font: 500 0.8125rem/1.15 var(--av-font-body);
   overflow-wrap: anywhere;
 }
@@ -64,10 +64,10 @@
 .primary {
   min-height: 44px;
   padding: 0.35rem 0.5rem;
-  border: 1px solid #8c7955;
-  border-radius: 0.2rem;
-  color: #eee1c7;
-  background: #34584f;
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.55rem;
+  color: var(--av-iris);
+  background: var(--av-iris-quiet);
   font: 500 0.8125rem/1.15 var(--av-font-body);
   cursor: pointer;
 }
@@ -83,19 +83,19 @@
 .button:hover:not(:disabled),
 .button:focus-visible {
   border-color: var(--av-focus);
-  background: #29483f;
+  background: var(--av-mist-raised);
 }
 
 .primary {
-  background: linear-gradient(#824c3e, #5b3027);
-  color: #f2e4cc;
-  border-color: #754737;
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+  border-color: var(--av-iris);
 }
 
 .primary:hover:not(:disabled),
 .primary:focus-visible {
   border-color: var(--av-focus);
-  background: #824c3e;
+  background: var(--av-iris-hover);
 }
 
 .panel button:focus-visible {
@@ -114,7 +114,7 @@
   gap: 0.6rem;
   align-items: center;
   padding-top: 0.4rem;
-  border-top: 1px solid #96806177;
+  border-top: 1px solid var(--av-mist-line);
 }
 
 .feedback {
@@ -124,7 +124,7 @@
 .notice,
 .error {
   margin: 0;
-  color: #344f42;
+  color: var(--av-iris);
   font-size: 0.8125rem;
   line-height: 1.25;
   overflow-wrap: anywhere;

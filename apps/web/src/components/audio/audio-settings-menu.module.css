@@ -11,10 +11,10 @@
   align-items: center;
   justify-content: center;
   padding: 0.65rem 0.8rem;
-  border: 1px solid var(--av-border);
+  border: 1px solid var(--av-mist-line);
   border-radius: var(--av-radius-sm);
-  color: var(--av-text-muted);
-  background: rgba(5, 6, 9, 0.5);
+  color: var(--av-mist-muted);
+  background: var(--av-mist-paper);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -24,16 +24,16 @@
 
 .trigger:hover,
 .trigger[aria-expanded='true'] {
-  border-color: var(--av-border-strong);
-  color: var(--av-text);
-  background: rgba(212, 186, 130, 0.06);
+  border-color: var(--av-iris-edge);
+  color: var(--av-mist-ink);
+  background: var(--av-iris-quiet);
 }
 
 .speaker {
   width: 1rem;
   height: 1rem;
   flex: none;
-  color: var(--av-brass-300);
+  color: var(--av-iris);
 }
 
 .panel {
@@ -47,12 +47,12 @@
   max-height: calc(100dvh - 6rem);
   overflow: auto;
   padding: var(--av-space-5);
-  border: 1px solid var(--av-border-strong);
-  border-radius: var(--av-radius-md);
-  background: rgba(10, 13, 19, 0.985);
-  box-shadow: var(--av-shadow-deep);
+  border: 1px solid var(--av-mist-line);
+  border-radius: var(--av-popup-radius);
+  background: var(--av-popup-background);
+  box-shadow: var(--av-popup-shadow);
   overscroll-behavior: contain;
-  color: var(--av-text);
+  color: var(--av-mist-ink);
   font: 400 0.875rem/1.5 var(--av-font-body);
   letter-spacing: normal;
   text-transform: none;
@@ -60,8 +60,8 @@
 
 .heading h2 {
   margin: 0;
-  font: 500 1.25rem/1.2 var(--av-font-display);
-  letter-spacing: 0.02em;
+  font: 720 1.15rem/1.2 var(--av-font-body);
+  letter-spacing: -0.01em;
 }
 
 .actions {
@@ -84,19 +84,19 @@
   display: flex;
   justify-content: space-between;
   gap: var(--av-space-3);
-  color: var(--av-text-muted);
+  color: var(--av-mist-muted);
   font-size: 0.8125rem;
 }
 
 .channelLabel output {
-  color: var(--av-text-muted);
+  color: var(--av-mist-muted);
   font-family: var(--av-font-mono);
 }
 
 .channel input {
   width: 100%;
   margin: 0;
-  accent-color: var(--av-brass-300);
+  accent-color: var(--av-iris);
   cursor: pointer;
 }
 
@@ -167,6 +167,7 @@
   z-index: auto;
 }
 :global(.av-audio-inline) .mix {
+  grid-column: 1 / -1;
   margin-top: 0;
 }
 :global(.av-audio-inline) .channel {
@@ -178,11 +179,14 @@
   margin-top: 0;
   justify-self: end;
 }
+.panel .actions button,
 :global(.av-audio-inline) .actions button {
+  min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid #978264;
-  color: #30392f;
-  background: #d6c9b0;
+  border-radius: 0.62rem;
+  border: 1px solid var(--av-mist-line);
+  color: var(--av-iris);
+  background: var(--av-iris-quiet);
 }
 @media (max-width: 760px) {
   :global(.av-audio-inline) .channel {

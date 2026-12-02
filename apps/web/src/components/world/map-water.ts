@@ -214,10 +214,12 @@ function bankCurves(
   // shore without resetting its position or tangent at every tile boundary.
   const broad = vertical || namespace !== 'atlas' ? 0.72 : longitudeFrequency(0.72)
   const fine = vertical || namespace !== 'atlas' ? 8.8 : longitudeFrequency(8.8)
-  const broadAmplitude = shallow ? 0.053 : 0.044
+  const privateShore = namespace.startsWith('void:') || namespace === 'uncharted:legacy'
+  const broadAmplitude = privateShore ? (shallow ? 0.092 : 0.105) : shallow ? 0.053 : 0.044
   const fineAmplitude = shallow ? 0.024 : 0.039
+  const mean = privateShore ? (shallow ? 0.32 : 0.174) : shallow ? 0.23 : 0.112
   const inset = (t: number) =>
-    (shallow ? 0.23 : 0.112) +
+    mean +
     Math.sin((along + t) * broad + salt) * broadAmplitude +
     Math.sin((along + t) * fine + across * 0.43 + salt) * fineAmplitude
   const derivative = (t: number) =>
@@ -973,7 +975,16 @@ export function paintWaterMotion(
     context.globalAlpha = Math.sin(phase * Math.PI) * (0.12 + roughness * 0.12)
     context.lineWidth = tile * 0.012
     context.beginPath()
-    context.ellipse(x, y, radius, radius * (0.86 - roughness * 0.12), 0, 0, Math.PI * 2)
+    if (palette && cell.banks.length) {
+      const bank = cell.banks[cell.seed % cell.banks.length]!
+      const piece = bank.shallow[(cell.seed >>> 9) % bank.shallow.length]!
+      const advance = (1 - phase) * (0.29 + roughness * 0.08)
+      const [px, py] = directions[bank.side]!
+      const shift = ([x, y]: Point): Point => [x - px * advance, y - py * advance]
+      context.globalAlpha = Math.sin(phase * Math.PI) ** 3 * (0.37 + roughness * 0.25)
+      context.lineWidth = tile * (0.016 + roughness * 0.021)
+      trace(context, [shift(piece[0]), shift(piece[1]), shift(piece[2]), shift(piece[3])], tile)
+    } else context.ellipse(x, y, radius, radius * (0.86 - roughness * 0.12), 0, 0, Math.PI * 2)
     context.stroke()
   } else {
     const speed = 8500 + (cell.seed % 3500)

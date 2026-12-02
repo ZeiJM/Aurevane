@@ -74,7 +74,7 @@ export const view: CharacterItemsView = {
   stacks: [stack('old', item())],
   notices: [],
 }
-it('renders six categories, forty addressable slots, real art and exactly nine equipment positions', () => {
+it('renders six categories, forty addressable slots, real art and exactly eight equipment positions', () => {
   const html = renderToStaticMarkup(<CharacterItems initialView={view} />)
   for (const name of [
     'Gear',
@@ -95,9 +95,9 @@ it('renders six categories, forty addressable slots, real art and exactly nine e
   ])
     expect(html).toContain(name)
   expect(html.match(/data-inventory-slot=/g)).toHaveLength(40)
-  expect(html.match(/data-equipment-position=/g)).toHaveLength(9)
-  expect(html).toContain('data-equipment-position="eye"')
-  expect(html).toContain('aria-label="Starless Eye: Empty"')
+  expect(html.match(/data-equipment-position=/g)).toHaveLength(8)
+  expect(html).not.toContain('data-equipment-position="eye"')
+  expect(html).toContain('aria-label="Off Hand: Empty"')
   expect(html).toContain('/media/art/items/thumbnails/wayfarer-hood-v01.webp')
   expect(html).toContain('8 / 100 QP')
   expect(html).toContain('Wayfarer Hood, quantity 1, equipped')
@@ -113,7 +113,7 @@ it('recovers loading and battle locks automatically without manual save or reloa
   ).not.toContain('Reload Items')
   expect(renderToStaticMarkup(<CharacterItems initialView={view} />)).not.toContain('Save order')
 })
-it('shows all eight Starless relic titles with existing inventory thumbnails', () => {
+it('shows all eight Starless relic titles with distinct inventory artwork', () => {
   const relics = starlessEyeItems()
   expect(relics).toHaveLength(8)
   const items = relics.map((relic) => presentItem(relic))
@@ -128,6 +128,8 @@ it('shows all eight Starless relic titles with existing inventory thumbnails', (
   )
   for (const relic of items) {
     expect(relic.description).toMatch(/^Grants the Eye of /)
+    expect(itemPositions(relic)).toEqual(['off-hand'])
+    expect(relic.artworkSrc).toContain('starless-relic-')
     expect(html).toContain(relic.name)
     const thumbnail = itemThumbnail(relic.artworkSrc!)
     expect(html).toContain(thumbnail)
@@ -198,7 +200,8 @@ it('uses the saved presentation for neutral faceless equipment templates', () =>
       <CharacterItems initialView={view} presentationId={presentationId} />,
     )
     expect(html).toContain(`data-equipment-template="${presentationId}"`)
-    expect(html).toContain(`/media/art/items/equipment-${presentationId}-v01.webp`)
+    expect(html).toContain('/media/art/items/equipment-armory-v02.webp')
+    expect(html).not.toContain('data-equipment-position="eye"')
     expect(html).not.toContain('equipment-mannequin-v01')
   }
 })

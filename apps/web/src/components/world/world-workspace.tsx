@@ -202,6 +202,7 @@ export function WorldWorkspace({
     [view, setView] = useState(initialView),
     [mode, setMode] = useState<'local' | 'global'>('local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
+  const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
   const [whisper, setWhisper] = useState<{ characterId: string; name: string } | null>(null)
@@ -212,7 +213,8 @@ export function WorldWorkspace({
     readWorldDrawerLayout,
     () => true,
   )
-  const chatVisible = !drawerLayout || (mode === 'local' && drawer === 'chat')
+  const localDetailsExpanded = mode === 'local' && detailsExpanded
+  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !localDetailsExpanded
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -933,12 +935,7 @@ export function WorldWorkspace({
     if (next) setQuickChoiceId(next.key)
   }
   const nearbyCount = nearby.length + nearbyNpcs.length
-  const detailsSize =
-    mode === 'global' || tab === 'missions'
-      ? 'expanded'
-      : tab === 'nearby' && nearbyCount === 0
-        ? 'compact'
-        : undefined
+  const detailsLabel = tab === 'nearby' ? 'Nearby' : tab === 'places' ? 'Places' : 'Missions'
   const destination = view.atlas?.find((cell) => cell.id === destinationId && cell.charted)
   const favoriteKey = 'aurevane.worldFavorite.' + view.characterId
   const readWorldFavorite = useCallback(() => {
@@ -1132,7 +1129,7 @@ export function WorldWorkspace({
       <div
         className={styles.body}
         data-world-drawer={drawer ?? undefined}
-        data-world-details-size={detailsSize}
+        data-world-details-expanded={localDetailsExpanded || undefined}
       >
         <div className={styles.detailsRail}>
           <div
@@ -1227,10 +1224,23 @@ export function WorldWorkspace({
             aria-label="World details"
           >
             {mode === 'local' ? (
-              <p className={styles.conditions} aria-label="World conditions">
-                {time} · {dayPhase} · {weatherLabel}
-                {view.environment.frozen ? ' · Frozen' : ''}
-              </p>
+              <div className={styles.conditions}>
+                <span aria-label="World conditions">
+                  {time} · {dayPhase} · {weatherLabel}
+                  {view.environment.frozen ? ' · Frozen' : ''}
+                </span>
+                <button
+                  type="button"
+                  className={styles.detailsResize}
+                  aria-label={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
+                  title={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
+                  aria-controls={tab + '-content'}
+                  aria-expanded={detailsExpanded}
+                  onClick={() => setDetailsExpanded(!detailsExpanded)}
+                >
+                  <InterfaceIcon name={detailsExpanded ? 'minimize' : 'maximize'} />
+                </button>
+              </div>
             ) : null}
             <div className={styles.panelScroll}>
               {mode === 'global' ? (

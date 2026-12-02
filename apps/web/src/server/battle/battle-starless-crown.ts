@@ -1,6 +1,5 @@
 import 'server-only'
 import { imageAssetRegistry } from '@/media/registry'
-import { contentMediaSource } from '@aurevane/game-core/combat/content-media'
 
 import {
   isCanonicalStarlessPhantom,
@@ -24,7 +23,10 @@ function equippedEye(state: StarlessBattle, combatantId: string) {
   return battleBuildAuthorityForCombatant(
     state.buildAuthority,
     combatantId,
-  )?.extensions.equipmentSkills?.[0]?.equipment.find((entry) => entry.position === 'eye')?.item
+  )?.extensions.equipmentSkills?.[0]?.equipment.find(
+    (entry) =>
+      entry.item.itemClass === 'eye' && (entry.position === 'off-hand' || entry.position === 'eye'),
+  )?.item
 }
 
 export function battleStarlessEye(state: StarlessBattle, combatantId: string) {
@@ -40,12 +42,7 @@ export function projectBattleStarlessCrown(state: StarlessBattle, viewer: Battle
     const item = equippedEye(state, combatantId)
     const command = {
       ...starlessCommand(state, combatantId, eye),
-      artwork:
-        !eye || !item
-          ? null
-          : item.media.artwork
-            ? contentMediaSource(item.media.artwork)
-            : (imageAssetRegistry.get(item.media.artworkId ?? '')?.src ?? null),
+      artwork: item && eye ? (imageAssetRegistry.get(`item.${item.id}.art.v1`)?.src ?? null) : null,
     }
     const targetIds = new Set(
       (state.starlessCrown?.inspections ?? [])

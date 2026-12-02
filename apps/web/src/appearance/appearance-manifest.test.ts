@@ -11,6 +11,7 @@ import {
   PAINTED_CLOTHING,
   type PaintedLook,
 } from './appearance-painted-catalog'
+import { paintedPlayerLook } from './appearance-painted-looks'
 import { renderAppearanceAsset } from './appearance-svg'
 import {
   PAINTED_WARDROBE_FIELDS,
@@ -33,6 +34,7 @@ it('round trips both authored variants and serves their own expression and sprit
       expect(appearance.appearanceManifestFromImageUrl(manifest.neutralUrl)).toEqual(manifest)
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
+      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v1.webp`)
       const motionFile = fileURLToPath(
         new URL(`../../public${manifest.motionAtlas}`, import.meta.url),
       )
@@ -58,6 +60,51 @@ it('round trips both authored variants and serves their own expression and sprit
   }
   expect(appearance.appearanceBlueprintFromId('elf-f-0375.v1', '7')).toBeNull()
   expect(appearance.appearanceBlueprintFromId('elf-f-0001.v3', '7')).toBeNull()
+})
+
+it.each([
+  () => appearance.APPEARANCE_PRESETS[0]!.blueprint,
+  () =>
+    appearance.withLowerGarment(
+      { ...appearance.APPEARANCE_PRESETS[0]!.blueprint, coat: 'bolero' },
+      'kilt',
+    )!,
+  () =>
+    ({
+      ...appearance.APPEARANCE_PRESETS[0]!.blueprint,
+      coat: 'doublet',
+      v: 3,
+      lower: 'original',
+      cuff: 'flared',
+    }) as const,
+  () => appearance.paintedAppearanceBlueprint(DEFAULT_PAINTED_LOOK),
+  () => appearance.wardrobeAppearanceBlueprint(wardrobeLook()),
+  () => appearance.paintedPlayerAppearanceBlueprint(paintedPlayerLook(wardrobeLook())),
+])('renders a saved appearance as a cached two-row WebP', async (blueprint) => {
+  const manifest = appearance.compileAppearanceManifest(blueprint())
+  const [version, id] = manifest.id.split('/')
+  const response = await GET(new Request('https://aurevane.invalid'), {
+    params: Promise.resolve({ version: version!, blueprint: id!, asset: 'world-motion-v1.webp' }),
+  })
+  expect(response.status).toBe(200)
+  expect(response.headers.get('Content-Type')).toBe('image/webp')
+  expect(response.headers.get('Cache-Control')).toContain('immutable')
+  const { width, height, columns } = appearance.APPEARANCE_MOTION_FRAME
+  const atlas = sharp(Buffer.from(await response.arrayBuffer()))
+  expect(await atlas.metadata()).toMatchObject({
+    width: columns * width,
+    height: 2 * height,
+    hasAlpha: true,
+  })
+  for (const direction of ['south', 'east', 'north', 'west'] as const) {
+    const frame = appearance.appearanceMotionFrameIndex(direction, 'walk', 0)
+    const image = await atlas
+      .clone()
+      .extract({ left: frame.column * width, top: frame.row * height, width, height })
+      .toBuffer()
+    const { channels } = await sharp(image).stats()
+    expect(channels[3]!.max, `v${version} ${direction}`).toBeGreaterThan(180)
+  }
 })
 
 it('round trips expanded recipes and serves every asset with immutable URLs', async () => {

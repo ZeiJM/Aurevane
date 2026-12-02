@@ -8,7 +8,7 @@ export interface ChatMessage {
   senderPortraitUrl?: string
   senderName: string | null
   senderLevel: number | null
-  replyTo: { id: number; senderName: string | null; body: string } | null
+  replyTo: { id: number; senderName: string | null; body: string; createdAt?: string } | null
   reactions?: { emoji: string; count: number; mine: boolean }[]
 }
 

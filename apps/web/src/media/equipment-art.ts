@@ -1,6 +1,18 @@
 /** Decorative equipment templates; provenance: docs/artwork/2026-11-04-equipment-templates.json. */
 export const EQUIPMENT_ART = [
   {
+    id: 'ui.equipment.armory.v2',
+    kind: 'ui',
+    status: 'approved',
+    requestId: 'ART-EQUIPMENT-20261201',
+    generationRequestId: 'exec-38a0a78e-ca59-4d0d-9fb3-0a0a38990959',
+    decorative: true,
+    alt: '',
+    src: '/media/art/items/equipment-armory-v02.webp',
+    width: 448,
+    height: 672,
+  },
+  {
     id: 'ui.equipment.masculine.v1',
     kind: 'ui',
     status: 'approved',

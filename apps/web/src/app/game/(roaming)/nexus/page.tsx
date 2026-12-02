@@ -3,7 +3,6 @@ import { createSupabaseCharacterItemsRepository } from '@/server/character/supab
 import { AccountBannedError } from '@aurevane/game-core/errors'
 import { SkillEffectTimingProvider } from '@/components/character/skill-effect-timing-context'
 import { readCombatEffectTimingPolicy } from '@/server/master/combat-effect-timing-policy-store'
-import { buildCharacterProfileReadModel } from '@aurevane/game-core/character/profile'
 import { isAurevaneError } from '@aurevane/game-core/errors'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
@@ -17,19 +16,13 @@ import {
   getActiveSpectatingForUser,
 } from '@/server/account/active-game-session'
 import { getAuthenticatedActor } from '@/server/auth/actor'
-import { loadCharacterAttributeAllocation } from '@/server/character/character-attribute-service'
 import { loadCharacterBuildContext } from '@/server/character/character-build-service'
-import { loadCharacterProfileDisplay } from '@/server/character/character-profile-display-service'
-import { loadCharacterTitleState } from '@/server/character/character-title-service'
 import { resolveCurrentCharacterSkillDetails } from '@/server/character/current-skill-detail-loader'
 import { resolveCurrentSupportActionPresentation } from '@/server/character/current-support-action-artwork'
 import { loadSelectedCharacter } from '@/server/character/selected-character'
-import { createSupabaseCharacterAttributeRepository } from '@/server/character/supabase-character-attribute-repository'
 import { createSupabaseCharacterBuildRepository } from '@/server/character/supabase-character-build-repository'
 import { createServerCombatContentResolver } from '@/server/combat/combat-content-resolver'
 import { serverLogger } from '@/server/logging'
-import { loadLevelProgressionCurve } from '@/server/progression/progression-service'
-import { createSupabaseProgressionRepository } from '@/server/progression/supabase-progression-repository'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,12 +31,7 @@ function isPersistenceUnavailable(error: unknown) {
 }
 
 function renderPersistenceRecovery(
-  stage:
-    | 'selected_character'
-    | 'level_curve'
-    | 'discipline_build'
-    | 'attribute_allocation'
-    | 'effect_timing',
+  stage: 'selected_character' | 'discipline_build' | 'effect_timing',
 ) {
   serverLogger.error('character_nexus.persistence_unavailable', {
     route: '/game/nexus',
@@ -97,58 +85,24 @@ export default async function CharacterNexusPage() {
     character,
     createSupabaseCharacterBuildRepository(),
   )
-  const currentDisciplineSkillsPromise = disciplineBuildPromise.then(async (disciplineBuild) => {
-    const contentResolver = createServerCombatContentResolver()
-    const [skills, supportPresentation] = await Promise.all([
-      resolveCurrentCharacterSkillDetails(disciplineBuild.disciplineSkills, contentResolver),
+  const contentResolver = createServerCombatContentResolver()
+  const [timingPolicyResult, disciplineBuildResult, skillsResult, supportResult, itemsResult] =
+    await Promise.allSettled([
+      readCombatEffectTimingPolicy(),
+      disciplineBuildPromise,
+      disciplineBuildPromise.then((build) =>
+        resolveCurrentCharacterSkillDetails(build.disciplineSkills, contentResolver),
+      ),
       resolveCurrentSupportActionPresentation(contentResolver),
+      Promise.resolve().then(() =>
+        loadCharacterItems(actor.userId, character.id, createSupabaseCharacterItemsRepository()),
+      ),
     ])
-    return {
-      ...skills,
-      supportActionArtworkKeys: supportPresentation.artworkKeys,
-      supportActionDescriptions: supportPresentation.descriptions,
-    }
-  })
-
-  const [
-    timingPolicyResult,
-    levelCurveResult,
-    disciplineBuildResult,
-    currentDisciplineSkillsResult,
-    attributeAllocationResult,
-    titleStateResult,
-    displayStateResult,
-    itemsResult,
-  ] = await Promise.allSettled([
-    readCombatEffectTimingPolicy(),
-    loadLevelProgressionCurve(
-      character.progressionCycle.number,
-      createSupabaseProgressionRepository(),
-    ),
-    disciplineBuildPromise,
-    currentDisciplineSkillsPromise,
-    loadCharacterAttributeAllocation(
-      actor.userId,
-      character,
-      createSupabaseCharacterAttributeRepository(),
-    ),
-    loadCharacterTitleState(actor.userId, character.id),
-    loadCharacterProfileDisplay(actor.userId, character.id),
-    Promise.resolve().then(() =>
-      loadCharacterItems(actor.userId, character.id, createSupabaseCharacterItemsRepository()),
-    ),
-  ])
 
   if (timingPolicyResult.status === 'rejected') {
     if (isPersistenceUnavailable(timingPolicyResult.reason))
       return renderPersistenceRecovery('effect_timing')
     throw timingPolicyResult.reason
-  }
-  if (levelCurveResult.status === 'rejected') {
-    if (isPersistenceUnavailable(levelCurveResult.reason)) {
-      return renderPersistenceRecovery('level_curve')
-    }
-    throw levelCurveResult.reason
   }
   if (disciplineBuildResult.status === 'rejected') {
     if (isPersistenceUnavailable(disciplineBuildResult.reason)) {
@@ -156,50 +110,30 @@ export default async function CharacterNexusPage() {
     }
     throw disciplineBuildResult.reason
   }
-  if (currentDisciplineSkillsResult.status === 'rejected') {
-    if (isPersistenceUnavailable(currentDisciplineSkillsResult.reason)) {
+  if (skillsResult.status === 'rejected') {
+    if (isPersistenceUnavailable(skillsResult.reason))
       return renderPersistenceRecovery('discipline_build')
-    }
-    throw currentDisciplineSkillsResult.reason
+    throw skillsResult.reason
   }
-  if (attributeAllocationResult.status === 'rejected') {
-    if (isPersistenceUnavailable(attributeAllocationResult.reason)) {
-      return renderPersistenceRecovery('attribute_allocation')
-    }
-    throw attributeAllocationResult.reason
+  if (supportResult.status === 'rejected') {
+    if (isPersistenceUnavailable(supportResult.reason))
+      return renderPersistenceRecovery('discipline_build')
+    throw supportResult.reason
   }
-  if (
-    titleStateResult.status === 'rejected' &&
-    !isPersistenceUnavailable(titleStateResult.reason)
-  ) {
-    throw titleStateResult.reason
-  }
-  if (
-    displayStateResult.status === 'rejected' &&
-    !isPersistenceUnavailable(displayStateResult.reason)
-  ) {
-    throw displayStateResult.reason
-  }
-  const levelCurve = levelCurveResult.value
   const disciplineBuild = disciplineBuildResult.value
-  const currentDisciplineSkills = currentDisciplineSkillsResult.value
-  const attributeAllocation = attributeAllocationResult.value
-  const personalTitle =
-    titleStateResult.status === 'fulfilled' ? titleStateResult.value.personalTitle : null
-  const imageUrl =
-    displayStateResult.status === 'fulfilled' ? displayStateResult.value.imageUrl : null
+  const currentDisciplineSkills = skillsResult.value
+  const support = supportResult.value
   return (
     <SkillEffectTimingProvider policy={timingPolicyResult.value}>
       <CharacterArsenalShell
         itemsView={itemsResult.status === 'fulfilled' ? itemsResult.value : null}
-        profile={buildCharacterProfileReadModel(character, levelCurve)}
-        attributeAllocation={attributeAllocation}
+        profile={{ characterId: character.id, attributes: character.attributes }}
         disciplineBuild={{
           disciplineNames: disciplineBuild.disciplineNames,
           buildVersion: disciplineBuild.build.buildVersion,
           supportActionId: disciplineBuild.build.supportActionId,
-          supportActionArtworkKeys: currentDisciplineSkills.supportActionArtworkKeys,
-          supportActionDescriptions: currentDisciplineSkills.supportActionDescriptions,
+          supportActionArtworkKeys: support.artworkKeys,
+          supportActionDescriptions: support.descriptions,
           current: disciplineBuild.current,
           currentSecondary: disciplineBuild.currentSecondary,
           availablePrimaries: disciplineBuild.availablePrimaries,
@@ -212,8 +146,6 @@ export default async function CharacterNexusPage() {
             extensions: currentDisciplineSkills.extensions,
           },
         }}
-        personalTitle={personalTitle}
-        imageUrl={imageUrl}
       />
     </SkillEffectTimingProvider>
   )
