@@ -1209,12 +1209,13 @@ export function registerWorldInputCases({
       )
       releaseTurn()
       await (await approval).finished()
-      await page.clock.runFor(16)
       const afterApproval = await canvas.evaluate((el) => ({
         x: Number(el.dataset.travellerX),
         y: Number(el.dataset.travellerY),
       }))
-      await page.clock.runFor(32)
+      // Sample the full existing 48 ms window. With 16 ms clock frames, a
+      // balanced 30 fps paint can fall in the first frame of that window.
+      await page.clock.runFor(48)
       const continuing = await canvas.evaluate((el) => ({
         x: Number(el.dataset.travellerX),
         y: Number(el.dataset.travellerY),
