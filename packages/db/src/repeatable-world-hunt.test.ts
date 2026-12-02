@@ -226,6 +226,26 @@ it('publishes a Hunt and offers it only at its published Story giver', async () 
   ])
 })
 
+it('skips event journal queries while the catalog is empty and still verifies World ownership', async () => {
+  await db.exec(`
+    create or replace function app_private.read_world_repeatable_travel_v1(
+      p_user_id uuid, p_character_id uuid, p_position jsonb, p_now timestamptz
+    ) returns jsonb language plpgsql stable set search_path = '' as $$
+      begin raise exception 'REPEATABLE_QUERY_RAN'; end; $$;
+    create or replace function app_private.read_world_personal_quests_v1(
+      p_user_id uuid, p_character_id uuid, p_position jsonb, p_now timestamptz
+    ) returns jsonb language plpgsql set search_path = '' as $$
+      begin raise exception 'PERSONAL_QUERY_RAN'; end; $$;
+  `)
+  const world = (user: string) =>
+    db.query<{
+      view: { state: unknown; personalQuests: unknown[]; repeatableActivities: unknown[] }
+    }>('select public.read_world_state_v1($1,$2,$3) view', [user, actor, initial])
+  const view = (await world(actor)).rows[0]!.view
+  expect(view).toMatchObject({ state: initial, personalQuests: [], repeatableActivities: [] })
+  await reject(() => world(other), 'WORLD_NOT_OWNED')
+})
+
 const currentVersion = async (character = actor) =>
   Number(
     (

@@ -51,3 +51,7 @@ The authored roster was also measured in paired local Chromium runs with nine dr
 | 390×844          |     48 px |            282 |            285 |           2.20 ms |           1.70 ms |
 
 The upgraded fixture had a 33.5 ms p95 interval between paints on both viewports. This measurement covers the local sprite comparison. The hosted World timing gate exercises the full application separately.
+
+![The updated roster in the local World map](roster-in-world.webp)
+
+[Updated roster walking in all four directions](roster-walk.webm). The Chromium fixture also accepted all four arrow keys and all four WASD bindings with the upgraded sheets loaded.
