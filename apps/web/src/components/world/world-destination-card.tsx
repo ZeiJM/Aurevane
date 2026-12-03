@@ -11,7 +11,7 @@ interface Props {
   replacesRoute: boolean
   favorite?: boolean
   onToggleFavorite?: () => void
-  onReview: () => void
+  onReview?: () => void
   onConfirm: () => void
   onCancel: () => void
   onClear: () => void
@@ -70,32 +70,34 @@ export function WorldDestinationCard({
       <p className={styles.destinationCoordinates}>
         {positionLabel(destination, arrival ?? worldTravelDestination(destination.id))}
       </p>
-      <div
-        className={styles.destinationActions}
-        role={reviewing ? 'group' : undefined}
-        aria-label={reviewing ? 'Confirm world travel' : undefined}
-      >
-        {reviewing && replacesRoute ? (
-          <p id="world-travel-review-copy" role="status">
-            This journey will replace your current route.
-          </p>
-        ) : null}
-        <button
-          type="button"
-          className={`${styles.primary} ${reviewing ? styles.confirmTravel : styles.reviewTravel}`}
-          disabled={disabled}
-          aria-expanded={reviewing}
-          aria-describedby={reviewing && replacesRoute ? 'world-travel-review-copy' : undefined}
-          onClick={reviewing ? onConfirm : onReview}
+      {onReview ? (
+        <div
+          className={styles.destinationActions}
+          role={reviewing ? 'group' : undefined}
+          aria-label={reviewing ? 'Confirm world travel' : undefined}
         >
-          {reviewing ? 'Confirm travel' : 'Travel here'}
-        </button>
-        {reviewing ? (
-          <button type="button" className={styles.cancelTravel} onClick={onCancel}>
-            Cancel
+          {reviewing && replacesRoute ? (
+            <p id="world-travel-review-copy" role="status">
+              This journey will replace your current route.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className={`${styles.primary} ${reviewing ? styles.confirmTravel : styles.reviewTravel}`}
+            disabled={disabled}
+            aria-expanded={reviewing}
+            aria-describedby={reviewing && replacesRoute ? 'world-travel-review-copy' : undefined}
+            onClick={reviewing ? onConfirm : onReview}
+          >
+            {reviewing ? 'Confirm travel' : 'Travel here'}
           </button>
-        ) : null}
-      </div>
+          {reviewing ? (
+            <button type="button" className={styles.cancelTravel} onClick={onCancel}>
+              Cancel
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   )
 }

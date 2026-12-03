@@ -5,10 +5,8 @@ import { currentVillageKey, getInbox } from '@/server/social/chat-service'
 export async function GET() {
   try {
     const { userId, characterId } = await chatContext()
-    const [inbox, village] = await Promise.all([
-      getInbox(userId, characterId),
-      currentVillageKey(userId, characterId),
-    ])
+    const village = await currentVillageKey(userId, characterId)
+    const inbox = await getInbox(userId, characterId, village)
     return chatJson({ ...inbox, village: village ? { available: true } : { available: false } })
   } catch (error) {
     return toServerErrorResponse(error)

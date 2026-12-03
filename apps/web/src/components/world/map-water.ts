@@ -905,7 +905,7 @@ export function paintChartLiquids(
         context,
         artwork,
         material === 'lava' ? 3 : 1,
-        0.52,
+        material === 'water' ? 0.74 : 0.52,
         tile,
         originX + x,
         originY + y,
@@ -1056,12 +1056,16 @@ function paintInlandMaterial(
   const stepX = (width - 4) / 8
   const stepY = (height - 4) / 8
   const offset = (coordinate: number) => ((coordinate % 8) + 8) % 8
+  const flipX = Math.floor(x / 8) % 2 !== 0
+  const flipY = Math.floor(y / 8) % 2 !== 0
   context.save()
   context.globalAlpha = opacity
+  context.translate(flipX ? tile : 0, flipY ? tile : 0)
+  context.scale(flipX ? -1 : 1, flipY ? -1 : 1)
   context.drawImage(
     art,
-    (index % columns) * width + 2 + offset(x) * stepX,
-    Math.floor(index / columns) * height + 2 + offset(y) * stepY,
+    (index % columns) * width + 2 + offset(flipX ? -x - 1 : x) * stepX,
+    Math.floor(index / columns) * height + 2 + offset(flipY ? -y - 1 : y) * stepY,
     stepX,
     stepY,
     0,
@@ -1121,8 +1125,8 @@ export function paintWaterGround(
     context,
     cell,
     tile,
-    palette?.shallow ?? [111, 190, 171],
-    palette?.deep ?? [20, 74, 100],
+    palette?.shallow ?? [116, 207, 183],
+    palette?.deep ?? [20, 97, 125],
   )
   const paintedInland = !palette && inlandArt?.complete && inlandArt.naturalWidth
   if (tint && inlandArt?.complete && inlandArt.naturalWidth) {
@@ -1137,13 +1141,14 @@ export function paintWaterGround(
       3,
     )
   } else if (paintedInland) {
-    paintInlandMaterial(context, inlandArt, 1, 0.61, tile, worldX, worldY)
-    if (cell.basin) paintInlandMaterial(context, inlandArt, 2, 0.16, tile, worldX, worldY)
+    // A river entering a pool keeps the same continuous surface. Distance
+    // from the banks controls depth without changing art at a cell boundary.
+    paintInlandMaterial(context, inlandArt, 1, 0.74, tile, worldX, worldY)
   } else {
     paintTexture(palette ? 3 : 1, palette ? 0.12 : 0.2)
     if (!palette) paintTexture(2, 0.12)
   }
-  if (!palette) paintLakeSurface(context, cell, tile, worldX, worldY, lakeArt)
+  if (!palette && !paintedInland) paintLakeSurface(context, cell, tile, worldX, worldY, lakeArt)
   // Shared corner depth already shades the river bed. Broad per-cell flow
   // strokes end at the clip boundary and stamp dark tile-shaped slabs where
   // a narrow channel joins a pool. Keep the finer flow filaments below.
@@ -1216,7 +1221,7 @@ export function paintWaterGround(
         'rgba(13,67,78,.20)',
         'rgba(181,220,205,.27)',
       ]
-  const filaments = cell.channel ? 19 : 8
+  const filaments = cell.channel ? 12 : 5
   for (let i = 0; i < filaments; i++) {
     const salt = hashString(`${cell.seed}:${i}`),
       from = ((salt % 8191) / 8191) * 0.88
@@ -1341,7 +1346,7 @@ export function liquidMaterial(
   )
   const colours =
     material === 'water'
-      ? (palette?.base ?? ['#245e67', '#3e7b82', '#244e60'])
+      ? (palette?.base ?? ['#27767d', '#4b9a98', '#275c72'])
       : ['#702f25', '#bd5b2e', '#4d2526']
   colours.forEach((colour, i) => gradient.addColorStop(i / (colours.length - 1), colour))
   return gradient

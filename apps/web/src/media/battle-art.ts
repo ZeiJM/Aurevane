@@ -107,7 +107,7 @@ export const BATTLE_ART = [
     requestId: 'ART-BATTLE-029',
     decorative: true as const,
     alt: '',
-    src: `/media/art/battle/ground/${material}-v03.webp`,
+    src: `/media/art/battle/ground/${material}-${material === 'rough' || material.startsWith('rise-') ? 'v04' : 'v03'}.webp`,
     width: 256,
     height: 256,
   })),

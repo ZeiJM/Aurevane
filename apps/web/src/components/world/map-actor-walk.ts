@@ -4,16 +4,22 @@ import {
   appearanceWalkFrame,
 } from '@/appearance/appearance-manifest'
 
-// The same eight-frame character sheets now use a stride proportional to the
-// figure's on-map size. Three-plus tiles per cycle made planted feet slide.
-const WALK_CYCLE_TILES = 1.6
+import { MAP_X, MAP_Y } from './map-projection'
 
-/** Advance the walk poses by rendered distance, and reset at genuine position corrections. */
-export function worldWalkPhase(previous: number | null | undefined, dx: number, dy: number) {
-  const tiles = Math.hypot(dx, dy)
-  if (previous == null || tiles > 1.5) return 0
+/** Measure the stride on the projected ground plane, including the compressed ferry deck. */
+export function worldWalkPhase(
+  previous: number | null | undefined,
+  dx: number,
+  dy: number,
+  rowScale = 1,
+) {
+  if (previous == null || Math.hypot(dx, dy) > 1.5) return 0
+  const along = Math.abs(dx * MAP_X)
+  const depth = Math.abs(dy * MAP_Y * rowScale)
+  const stride = along >= depth ? 1.04 : 0.74
   return (
-    (previous + (tiles / WALK_CYCLE_TILES) * APPEARANCE_WALK_CYCLE_MS) % APPEARANCE_WALK_CYCLE_MS
+    (previous + (Math.hypot(along, depth) / stride) * APPEARANCE_WALK_CYCLE_MS) %
+    APPEARANCE_WALK_CYCLE_MS
   )
 }
 

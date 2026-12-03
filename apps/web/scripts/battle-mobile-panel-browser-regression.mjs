@@ -211,9 +211,7 @@ async function verifyMobileChronicleUpdates(page, geometry, frozen, label) {
   const inline = (await page.locator('[data-battle-cockpit-history]').count()) > 0
   const commandDeck = page.locator('[data-unified-command-deck]')
   const hasCommands = (await commandDeck.count()) > 0
-  const restoredControls = hasCommands
-    ? commandDeck
-    : page.getByRole('button', { name: 'Inspect', exact: true })
+  const restoredControls = hasCommands ? commandDeck : page.locator('[data-battle-command=inspect]')
   const popup = inline
     ? page.getByRole('region', { name: /Chronicle action/i })
     : strip.getByRole('dialog', { name: /Chronicle action/i })
@@ -395,6 +393,59 @@ try {
           `${columns}x7`,
         )
         const mobile = viewport.width <= 980
+        if (columns === 9 && viewport.width === 390) {
+          const sky = page.locator('[data-battlefield-backdrop]')
+          const skyStyle = () =>
+            sky.evaluate((node) => {
+              const style = getComputedStyle(node, '::before')
+              return {
+                name: style.animationName,
+                art: style.backgroundImage,
+                transform: style.transform,
+              }
+            })
+          const first = await skyStyle()
+          assert.match(first.name, /battlefieldSkyDrift/)
+          assert.match(first.art, /url\(/)
+          await page.waitForTimeout(300)
+          assert.notEqual(
+            (await skyStyle()).transform,
+            first.transform,
+            `${mode}: artwork animates`,
+          )
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          assert.equal((await skyStyle()).name, 'none')
+          await page.emulateMedia({ reducedMotion: 'no-preference' })
+
+          if (mode === 'pve') {
+            await page.locator('[data-battle-command=inspect]').click()
+            const preview = page.locator('[data-battle-preview-inspect]')
+            const reading = await preview.evaluate((node) => {
+              const title = node.querySelector('strong').getBoundingClientRect()
+              const body = node.querySelector('p')
+              const content = body.getBoundingClientRect()
+              const panel = node.getBoundingClientRect()
+              return {
+                titleBottom: title.bottom,
+                textTop: content.top,
+                textBottom: content.bottom,
+                panelBottom: panel.bottom,
+                readingHeight: body.clientHeight,
+              }
+            })
+            assert.ok(reading.textTop >= reading.titleBottom - 1, 'Inspect copy clears its heading')
+            assert.ok(
+              reading.textBottom <= reading.panelBottom + 1,
+              'Inspect copy stays in its panel',
+            )
+            assert.ok(reading.readingHeight > 11, 'Inspect copy has readable space')
+            await page.getByRole('button', { name: 'Cancel Action', exact: true }).click()
+            await page.locator('[data-unified-surrender]').click()
+            await page.getByRole('dialog', { name: 'Surrender this battle?' }).waitFor()
+            await page.screenshot({ path: resolve(output, 'mobile-surrender.png') })
+            await page.getByRole('button', { name: 'Stay in battle' }).click()
+          }
+        }
         const chronicleStrip = page.locator('[data-battle-mobile-chronicle-strip]')
         if (mode === 'pvp') {
           const shapes = await page

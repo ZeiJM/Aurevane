@@ -92,3 +92,44 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.dialog {
+  --dialog-gilt: #c5a577;
+  gap: 0.7rem;
+  border-color: #aa957e;
+  border-radius: 0.9rem;
+  background:
+    linear-gradient(175deg, #20273599, #192534 47%),
+    var(--av-expedition-arena, url('/media/art/battle/arcane-lake-terrace-v01.webp')) center top /
+      cover no-repeat,
+    #192534;
+  color: #f7ecd7;
+  box-shadow:
+    inset 0 1px #f4d5ab55,
+    0 1.3rem 3rem #0a0f23a8;
+}
+.dialog > span {
+  color: #ead4a4;
+}
+.dialog h2 {
+  color: #fff1d9;
+}
+.dialog p {
+  color: #e2e4ee;
+}
+.actions {
+  border-color: #c5a57755;
+}
+.actions .stay {
+  border-color: #b6bbd1;
+  background: linear-gradient(#e8e9f5, #d2d7e8);
+  color: #27344c;
+}
+.actions .confirm {
+  border-color: #d69777;
+  color: #fff2de;
+  background: linear-gradient(#9a533e, #71382a);
+}
+.actions button:focus-visible {
+  outline-color: var(--dialog-gilt);
+}

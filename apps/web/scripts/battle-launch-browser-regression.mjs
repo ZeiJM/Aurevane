@@ -122,6 +122,8 @@ try {
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
     { width: 320, height: 740 },
+    { width: 360, height: 640 },
+    { width: 320, height: 568 },
   ]) {
     await page.setViewportSize(viewport)
     await page.goto(server.resolvedUrls.local[0])
@@ -173,10 +175,11 @@ try {
     await page.screenshot({ path: resolve(output, `hall-${stem}.png`), fullPage: true })
     await fs.writeFile(resolve(output, 'geometry.json'), JSON.stringify(report, null, 2))
     for (const control of geometry.controls) {
-      assert.ok(
-        control.left >= geometry.arena.left - 1,
-        `${stem}: ${control.label} begins within Arena select`,
-      )
+      if (viewport.width > 760)
+        assert.ok(
+          control.left >= geometry.arena.left - 1,
+          `${stem}: ${control.label} begins within Arena select`,
+        )
       assert.ok(
         control.right <= geometry.arena.right + 1,
         `${stem}: ${control.label} ends within Arena select`,
@@ -205,10 +208,9 @@ try {
     }
     for (const overflow of geometry.overflow) {
       assert.ok(overflow.x <= 1, `${stem}: no horizontal workspace scrolling`)
-      if (viewport.width > 760)
-        assert.ok(overflow.y <= 1, `${stem}: no vertical workspace scrolling`)
+      assert.ok(overflow.y <= 1, `${stem}: no vertical workspace scrolling`)
     }
-    if (viewport.width > 760) {
+    {
       const actionFits = await page
         .getByRole('button', { name: 'Enter Battle', exact: true })
         .evaluate((button) => {

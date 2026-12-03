@@ -49,11 +49,11 @@
 }
 
 :global(#battlefield button[data-battle-tile]) {
-  --terrace-surface: url('/media/art/battle/ground/rise-1-v03.webp');
+  --terrace-surface: url('/media/art/battle/ground/rise-1-v04.webp');
 }
 
 :global(#battlefield button[data-battle-tile][data-terrain='rough']) {
-  --terrace-surface: url('/media/art/battle/ground/rough-v03.webp');
+  --terrace-surface: url('/media/art/battle/ground/rough-v04.webp');
 }
 
 :global(#battlefield button[data-battle-tile][data-terrain='blocked']) {
@@ -293,7 +293,7 @@
       [data-terrain='blocked']
     )
 ) {
-  --terrace-surface: url('/media/art/battle/ground/rise-2-v03.webp');
+  --terrace-surface: url('/media/art/battle/ground/rise-2-v04.webp');
 }
 :global(
   #battlefield
@@ -302,7 +302,7 @@
       [data-terrain='blocked']
     )
 ) {
-  --terrace-surface: url('/media/art/battle/ground/rise-3-v03.webp');
+  --terrace-surface: url('/media/art/battle/ground/rise-3-v04.webp');
 }
 :global(#battlefield [data-terrace-weather='void']) {
   background-image: url('/media/art/battle/ground/void-overlay-v03.webp');
@@ -323,57 +323,74 @@
   }
 }
 
-/* Move a feathered copy of the painted sky behind the board. */
-:global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::before {
+/* Animated scenery sits inside the shared surface, beneath the board. */
+:global(section#battlefield > [data-battlefield-backdrop]) {
+  isolation: isolate;
+}
+:global(section#battlefield > [data-battlefield-backdrop] > [data-board-auto-fit]) {
+  z-index: 1;
+}
+:global(section#battlefield > [data-battlefield-backdrop])::before,
+:global(section#battlefield > [data-battlefield-backdrop])::after {
   content: '';
   position: absolute;
-  z-index: -1;
+  z-index: 0;
   inset: 0;
   pointer-events: none;
-  background: inherit;
-  mask-image: linear-gradient(#000 0, #000 8%, transparent 23%);
   opacity: 0;
 }
-@media (min-width: 981px) {
-  :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::after {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: 9% 2% 3%;
-    pointer-events: none;
-    background:
-      radial-gradient(ellipse 17% 4% at 1% 80%, #f7e6be66, transparent),
-      radial-gradient(ellipse 15% 5% at 99% 76%, #d1e5f679, transparent);
-    opacity: 0.5;
-  }
+:global(section#battlefield > [data-battlefield-backdrop])::before {
+  background: inherit;
+  mask-image: linear-gradient(#000 5%, #000 18%, #000a 27%, transparent 42%);
+}
+:global(section#battlefield > [data-battlefield-backdrop])::after {
+  background:
+    radial-gradient(ellipse 35% 11% at 24% 28%, #e1edff88, transparent),
+    radial-gradient(ellipse 25% 5% at 76% 39%, #f9dfb2a6, transparent),
+    radial-gradient(ellipse 18% 5% at 85% 78%, #c5e0e967, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :global(
-    section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit]))
-  )::before {
-    animation: battlefieldSkyDrift 28s ease-in-out infinite alternate;
+  :global(section#battlefield > [data-battlefield-backdrop])::before {
+    animation: battlefieldSkyDrift 15s ease-in-out infinite alternate;
   }
-  :global(section#battlefield div:has(> :is([data-battle-terrace], [data-board-auto-fit])))::after {
-    animation: battlefieldAmbientLight 14s ease-in-out infinite alternate;
+  :global(section#battlefield > [data-battlefield-backdrop])::after {
+    animation: battlefieldAmbientLight 9s ease-in-out infinite alternate;
   }
 }
 @keyframes battlefieldSkyDrift {
   from {
-    transform: translate3d(-1.2%, -0.15%, 0) scale(1.035);
-    opacity: 0.44;
+    transform: translate3d(-2.7%, -0.7%, 0) scale(1.09);
+    opacity: 0.56;
   }
   to {
-    transform: translate3d(1.2%, 0.15%, 0) scale(1.035);
-    opacity: 0.58;
+    transform: translate3d(2.7%, 0.7%, 0) scale(1.09);
+    opacity: 0.82;
   }
 }
 @keyframes battlefieldAmbientLight {
   from {
-    transform: translate3d(-1.5%, 0, 0);
-    opacity: 0.27;
+    transform: translate3d(-9%, 1%, 0) scale(1.14);
+    opacity: 0.26;
   }
   to {
-    transform: translate3d(1.5%, 1%, 0);
-    opacity: 0.57;
+    transform: translate3d(9%, -1%, 0) scale(1.14);
+    opacity: 0.71;
   }
+}
+
+:global(#battlefield [data-terrace-relief='rough']) {
+  filter: drop-shadow(0 1px 1px #2a180bd9);
+}
+:global(#battlefield [data-terrace-relief='rise']) {
+  filter: drop-shadow(0 1px 1px #061429e8);
+}
+:global(#battlefield [data-terrace-weather='frozen']) {
+  opacity: 0.94;
+  filter: saturate(1.24) drop-shadow(0 0 1px #193f68);
+}
+:global(#battlefield [data-terrace-weather='steam']) {
+  filter: contrast(1.18) drop-shadow(0 0 2px #29374b);
+}
+:global(#battlefield [data-terrace-weather='void']) {
+  filter: saturate(1.4) contrast(1.12);
 }

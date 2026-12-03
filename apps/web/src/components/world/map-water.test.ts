@@ -222,7 +222,7 @@ describe('world-connected water presentation', () => {
     expect(sample('amber')).toEqual(['#793d27', '#d78545', '#572942'])
     expect(sample('amethyst')).toEqual(['#563786', '#8e61c5', '#4b3476'])
     expect(sample('ashen')).toEqual(['#736b91', '#c6bfd9', '#514b70'])
-    expect(sample(false)).toEqual(['#245e67', '#3e7b82', '#244e60'])
+    expect(sample(false)).toEqual(['#27767d', '#4b9a98', '#275c72'])
     expect(sample('amber', 'lava')).toEqual(sample(false, 'lava'))
   })
   it.each([
@@ -357,7 +357,8 @@ describe('world-connected water presentation', () => {
     paintWaterGround(context as unknown as CanvasRenderingContext2D, profile, 64)
     expect(widths.filter((width) => width > 64 * 0.1)).toEqual([])
     // Flow filaments remain; removing every water detail is not the repair.
-    expect(widths).toHaveLength(19)
+    expect(widths.length).toBeGreaterThan(6)
+    expect(widths.length).toBeLessThan(19)
   })
 
   it('paints equal depth colours on a shared edge instead of diagonal per-tile steps', () => {

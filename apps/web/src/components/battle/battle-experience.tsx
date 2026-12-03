@@ -3056,7 +3056,7 @@ function BattleExperienceContent({
     : null
   const contextDescription =
     mode === 'crown' && starlessCommand
-      ? `${starlessCommand.description} ${notice}`
+      ? notice
       : terrainInspection
         ? `${terrainInspection.title} · ${terrainInspection.description}${selectedParticipant ? ` · ${characterInspection}` : ''}`
         : characterInspection
@@ -3352,7 +3352,7 @@ function BattleExperienceContent({
             }
             data-unified-battlefield="true"
           >
-            <div className={styles.boardViewport}>
+            <div className={styles.boardViewport} data-battlefield-backdrop="true">
               <div
                 className={styles.board}
                 style={boardStyle}
@@ -3591,6 +3591,10 @@ function BattleExperienceContent({
             <section
               data-battle-preview-strip="true"
               data-battle-item-picker-open={itemsOpen || undefined}
+              data-battle-preview-inspect={
+                ((mode === 'inspect' || mode === 'crown') && !terrainView && !itemsOpen) ||
+                undefined
+              }
               aria-label="Target forecast"
               data-battle-turn-state={
                 battleState.lifecycle !== 'active' ? 'complete' : localTurn ? 'yours' : 'waiting'
@@ -3637,6 +3641,8 @@ function BattleExperienceContent({
                 </details>
               ) : inspectedAbility ? (
                 <p data-battle-instruction-description="true">{inspectedAbility.caption}</p>
+              ) : mode === 'inspect' || mode === 'crown' ? (
+                <p className={mobileStyles.inspectPreview}>{contextDescription}</p>
               ) : mode === 'finish' ? (
                 <div className={styles.previewFacing} role="group" aria-label="Choose final facing">
                   <span>Choose facing</span>

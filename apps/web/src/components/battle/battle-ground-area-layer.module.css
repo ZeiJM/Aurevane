@@ -3,7 +3,9 @@
   inset: 0;
   z-index: 1;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 53%, var(--ground-fill) 18%, transparent 69%);
+  background:
+    radial-gradient(ellipse at 50% 53%, var(--ground-fill) 32%, transparent 77%),
+    radial-gradient(ellipse at 50% 57%, #0e1525a8 25%, #0e15253b 60%, transparent 80%);
   mask-image: radial-gradient(ellipse 69% 66% at 50% 50%, #000 44%, #000b 71%, transparent);
   pointer-events: none;
 }
@@ -12,7 +14,8 @@
   position: absolute;
   inset: -5%;
   background: var(--ground-art, none) center / cover;
-  opacity: 0.6;
+  opacity: 0.87;
+  filter: saturate(1.26) contrast(1.13);
 }
 @media (prefers-reduced-motion: no-preference) {
   .layer[data-ground-area-phase='active']::before {
@@ -22,27 +25,27 @@
 @keyframes groundTextureFloat {
   from {
     transform: translate3d(-2%, 1%, 0);
-    opacity: 0.56;
+    opacity: 0.82;
   }
   to {
     transform: translate3d(2%, -1%, 0);
-    opacity: 0.7;
+    opacity: 0.94;
   }
 }
 .layer[data-ground-area-preset='embers'] {
-  --ground-art: url('/media/art/battle/ground/embers-v03.webp');
-  --ground-color: #efa453b3;
-  --ground-fill: #d968292b;
+  --ground-art: url('/media/art/battle/ground/embers-v04.webp');
+  --ground-color: #efa453ed;
+  --ground-fill: #d9682968;
 }
 .layer[data-ground-area-preset='frost'] {
-  --ground-art: url('/media/art/battle/ground/frost-v03.webp');
-  --ground-color: #9bdfe9b3;
-  --ground-fill: #58b5d32b;
+  --ground-art: url('/media/art/battle/ground/frost-v04.webp');
+  --ground-color: #9bdfe9ed;
+  --ground-fill: #58b5d368;
 }
 .layer[data-ground-area-preset='arcane-pulse'] {
-  --ground-art: url('/media/art/battle/ground/arcane-pulse-v03.webp');
-  --ground-color: #bd9af2b3;
-  --ground-fill: #9362dc2b;
+  --ground-art: url('/media/art/battle/ground/arcane-pulse-v04.webp');
+  --ground-color: #bd9af2ed;
+  --ground-fill: #9362dc68;
 }
 .layer i {
   position: absolute;
@@ -80,9 +83,9 @@
 }
 /* Each authored material owns its texture and motion; logical effect glyphs stay separate. */
 .layer[data-ground-area-preset='water'] {
-  --ground-art: url('/media/art/battle/ground/water-v03.webp');
-  --ground-color: #78cbe39c;
-  --ground-fill: #258ca324;
+  --ground-art: url('/media/art/battle/ground/water-v04.webp');
+  --ground-color: #78cbe3ed;
+  --ground-fill: #258ca368;
 }
 .layer[data-ground-area-preset='water'] i {
   background: repeating-radial-gradient(
@@ -95,9 +98,9 @@
   animation: groundWater 6s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='ripples'] {
-  --ground-art: url('/media/art/battle/ground/ripples-v03.webp');
-  --ground-color: #97ddd79c;
-  --ground-fill: #399da51c;
+  --ground-art: url('/media/art/battle/ground/ripples-v04.webp');
+  --ground-color: #97ddd7ed;
+  --ground-fill: #399da568;
 }
 .layer[data-ground-area-preset='ripples'] i {
   inset: 5%;
@@ -111,9 +114,9 @@
   animation: groundRipples 4.8s ease-out infinite;
 }
 .layer[data-ground-area-preset='lightning'] {
-  --ground-art: url('/media/art/battle/ground/lightning-v03.webp');
-  --ground-color: #d2d48e9c;
-  --ground-fill: #b7ad3e1c;
+  --ground-art: url('/media/art/battle/ground/lightning-v04.webp');
+  --ground-color: #d2d48eed;
+  --ground-fill: #b7ad3e68;
 }
 .layer[data-ground-area-preset='lightning'] i {
   inset: 6%;
@@ -135,9 +138,9 @@
   animation: groundLightning 3.8s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='poison'] {
-  --ground-art: url('/media/art/battle/ground/poison-v03.webp');
-  --ground-color: #b1d2769c;
-  --ground-fill: #6d972a24;
+  --ground-art: url('/media/art/battle/ground/poison-v04.webp');
+  --ground-color: #b1d276ed;
+  --ground-fill: #6d972a68;
 }
 .layer[data-ground-area-preset='poison'] i {
   background:
@@ -147,9 +150,9 @@
   animation: groundPoison 5.4s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='healing'] {
-  --ground-art: url('/media/art/battle/ground/healing-v03.webp');
-  --ground-color: #91d8a59c;
-  --ground-fill: #3aa26820;
+  --ground-art: url('/media/art/battle/ground/healing-v04.webp');
+  --ground-color: #91d8a5ed;
+  --ground-fill: #3aa26868;
 }
 .layer[data-ground-area-preset='healing'] i {
   inset: -20%;
@@ -162,9 +165,9 @@
   animation: groundHealing 4.6s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='sand'] {
-  --ground-art: url('/media/art/battle/ground/sand-v03.webp');
-  --ground-color: #d8ba839c;
-  --ground-fill: #ba8c4020;
+  --ground-art: url('/media/art/battle/ground/sand-v04.webp');
+  --ground-color: #d8ba83ed;
+  --ground-fill: #ba8c4068;
 }
 .layer[data-ground-area-preset='sand'] i {
   background: repeating-radial-gradient(
@@ -177,9 +180,9 @@
   animation: groundSand 9s linear infinite;
 }
 .layer[data-ground-area-preset='wind'] {
-  --ground-art: url('/media/art/battle/ground/wind-v03.webp');
-  --ground-color: #bbd6cc9c;
-  --ground-fill: #9db9a614;
+  --ground-art: url('/media/art/battle/ground/wind-v04.webp');
+  --ground-color: #bbd6cced;
+  --ground-fill: #9db9a668;
 }
 .layer[data-ground-area-preset='wind'] i {
   inset: 15% 6%;
@@ -191,9 +194,9 @@
   animation: groundWind 7s linear infinite;
 }
 .layer[data-ground-area-preset='vines'] {
-  --ground-art: url('/media/art/battle/ground/vines-v03.webp');
-  --ground-color: #95ba779c;
-  --ground-fill: #4b7c2924;
+  --ground-art: url('/media/art/battle/ground/vines-v04.webp');
+  --ground-color: #95ba77ed;
+  --ground-fill: #4b7c2968;
 }
 .layer[data-ground-area-preset='vines'] i {
   inset: 12%;
@@ -215,9 +218,9 @@
   animation: groundVines 8s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='shadow'] {
-  --ground-art: url('/media/art/battle/ground/shadow-v03.webp');
-  --ground-color: #9d88b09c;
-  --ground-fill: #392b571f;
+  --ground-art: url('/media/art/battle/ground/shadow-v04.webp');
+  --ground-color: #9d88b0ed;
+  --ground-fill: #392b5768;
 }
 .layer[data-ground-area-preset='shadow'] i {
   background:
@@ -226,9 +229,9 @@
   animation: groundShadow 12s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='lava'] {
-  --ground-art: url('/media/art/battle/ground/lava-v03.webp');
-  --ground-color: #e9a06a9c;
-  --ground-fill: #bc452322;
+  --ground-art: url('/media/art/battle/ground/lava-v04.webp');
+  --ground-color: #e9a06aed;
+  --ground-fill: #bc452368;
 }
 .layer[data-ground-area-preset='lava'] i {
   inset: 0;
@@ -246,9 +249,9 @@
   animation: groundLava 7.5s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='rain'] {
-  --ground-art: url('/media/art/battle/ground/rain-v03.webp');
-  --ground-color: #8dafcd9c;
-  --ground-fill: #49799820;
+  --ground-art: url('/media/art/battle/ground/rain-v04.webp');
+  --ground-color: #8dafcded;
+  --ground-fill: #49799868;
 }
 .layer[data-ground-area-preset='rain'] i {
   background: repeating-linear-gradient(
@@ -261,9 +264,9 @@
   animation: groundRain 3.6s linear infinite;
 }
 .layer[data-ground-area-preset='snow'] {
-  --ground-art: url('/media/art/battle/ground/snow-v03.webp');
-  --ground-color: #c7dbe49c;
-  --ground-fill: #a4c1d21a;
+  --ground-art: url('/media/art/battle/ground/snow-v04.webp');
+  --ground-color: #c7dbe4ed;
+  --ground-fill: #a4c1d268;
 }
 .layer[data-ground-area-preset='snow'] i {
   background:
@@ -273,9 +276,9 @@
   animation: groundSnow 9s linear infinite;
 }
 .layer[data-ground-area-preset='holy-light'] {
-  --ground-art: url('/media/art/battle/ground/holy-light-v03.webp');
-  --ground-color: #e0cb8c9c;
-  --ground-fill: #dcc0671c;
+  --ground-art: url('/media/art/battle/ground/holy-light-v04.webp');
+  --ground-color: #e0cb8ced;
+  --ground-fill: #dcc06768;
 }
 .layer[data-ground-area-preset='holy-light'] i {
   background: repeating-conic-gradient(
@@ -289,8 +292,8 @@
 }
 .layer[data-ground-area-preset='void'] {
   --ground-art: url('/media/art/battle/ground/void-v03.webp');
-  --ground-color: #aa9bc89c;
-  --ground-fill: #51447b20;
+  --ground-color: #aa9bc8ed;
+  --ground-fill: #51447b68;
 }
 .layer[data-ground-area-preset='void'] i {
   inset: 10%;
@@ -302,8 +305,8 @@
 }
 .layer[data-ground-area-preset='runes'] {
   --ground-art: url('/media/art/battle/ground/runes-v03.webp');
-  --ground-color: #beaae09c;
-  --ground-fill: #8565ad20;
+  --ground-color: #beaae0ed;
+  --ground-fill: #8565ad68;
 }
 .layer[data-ground-area-preset='runes'] i {
   inset: 19%;
@@ -317,8 +320,8 @@
 }
 .layer[data-ground-area-preset='crystals'] {
   --ground-art: url('/media/art/battle/ground/crystals-v03.webp');
-  --ground-color: #9ed6d29c;
-  --ground-fill: #6ba9c01c;
+  --ground-color: #9ed6d2ed;
+  --ground-fill: #6ba9c068;
 }
 .layer[data-ground-area-preset='crystals'] i {
   inset: 4%;
@@ -338,8 +341,8 @@
 }
 .layer[data-ground-area-preset='spores'] {
   --ground-art: url('/media/art/battle/ground/spores-v03.webp');
-  --ground-color: #c6c28e9c;
-  --ground-fill: #8589571c;
+  --ground-color: #c6c28eed;
+  --ground-fill: #85895768;
 }
 .layer[data-ground-area-preset='spores'] i {
   background:
@@ -550,8 +553,8 @@
   text-shadow: 0 1px 3px #000;
 }
 .layer[data-ground-area-phase='pending'] {
-  --ground-color: #e1b86f99;
-  --ground-fill: #e1b86f12;
+  --ground-color: #e1b86fed;
+  --ground-fill: #e1b86f68;
 }
 .layer[data-ground-area-phase='pending'] i {
   animation: none;

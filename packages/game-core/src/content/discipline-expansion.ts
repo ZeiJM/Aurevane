@@ -1738,7 +1738,10 @@ const powers: Readonly<Record<string, RelationshipPower>> = {
   },
 }
 
-function makeResonance(disciplineId: string, power: RelationshipPower): ResonanceDefinitionV2 {
+function makeResonance(
+  disciplineId: string,
+  power: Pick<RelationshipPower, 'partner' | 'resonance'>,
+): ResonanceDefinitionV2 {
   const { resonance, partner } = power
   const pair = [disciplineId, partner].sort() as [string, string]
   const id = `resonance.${pair.join('.')}.${slug(resonance.name)}`
@@ -1843,3 +1846,84 @@ export const DISCIPLINE_EXPANSION: readonly {
   }
   return { discipline, skills, essence, resonance }
 })
+
+/** Explicit two-way pairings between the new Disciplines. Each responds to the
+ * pair's own setup through the same modular trigger engine as existing Resonance. */
+export const EXPANSION_PAIRED_RESONANCES = [
+  makeResonance('azureblade', {
+    partner: 'slagfang',
+    resonance: {
+      name: 'Splintered Guard',
+      description:
+        'Once per round, displacing an already Vulnerable enemy strips Guard from that enemy.',
+      trigger: 'displaced',
+      subject: 'affected',
+      targeting: enemy(2),
+      requires: has('exposed', 'affected'),
+      effects: [remove(['guarded'], 'primary-unit', 'buffs')],
+    },
+  }),
+  makeResonance('crownless', {
+    partner: 'sablevein',
+    resonance: {
+      name: 'Debt of the Unbowed',
+      description: 'Once per round, surviving a hit below 40% HP restores 5% maximum MP.',
+      trigger: 'damage-taken',
+      subject: 'owner',
+      targeting: self,
+      requires: hpBelow(40),
+      effects: [recover(5, 'actor', 'mp')],
+    },
+  }),
+  makeResonance('starbinder', {
+    partner: 'faultsmith',
+    resonance: {
+      name: 'Gravity Fault',
+      description:
+        'Once per round, displacing a Rooted foe within three tiles makes that foe Vulnerable.',
+      trigger: 'displaced',
+      subject: 'affected',
+      targeting: enemy(3),
+      requires: has('root', 'affected'),
+      effects: [vulnerable(12)],
+    },
+  }),
+  makeResonance('hourblade', {
+    partner: 'highrunner',
+    resonance: {
+      name: 'Borrowed Road',
+      description: 'Once per round, finishing an action while Slowed clears Slow.',
+      trigger: 'after-action',
+      subject: 'owner',
+      targeting: self,
+      requires: has('slow', 'owner'),
+      effects: [remove(['slow'], 'actor')],
+    },
+  }),
+  makeResonance('ivoryweaver', {
+    partner: 'skyknife',
+    resonance: {
+      name: 'Updraft Circuit',
+      description:
+        'Once per round, if you damage an enemy within three tiles while Airborne, Drench that enemy.',
+      trigger: 'damage-dealt',
+      subject: 'affected',
+      targeting: enemy(3),
+      requires: has('airborne', 'owner'),
+      effects: [wet()],
+    },
+  }),
+  makeResonance('mirrorwrit', {
+    partner: 'saltvow',
+    resonance: {
+      name: 'Redacted Tithe',
+      description:
+        'Once per round, an enemy within two tiles ending its turn while Primed loses 4% of maximum MP.',
+      trigger: 'enemy-turn-ended',
+      subject: 'triggering',
+      targeting: enemy(2),
+      requires: { kind: 'prime-presence', subject: 'triggering', present: true },
+      effects: [drain(4)],
+    },
+  }),
+] as const

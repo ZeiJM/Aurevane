@@ -160,8 +160,12 @@ export const setSettings = (userId: string, characterId: string, patch: ChatJson
     p_patch: patch,
   })
 
-export const getInbox = (userId: string, characterId: string) =>
-  rpc<ChatJson>('chat_inbox_v1', { p_user_id: userId, p_character_id: characterId })
+export const getInbox = (userId: string, characterId: string, villageKey: string | null) =>
+  rpc<ChatJson>('chat_inbox_v2', {
+    p_user_id: userId,
+    p_character_id: characterId,
+    p_village_key: villageKey,
+  })
 
 export const getFriends = (userId: string, characterId: string) =>
   rpc<ChatJson>('chat_friends_v1', { p_user_id: userId, p_character_id: characterId })

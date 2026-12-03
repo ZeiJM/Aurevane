@@ -1769,30 +1769,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.header > div:first-of-type:has(.mapTravelActions) {
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.22rem 0.5rem;
-}
-.mapTravelActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-.workspace .mapTravelActions button {
-  min-height: 44px;
-  padding-inline: 0.55rem;
-  border: 1px solid var(--av-iris-edge);
-  border-radius: 0.55rem;
-  background: var(--av-iris);
-  color: var(--av-iris-on);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-.workspace .mapTravelActions button.mapTravelCancel {
-  background: var(--av-mist-paper);
-  color: var(--av-iris);
-}
 .header .dayPhase {
   font: inherit;
   color: var(--av-mist-muted);
@@ -1920,7 +1896,7 @@
   .workspace[data-world-view='globe'] .tabs {
     left: 50%;
     right: auto;
-    width: min(14rem, calc(100% - 0.9rem));
+    width: min(23rem, calc(100% - 0.9rem));
     transform: translateX(-50%);
   }
   .globeTown > span,
@@ -2032,4 +2008,32 @@
     width: 2.65rem;
     height: 2.65rem;
   }
+}
+
+.workspace .tabs button.mapTravel:not(:disabled) {
+  border-color: var(--av-iris-edge);
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+}
+.workspace .tabs button.mapTravel:disabled {
+  border-color: #b7bbc7;
+  background: #e1e2e8;
+  color: #555b6d;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.workspace .tabs button.mapTravel:disabled .tabIcon {
+  background: #d4d6e0;
+  color: inherit;
+}
+.workspace .tabs .mobileChatTab .chatUnread {
+  min-width: 1.1rem;
+  background: #763524;
+  color: #fff4df;
+}
+
+.atlasLocations {
+  display: flex;
+  flex: 1;
+  min-width: 0;
 }

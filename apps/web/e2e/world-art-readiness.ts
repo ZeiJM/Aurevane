@@ -25,7 +25,7 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
     'buildings-v03',
     'props-v03',
     'painterly-landmarks-v01',
-    'regional-ground-v05',
+    'regional-ground-v06',
     'living-trees-v03',
     'rounded-outcrops-v01',
     'painterly-wildlife-v01',
@@ -52,7 +52,6 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
       sector.cells.some(({ terrain, walkable }) => walkable && (terrain === '=' || terrain === 's'))
     )
       sheets.add('regional-trails-v01')
-    if (sector.regionId === 'verdant-expanse') sheets.add('verdant-meadow-v04')
     if (sector.townId === 'verdant-expanse') sheets.add('verdant-paving-v02')
     if (sector.regionId === 'umbral-march' && sector.buildings?.length)
       sheets.add('umbral-cardinal-buildings-v01')

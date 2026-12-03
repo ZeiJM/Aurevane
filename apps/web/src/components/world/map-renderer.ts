@@ -249,14 +249,14 @@ const landmarkProps: Partial<Record<WorldLandmark['kind'], number>> = {
   grove: 6,
 }
 const groundColours: Record<string, string> = {
-  'verdant-expanse': '#557748',
-  'aureth-crown': '#727254',
+  'verdant-expanse': '#709648',
+  'aureth-crown': '#81a84c',
   frostmere: '#a5b1b5',
-  'hollow-coast': '#73827b',
-  'glasswind-desert': '#ab956e',
+  'hollow-coast': '#95624a',
+  'glasswind-desert': '#d9aa64',
   emberreach: '#5c5150',
   'starfall-highlands': '#7c7c77',
-  'umbral-march': '#384e48',
+  'umbral-march': '#608b51',
   [ASTERWAKE_REGION_ID]: '#566454',
 }
 const regionalGround: Readonly<Partial<Record<string, number>>> = {
@@ -279,7 +279,6 @@ function terrainMaterialPainter(
   warpedTheme?: WorldSectorView['warpedTheme'],
 ) {
   const groundArt = images.get('regional-ground')
-  const verdantArt = warpedTheme ? undefined : images.get('verdant-meadow')
   const privateGround = warpedTheme ? images.get('void-ground') : undefined
   return (
     target: CanvasRenderingContext2D,
@@ -302,15 +301,14 @@ function terrainMaterialPainter(
       theme && privateGround?.complete && privateGround.naturalWidth
         ? voidTerrainIndex[theme]
         : undefined
-    const meadow = regionId === 'verdant-expanse' && verdantArt?.complete && verdantArt.naturalWidth
-    const sheet = theme ? privateGround : meadow ? verdantArt : groundArt
+    const sheet = theme ? privateGround : groundArt
     const loading = !sheet?.complete || !sheet.naturalWidth
     const source = loading ? groundMaterialPreview() : sheet
     target.globalAlpha = theme && loading ? 0.32 : 0.96
-    const columns = meadow ? 1 : privateIndex !== undefined ? 3 : 4
+    const columns = privateIndex !== undefined ? 3 : 4
     const sw = source.width / columns,
-      sh = source.height / (meadow ? 1 : 2)
-    const index = meadow ? 0 : (privateIndex ?? regionalGround[regionId] ?? 1)
+      sh = source.height / 2
+    const index = privateIndex ?? regionalGround[regionId] ?? 1
     const wx = originX + cell.x
     const wy = originY + cell.y
     const seamless = privateIndex === undefined
@@ -1158,20 +1156,32 @@ export function createMapRenderer(
     chartedTerrain,
     view.geography === 'isola-archipelago-v1',
   )
-  const atlasTerrainKey = (atlas: WorldView['atlas']) =>
-    JSON.stringify(
-      atlas?.map(({ id, charted, column, row, regionId, townId, waterTiles, oceanTiles }) => [
-        id,
-        charted,
-        column,
-        row,
-        regionId,
-        townId,
-        regionId === ASTERWAKE_REGION_ID ? waterTiles : undefined,
-        ...(oceanTiles ? [oceanTiles] : []),
-      ]) ?? [],
+  function sameAtlasTerrain(before: WorldView['atlas'], after: WorldView['atlas']) {
+    return (
+      before === after ||
+      (before !== undefined &&
+        after !== undefined &&
+        before.length === after.length &&
+        before.every((cell, index) => {
+          const next = after[index]!
+          return (
+            cell === next ||
+            (cell.id === next.id &&
+              cell.charted === next.charted &&
+              cell.column === next.column &&
+              cell.row === next.row &&
+              cell.regionId === next.regionId &&
+              cell.townId === next.townId &&
+              cell.settlementOutskirtsOf === next.settlementOutskirtsOf &&
+              cell.waterTiles === next.waterTiles &&
+              cell.oceanTiles === next.oceanTiles &&
+              cell.terminal?.x === next.terminal?.x &&
+              cell.terminal?.y === next.terminal?.y &&
+              cell.terminalShoreSide === next.terminalShoreSide)
+          )
+        }))
     )
-  let indexedAtlasKey = atlasTerrainKey(view.atlas)
+  }
   const terrainDependenciesChanged = (dependencies: ReadonlySet<string>) => {
     const current = new Map(renderSectors.map((sector) => [sector.id, sector]))
     for (const id of dependencies) if (terrainSources.get(id) !== current.get(id)) return true
@@ -1250,7 +1260,6 @@ export function createMapRenderer(
         ])
     }
     terrainSources = new Map(renderSectors.map((sector) => [sector.id, sector]))
-    indexedAtlasKey = atlasTerrainKey(view.atlas)
   }
   indexTerrain()
   const clearCache = () => {
@@ -1275,7 +1284,7 @@ export function createMapRenderer(
       )
     )
       woodland = new WeakMap()
-    if (name === 'regional-ground' || name === 'verdant-meadow') clearCache()
+    if (name === 'regional-ground') clearCache()
     else {
       if (name === 'inland-liquids') {
         for (const [id, backdrop] of chartBackdrops) {
@@ -1357,7 +1366,7 @@ export function createMapRenderer(
         if (!disposed) image.src = url
       })
   }
-  load('regional-ground', 'v05')
+  load('regional-ground', 'v06')
   load('buildings', 'v03')
   load('props', 'v03')
   load('painterly-landmarks', 'v01')
@@ -1375,11 +1384,6 @@ export function createMapRenderer(
         ))
     )
       load('ocean-swell', 'v01')
-    if (
-      !images.has('verdant-meadow') &&
-      renderSectors.some((sector) => sector.charted && sector.regionId === 'verdant-expanse')
-    )
-      load('verdant-meadow', 'v04')
     if (
       !images.has('verdant-paving') &&
       renderSectors.some((sector) => sector.townId === 'verdant-expanse')
@@ -1426,7 +1430,7 @@ export function createMapRenderer(
         ),
       )
     )
-      load('inland-liquids', 'v01')
+      load('inland-liquids', 'v02')
     if (
       !images.has('natural-lakes') &&
       [...waterField.values()].some((sector) =>
@@ -1720,7 +1724,7 @@ export function createMapRenderer(
       ? { sectorId: chart.id, x, y }
       : null
   }
-  const chartCellSize = 16
+  const chartCellSize = 24
   function paintChartMaterial(
     target: CanvasRenderingContext2D,
     sector: WorldAtlasCell,
@@ -1819,7 +1823,7 @@ export function createMapRenderer(
           (terrain, index) =>
             (terrain === 'l' || isWaterTerrain(terrain)) && sector.oceanTiles?.[index] !== '~',
         )
-      if (pendingInlandArt && !images.has('inland-liquids')) load('inland-liquids', 'v01')
+      if (pendingInlandArt && !images.has('inland-liquids')) load('inland-liquids', 'v02')
       if (!island && sector.waterTiles && !sector.id.startsWith('asterwake-offshore:'))
         paintChartLiquids(c, sector, chartCellSize, lookupChart, images.get('inland-liquids'))
       if (!isIsola && !island && !sector.id.startsWith('asterwake-offshore:'))
@@ -1899,16 +1903,6 @@ export function createMapRenderer(
         ? chartShore(sector.atlasColumn, sector.atlasRow, archipelagoShore)
         : undefined
     const warped = sector.warpedTheme ? warpedPalette[sector.warpedTheme] : undefined
-    if (
-      !warped &&
-      !onFerry &&
-      !islandOcean &&
-      !sector.oceanTiles &&
-      sector.cells.length === GRID_WIDTH * GRID_HEIGHT
-    ) {
-      c.fillStyle = '#233d3c'
-      c.fillRect(0, 0, layer.width, layer.height)
-    }
     const materialOrigin = sectorMapOrigin(sector)
     const waterTheme = voidWaterTheme(sector)
     // One world-anchored material gradient crosses every cell and sector without
@@ -1964,7 +1958,17 @@ export function createMapRenderer(
     )
     const waterGround = waterField.get(sector.id)
     const lavaGround = lavaField.get(sector.id)
-    if (!onFerry) {
+    const sharedPublicBase =
+      sector.charted &&
+      !warped &&
+      !onFerry &&
+      !islandOcean &&
+      !sector.oceanTiles &&
+      sector.cells.length === GRID_WIDTH * GRID_HEIGHT
+        ? chartedTerrain.get(`${sector.atlasColumn}:${sector.atlasRow}`)
+        : undefined
+    if (sharedPublicBase) paintChartMaterial(c, sharedPublicBase, tile)
+    else if (!onFerry) {
       const water = waterField.get(sector.id)?.cells
       const lava = lavaField.get(sector.id)?.cells
       for (const cell of sector.cells) {
@@ -2241,7 +2245,6 @@ export function createMapRenderer(
       c.drawImage(surface, 0, 0, GRID_WIDTH * tile, GRID_HEIGHT * tile)
       mask.width = mask.height = surface.width = surface.height = 0
     }
-    if (!warped) paintTerrainContours(c, sector, tile)
     paintTerrainRelief(c, sector, tile)
     paintImpactGround(c, sector, tile, images.get('impact-basins'))
     const edges = settlementGround.edges.get(sector.id)
@@ -2544,7 +2547,7 @@ export function createMapRenderer(
     ) {
       // Only the terrain bitmap follows this translation. Scenery includes
       // moving canopies and screen culling, so it keeps its original frame path.
-      if (left || top) clearStationaryScenery()
+      if (left || top) stationaryScenery = null
       return {
         ...previous,
         start,
@@ -3009,7 +3012,7 @@ export function createMapRenderer(
       ctx.imageSmoothingQuality = movementActive || quality === 'low' ? 'medium' : 'high'
     }
     const projection =
-      cacheStationaryGround && !groundRefinedThisFrame
+      cacheStationaryGround && !groundRefinedThisFrame && !pendingDetail.size
         ? stationaryGroundLayer(visible, ambient, deferGroundRefinement || remoteMoving)
         : null
     if (timing) {
@@ -3261,7 +3264,7 @@ export function createMapRenderer(
         if (chart) paintChartGround(ctx, chart)
         else if (groundInView(p)) {
           const surface = ground(sector)
-          // Cache at settled scale, including the phone overview. While zooming
+          // Cache at settled scale, including the phone overview. While moving or zooming
           // draw existing surfaces directly until the new raster size is ready.
           const desktopOverview = tile < 32 && width >= 600
           const projected =
@@ -3272,6 +3275,7 @@ export function createMapRenderer(
                   GRID_HEIGHT * tile,
                   ratio,
                   desktopOverview ? 96 : 16,
+                  !movementActive,
                 )
               : null
           if (projected) {
@@ -4170,7 +4174,8 @@ export function createMapRenderer(
     const selfIcon = compactPortraitSource(localImage)
     const selfAtlas = manifestFor(localImage)?.worldMotionAtlas
     if (selfIcon) requestedImages.add(selfIcon)
-    if (selfAtlas) requestedImages.add(selfAtlas)
+    const localOverview = !ferryFrame && zoom <= WORLD_MIN_ZOOM + 0.0001
+    if (selfAtlas && !localOverview) requestedImages.add(selfAtlas)
     const visibleImage = (source: string | null) => {
       if (!source) return null
       // Keep the per-frame working set below the cache capacity, or dense scenes
@@ -4189,7 +4194,8 @@ export function createMapRenderer(
       npc = false,
     ) => {
       if (
-        (tile < (npc ? 22 : self ? PHONE_TILE_SIZE * WORLD_MIN_ZOOM : 42) && !ferryFrame) ||
+        (self && localOverview) ||
+        (tile < (npc ? 22 : !self ? 42 : 22) && !ferryFrame) ||
         (!self && requestedActors >= MAX_EMBODIED_ACTORS - 1)
       )
         return null
@@ -4216,7 +4222,9 @@ export function createMapRenderer(
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
       const walking = self ? sample.moving : moving
       const walkPhase =
-        !reduced && animate && walking ? worldWalkPhase(previous?.walkPhase, dx, dy) : null
+        !reduced && animate && walking
+          ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale())
+          : null
       actorPositions.set(id, { point, facing, walkPhase })
       if (self) canvas.dataset.travellerFacing = facing
       if (!atlas) return null
@@ -5996,23 +6004,21 @@ export function createMapRenderer(
       const terrain = worldRenderTerrain(next, renderSectors)
       const terrainChanged = terrain !== renderSectors
       const atlasChanged =
-        next.atlas !== view.atlas && atlasTerrainKey(next.atlas) !== indexedAtlasKey
+        view.geography !== next.geography || !sameAtlasTerrain(view.atlas, next.atlas)
       const discoveryProofChanged =
         (next.publicGrandDiscoveries ?? []).join(':') !==
         (view.publicGrandDiscoveries ?? []).join(':')
       renderSectors = terrain
       const peerStarted = performance.now()
       if (next.serverNow !== view.serverNow) ferryClockAt = peerStarted
-      if (next.atlas !== view.atlas) {
+      if (atlasChanged) {
         chartedTerrain = chartedTerrainAt(next.atlas)
-        if (atlasChanged) {
-          shoreSamples.clear()
-          islandFringes = asterwakeOceanFringes(
-            chartedTerrain,
-            next.geography === 'isola-archipelago-v1',
-          )
-          clearCache()
-        }
+        shoreSamples.clear()
+        islandFringes = asterwakeOceanFringes(
+          chartedTerrain,
+          next.geography === 'isola-archipelago-v1',
+        )
+        clearCache()
         chartCoasts.clear()
         chartBiomeTransitions.clear()
       }

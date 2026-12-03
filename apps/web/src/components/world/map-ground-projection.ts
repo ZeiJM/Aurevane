@@ -62,7 +62,14 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
     beginFrame() {
       frame++
     },
-    get(source: StaticMapRaster, width: number, height: number, ratio: number, entryLimit = 16) {
+    get(
+      source: StaticMapRaster,
+      width: number,
+      height: number,
+      ratio: number,
+      entryLimit = 16,
+      allowBuild = true,
+    ) {
       if (![width, height, ratio].every((value) => Number.isFinite(value) && value > 0)) return null
       const cached = entries.get(source)
       if (cached?.width === width && cached.height === height && cached.ratio === ratio) {
@@ -71,6 +78,7 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
         entries.set(source, cached)
         return cached
       }
+      if (!allowBuild) return null
       if (cached) remove(source)
       // Keep every projected corner and its filtered edge inside the bitmap.
       const left = -2

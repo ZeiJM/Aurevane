@@ -342,8 +342,9 @@ async function reviewSectorTravel(page: Page, sectorId: string) {
   await field.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Confirm world travel' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Travel here', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Confirm world travel' })).toBeVisible()
-  await page.getByRole('button', { name: 'Confirm travel', exact: true }).click()
+  const confirm = page.getByRole('button', { name: 'Confirm travel', exact: true })
+  await expect(confirm).toBeInViewport()
+  await confirm.click()
 }
 // Exercise actual canvas picking or the globe's charted-destination controls.
 async function stageWalk(
@@ -2047,7 +2048,9 @@ test('the globe rotates by dragging and has a usable charted fallback without We
   await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.5, { steps: 8 })
   await page.mouse.up()
   await expect.poll(() => pin.getAttribute('style')).not.toBe(style)
-  await expect(page.getByRole('button', { name: 'Travel here', exact: true })).toHaveCount(0)
+  const unselectedTravel = page.getByRole('button', { name: 'Travel here', exact: true })
+  if (await unselectedTravel.count()) await expect(unselectedTravel).toBeDisabled()
+
   await capture(page, info, 'rotated-globe')
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
@@ -2143,16 +2146,25 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect((await world(page)).route).toEqual(before.route)
   expect(commands).toEqual([])
   const destinationCard = page.getByRole('region', { name: 'Selected destination' })
-  await destinationCard.getByRole('button', { name: 'Travel here', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Confirm world travel' })).toBeVisible()
-  const confirm = destinationCard.getByRole('button', { name: 'Confirm travel', exact: true })
-  const confirmBox = (await confirm.boundingBox())!
-  const footer = (await page.locator('[data-world-panel-foot]').boundingBox())!
-  expect(confirmBox.y + confirmBox.height).toBeLessThanOrEqual(footer.y + 1)
+  const mobile = info.project.name === 'mobile-chromium'
+  const travelControls = mobile
+    ? page.locator('[data-world-map-actions]').filter({
+        has: page.getByRole('tab', { name: 'Locations', exact: true }),
+      })
+    : destinationCard
+  await travelControls.getByRole('button', { name: 'Travel here', exact: true }).click()
+  const confirm = travelControls.getByRole('button', { name: 'Confirm travel', exact: true })
+  await expect(confirm).toBeInViewport()
+  if (!mobile) {
+    await expect(page.getByRole('group', { name: 'Confirm world travel' })).toBeVisible()
+    const confirmBox = (await confirm.boundingBox())!
+    const footer = (await page.locator('[data-world-panel-foot]').boundingBox())!
+    expect(confirmBox.y + confirmBox.height).toBeLessThanOrEqual(footer.y + 1)
+  }
   await expect(page.getByRole('dialog', { name: 'Confirm world travel' })).toHaveCount(0)
-  await destinationCard.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await travelControls.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Confirm travel', exact: true })).toHaveCount(0)
-  await destinationCard.getByRole('button', { name: 'Travel here', exact: true }).click()
+  await travelControls.getByRole('button', { name: 'Travel here', exact: true }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Confirm travel', exact: true })).toHaveCount(0)
   expect((await world(page)).position).toEqual(before.position)
@@ -2169,11 +2181,18 @@ test('alphabetical Key locations select a destination dot without submitting tra
     await expect(selected(known[0]!.id)).toBeVisible()
     await expect(locations).toHaveAttribute('aria-selected', 'false')
     await expect(panel).toBeHidden()
-    const header = page.locator('[data-world-map-header]')
-    await header.getByRole('button', { name: 'Travel here', exact: true }).click()
-    await expect(header.getByRole('button', { name: 'Confirm travel' })).toBeInViewport()
+    const travel = travelControls.getByRole('button', { name: 'Travel here', exact: true })
+    await expect(travel).toBeEnabled()
+    const [locationBounds, travelBounds] = await Promise.all([
+      locations.boundingBox(),
+      travel.boundingBox(),
+    ])
+    expect(Math.abs(locationBounds!.y - travelBounds!.y)).toBeLessThan(2)
+    expect(travelBounds!.x).toBeGreaterThan(locationBounds!.x)
+    await travel.click()
+    await expect(travelControls.getByRole('button', { name: 'Confirm travel' })).toBeInViewport()
     await expect(panel).toBeHidden()
-    await header.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await travelControls.getByRole('button', { name: 'Cancel', exact: true }).click()
     expect((await world(page)).position).toEqual(before.position)
     expect(commands).toEqual([])
   }

@@ -6,7 +6,7 @@ import sharp from 'sharp'
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
 )
-const filename = 'world-motion-v1.webp'
+const filename = 'world-motion-v2.webp'
 const width = 96
 const height = 128
 const facings = 4
@@ -82,21 +82,23 @@ function paintFrame(source, facing, frame) {
   const phase = frame === null ? 0 : (frame / frames) * tau
   const step = frame === null ? 0 : Math.sin(phase)
   const sway = frame === null ? 0 : Math.sin(phase - 0.9)
-  const stride = frame === null ? 1 : 0.6 + step * step * 0.4
+  const stride = frame === null ? 1 : 0.72 + Math.abs(Math.cos(phase)) * 0.28
   const profile = facing % 2 === 1
   const direction = facing === 3 ? -1 : 1
   for (let y = 1; y < height - 1; y++) {
-    const leg = Math.max(0, Math.min(1, (y - 69) / 44))
+    const leg = Math.max(0, Math.min(1, (y - 72) / 42))
     const cloth = Math.max(0, 1 - Math.abs(y - 85) / 29)
     const torso = Math.max(0, 1 - Math.abs(y - 54) / 50)
     for (let x = 1; x < width - 1; x++) {
       const lateral = Math.tanh((x - width / 2) / 7)
       const swing = step * lateral
       const toe = Math.max(0, swing)
-      const lift = toe * toe * (3 - 2 * toe) * (profile ? 4 : 4.6) * leg
-      const reach = (profile ? 1.8 * direction : 1.35) * swing * leg
-      const dx = reach + cloth * sway * lateral * 1.15 - torso * step * 0.44
-      const dy = -lift - torso * step * step * 0.68
+      const lift = toe * toe * (3 - 2 * toe) * (profile ? 7 : 11) * leg
+      const support = frame === null ? 0 : -Math.cos(phase) * lateral * leg
+      const reach = profile ? support * direction * 5.8 : swing * 2.1 * leg
+      const dx = reach + cloth * sway * lateral * 1.8 - torso * step * 0.82
+      const depthStep = profile || frame === null ? 0 : support * (facing === 0 ? 3.2 : -3.2)
+      const dy = depthStep - lift - torso * step * step * 1.3
       // Close the stride during each passing pose. Compress only the lower
       // body so the hip and face stay registered to the same planted anchor.
       const centre = width / 2
@@ -129,8 +131,10 @@ async function bake(folder) {
   for (let facing = 0; facing < facings; facing++) {
     const start = facing * frames
     const idle = paintFrame(frameFrom(data, start, 0), facing, null)
-    const walk = frameFrom(data, start + 2, 1)
     for (let frame = 0; frame < frames; frame++) {
+      // The source has distinct passing and extension silhouettes. Preserve
+      // their alternation and layer the foot/cloth motion over those poses.
+      const walk = frameFrom(data, start + ((frame + 1) % frames), 1)
       copyFrame(sheet, idle, start + frame, 0)
       copyFrame(sheet, paintFrame(walk, facing, frame), start + frame, 1)
     }

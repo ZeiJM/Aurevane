@@ -16,7 +16,9 @@ import { validateAbilityDefinition } from '../combat/combat-definition'
 import type { CombatEffectTimingPolicy } from '../combat/combat-effect-timing'
 import { validateMatureSkillDefinition } from '../combat/mature-skills'
 import { parseNoncombatContentDefinition } from './authored-content'
-import { DISCIPLINE_EXPANSION } from './discipline-expansion'
+import { validateEssenceDefinition } from '../combat/essence'
+import { validateResonanceDefinitionV2 } from '../combat/resonance-v2'
+import { DISCIPLINE_EXPANSION, EXPANSION_PAIRED_RESONANCES } from './discipline-expansion'
 
 describe('Discipline expansion', () => {
   it('defines twelve distinct Disciplines with eight correctly linked Skills each', () => {
@@ -224,4 +226,24 @@ it('uses the Sablevein Absorb ward to recover part of a surviving hostile hit', 
       targetCombatantId: 'actor',
     }),
   )
+})
+
+it('validates every expansion Essence and offers a distinct cross-expansion pairing to all twelve', () => {
+  for (const { essence, resonance } of DISCIPLINE_EXPANSION) {
+    expect(validateEssenceDefinition(essence)).toEqual([])
+    expect(validateResonanceDefinitionV2(resonance)).toEqual([])
+  }
+  const pairs = EXPANSION_PAIRED_RESONANCES
+  const expected = DISCIPLINE_EXPANSION.map(({ discipline }) => discipline.id).sort()
+  expect(pairs.flatMap(({ disciplinePair }) => disciplinePair).sort()).toEqual(expected)
+  expect(new Set(pairs.map(({ id }) => id)).size).toBe(pairs.length)
+  for (const pairing of pairs) {
+    expect(validateAbilityDefinition(pairing.ability), pairing.id).toEqual([])
+    expect(validateResonanceDefinitionV2(pairing)).toEqual([])
+    expect(pairing.ability?.behaviors[0]?.requirements).not.toBeNull()
+    expect(pairing.ability?.behaviors[0]?.activationLimits).toContain('once-per-round')
+  }
+  expect(
+    new Set(pairs.map((pairing) => JSON.stringify(pairing.ability?.behaviors[0]?.effects))).size,
+  ).toBe(6)
 })

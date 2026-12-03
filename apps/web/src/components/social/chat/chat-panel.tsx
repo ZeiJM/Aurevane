@@ -82,6 +82,8 @@ export function ChatPanel({
   initialWhisper,
   active = true,
   docked = false,
+  sharedInbox,
+  refreshSharedInbox,
 }: {
   selfName: string
   /** Lobby chat pins the panel to one channel and hides the switcher. */
@@ -89,6 +91,8 @@ export function ChatPanel({
   initialWhisper?: { characterId: string; name: string }
   active?: boolean
   docked?: boolean
+  sharedInbox?: ChatInbox | null
+  refreshSharedInbox?: () => Promise<void>
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
   const [channel, setChannel] = useState<ChannelId>(
@@ -96,7 +100,8 @@ export function ChatPanel({
   )
   const [view, setView] = useState<View>('chat')
   const [menuOpen, setMenuOpen] = useState(false)
-  const [inbox, setInbox] = useState<ChatInbox | null>(null)
+  const [localInbox, setInbox] = useState<ChatInbox | null>(null)
+  const inbox = sharedInbox === undefined ? localInbox : sharedInbox
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [typers, setTypers] = useState<{ characterId: string; name: string }[]>([])
   const [notice, setNotice] = useState<string | null>(null)
@@ -150,12 +155,13 @@ export function ChatPanel({
   }, [initialWhisper, lockedChannel, selfName])
 
   const refreshInbox = useCallback(async () => {
-    setInbox(await chatApi.inbox())
-  }, [])
+    if (refreshSharedInbox) await refreshSharedInbox()
+    else setInbox(await chatApi.inbox())
+  }, [refreshSharedInbox])
   useEffect(() => {
-    if (!active || lockedChannel) return
+    if (!active || lockedChannel || refreshSharedInbox) return
     return startVisibleChatPolling(refreshInbox, 10000)
-  }, [active, lockedChannel, refreshInbox])
+  }, [active, lockedChannel, refreshInbox, refreshSharedInbox])
 
   // Load and poll the active channel.
   useEffect(() => {
@@ -189,6 +195,7 @@ export function ChatPanel({
             .read(wireChannel, readId)
             .then(() => {
               acknowledgedId = readId
+              if (refreshSharedInbox) void refreshSharedInbox().catch(() => undefined)
             })
             .catch(() => undefined)
         }
@@ -202,7 +209,7 @@ export function ChatPanel({
       cancelled = true
       stopPolling()
     }
-  }, [active, wireChannel, view])
+  }, [active, wireChannel, view, refreshSharedInbox])
 
   useEffect(() => {
     if (wireChannel === 'feed') return
@@ -358,7 +365,7 @@ export function ChatPanel({
     setReplyTo(null)
   }
 
-  const unread = inbox?.unreadTotal ?? 0
+  const unread = (inbox?.unreadTotal ?? 0) + (inbox?.publicUnread ?? 0)
   const inviteCount = inbox?.groupInvites.length ?? 0
   const title =
     view === 'chat'

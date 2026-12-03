@@ -86,6 +86,8 @@ import {
   worldZoomFromPercent,
   worldZoomPercent,
 } from './world-zoom'
+import { chatApi, type ChatInbox } from '@/components/social/chat/chat-api'
+import { startVisibleChatPolling } from '@/components/social/chat/chat-polling'
 import { battleSessionHref } from '@/components/battle/battle-return-navigation'
 import styles from './workspace.module.css'
 
@@ -213,6 +215,18 @@ export function WorldWorkspace({
     readWorldDrawerLayout,
     () => true,
   )
+  const [chatInbox, setChatInbox] = useState<ChatInbox | null>(null)
+  const inboxSequence = useRef(0)
+  const refreshChatInbox = useCallback(async () => {
+    const sequence = ++inboxSequence.current
+    const inbox = await chatApi.inbox()
+    if (sequence === inboxSequence.current) startTransition(() => setChatInbox(inbox))
+  }, [])
+  useEffect(() => {
+    if (mode !== 'local') return
+    return startVisibleChatPolling(refreshChatInbox, 10_000)
+  }, [mode, refreshChatInbox])
+  const chatUnread = (chatInbox?.unreadTotal ?? 0) + (chatInbox?.publicUnread ?? 0)
   const localDetailsExpanded = mode === 'local' && detailsExpanded
   const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !localDetailsExpanded
 
@@ -1015,9 +1029,9 @@ export function WorldWorkspace({
   const confirmDestination = view.atlas?.find(
     (cell) => cell.id === confirmDestinationId && cell.charted,
   )
-  const canTravel = !disabled && Boolean(destinationArrival)
+  const canTravel =
+    !disabled && destinationArrival !== null && !samePosition(approvedPosition, destinationArrival)
   const reviewingTravel = Boolean(destination && confirmDestination?.id === destination.id)
-  const showMapTravel = mode === 'global' && drawerLayout && drawer !== 'details' && destination
   function confirmTravel() {
     if (!canTravel || !destinationArrival || !reviewingTravel) return
     walk(destinationArrival)
@@ -1135,34 +1149,6 @@ export function WorldWorkspace({
               {positionLabel(currentSector, approvedPosition)}
             </small>
           </button>
-          {showMapTravel ? (
-            <div className={styles.mapTravelActions} data-world-map-actions>
-              <button
-                type="button"
-                disabled={!canTravel}
-                aria-describedby="world-inline-destination"
-                onClick={
-                  reviewingTravel ? confirmTravel : () => setConfirmDestinationId(destination.id)
-                }
-              >
-                {reviewingTravel ? 'Confirm travel' : 'Travel here'}
-              </button>
-              <span id="world-inline-destination" hidden>
-                {reviewingTravel && view.route.length
-                  ? `Travel to ${destination.name} and replace your current route.`
-                  : `Destination: ${destination.name}`}
-              </span>
-              {reviewingTravel ? (
-                <button
-                  type="button"
-                  className={styles.mapTravelCancel}
-                  onClick={() => setConfirmDestinationId(null)}
-                >
-                  Cancel
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
         <div className={styles.environment}>
           <span>
@@ -1188,7 +1174,7 @@ export function WorldWorkspace({
         <div className={styles.detailsRail}>
           <div
             className={styles.tabs}
-            role="tablist"
+            role={mode === 'local' ? 'tablist' : 'group'}
             aria-label="World details"
             data-world-map-actions
           >
@@ -1237,20 +1223,57 @@ export function WorldWorkspace({
                 </button>
               </>
             ) : (
-              <button
-                id="atlas-tab"
-                role="tab"
-                aria-selected={!drawerLayout || drawer === 'details'}
-                aria-controls="world-panel"
-                onClick={() =>
-                  drawerLayout && setDrawer((current) => (current === 'details' ? null : 'details'))
-                }
-              >
-                <span className={styles.tabIcon}>
-                  <InterfaceIcon name="atlas" />
-                </span>
-                <span>Locations</span>
-              </button>
+              <>
+                <div role="tablist" aria-label="Atlas details" className={styles.atlasLocations}>
+                  <button
+                    id="atlas-tab"
+                    role="tab"
+                    aria-selected={!drawerLayout || drawer === 'details'}
+                    aria-controls="world-panel"
+                    onClick={() =>
+                      drawerLayout &&
+                      setDrawer((current) => (current === 'details' ? null : 'details'))
+                    }
+                  >
+                    <span className={styles.tabIcon}>
+                      <InterfaceIcon name="atlas" />
+                    </span>
+                    <span>Locations</span>
+                  </button>
+                </div>
+                {drawerLayout ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.mapTravel}
+                      disabled={!canTravel}
+                      aria-describedby={destination ? 'world-inline-destination' : undefined}
+                      onClick={
+                        reviewingTravel
+                          ? confirmTravel
+                          : () => setConfirmDestinationId(destination?.id ?? null)
+                      }
+                    >
+                      <span className={styles.tabIcon}>
+                        <InterfaceIcon name="places" />
+                      </span>
+                      <span>{reviewingTravel ? 'Confirm travel' : 'Travel here'}</span>
+                    </button>
+                    {destination ? (
+                      <span id="world-inline-destination" hidden>
+                        {reviewingTravel && view.route.length
+                          ? `Travel to ${destination.name} and replace your current route.`
+                          : `Destination: ${destination.name}`}
+                      </span>
+                    ) : null}
+                    {reviewingTravel ? (
+                      <button type="button" onClick={() => setConfirmDestinationId(null)}>
+                        Cancel
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+              </>
             )}
             {mode === 'local' ? (
               <button
@@ -1269,6 +1292,11 @@ export function WorldWorkspace({
                   <InterfaceIcon name="tavern" />
                 </span>
                 <span>Chat</span>
+                {chatUnread > 0 ? (
+                  <i className={styles.chatUnread} aria-label={`${chatUnread} unread messages`}>
+                    {chatUnread > 99 ? '99+' : chatUnread}
+                  </i>
+                ) : null}
               </button>
             ) : null}
           </div>
@@ -1434,7 +1462,9 @@ export function WorldWorkspace({
                       onToggleFavorite={() =>
                         assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
                       }
-                      onReview={() => setConfirmDestinationId(destination.id)}
+                      onReview={
+                        drawerLayout ? undefined : () => setConfirmDestinationId(destination.id)
+                      }
                       onCancel={() => setConfirmDestinationId(null)}
                       onClear={() => {
                         setConfirmDestinationId(null)
@@ -1685,6 +1715,8 @@ export function WorldWorkspace({
                 selfName={character.name}
                 initialWhisper={whisper ?? undefined}
                 active={chatVisible}
+                sharedInbox={chatInbox}
+                refreshSharedInbox={refreshChatInbox}
                 docked
               />
             </Suspense>
