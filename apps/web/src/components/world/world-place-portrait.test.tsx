@@ -39,18 +39,18 @@ function render(kind: WorldLandmark['kind'], sceneryIndex?: number, blocked = fa
 
 describe('Places nearby representative portraits', () => {
   it.each([
-    ['settlement', 'props-v02.webp', '33.33333333333333% 0%'],
-    ['watchtower', 'buildings-v02.webp', '100% 100%'],
-    ['bridge', 'props-v02.webp', '66.66666666666666% 0%'],
-    ['marketplace', 'props-v02.webp', '0% 0%'],
-    ['shrine', 'props-v02.webp', '0% 100%'],
-    ['ruin', 'props-v02.webp', '100% 0%'],
-    ['camp', 'props-v02.webp', '33.33333333333333% 100%'],
-    ['spring', 'props-v02.webp', '66.66666666666666% 100%'],
-    ['waystone', 'props-v02.webp', '100% 100%'],
-    ['hamlet', 'buildings-v02.webp', '0% 0%'],
-    ['grove', 'beauties-v03.webp', '66.66666666666666% 100%'],
-    ['anchor', 'beauties-v03.webp', '33.33333333333333% 100%'],
+    ['settlement', 'props-v03.webp', '33.33333333333333% 0%'],
+    ['watchtower', 'buildings-v03.webp', '100% 100%'],
+    ['bridge', 'props-v03.webp', '66.66666666666666% 0%'],
+    ['marketplace', 'props-v03.webp', '0% 0%'],
+    ['shrine', 'props-v03.webp', '0% 100%'],
+    ['ruin', 'props-v03.webp', '100% 0%'],
+    ['camp', 'props-v03.webp', '33.33333333333333% 100%'],
+    ['spring', 'props-v03.webp', '66.66666666666666% 100%'],
+    ['waystone', 'props-v03.webp', '100% 100%'],
+    ['hamlet', 'buildings-v03.webp', '0% 0%'],
+    ['grove', 'painterly-landmarks-v01.webp', '66.66666666666666% 100%'],
+    ['anchor', 'painterly-landmarks-v01.webp', '33.33333333333333% 100%'],
   ] as const)(
     'uses the existing %s artwork cell without a diamond marker',
     (kind, sheet, position) => {
@@ -79,7 +79,7 @@ describe('Places nearby representative portraits', () => {
     (index, position) => {
       const markup = render('spring', index as number)
       expect(markup).toContain(
-        'background-image:url(/media/art/world/runtime/anime/beauties-v03.webp)',
+        'background-image:url(/media/art/world/runtime/anime/painterly-landmarks-v01.webp)',
       )
       expect(markup).toContain(`background-position:${position}`)
     },
@@ -89,7 +89,7 @@ describe('Places nearby representative portraits', () => {
     (index) => {
       const markup = render('spring', index)
       expect(markup).toContain(
-        'background-image:url(/media/art/world/runtime/anime/props-v02.webp)',
+        'background-image:url(/media/art/world/runtime/anime/props-v03.webp)',
       )
       expect(markup).toContain('background-position:66.66666666666666% 100%')
     },

@@ -26,17 +26,17 @@ export function vegetationPose(
   }
 }
 
-// Source cells in living-trees-v01. The first species is the regional
+// Source cells in living-trees-v03. The first species is the regional
 // signature. Every companion is a tree suited to the same ground.
 const mainlandTrees: Readonly<Partial<Record<string, readonly number[]>>> = {
-  'aureth-crown': [0, 1, 5, 6],
-  'verdant-expanse': [1, 7, 3, 6],
-  frostmere: [2, 3],
-  'starfall-highlands': [3, 7, 0],
-  emberreach: [4, 5, 0],
-  'glasswind-desert': [5, 4],
-  'hollow-coast': [6, 7, 3],
-  'umbral-march': [7, 3, 6],
+  'aureth-crown': [0, 3, 5, 1],
+  'verdant-expanse': [0, 4, 3, 1],
+  frostmere: [7, 1],
+  'starfall-highlands': [1, 7, 0],
+  emberreach: [2, 3, 1],
+  'glasswind-desert': [1, 3],
+  'hollow-coast': [1, 3, 0],
+  'umbral-march': [6, 1, 0],
 }
 
 export function mainlandTreeIndex(regionId: string, x: number, y: number, signatureOnly = false) {
@@ -53,11 +53,13 @@ export function mainlandTreeIndex(regionId: string, x: number, y: number, signat
 }
 
 const groveCompanions = {
-  sakura: [1, 7], // elm and alder between the flowering cherries
-  autumn: [4, 0], // russet rowan and golden oak among the orange maples
-  wisteria: [7, 6], // alder and willow among the hanging purple crowns
-  willow: [7, 1],
+  sakura: [0, 3],
+  autumn: [3, 0],
+  wisteria: [1, 4],
+  willow: [0, 1],
 } as const
+
+export const signatureGroveTree = { sakura: 5, autumn: 2, wisteria: 6, willow: 4 } as const
 
 export function groveCompanion(landscape: WorldSector['landscape'], x: number, y: number) {
   if (!landscape || landscape === 'wildflowers') return undefined
@@ -95,11 +97,11 @@ export function treeWindBend(seed: number, now: number, speed: number, flex: num
 
 const forestSpecies = {
   haven: [0, 1, 2, 4],
-  ashen: [2, 3, 4],
-  fracture: [2, 4, 5],
-  wayfarer: [0, 1, 4, 5],
-  amber: [0, 2, 3, 4],
-  amethyst: [0, 1, 2, 5],
+  ashen: [2, 5, 7],
+  fracture: [2, 4, 6],
+  wayfarer: [0, 1, 4, 6],
+  amber: [0, 2, 3, 5],
+  amethyst: [0, 1, 6, 5],
 } satisfies Record<NonNullable<WorldSector['warpedTheme']>, number[]>
 
 const canopySizes = [
@@ -109,6 +111,8 @@ const canopySizes = [
   [2.2, 2.45],
   [1.8, 2.65],
   [1.9, 2.65],
+  [2.12, 2.7],
+  [1.88, 2.7],
 ] as const
 
 /** Authored foliage tiles remain walkable, including in visual clearings. */
@@ -129,12 +133,7 @@ export function forestCanopy(
     x: (((seed >>> 13) % 85) / 84 - 0.5) * 0.46,
     y: (((seed >>> 20) % 91) / 90 - 0.5) * 0.38,
     scale: 0.73 + ((seed >>> 17) % 100) * 0.003,
-    placement: {
-      width,
-      height,
-      anchorX: 0.5,
-      anchorY: 306 / 320,
-      source: [(index % 3) / 3, Math.floor(index / 3) / 2, 1 / 3, 1 / 2] as const,
-    },
+    width,
+    height,
   }
 }

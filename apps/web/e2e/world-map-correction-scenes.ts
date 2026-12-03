@@ -77,7 +77,7 @@ export function correctionScenes() {
   const towns: CorrectionScene[] = WORLD_REGIONS.map((region) => ({
     id: `town-${region.id}`,
     position: point(byId.get(region.id)!),
-    assets: ['town-grand-architecture-v01.webp'],
+    assets: ['town-grand-architecture-v02.webp'],
   }))
   const water = buildWaterField(views)
   const lake = views
@@ -145,20 +145,20 @@ export function correctionScenes() {
     {
       id: 'snowy-rock-grounding-relief',
       position: point(rock),
-      assets: ['biomes-v02.webp'],
+      assets: ['regional-outcrops-v01.webp'],
       expect: 'rocks',
     },
     {
       id: 'organic-lake-depth',
       position: point(byId.get(lake.sector.id)!, lake.cell),
-      assets: ['natural-lakes-v01.webp'],
+      assets: ['natural-lakes-v02.webp'],
       zoom: 0.65,
       expect: 'lake',
     },
     {
       id: 'extended-river-grand-bridge',
       position: point(byId.get(REMOTE_GRAND_CROSSING.sectorId)!, REMOTE_GRAND_CROSSING),
-      assets: ['grand-discoveries-v01.webp'],
+      assets: ['grand-discoveries-v02.webp'],
       zoom: 0.65,
       storm: true,
       expect: 'river',
@@ -170,7 +170,7 @@ export function correctionScenes() {
         x: ocean.worldx - oceanSector.atlasColumn! * 13 + 4,
         y: ocean.worldy - oceanSector.atlasRow! * 9,
       }),
-      assets: ['ocean-grand-islet-v01.webp'],
+      assets: ['ocean-grand-islet-v02.webp'],
       zoom: WORLD_MIN_ZOOM,
       storm: true,
       reducedPair: true,
@@ -181,7 +181,7 @@ export function correctionScenes() {
     {
       id: 'umbral-moat-bridge-crossing',
       position: onMoat(Math.min(...wetColumns) - 1),
-      assets: ['grand-bridges-v01.webp'],
+      assets: ['grand-bridges-v02.webp'],
       zoom: 0.65,
       moatCrossing: {
         deck: onMoat(bridge.x),
@@ -192,7 +192,7 @@ export function correctionScenes() {
     {
       id: 'lava-channel-cascade',
       position: point(byId.get(lava.sector.id)!, lava.fall),
-      assets: ['lavafalls-v01.webp'],
+      assets: ['lavafalls-v02.webp'],
       expect: 'lavafall',
     },
   ]
@@ -260,7 +260,7 @@ export function correctionScenes() {
           return {
             id,
             position: point(sector, { x: wx % 13, y: wy % 9 }),
-            asset: `colosseum-${id}-detail-v01.webp`,
+            asset: `colosseum-${id}-detail-v02.webp`,
             identity: id === 'left' ? ('occluded' as const) : ('clear' as const),
           }
         })
@@ -271,10 +271,10 @@ export function correctionScenes() {
       detailPosition,
       detailSides,
       detailIdentity: site.id === 'remote-colosseum' ? ('occluded' as const) : undefined,
-      assets: [`${geometry.sheet}-v01.webp`],
+      assets: [`${geometry.sheet}-v02.webp`],
       normalAssets:
         site.id === 'elemental-valley'
-          ? valleyDetailArt.map((detail) => `${detail.sheet}-v01.webp`)
+          ? valleyDetailArt.map((detail) => `${detail.sheet}-v02.webp`)
           : undefined,
       zoom: site.width >= 40 ? WORLD_MIN_ZOOM : 0.65,
       expect: site.id === 'remote-colosseum' ? 'arena' : undefined,

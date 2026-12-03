@@ -49,7 +49,6 @@ for (const longName of [false, true]) {
           background: getComputedStyle(node).backgroundColor,
         }
       })
-    const comparable = headerAppearance
     const expectCenteredAccount = async () => {
       const header = page.locator('[data-av-site-header]')
       const geometry = await header.evaluate((element) => {
@@ -66,9 +65,16 @@ for (const longName of [false, true]) {
       if (info.project.name === 'mobile-chromium') expect(geometry.height).toBeLessThanOrEqual(48)
     }
     await expectCenteredAccount()
-    const inGameHeader = await comparable()
+    const { crestWidth: inGameWordmarkWidth, ...inGameHeader } = await headerAppearance()
     await page.goto('/game')
-    expect(await comparable()).toEqual(inGameHeader)
+    const { crestWidth: rosterBrandWidth, ...rosterHeaderStyle } = await headerAppearance()
+    expect(rosterHeaderStyle).toEqual(inGameHeader)
+    if (info.project.name === 'mobile-chromium') {
+      expect(inGameWordmarkWidth).toBeGreaterThanOrEqual(100)
+      expect(rosterBrandWidth).toBeLessThan(inGameWordmarkWidth)
+    } else {
+      expect(rosterBrandWidth).toBe(inGameWordmarkWidth)
+    }
     await expectCenteredAccount()
     await expect(page.getByRole('navigation', { name: 'Public information' })).toBeVisible()
     await expect(

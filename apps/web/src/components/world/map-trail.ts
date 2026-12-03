@@ -67,7 +67,58 @@ export function trailPorts(cell: WorldCell, terrain: Ground): Port[] {
     .map(([, , x, y]) => [x, y])
 }
 
-/** Cached worn earth; the original underlying regional material remains visible. */
+const trailSwatches = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>()
+
+export function trailSurfacePattern(
+  context: CanvasRenderingContext2D,
+  sheet: HTMLImageElement | undefined,
+  index: number,
+  tile: number,
+  originX: number,
+  originY: number,
+) {
+  if (!sheet?.naturalWidth || typeof DOMMatrix === 'undefined') return
+  const swatches = trailSwatches.get(sheet) ?? new Map<number, HTMLCanvasElement>()
+  trailSwatches.set(sheet, swatches)
+  let swatch = swatches.get(index)
+  if (!swatch) {
+    swatch = document.createElement('canvas')
+    const width = sheet.naturalWidth / 4
+    const height = sheet.naturalHeight / 2
+    swatch.width = width
+    swatch.height = height
+    swatch
+      .getContext('2d')!
+      .drawImage(
+        sheet,
+        (index % 4) * width,
+        Math.floor(index / 4) * height,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height,
+      )
+    swatches.set(index, swatch)
+  }
+  const period = 8
+  const pattern = context.createPattern(swatch, 'repeat')
+  if (!pattern) return
+  pattern.setTransform(
+    new DOMMatrix([
+      (period * tile) / swatch.width,
+      0,
+      0,
+      (period * tile) / swatch.height,
+      -(originX % period) * tile,
+      -(originY % period) * tile,
+    ]),
+  )
+  return pattern
+}
+
+/** Cached worn earth with a soft margin on the painted regional surface. */
 export function paintNaturalTrail(
   context: CanvasRenderingContext2D,
   cell: WorldCell,
@@ -77,6 +128,7 @@ export function paintNaturalTrail(
   seed: string,
   winter: boolean,
   wear = 1,
+  texture?: CanvasPattern,
 ) {
   const ports = trailPorts(cell, terrain)
   if (!ports.length || wear <= 0) return 0
@@ -89,12 +141,12 @@ export function paintNaturalTrail(
   context.clip()
   context.lineCap = 'round'
   context.lineJoin = 'round'
-  context.strokeStyle = colour
   for (const [width, alpha] of [
     [0.48, 0.035],
     [0.31, 0.08],
-    [0.18, winter ? 0.12 : 0.17],
+    [0.18, texture ? (winter ? 0.28 : 0.39) : winter ? 0.12 : 0.17],
   ]) {
+    context.strokeStyle = width === 0.18 && texture ? texture : colour
     context.globalAlpha = alpha! * wear
     context.lineWidth = tile * width!
     context.beginPath()

@@ -1732,14 +1732,16 @@ test('held movement advances while its first server receipt is delayed', async (
     await page.keyboard.up('d')
     await page.unroute('**/api/world')
   }
-  const settled = async () => {
-    const current = await world(page)
-    return (
-      current.route.length === 0 &&
-      (current.position.sectorId !== 'atlas:58:28' || current.position.x >= 8)
+  await expect
+    .poll(() =>
+      observeWorldRead(
+        () => page.request.get('/api/world', { maxRetries: 1 }),
+        (current) =>
+          current.route.length === 0 &&
+          (current.position.sectorId !== 'atlas:58:28' || current.position.x >= 8),
+      ),
     )
-  }
-  await expect.poll(settled).toBe(true)
+    .toBe(true)
 })
 
 test('a synthetic population of 100 has bounded rendering at high DPI and lower CPU speed', async ({
@@ -2157,6 +2159,24 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect((await world(page)).route).toEqual(before.route)
   expect(commands).toEqual([])
   await capture(page, info, 'alphabetical-key-locations')
+
+  if (info.project.name === 'mobile-chromium') {
+    const locations = page.getByRole('tab', { name: 'Locations', exact: true })
+    const panel = page.locator('#world-panel')
+    if (await panel.isVisible()) await locations.click()
+    await expect(panel).toBeHidden()
+    await page.getByRole('button', { name: `Select ${known[0]!.name} town` }).click()
+    await expect(selected(known[0]!.id)).toBeVisible()
+    await expect(locations).toHaveAttribute('aria-selected', 'false')
+    await expect(panel).toBeHidden()
+    const header = page.locator('[data-world-map-header]')
+    await header.getByRole('button', { name: 'Travel here', exact: true }).click()
+    await expect(header.getByRole('button', { name: 'Confirm travel' })).toBeInViewport()
+    await expect(panel).toBeHidden()
+    await header.getByRole('button', { name: 'Cancel', exact: true }).click()
+    expect((await world(page)).position).toEqual(before.position)
+    expect(commands).toEqual([])
+  }
 })
 
 test('ambient clouds, water and wildlife remain alive with bounded effects and can be paused', async ({

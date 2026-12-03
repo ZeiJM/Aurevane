@@ -1,31 +1,62 @@
-// Keep the basin centered on its established public ground.
+// The paintings, collision, Atlas marker and river all share the same survey points.
 export const SHADOWS_VIGIL_SCALE = 0.6
 const valleyWidth = 60 * SHADOWS_VIGIL_SCALE
 const valleyHeight = 40 * SHADOWS_VIGIL_SCALE
-const valleyLeft = 929 - valleyWidth / 2
-const valleyTop = Math.round(158 - 29 * SHADOWS_VIGIL_SCALE)
-const valleyBasin = 158 - valleyTop
+const valleyBasin = Math.round(29 * SHADOWS_VIGIL_SCALE)
+export const VIGIL_MAINLAND = { x: 929, y: 238, sectorId: 'atlas:70:26' }
+export const VIGIL_ARCHIPELAGO = { x: 890, y: 283, sectorId: 'atlas:67:31' }
 
-function valleyWaterShape(x: number, y: number) {
-  const stream = y < 25 && Math.abs(x - (30 + Math.sin(y / 5) * 2)) < 1.8
-  const basin = ((x - 30) / 15) ** 2 + ((y - 29) / 8) ** 2 < 1 + Math.sin(x * 0.7 + y * 0.4) * 0.055
-  return stream || basin
+// Relative to the basin. The stream meets the painted spillway at (+2,-28)
+// and joins its right-hand outlet near (+7,+9). Width varies with altitude.
+const vigilRiver = [
+  [-47, -5, 0.9],
+  [-44, -5, 4.8],
+  [-39, -1, 3.2],
+  [-34, 2, 2.5],
+  [-28, 2, 2.4],
+  [-19, 0, 2.8],
+  [-10, -2, 3.7],
+  [-4, -1, 6.6],
+  [1, 0, 8.4],
+  [6, 5, 5.0],
+  [10, 7, 2.5],
+  [14, 8, 2.5],
+  [20, 10, 3.3],
+] as const
+const vigilMainlandBends = [
+  ...vigilRiver,
+  [28, 7, 3.5],
+  [36, 2, 2.5],
+  [42, 0, 2],
+  [44, 0, 1],
+] as const
+const vigilArchipelagoBends = [...vigilRiver, [24, 9, 2.6], [28, 5, 2.4], [33, 2, 2]] as const
+
+export function vigilRiverReach(worldY: number, archipelago = false) {
+  const site = archipelago ? VIGIL_ARCHIPELAGO : VIGIL_MAINLAND
+  const bends = archipelago ? vigilArchipelagoBends : vigilMainlandBends
+  const y = worldY - site.y
+  if (y < bends[0][0] || y > bends[bends.length - 1]![0]) return
+  const next = bends.findIndex(([level]) => level >= y)
+  const [from, start, narrow] = bends[Math.max(0, next - 1)]!
+  const [to, end, wide] = bends[next]!
+  const t = from === to ? 0 : (y - from) / (to - from)
+  const center = site.x + start + (end - start) * t + 0.35 * Math.sin(y * 0.31)
+  return { center, radius: narrow + (wide - narrow) * t }
 }
 
 const valleyWater = Array.from({ length: valleyHeight }, (_, y) =>
-  Array.from({ length: valleyWidth }, (_, x) => ({ x, y })),
-)
-  .flat()
-  .filter(({ x, y }) => {
-    const worldX = valleyLeft + x
-    const worldY = valleyTop + y
-    if (worldY % 9 === 4 || worldX % 52 === 6) return false
-    // The reduced cascade must not introduce water on a previously dry tile.
-    return (
-      valleyWaterShape(x / SHADOWS_VIGIL_SCALE, y / SHADOWS_VIGIL_SCALE) &&
-      valleyWaterShape(worldX - 899, worldY - 129)
-    )
-  })
+  Array.from({ length: valleyWidth }, (_, x) => {
+    const { center, radius } = vigilRiverReach(VIGIL_MAINLAND.y - valleyBasin + y)!
+    return Math.abs(VIGIL_MAINLAND.x - valleyWidth / 2 + x - center) < radius ? [{ x, y }] : []
+  }).flat(),
+).flat()
+
+/** Roads outside the falls cross over the existing channel as raised decks. */
+export function vigilRiverDeck(worldY: number, archipelago = false) {
+  const distance = worldY - (archipelago ? VIGIL_ARCHIPELAGO.y : VIGIL_MAINLAND.y)
+  return distance === -36 || distance === 18
+}
 /** Public mainland art footprints. No interaction, reward or private geography is authored here. */
 export const GRAND_DISCOVERY_SITES = [
   { id: 'remote-fortress', left: 1028, top: 262, width: 10, height: 6, regionId: 'umbral-march' },
@@ -33,16 +64,14 @@ export const GRAND_DISCOVERY_SITES = [
   {
     id: 'elemental-valley',
     name: 'The Shadows’ Vigil',
-    sectorId: 'atlas:71:16',
-    left: valleyLeft,
-    top: valleyTop,
+    sectorId: VIGIL_MAINLAND.sectorId,
+    left: VIGIL_MAINLAND.x - valleyWidth / 2,
+    top: VIGIL_MAINLAND.y - valleyBasin,
     width: valleyWidth,
     height: valleyHeight,
     basinY: valleyBasin,
     regionId: 'verdant-expanse',
     water: valleyWater,
-    // The new public corridor has no pre-existing deep-river cells; never
-    // turn a historic walking tile into an impassable pond for scenic art.
     deepWater: [] as { x: number; y: number }[],
   },
   {

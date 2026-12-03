@@ -298,6 +298,27 @@ test('approved Profile and Haven keep the frame fixed and complete controls reac
   await reset.getByRole('button', { name: 'Close', exact: true }).click()
   await page.goto('/game/haven')
   await expect(page.getByRole('heading', { name: /^Welcome home,/ })).toBeVisible()
+  const wordmark = shell.getByRole('link', { name: 'AUREVANE Haven' }).locator('img')
+  await expect(wordmark).toBeVisible()
+  await expect
+    .poll(() => wordmark.evaluate((image) => (image as HTMLImageElement).currentSrc))
+    .toMatch(/aurevane-wordmark-v01\.webp$/)
+  expect((await wordmark.boundingBox())!.width).toBeGreaterThanOrEqual(100)
+  const welcomeSubtitle = page.getByText('A longer road awaits.', { exact: true })
+  await expect(welcomeSubtitle).toBeVisible()
+  const contrast = await welcomeSubtitle.evaluate((node) => {
+    const style = getComputedStyle(node)
+    const luminance = (color: string) => {
+      const channels = color.match(/\d+/g)!.slice(0, 3).map(Number)
+      return channels.reduce((sum, channel, index) => {
+        const value = channel / 255
+        const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+        return sum + linear * [0.2126, 0.7152, 0.0722][index]!
+      }, 0)
+    }
+    return (luminance(style.backgroundColor) + 0.05) / (luminance(style.color) + 0.05)
+  })
+  expect(contrast).toBeGreaterThanOrEqual(4.5)
   await expect(page.getByText('Current Path', { exact: true })).toBeVisible()
   await page.goto('/game/loadout')
   await expect(page).toHaveURL(/\/game\/nexus$/)

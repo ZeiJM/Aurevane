@@ -381,3 +381,92 @@ export function drawWildlife(
   }
   ctx.restore()
 }
+
+const paintedSpecies = [
+  [0.71, 0.91], // Fox
+  [0.72, 0.92], // Deer
+  [0.51, 0.92], // Hare
+  [0.82, 0.56], // Shore bird
+  [0.68, 0.81], // Badger
+  [0.48, 0.81], // Pika
+  [0.57, 0.7], // Sand lizard
+  [0.72, 0.82], // Lynx
+] as const
+
+/** Draw a transparent 2-by-2 sheet. The foot band flexes with distance traveled. */
+export function drawPaintedWildlife(
+  ctx: CanvasRenderingContext2D,
+  image: WildlifeArt,
+  animal: Wildlife,
+  pose: WildlifePose,
+  x: number,
+  y: number,
+  tile: number,
+) {
+  const art = paintedSpecies[animal.index - 4]
+  if (!art) return
+  const [scale, contact] = art
+  const index = (animal.index - 4) % 4
+  const sw = image.width / 2
+  const sh = image.height / 2
+  const sx = (index % 2) * sw
+  const sy = Math.floor(index / 2) * sh
+  const width = tile * scale
+  const height = (width * sh) / sw
+  const gait = Math.sin(pose.gait * Math.PI * 2) * pose.step
+  ctx.save()
+  ctx.translate(x, y)
+  if (!animal.flying) {
+    ctx.fillStyle = 'rgba(35, 44, 32, .22)'
+    ctx.beginPath()
+    ctx.ellipse(0, 1, width * 0.33, width * 0.085, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.scale(pose.facing, 1)
+  if (animal.flying) {
+    ctx.translate(0, -tile * 0.55 - pose.bob)
+    ctx.scale(1 + pose.wing * 0.035, 1 - pose.wing * 0.16)
+    ctx.drawImage(image, sx, sy, sw, sh, -width / 2, -height * contact, width, height)
+  } else if (animal.index === 6 || animal.index === 9) {
+    const lift = pose.hop * height * 0.25
+    ctx.translate(0, -lift)
+    ctx.scale(1 + pose.crouch * 0.12, 1 - pose.crouch * 0.14)
+    ctx.drawImage(image, sx, sy, sw, sh, -width / 2, -height * contact, width, height)
+  } else {
+    const split = contact * 0.77
+    const bodyShift = Math.abs(gait) * height * 0.023
+    const base = -height * contact
+    ctx.drawImage(
+      image,
+      sx,
+      sy,
+      sw,
+      sh * split,
+      -width / 2,
+      base - bodyShift,
+      width,
+      height * split,
+    )
+    for (const pair of [0, 1]) {
+      const step = (pair ? -gait : gait) * width * 0.12
+      const cutX = ((pair - 1) * width) / 2
+      ctx.save()
+      // The hip stays under the body. The lower band shears toward the planted contact.
+      ctx.translate(cutX, base + height * split - bodyShift)
+      ctx.transform(1, 0, step / (height * (1 - split)), 1, 0, 0)
+      ctx.drawImage(
+        image,
+        sx + (pair * sw) / 2,
+        sy + sh * split,
+        sw / 2,
+        sh * (1 - split),
+        0,
+        0,
+        width / 2,
+        height * (1 - split) + bodyShift,
+      )
+      ctx.restore()
+    }
+  }
+  ctx.restore()
+}

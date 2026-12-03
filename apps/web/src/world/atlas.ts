@@ -14,8 +14,11 @@ import {
   REMOTE_GRAND_CROSSING,
   grandDiscoverySectorName,
   remoteCrossingWaterAt,
+  vigilRiverDeck,
+  vigilRiverReach,
 } from './discovery-sites'
 import { openScenerySurface, terrainWalkable, worldSurfaceRows } from './terrain'
+import { willowWaterColumns } from './willow-watercourse'
 import { structuralTerrainAt } from './discovery-collision'
 import { mountainFrontierAt, mountainFrontierPass } from './mountain-frontier'
 import { trimRoadShorelines } from './road-shorelines'
@@ -82,12 +85,6 @@ const scenicZones = [
     art: 7,
   },
 ] as const
-// Shallow feeders split around the receiving pool, then widen downstream of
-// the existing public road. The far bank spills across the next sector seam.
-const willowWater: Readonly<Record<number, readonly (readonly number[])[]>> = {
-  36: [[9], [9], [8, 9, 10], [9, 10], [], [10], [10, 11], [10, 11, 12], [10, 11]],
-  37: [[10, 11], [11, 12], [11]],
-}
 const rootLinks = [
   ['aureth-crown', 'verdant-expanse'],
   ['aureth-crown', 'glasswind-desert'],
@@ -461,9 +458,9 @@ export function atlasSectors(): readonly WorldSector[] {
         for (let y = 0; y < GRID_HEIGHT; y++) grid[y]![10] = y >= 3 && y <= 5 ? '=' : '~'
       const scenicCenter = scenic?.column === column && scenic.row === row
       if (scenic?.landscape === 'willow' && column === scenic.column) {
-        for (const [y, xs] of (willowWater[row] ?? []).entries())
-          for (const x of xs) if (grid[y]![x] !== '=') grid[y]![x] = 'w'
-        if (scenicCenter) grid[2]![9] = '~'
+        for (let y = 0; y < GRID_HEIGHT; y++)
+          for (const x of willowWaterColumns(row - scenic.row, y))
+            if (grid[y]![x] !== '=') grid[y]![x] = 'w'
       }
       if (!existingLand && !newMountainLand) {
         const pondRandom = seeded(id + ':pond')
@@ -493,25 +490,19 @@ export function atlasSectors(): readonly WorldSector[] {
             )
               grid[y]![x] = '.'
           }
-      // Scenic cascade shallows share the public terrain authority. The existing
-      // avenue crosses between its pools; no saved dry position becomes blocked.
+      // The Vigil's catchment, spillway and outlet are one surveyed river.
+      // The two road crossings remain dry decks over its continuous surface.
       if (!town)
-        for (const site of GRAND_DISCOVERY_SITES) {
-          if (!('water' in site)) continue
-          for (const cell of site.water) {
-            const x = site.left + cell.x - column * GRID_WIDTH,
-              y = site.top + cell.y - row * GRID_HEIGHT
+        for (let y = 0; y < GRID_HEIGHT; y++) {
+          const worldY = row * GRID_HEIGHT + y
+          const reach = vigilRiverReach(worldY)
+          if (!reach) continue
+          for (let x = 0; x < GRID_WIDTH; x++)
             if (
-              x >= 0 &&
-              x < GRID_WIDTH &&
-              y >= 0 &&
-              y < GRID_HEIGHT &&
-              grid[y]![x] !== '=' &&
-              grid[y]![x] !== '~' &&
+              Math.abs(column * GRID_WIDTH + x - reach.center) < reach.radius &&
               grid[y]![x] !== 'l'
             )
-              grid[y]![x] = 'w'
-          }
+              grid[y]![x] = vigilRiverDeck(worldY) ? '=' : '~'
         }
       // A real broad remote crossing preserves every historic avenue and walkable position.
       if (!town && column === REMOTE_GRAND_CROSSING.column && row >= 31 && row <= 33)
@@ -672,6 +663,18 @@ export function atlasSectors(): readonly WorldSector[] {
           for (let x = 0; x < GRID_WIDTH; x++)
             if (grid[y]![x] === 'w') grid[y]![x] = town && y === 4 ? '=' : '~'
       const landmarks: WorldLandmark[] = (authored?.landmarks ?? []).map((l) => ({ ...l }))
+      if (!town && vigilRiverDeck(row * GRID_HEIGHT + 4)) {
+        const reach = vigilRiverReach(row * GRID_HEIGHT + 4)!
+        const x = Math.round(reach.center) - column * GRID_WIDTH
+        if (x >= 0 && x < GRID_WIDTH)
+          landmarks.push({
+            id: `${id}:vigil-bridge`,
+            name: 'Vigil River Bridge',
+            kind: 'bridge',
+            x,
+            y: 4,
+          })
+      }
       if (!town && column === REMOTE_GRAND_CROSSING.column && row >= 31 && row <= 33)
         landmarks.push({
           id: `${id}:${row === REMOTE_GRAND_CROSSING.row ? 'grand-crossing' : 'stream-crossing'}`,
@@ -701,6 +704,14 @@ export function atlasSectors(): readonly WorldSector[] {
             y: 4,
           })
       }
+      if (scenic?.landscape === 'willow' && column === scenic.column && row === scenic.row + 1)
+        landmarks.push({
+          id: `${id}:water-bridge`,
+          name: 'Willow Run Bridge',
+          kind: 'bridge',
+          x: 10,
+          y: 4,
+        })
       if (isRoot) {
         landmarks.push({
           id: `${id}:marketplace`,
@@ -788,6 +799,16 @@ export function atlasSectors(): readonly WorldSector[] {
         east: column * GRID_WIDTH,
         north: (ATLAS_ROWS - row) * GRID_HEIGHT,
         rows: grid.map((r) => r.join('')),
+        // The authored Coastal Road water is sea. Its occupied mask lets the
+        // painter curve the coves while the original navigation stays intact.
+        ...(id === 'coastal-road'
+          ? {
+              oceanTiles: grid
+                .flat()
+                .map((cell) => (cell === '~' ? '~' : '.'))
+                .join(''),
+            }
+          : {}),
         charted: true,
         generated: !authored,
         landmarks,

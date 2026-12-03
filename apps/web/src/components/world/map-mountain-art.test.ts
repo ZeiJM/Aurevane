@@ -56,4 +56,32 @@ describe('mountain atlas fidelity and loading budget', () => {
         }
     },
   )
+
+  it.each([
+    ['mountains-v02.webp', 1536, 1152, 4, 3, 550_000],
+    ['mountains-hd-v02.webp', 1536, 768, 2, 1, 600_000],
+  ] as const)(
+    '%s provides isolated, bounded painterly scenery',
+    async (name, width, height, columns, rows, byteBudget) => {
+      const bytes = await readFile(new URL(`anime/${name}`, art))
+      expect(bytes.length).toBeLessThan(byteBudget)
+      const { data, info } = await sharp(bytes)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height]).toEqual([width, height])
+      const cell = width / columns
+      for (let row = 0; row < rows; row++)
+        for (let column = 0; column < columns; column++) {
+          let painted = 0
+          for (let y = 0; y < cell; y++)
+            for (let x = 0; x < cell; x++) {
+              const alpha = data[((row * cell + y) * width + column * cell + x) * 4 + 3]
+              if (x === 0 || y === 0 || x === cell - 1 || y === cell - 1) expect(alpha).toBe(0)
+              if (alpha) painted++
+            }
+          expect(painted).toBeGreaterThan(cell * cell * 0.1)
+        }
+    },
+  )
 })

@@ -98,4 +98,17 @@ export const BATTLE_ART = [
     width: 512,
     height: 512,
   },
+  ...(
+    ['rise-1', 'rise-2', 'rise-3', 'rough', 'blocked', 'frozen', 'steam', 'void-overlay'] as const
+  ).map((material) => ({
+    id: `terrain.battle.${material}.v03` as const,
+    kind: 'environment' as const,
+    status: 'approved' as const,
+    requestId: 'ART-BATTLE-029',
+    decorative: true as const,
+    alt: '',
+    src: `/media/art/battle/ground/${material}-v03.webp`,
+    width: 256,
+    height: 256,
+  })),
 ] as const

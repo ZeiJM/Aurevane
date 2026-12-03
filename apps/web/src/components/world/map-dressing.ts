@@ -2,6 +2,7 @@ import type { WorldCell, WorldSectorView } from '@/world/types'
 import type { WorldWeather } from '@/world/environment'
 import { hashString } from '@/world/terrain-gen'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
+import { parseVoidSectorId, type VoidRealmId } from '@/world/void-realms'
 
 export type DressingSheet =
   | 'settlement-dressing'
@@ -10,11 +11,13 @@ export type DressingSheet =
   | 'void-dressing'
   | 'void-relics'
   | 'void-frontier'
+  | 'void-realm-sites'
   | 'wild-verges'
   | 'hamlet-dressing'
   | 'regional-scenery'
   | 'regional-scenery-extra'
   | 'rare-scenery'
+  | 'painterly-regional-features'
 export interface ScenicDressing {
   x: number
   y: number
@@ -54,6 +57,17 @@ const voidGlow = {
   wayfarer: '#e9ce99',
 } as const
 
+const realmFocalArt: Record<VoidRealmId, number> = {
+  'ivory-veil': 0,
+  'amber-drowned': 1,
+  'cinder-choir': 2,
+  'glass-tides': 3,
+  'hollow-orchard': 4,
+  'starfall-basin': 5,
+  'violet-estuary': 6,
+  'clockwound-waste': 7,
+}
+
 type Point = Pick<WorldCell, 'x' | 'y'>
 const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 
@@ -61,11 +75,17 @@ export function sceneryDressing(sector: WorldSectorView): ScenicDressing[] {
   if (sector.id.startsWith('ferry:')) return []
   if (sector.warpedTheme) {
     const focal = sector.warpedScenery
-    return !sector.charted &&
-      focal &&
-      sector.cells.some(({ x, y, walkable }) => walkable && x === focal.x && y === focal.y)
-      ? [{ ...focal, glow: voidGlow[sector.warpedTheme] }]
-      : []
+    if (
+      sector.charted ||
+      !focal ||
+      !sector.cells.some(({ x, y, walkable }) => walkable && x === focal.x && y === focal.y)
+    )
+      return []
+    const realm = parseVoidSectorId(sector.id)?.realmId
+    const glow = voidGlow[sector.warpedTheme]
+    return realm && focal.sheet === 'void-frontier'
+      ? [{ ...focal, sheet: 'void-realm-sites', index: realmFocalArt[realm], scale: 1.32, glow }]
+      : [{ ...focal, glow }]
   }
 
   const market = sector.landmarks.find(({ kind }) => kind === 'marketplace')
@@ -192,6 +212,17 @@ const regionalScenicIndex: Readonly<Partial<Record<string, number>>> = {
 }
 
 /** Scenic points, not new interactions: one complete known footprint, clear of routes/sites. */
+const painterlyFeatures: Partial<Record<string, number>> = {
+  'verdant-expanse': 0,
+  'umbral-march': 0,
+  'aureth-crown': 0,
+  emberreach: 1,
+  frostmere: 2,
+  'starfall-highlands': 2,
+  'glasswind-desert': 3,
+  'hollow-coast': 3,
+}
+
 export function regionalScenery(sector: WorldSectorView): ScenicDressing[] {
   if (sector.townId || sector.id.startsWith('ferry:') || (!sector.charted && !sector.warpedTheme))
     return []
@@ -209,20 +240,29 @@ export function regionalScenery(sector: WorldSectorView): ScenicDressing[] {
         : sector.regionId === 'aureth-crown' || sector.regionId === 'verdant-expanse'
           ? 0
           : undefined
-  const sheet: DressingSheet = rareScene
-    ? 'rare-scenery'
-    : extra && extraIndex !== undefined
-      ? 'regional-scenery-extra'
-      : 'regional-scenery'
-  const index = rareScene
-    ? sector.warpedTheme
-      ? 1 + ((rare >>> 12) % 3)
-      : 0
-    : sheet === 'regional-scenery-extra'
-      ? extraIndex
-      : sector.warpedTheme
-        ? 7
-        : regionalScenicIndex[sector.regionId]
+  const painted =
+    sector.warpedTheme || rareScene || (seed >>> 11) % 4 !== 0
+      ? undefined
+      : painterlyFeatures[sector.regionId]
+  const sheet: DressingSheet =
+    painted !== undefined
+      ? 'painterly-regional-features'
+      : rareScene
+        ? 'rare-scenery'
+        : extra && extraIndex !== undefined
+          ? 'regional-scenery-extra'
+          : 'regional-scenery'
+  const index =
+    painted ??
+    (rareScene
+      ? sector.warpedTheme
+        ? 1 + ((rare >>> 12) % 3)
+        : 0
+      : sheet === 'regional-scenery-extra'
+        ? extraIndex
+        : sector.warpedTheme
+          ? 7
+          : regionalScenicIndex[sector.regionId])
   if (index === undefined) return []
   const ground = new Map(sector.cells.map((cell) => [`${cell.x}:${cell.y}`, cell]))
   // Private terrain is progressive. Wait for the complete supplied district before

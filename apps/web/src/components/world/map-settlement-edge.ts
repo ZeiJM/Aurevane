@@ -31,11 +31,11 @@ function bordersOpenSea(coasts: CoastField | undefined, sectorId: string, x: num
   })
 }
 
-function nearBuildings(sector: WorldSectorView, { x, y }: WorldCell) {
+function nearBuildings(sector: WorldSectorView, { x, y }: WorldCell, radius = 3) {
   return sector.buildings?.some((building) => {
     const dx = Math.max(building.x - x, 0, x - (building.x + building.width - 1))
     const dy = Math.max(building.y - y, 0, y - (building.y + building.height - 1))
-    return dx + dy <= 3
+    return dx + dy <= radius
   })
 }
 
@@ -104,7 +104,8 @@ export function buildSettlementGround(sectors: readonly WorldSectorView[], coast
         if (!cell.walkable || !['.', '=', 's'].includes(cell.terrain)) continue
         // Wilderness cannot receive paving; avoid nine neighbour lookups for
         // every ordinary ground cell when a supplied scene window changes.
-        const builtYard = sector.townId && cell.safe && nearBuildings(sector, cell)
+        const builtYard =
+          sector.townId && cell.safe && nearBuildings(sector, cell, cell.terrain === '.' ? 1 : 3)
         const hamletYard = sector.landmarks.some(
           (l) => l.kind === 'hamlet' && Math.abs(l.x - cell.x) + Math.abs(l.y - cell.y) <= 2,
         )
@@ -165,7 +166,7 @@ export function clipSettlementPaving(
     const [dx, dy] = steps[side]!
     return [(x - dx * inset - dy * along) * tile, (y - dy * inset + dx * along) * tile] as const
   }
-  const rounding = 0.23
+  const rounding = 0.34
   context.translate(x * tile, y * tile)
   context.beginPath()
   for (let side = 0; side < 4; side++) {
@@ -176,7 +177,7 @@ export function clipSettlementPaving(
     const end = roundedEnd ? 1 - rounding : 1
     if (side === 0) context.moveTo(...edgePoint(side, start, 0))
     if (exposed[side]) {
-      const inset = 0.15 + 0.11 * Math.sin(seed * 0.41 + side * 2.63)
+      const inset = 0.29 + 0.12 * Math.sin(seed * 0.41 + side * 2.63)
       context.bezierCurveTo(
         ...edgePoint(side, start + (end - start) / 3, inset),
         ...edgePoint(side, end - (end - start) / 3, inset * 1.15),
@@ -187,8 +188,8 @@ export function clipSettlementPaving(
     }
     if (roundedEnd)
       context.bezierCurveTo(
-        ...edgePoint(side, 0.93, 0),
-        ...edgePoint(next, 0.07, 0),
+        ...edgePoint(side, 0.9, 0.02),
+        ...edgePoint(next, 0.1, 0.02),
         ...edgePoint(next, rounding, 0),
       )
   }

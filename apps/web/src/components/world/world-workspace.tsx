@@ -744,10 +744,24 @@ export function WorldWorkspace({
       ).npcs?.find(({ id }) => id === speakerId)
       const target = speakerAtClick?.position
       if (!ferryman && target) {
-        if (!worldInteractionRange(motion.sample(performance.now()).position, target)) return
+        const paintedLanding = motion.sample(performance.now()).position
+        if (!worldInteractionRange(paintedLanding, target)) return
         const movementReceipt = instance.pendingMovementReceipt()
         if (movementReceipt && !(await movementReceipt).applied) return
         if (controller.current !== instance) return
+        const approvedLanding = movementReceipt && motion.interactionPosition(performance.now())
+        if (
+          movementReceipt &&
+          (!approvedLanding || !worldInteractionRange(approvedLanding, target)) &&
+          !instance.movementPending &&
+          instance.view.route.some(({ position }) => samePosition(position, paintedLanding))
+        ) {
+          // A delayed walk reply can still describe the start of the route.
+          // Ask the server to settle it before checking the clicked landing again.
+          const settled = await instance.settleArrival()
+          if (!settled.applied || controller.current !== instance || instance.movementPending)
+            return
+        }
       }
       if (target && !(await waitForInteractionLanding(motion, target))) return
       const findTopic = (current: WorldView) =>
@@ -1001,6 +1015,17 @@ export function WorldWorkspace({
   const confirmDestination = view.atlas?.find(
     (cell) => cell.id === confirmDestinationId && cell.charted,
   )
+  const canTravel = !disabled && Boolean(destinationArrival)
+  const reviewingTravel = Boolean(destination && confirmDestination?.id === destination.id)
+  const showMapTravel = mode === 'global' && drawerLayout && drawer !== 'details' && destination
+  function confirmTravel() {
+    if (!canTravel || !destinationArrival || !reviewingTravel) return
+    walk(destinationArrival)
+    setConfirmDestinationId(null)
+    setMode('local')
+    setDestinationId(null)
+    setDrawer(null)
+  }
   useEffect(() => {
     if (!confirmDestinationId) return
     const cancel = (event: KeyboardEvent) => {
@@ -1090,6 +1115,7 @@ export function WorldWorkspace({
             onClick={() => {
               setDrawer(null)
               setSettings(false)
+              setConfirmDestinationId(null)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1109,6 +1135,34 @@ export function WorldWorkspace({
               {positionLabel(currentSector, approvedPosition)}
             </small>
           </button>
+          {showMapTravel ? (
+            <div className={styles.mapTravelActions} data-world-map-actions>
+              <button
+                type="button"
+                disabled={!canTravel}
+                aria-describedby="world-inline-destination"
+                onClick={
+                  reviewingTravel ? confirmTravel : () => setConfirmDestinationId(destination.id)
+                }
+              >
+                {reviewingTravel ? 'Confirm travel' : 'Travel here'}
+              </button>
+              <span id="world-inline-destination" hidden>
+                {reviewingTravel && view.route.length
+                  ? `Travel to ${destination.name} and replace your current route.`
+                  : `Destination: ${destination.name}`}
+              </span>
+              {reviewingTravel ? (
+                <button
+                  type="button"
+                  className={styles.mapTravelCancel}
+                  onClick={() => setConfirmDestinationId(null)}
+                >
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <div className={styles.environment}>
           <span>
@@ -1373,8 +1427,8 @@ export function WorldWorkspace({
                     <WorldDestinationCard
                       destination={destination}
                       arrival={destinationArrival ?? undefined}
-                      disabled={disabled || !destinationArrival}
-                      reviewing={confirmDestination?.id === destination.id}
+                      disabled={!canTravel}
+                      reviewing={reviewingTravel}
                       replacesRoute={view.route.length > 0}
                       favorite={favoriteSectorId === destination.id}
                       onToggleFavorite={() =>
@@ -1386,14 +1440,7 @@ export function WorldWorkspace({
                         setConfirmDestinationId(null)
                         setDestinationId(null)
                       }}
-                      onConfirm={() => {
-                        if (!destinationArrival || confirmDestination?.id !== destination.id) return
-                        walk(destinationArrival)
-                        setConfirmDestinationId(null)
-                        setMode('local')
-                        setDestinationId(null)
-                        setDrawer(null)
-                      }}
+                      onConfirm={confirmTravel}
                     />
                   ) : null}
                   {mode === 'local' ? (
@@ -1506,7 +1553,6 @@ export function WorldWorkspace({
               onSelect={(id) => {
                 setConfirmDestinationId(null)
                 setDestinationId(id)
-                if (id) setDrawer('details')
               }}
             />
           )}

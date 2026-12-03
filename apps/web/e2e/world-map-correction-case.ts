@@ -356,7 +356,7 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
             zoom: 1,
             assets: [
               ...spec.assets,
-              ...(spec.id === 'remote-colosseum' ? ['colosseum-rear-detail-v01.webp'] : []),
+              ...(spec.id === 'remote-colosseum' ? ['colosseum-rear-detail-v02.webp'] : []),
             ],
           },
           spec.detailIdentity ?? 'clear',

@@ -227,7 +227,7 @@ try {
     for (const cliff of relief.cliffs) {
       assert.equal(cliff.faceCount, 1)
       const material = cliff.terrain === 'open' ? `rise-${cliff.elevation}` : cliff.terrain
-      assert.ok(cliff.material.includes(`/${material}-v02.webp`), cliff.material)
+      assert.ok(cliff.material.includes(`/${material}-v03.webp`), cliff.material)
       assert.equal(cliff.faceWidth, cliff.tileWidth)
       assert.equal(cliff.topWidth, cliff.tileWidth)
       assert.equal(cliff.insideTile, true)
@@ -243,7 +243,13 @@ try {
           if (!layer) throw new Error(`Missing terrain layer ${selector}`)
           return getComputedStyle(layer, pseudo).animationName !== 'none'
         }
+        const terrace = element.matches('[data-battle-terrace]')
+          ? element
+          : element.querySelector('[data-battle-terrace]')
+        const stage = terrace?.parentElement
+        if (!stage) throw new Error('Missing battlefield scenery')
         return {
+          sky: getComputedStyle(stage, '::before').animationName !== 'none',
           rubble: animates('[data-terrace-relief="blocked"]', '::after'),
           frost: animates('[data-terrace-weather="frozen"]', '::after'),
           steam: animates('[data-terrace-weather="steam"]'),
@@ -254,6 +260,7 @@ try {
     const checkTerrainMotion = async () => {
       await page.emulateMedia({ reducedMotion: 'no-preference' })
       const expected = {
+        sky: true,
         rubble: true,
         frost: true,
         steam: true,
@@ -264,6 +271,7 @@ try {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       assert.deepEqual(await terrainMotion(), {
         ...expected,
+        sky: false,
         rubble: false,
         frost: false,
         steam: false,
@@ -1075,10 +1083,16 @@ try {
             .locator('i')
             .evaluate((el) => ({
               animation: getComputedStyle(el).animationName,
+              texture: getComputedStyle(el.parentElement, '::before').animationName,
+              mask: getComputedStyle(el.parentElement).maskImage,
+              border: getComputedStyle(el.parentElement).borderTopWidth,
               pointer: getComputedStyle(el.parentElement).pointerEvents,
               zIndex: getComputedStyle(el.parentElement).zIndex,
             }))
           assert.notEqual(effect.animation, 'none')
+          assert.notEqual(effect.texture, 'none')
+          assert.match(effect.mask, /radial-gradient/)
+          assert.equal(effect.border, '0px')
           assert.equal(effect.pointer, 'none')
           assert.equal(effect.zIndex, '1')
           if (preset === 'embers' || preset === 'arcane-pulse') {

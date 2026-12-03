@@ -10,7 +10,7 @@ describe('World actor walk phase', () => {
       0,
     )
     expect(north).toBe(east)
-    expect(appearanceWalkFrame(east)).toBe(2)
+    expect(appearanceWalkFrame(east)).toBe(5)
   })
 
   it('stays still without travel and accumulates distance across a reversal', () => {
@@ -22,7 +22,7 @@ describe('World actor walk phase', () => {
   it('resets after starting from idle or correcting a position across tiles', () => {
     expect(worldWalkPhase(null, 0.25, 0)).toBe(0)
     expect(worldWalkPhase(400, 3, -4)).toBe(0)
-    expect(worldWalkPhase(600, 0.5, 0)).toBe(60)
+    expect(worldWalkPhase(600, 0.5, 0)).toBe(160)
   })
 
   it('centers the contact pose on distance and wraps cleanly into the passing pose', () => {

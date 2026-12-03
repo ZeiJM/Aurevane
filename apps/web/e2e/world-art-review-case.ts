@@ -406,7 +406,14 @@ export function registerWorldArtReviewCases({
     test.skip(info.project.name === 'laptop-chromium', 'Desktop and phone scenery review.')
     test.setTimeout(180_000)
     const candidates = sceneryReviewCandidates(atlasSectors())
-    expect(candidates.size).toBe(11)
+    expect([...candidates.keys()].sort()).toEqual(
+      [
+        ...Array.from({ length: 4 }, (_, index) => `painterly-regional-features-${index}`),
+        'rare-scenery-0',
+        ...Array.from({ length: 7 }, (_, index) => `regional-scenery-${index}`),
+        ...Array.from({ length: 3 }, (_, index) => `regional-scenery-extra-${index}`),
+      ].sort(),
+    )
     await enter(page)
     const { characterId } = await world(page)
     const evidence = []

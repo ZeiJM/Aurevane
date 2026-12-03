@@ -1769,6 +1769,30 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.header > div:first-of-type:has(.mapTravelActions) {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.22rem 0.5rem;
+}
+.mapTravelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.workspace .mapTravelActions button {
+  min-height: 44px;
+  padding-inline: 0.55rem;
+  border: 1px solid var(--av-iris-edge);
+  border-radius: 0.55rem;
+  background: var(--av-iris);
+  color: var(--av-iris-on);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.workspace .mapTravelActions button.mapTravelCancel {
+  background: var(--av-mist-paper);
+  color: var(--av-iris);
+}
 .header .dayPhase {
   font: inherit;
   color: var(--av-mist-muted);

@@ -79,6 +79,11 @@ describe('settlement ground edges', () => {
     expect(edges?.map(({ x, y, side }) => [x, y, side])).toEqual([[5, 4, 1]])
   })
 
+  it('keeps paving close to doorsteps and prevents yard stone from spreading across open ground', () => {
+    const town = builtTown('town', [cell(4, 3, true, '.'), cell(5, 3, true, '.'), cell(6, 3, true)])
+    expect(buildSettlementGround([town]).pavedCells.get('town')).toEqual(new Set(['4:3', '6:3']))
+  })
+
   it('continues across the wrapped atlas seam only for dry roads leaving a built-up town', () => {
     const town = builtTown(
       'town',

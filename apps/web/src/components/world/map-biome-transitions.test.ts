@@ -182,6 +182,36 @@ describe('known public biome boundary transitions', () => {
   })
 })
 
+it('blends only the supplied dry shores of adjacent sectors in the same Uncharted realm', () => {
+  const own = {
+    ...sector('void:violet-estuary:22:9', 22, 9),
+    charted: false,
+    warpedTheme: 'amethyst' as const,
+  }
+  const other = {
+    ...sector('void:violet-estuary:23:9', 23, 9),
+    charted: false,
+    warpedTheme: 'haven' as const,
+  }
+  const foreign = { ...other, id: 'void:ivory-veil:23:9' }
+  own.cells.find((cell) => cell.x === GRID_WIDTH - 1 && cell.y === 2)!.terrain = 'w'
+  other.cells = other.cells.filter(({ x, y }) => x !== 0 || y !== 4)
+  expect(buildBiomeTransitions([own, foreign]).get(own.id)?.edges).toEqual([])
+  expect(buildBiomeTransitions([own, other, foreign]).get(own.id)?.edges).toEqual(
+    [
+      [0, 2],
+      [3, 4],
+      [5, GRID_HEIGHT],
+    ].map(([from, to]) => ({
+      regionId: 'haven',
+      side: 1,
+      width: 4,
+      from,
+      to,
+    })),
+  )
+})
+
 describe('four-sector biome corners', () => {
   function meeting(column = 10) {
     return [
