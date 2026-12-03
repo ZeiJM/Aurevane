@@ -397,15 +397,28 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
     const run = await setup(page)
     try {
       for (const side of spec.detailSides ?? []) {
+        const assets = [...spec.assets, side.asset]
         const sideView = await run.load(
           {
             ...spec,
             position: side.position,
             zoom: WORLD_MAX_ZOOM,
-            assets: [...spec.assets, side.asset],
+            assets,
           },
           side.identity,
         )
+        const before = (await observation(page)).assets
+        await expect
+          .poll(
+            async () => {
+              const after = (await observation(page)).assets
+              return assets.filter(
+                (asset) => (after[asset]?.draws ?? 0) <= (before[asset]?.draws ?? 0),
+              )
+            },
+            { message: `${side.id} Colosseum masonry must paint at maximum zoom` },
+          )
+          .toEqual([])
         await saveScene(page, info, `art-surfaces-${spec.id}-${side.id}-detail-maximum`)
         expect((await harness.world(page)).position).toEqual(sideView.position)
         await run.record(`${spec.id}-${side.id}-legal-detail-view`, sideView, {

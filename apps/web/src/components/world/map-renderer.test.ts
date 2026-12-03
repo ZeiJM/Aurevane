@@ -20,7 +20,7 @@ import { atlasSectors } from '@/world/atlas'
 import { CHARTED_SECTORS, GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import { GRAND_DISCOVERY_SITES, OFFSHORE_DISCOVERY } from '@/world/discovery-sites'
 import { WORLD_MAP_WIDTH } from '@/world/topology'
-import { WORLD_MIN_ZOOM } from './world-zoom'
+import { WORLD_MAX_ZOOM, WORLD_MIN_ZOOM } from './world-zoom'
 import legacyTownTopology from '@/world/town-topology.legacy.json'
 import { newWorldState, revealNearby } from '@/world/travel'
 import { localRoute, mapPoint, WorldMotion } from './world-motion'
@@ -6735,15 +6735,16 @@ it('matches the native arena viewpoint identity expectations to the actual floor
 })
 
 it.each(['left', 'right'] as const)(
-  'matches the native %s colosseum detail viewpoint to its actual floor or occluder',
+  'paints the native %s colosseum masonry at maximum zoom with the expected actor occlusion',
   (id) => {
     const arena = correctionScenes().discoveries.find((site) => site.id === 'remote-colosseum')!
     const side = arena.detailSides!.find((side) => side.id === id)!
     const s = scene(true, projectWorld({ ...newWorldState(), position: side.position }, [], 1000))
     try {
       s.canvas.dataset.portrait = '/lateral-viewpoint-self.png'
-      s.renderer.settings({ animate: false, zoom: 1.4 })
+      s.renderer.settings({ animate: false, zoom: WORLD_MAX_ZOOM })
       s.frame(40)
+      expect(s.draws.some(({ src }) => src.endsWith(side.asset))).toBe(true)
       const identity = s.identityDraws.filter((draw) => draw.src === '/lateral-viewpoint-self.png')
       expect(identity.length).toBeGreaterThan(0)
       expect(identity.some((draw) => draw.filter === 'grayscale(1)')).toBe(

@@ -248,10 +248,11 @@ export function correctionScenes() {
       )
       if (site.id === 'remote-colosseum')
         detailSides = [-5, 5].map((offset) => {
-          // The right viewpoint is inside the clear floor and the left is
-          // behind the rear wall, with both views centred on the actual site.
+          // The right viewpoint is inside the floor, close enough to the
+          // north wall to keep its masonry in the maximum-zoom viewport.
+          // The left viewpoint remains behind the rear wall.
           const wx = x + offset,
-            wy = offset > 0 ? gy : y + 2
+            wy = offset > 0 ? gy - 4 : y + 2
           const sector = sectors.find(
             (s) => s.atlasColumn === Math.floor(wx / 13) && s.atlasRow === Math.floor(wy / 9),
           )
