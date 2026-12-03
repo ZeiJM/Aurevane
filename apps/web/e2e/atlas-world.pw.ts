@@ -1732,14 +1732,16 @@ test('held movement advances while its first server receipt is delayed', async (
     await page.keyboard.up('d')
     await page.unroute('**/api/world')
   }
-  const settled = async () => {
-    const current = await world(page)
-    return (
-      current.route.length === 0 &&
-      (current.position.sectorId !== 'atlas:58:28' || current.position.x >= 8)
+  await expect
+    .poll(() =>
+      observeWorldRead(
+        () => page.request.get('/api/world', { maxRetries: 1 }),
+        (current) =>
+          current.route.length === 0 &&
+          (current.position.sectorId !== 'atlas:58:28' || current.position.x >= 8),
+      ),
     )
-  }
-  await expect.poll(settled).toBe(true)
+    .toBe(true)
 })
 
 test('a synthetic population of 100 has bounded rendering at high DPI and lower CPU speed', async ({
