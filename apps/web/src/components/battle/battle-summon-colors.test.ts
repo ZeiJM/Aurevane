@@ -27,11 +27,27 @@ function polishSummon(accent: string, namedAccents: Record<string, string>) {
     getBoundingClientRect: () => ({ width: 60, height: 60 }),
     querySelector: () => token,
   }
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
-  vi.stubGlobal('document', {
+  const battlefield = {
     querySelector: () => null,
-    querySelectorAll: () => [tile],
+    querySelectorAll: (selector: string) =>
+      selector === 'button[aria-label*="occupied by"]' || selector === 'button[aria-label^="Tile "]'
+        ? [tile]
+        : [],
+  }
+  vi.stubGlobal('window', {
+    matchMedia: () => ({ matches: false }),
+    addEventListener: vi.fn(),
   })
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => (selector === '#battlefield' ? battlefield : null),
+  })
+  vi.stubGlobal(
+    'MutationObserver',
+    class {
+      observe = vi.fn()
+    },
+  )
+  vi.stubGlobal('ResizeObserver', class {})
   BattleMapTokenPolish({ combatantAccents: namedAccents })
   return properties.get('border-color')
 }
