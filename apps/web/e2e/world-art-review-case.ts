@@ -24,6 +24,8 @@ import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
 import { WORLD_MIN_ZOOM } from '../src/components/world/world-zoom'
 import { openMapSettings, closeMapSettings } from './world-map-settings-helpers'
 import { globeTowns } from '../src/components/world/globe-atlas'
+import { samePosition } from '../src/world/travel'
+import { observeWorldRead } from './world-read-observation'
 
 export function registerWorldArtReviewCases({
   enter,
@@ -645,7 +647,14 @@ export function registerWorldArtReviewCases({
       expect(ghostAlpha).toBeLessThanOrEqual(1)
       await capture(page, info, `art-occlusion-${label}-before`)
       await stageWalk(page, to)
-      await expect.poll(async () => (await world(page)).position).toEqual(to)
+      await expect
+        .poll(() =>
+          observeWorldRead(
+            () => page.request.get('/api/world', { maxRetries: 1 }),
+            (current) => samePosition(current.position, to),
+          ),
+        )
+        .toBe(true)
       // Wait for the actual client traveller to catch the authoritative endpoint.
       const canvas = page.locator('canvas[data-world-stage]')
       await expect
