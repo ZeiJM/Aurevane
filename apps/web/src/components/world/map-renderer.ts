@@ -5653,6 +5653,9 @@ export function createMapRenderer(
             ? 1000 /
               (smoothSea ? (quality === 'high' ? 45 : 40) : mapQualityBudgets[quality].idleFps)
             : 250
+    // A callback delayed by canvas submission can arrive after the paint
+    // budget even when its original refresh timestamp falls before the target.
+    const walkingPaintDue = rafAt >= nextBalancedWalkPaint - 1 || now - last >= interval
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       dirty ||
@@ -5660,7 +5663,7 @@ export function createMapRenderer(
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
       (balancedWalking
-        ? rafAt >= nextBalancedWalkPaint - 1
+        ? walkingPaintDue
         : smoothSea
           ? rafAt >= nextSeaPaint - 1
           : rafAt - lastPaintRaf >= interval - 1)

@@ -1216,6 +1216,39 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('paints a delayed walking frame when the elapsed time reaches its frame budget', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (scheduled: number, started = scheduled) => {
+        clock.mockReturnValue(started)
+        s.frame(scheduled)
+      }
+      for (let tick = 1; tick <= 10; tick++) frame(tick * 34)
+      const lateFrame = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(lateFrame.walkRasterPressure).toBeGreaterThanOrEqual(8)
+      expect(lateFrame.frameAt).toBe(340)
+
+      // The compositor delayed this callback past the 30 fps budget, but its
+      // original refresh timestamp still falls before the next paint target.
+      frame(354, 375.1)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
+
+      // Leave room for submission of the delayed paint before the next one.
+      frame(370.7, 383.5)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('recognizes compositor pressure during walking and recovers on steady refreshes', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene()
