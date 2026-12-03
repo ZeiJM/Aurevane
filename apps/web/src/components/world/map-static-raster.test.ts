@@ -1,7 +1,60 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { releaseStaticRaster, snapshotStaticRaster } from './map-static-raster'
+import {
+  createGroundRasterLayer,
+  releaseStaticRaster,
+  snapshotStaticRaster,
+} from './map-static-raster'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('paints and transfers a full-density ground layer on a single backing', () => {
+  const context = { fillRect: vi.fn(), drawImage: vi.fn() }
+  const image = { width: 832, height: 576, close: vi.fn() }
+  const transfer = vi.fn(() => image)
+  const surfaces: { width: number; height: number }[] = []
+  vi.stubGlobal('OffscreenCanvasRenderingContext2D', class {})
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      constructor(
+        public width: number,
+        public height: number,
+      ) {
+        surfaces.push(this)
+      }
+      getContext() {
+        return context
+      }
+      transferToImageBitmap = transfer
+    },
+  )
+
+  const layer = createGroundRasterLayer(image.width, image.height)
+  layer.context.fillRect(0, 0, layer.canvas.width, layer.canvas.height)
+  const raster = snapshotStaticRaster(layer.canvas)
+
+  expect(context.fillRect).toHaveBeenCalledWith(0, 0, 832, 576)
+  expect(context.drawImage).not.toHaveBeenCalled()
+  expect(transfer).toHaveBeenCalledTimes(1)
+  expect(surfaces).toEqual([{ width: 0, height: 0, transferToImageBitmap: transfer }])
+  expect(raster).toBe(image)
+  releaseStaticRaster(raster)
+  expect(image.close).toHaveBeenCalledTimes(1)
+})
+
+it('retains the native ground pixels if direct transfer fails', () => {
+  const canvas = {
+    width: 832,
+    height: 576,
+    transferToImageBitmap() {
+      throw new Error('transfer unavailable')
+    },
+  } as unknown as OffscreenCanvas
+  expect(snapshotStaticRaster(canvas)).toBe(canvas)
+  expect(canvas.width * canvas.height).toBe(832 * 576)
+  releaseStaticRaster(canvas)
+  expect(canvas.width * canvas.height).toBe(0)
+})
 
 it('transfers a finished native-density layer once and releases its mutable backing', () => {
   const source = { width: 474, height: 246 } as HTMLCanvasElement

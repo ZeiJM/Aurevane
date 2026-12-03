@@ -3011,6 +3011,7 @@ describe('native map input and bounded lifecycle', () => {
     s.renderer.update({ ...s.view, sectors: [own] })
     s.frame(40)
     const before = s.layerCount()
+    s.draws.length = 0
     s.renderer.update({ ...s.view, sectors: [own, neighbor] })
     s.frame(80)
     const feather = s.gradients.filter((gradient) =>
@@ -3026,6 +3027,12 @@ describe('native map input and bounded lifecycle', () => {
         [1, 'rgba(0,0,0,0)'],
       ])
     }
+    expect(
+      s.draws.some(
+        ({ src, args }) =>
+          src.endsWith('regional-ground-v07.webp') && args.length === 8 && args[6]! > 65,
+      ),
+    ).toBe(true)
     expect(s.layerCount()).toBeGreaterThan(before)
     const cached = s.layerCount()
     s.renderer.update({ ...s.view, sectors: [own, neighbor] })

@@ -12,6 +12,7 @@ import { createMapActorFrames } from './map-actor-frames'
 import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
+  createGroundRasterLayer,
   releaseStaticRaster,
   snapshotStaticRaster,
   type StaticMapRaster,
@@ -286,6 +287,8 @@ function terrainMaterialPainter(
     regionId: string,
     offsetX = 0,
     offsetY = 0,
+    columnsOfTiles = 1,
+    rowsOfTiles = 1,
   ) => {
     const x = cell.x * tile - offsetX,
       y = cell.y * tile - offsetY
@@ -296,7 +299,9 @@ function terrainMaterialPainter(
     target.fillStyle = theme
       ? warpedPalette[theme]
       : (groundColours[regionId] ?? groundColours['verdant-expanse']!)
-    target.fillRect(x, y, tile + 1, tile + 1)
+    const width = tile * columnsOfTiles + 1
+    const height = tile * rowsOfTiles + 1
+    target.fillRect(x, y, width, height)
     const privateIndex = theme ? voidTerrainIndex[theme] : undefined
     const sheet = theme ? privateGround : groundArt
     const loading = !sheet?.complete || !sheet.naturalWidth
@@ -331,12 +336,12 @@ function terrainMaterialPainter(
       source,
       (index % columns) * sw + inset + (sx * sampleWidth) / count,
       Math.floor(index / columns) * sh + inset + (sy * sampleHeight) / count,
-      sampleWidth / count,
-      sampleHeight / count,
+      (sampleWidth * columnsOfTiles) / count,
+      (sampleHeight * rowsOfTiles) / count,
       flipped ? 0 : x,
       flipped ? 0 : y,
-      tile + 1,
-      tile + 1,
+      width,
+      height,
     )
     if (flipped) target.restore()
     target.globalAlpha = 1
@@ -351,6 +356,7 @@ function paintBiomeBoundaries(
   groundScale: number,
   transition: { edges: readonly BiomeTransitionEdge[]; corners: readonly BiomeTransitionCorner[] },
   ground: Pick<WorldSectorView, 'cells' | 'oceanTiles'>,
+  publicOrigin?: MapPoint,
 ) {
   const materialLayer = (x: number, y: number, width: number, height: number, regionId: string) => {
     const strip = document.createElement('canvas')
@@ -360,15 +366,33 @@ function paintBiomeBoundaries(
     blend.scale(groundScale, groundScale)
     blend.imageSmoothingEnabled = true
     blend.imageSmoothingQuality = 'high'
-    for (const cell of ground.cells)
-      if (
-        cell.x * tile < x + width &&
-        (cell.x + 1) * tile > x &&
-        cell.y * tile < y + height &&
-        (cell.y + 1) * tile > y &&
-        ground.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~'
-      )
-        paintMaterial(blend, cell, regionId, x, y)
+    if (publicOrigin && !ground.oceanTiles && ground.cells.length === GRID_WIDTH * GRID_HEIGHT) {
+      // The public texture repeats every eight cells. Sample whole runs at
+      // native density so the strip does not rasterize each tile separately.
+      const left = Math.round(x / tile)
+      const top = Math.round(y / tile)
+      const right = left + Math.round(width / tile)
+      const bottom = top + Math.round(height / tile)
+      for (let row = top; row < bottom;) {
+        const rows = Math.min(bottom - row, 8 - ((publicOrigin.y + row) % 8))
+        for (let column = left; column < right;) {
+          const columns = Math.min(right - column, 8 - ((publicOrigin.x + column) % 8))
+          paintMaterial(blend, { x: column, y: row, terrain: '.' }, regionId, x, y, columns, rows)
+          column += columns
+        }
+        row += rows
+      }
+    } else {
+      for (const cell of ground.cells)
+        if (
+          cell.x * tile < x + width &&
+          (cell.x + 1) * tile > x &&
+          cell.y * tile < y + height &&
+          (cell.y + 1) * tile > y &&
+          ground.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~'
+        )
+          paintMaterial(blend, cell, regionId, x, y)
+    }
     return { strip, blend }
   }
   const maskMaterial = (
@@ -1078,7 +1102,7 @@ export function createMapRenderer(
   >()
   const chartMaterials = new Map<string, StaticMapRaster>()
   const groundProjections = createGroundProjectionCache()
-  const snapshot = (source: HTMLCanvasElement) => {
+  const snapshot = (source: HTMLCanvasElement | OffscreenCanvas) => {
     const image = snapshotStaticRaster(source)
     if (timing) {
       timing.staticRasterBuilds!++
@@ -1920,11 +1944,11 @@ export function createMapRenderer(
     const previous = cache.get(sector.id)
     if (previous?.key === key) return previous.ground
     const buildStarted = timing ? performance.now() : 0
-    const layer = document.createElement('canvas')
     const pixelsPerTile = Math.max(1, Math.round(tile * groundScale))
-    layer.width = GRID_WIDTH * pixelsPerTile
-    layer.height = GRID_HEIGHT * pixelsPerTile
-    const c = layer.getContext('2d')!
+    const { canvas: layer, context: c } = createGroundRasterLayer(
+      GRID_WIDTH * pixelsPerTile,
+      GRID_HEIGHT * pixelsPerTile,
+    )
     // Make a tile an integer number of source pixels before projecting it.
     // Otherwise clips can expose the previous layer between liquid cells.
     c.scale(pixelsPerTile / tile, pixelsPerTile / tile)
@@ -2034,6 +2058,7 @@ export function createMapRenderer(
         groundScale,
         transition,
         sector,
+        sector.charted && !warped ? materialOrigin : undefined,
       )
     const localTerrain = new Map(sector.cells.map((cell) => [`${cell.x}:${cell.y}`, cell]))
     const trailTerrain = buildTrailGround(sector, renderSectors)

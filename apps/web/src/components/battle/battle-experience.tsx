@@ -3616,7 +3616,9 @@ function BattleExperienceContent({
                     : contextTitle}
               </strong>
               {submitting && !terrainView ? (
-                <p role="status">Resolving action…</p>
+                <p data-battle-instruction-description="true" role="status">
+                  Resolving action…
+                </p>
               ) : terrainView ? (
                 <p data-battle-terrain-description="true">
                   {terrainPreview
