@@ -1728,6 +1728,43 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('queues late decoration decodes until the walker settles', async () => {
+    let releaseSheets: (() => void) | undefined
+    const sheets = new Promise<void>((resolve) => {
+      releaseSheets = resolve
+    })
+    const fetchSheet = vi.fn(async () => {
+      await sheets
+      return new Response(new Blob(['sheet']))
+    })
+    const decode = vi.fn(async () => ({ width: 1200, height: 1200, close: vi.fn() }))
+    vi.stubGlobal('fetch', fetchSheet)
+    vi.stubGlobal('createImageBitmap', decode)
+    const s = scene(true)
+    try {
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.motion.plan(
+        [{ position: { ...s.view.position, x: s.view.position.x + 1 }, durationMs: 240 }],
+        s.view.sectors,
+        40,
+      )
+      s.frame(80)
+      expect(s.motion.sample(80).moving).toBe(true)
+      expect(fetchSheet).toHaveBeenCalled()
+      releaseSheets!()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(decode).not.toHaveBeenCalled()
+
+      s.frame(320)
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length))
+      expect(s.motion.sample(320).moving).toBe(false)
+    } finally {
+      releaseSheets!()
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('decodes one hot scenery sheet at a time and falls back when a sheet fetch fails', async () => {
     const fetchSheet = vi.fn(async (url: string) =>
       url.endsWith('props-v03.webp')

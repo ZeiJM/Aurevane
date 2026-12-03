@@ -3054,6 +3054,7 @@ function BattleExperienceContent({
         `Tile ${inspectedTerrain.position.x + 1}, ${inspectedTerrain.position.y + 1}; ${inspectedTerrain.terrainId}; elevation ${inspectedTerrain.elevation}${inspectedOverlay ? `; ${terrainOverlayDescription(inspectedOverlay)}` : ''}${battleGroundAreaLabel(battle.snapshot.groundAreas, tactical.battle.round, inspectedTerrain.position)}`,
       )
     : null
+  const submitting = executionPending || commitPending
   const contextDescription =
     mode === 'crown' && starlessCommand
       ? notice
@@ -3092,7 +3093,7 @@ function BattleExperienceContent({
         data-pvp-battle={runtime.kind === 'pvp' ? 'true' : undefined}
         data-local-turn={localTurn || undefined}
         data-battle-keyboard-focus-root="true"
-        data-battle-execution-pending={executionPending || commitPending || undefined}
+        data-battle-execution-pending={submitting || undefined}
         tabIndex={-1}
         aria-busy={recruitPending || undefined}
       >
@@ -3310,7 +3311,7 @@ function BattleExperienceContent({
                   ? `Waiting for ${activeName}`
                   : resultLabel()}
             </strong>
-            <span>{notice}</span>
+            <span>{submitting ? 'Resolving action…' : notice}</span>
           </div>
 
           <aside data-battle-side="local">
@@ -3563,6 +3564,7 @@ function BattleExperienceContent({
                           appearance={{
                             imageUrl:
                               participant.battlefieldImageUrl ?? participant.profileImageUrl,
+                            motionAtlasUrl: participant.battlefieldMotionAtlasUrl,
                             portraitAssetId: participant.portraitAssetId,
                             facing: placement.facing,
                             defeated: combatant?.hp === 0,
@@ -3613,7 +3615,9 @@ function BattleExperienceContent({
                     ? starlessCommand?.name
                     : contextTitle}
               </strong>
-              {terrainView ? (
+              {submitting && !terrainView ? (
+                <p role="status">Resolving action…</p>
+              ) : terrainView ? (
                 <p data-battle-terrain-description="true">
                   {terrainPreview
                     ? `${terrainPreview.active ? 'Active' : 'Inactive'} · ${terrainPreview.description}`

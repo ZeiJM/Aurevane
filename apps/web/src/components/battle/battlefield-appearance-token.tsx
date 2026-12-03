@@ -18,6 +18,7 @@ import styles from './battlefield-appearance-token.module.css'
 
 export function BattlefieldAppearanceToken({
   imageUrl,
+  motionAtlasUrl,
   portraitAssetId,
   facing,
   defeated,
@@ -28,6 +29,7 @@ export function BattlefieldAppearanceToken({
   fallbackClassName,
 }: {
   imageUrl: string | null
+  motionAtlasUrl?: string
   portraitAssetId: ImageAssetId | null
   facing: AppearanceFacing
   defeated: boolean
@@ -37,7 +39,10 @@ export function BattlefieldAppearanceToken({
   className?: string
   fallbackClassName: string
 }) {
-  const atlas = useMemo(() => appearanceManifestFromImageUrl(imageUrl)?.motionAtlas, [imageUrl])
+  const atlas = useMemo(
+    () => motionAtlasUrl ?? appearanceManifestFromImageUrl(imageUrl)?.motionAtlas,
+    [imageUrl, motionAtlasUrl],
+  )
   const [loaded, setLoaded] = useState<string | null>(null)
   const trackAtlas = useCallback(
     (image: HTMLImageElement | null) => {

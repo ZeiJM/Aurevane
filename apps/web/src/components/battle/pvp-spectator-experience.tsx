@@ -564,6 +564,7 @@ function PvpSpectatorExperienceContent({
                           walk={battlefieldWalks.get(placement.combatantId)}
                           appearance={{
                             imageUrl: participant.profileImageUrl,
+                            motionAtlasUrl: participant.battlefieldMotionAtlasUrl,
                             portraitAssetId: participant.portraitAssetId,
                             facing: placement.facing,
                             defeated: combatant?.hp === 0,

@@ -212,7 +212,7 @@ function activeCommandSlug(): string | null {
   )
 }
 
-function activeSemanticColor(tile: HTMLButtonElement): string | null {
+function activeSemanticColor(tile: HTMLButtonElement, activeCommand: string | null): string | null {
   // The React-owned full-tile layer owns every action palette, including occupied tiles.
   if (
     tile.dataset.attackPath === 'true' ||
@@ -222,7 +222,6 @@ function activeSemanticColor(tile: HTMLButtonElement): string | null {
     tile.dataset.healTarget === 'true'
   )
     return null
-  const activeCommand = activeCommandSlug()
   const targetRelation = tile.dataset.target
 
   if (activeCommand === 'attack' && targetRelation === 'enemy') return DAMAGE_COLOR
@@ -313,6 +312,12 @@ function polishTerraceScene(tiles: readonly HTMLButtonElement[], board: HTMLElem
     ]
   })
 
+  const actors = new Map(
+    cells.map(({ tile }) => [
+      tile,
+      tile.querySelector<HTMLElement>('[data-battle-appearance-pose]')?.offsetHeight ?? 0,
+    ]),
+  )
   for (const { tile, x, y, lift, badges } of cells) {
     const surfaceY = y - lift
     tile.style.setProperty('--terrace-lift', `${lift}px`)
@@ -324,11 +329,12 @@ function polishTerraceScene(tiles: readonly HTMLButtonElement[], board: HTMLElem
         battlefieldTerraceBillboard(centerX, centerY, height),
       )
     }
-    const actor = tile.querySelector<HTMLElement>('[data-battle-appearance-pose]')
-    if (!actor) continue
     const foot = projectBattlefieldTerracePoint(x, surfaceY, height)
-    const actorHeight = actor.offsetHeight * foot.scale
-    if (!actorHeight) continue
+    const actorHeight = (actors.get(tile) ?? 0) * foot.scale
+    if (!actorHeight) {
+      tile.style.removeProperty('--terrace-covered')
+      continue
+    }
     let covered = 0
     for (const cliff of cliffs) {
       if (cliff.tile === tile || Math.abs(cliff.x - foot.x) > cliff.radius) continue
@@ -343,31 +349,32 @@ function polishTerraceScene(tiles: readonly HTMLButtonElement[], board: HTMLElem
   }
 }
 
+function polishBattlefieldTargets(battlefield: Element) {
+  // Range glows remain on the React-owned potential footprint layer.
+  const activeCommand = activeCommandSlug()
+  for (const tile of battlefield.querySelectorAll<HTMLButtonElement>('button[aria-label^="Tile "]'))
+    syncSemanticTargetTile(tile, activeSemanticColor(tile, activeCommand))
+}
+
 function polishBattlefieldTokens(
-  playerName?: string,
-  combatantAccents: Readonly<Record<string, string>> = {},
+  battlefield: Element,
+  playerName: string | undefined,
+  combatantAccents: Readonly<Record<string, string>>,
 ) {
   const desktopPvpScale = window.matchMedia(DESKTOP_PVP_TOKEN_QUERY).matches
-  syncBoardScale()
-  // Clear owned target overrides on every tile, including one a pushed/pulled unit vacated.
-  // Range glows remain on the React-owned potential footprint layer.
-  for (const tile of document.querySelectorAll<HTMLButtonElement>(
-    '#battlefield button[aria-label^="Tile "]',
-  ))
-    syncSemanticTargetTile(tile, activeSemanticColor(tile))
-  const board = document.querySelector<HTMLElement>('#battlefield [data-board-auto-fit]')
+  const board = battlefield.querySelector<HTMLElement>('[data-board-auto-fit]')
   const terrace = board?.hasAttribute('data-battle-terrace') ? board : null
-  if (terrace) {
-    polishTerraceScene(
-      Array.from(terrace.querySelectorAll<HTMLButtonElement>(':scope > button[data-battle-tile]')),
-      terrace,
-    )
-  }
-  const occupiedTiles = document.querySelectorAll<HTMLButtonElement>(
-    '#battlefield button[aria-label*="occupied by"]',
+  const occupiedTiles = Array.from(
+    battlefield.querySelectorAll<HTMLButtonElement>('button[aria-label*="occupied by"]'),
+    (tile) => ({
+      tile,
+      cell: terrace
+        ? { width: tile.offsetWidth, height: tile.offsetHeight }
+        : tile.getBoundingClientRect(),
+    }),
   )
 
-  for (const tile of occupiedTiles) {
+  for (const { tile, cell } of occupiedTiles) {
     const token =
       tile.querySelector<HTMLElement>(':scope > [data-battle-shared-token="true"]') ??
       tile.querySelector<HTMLElement>(':scope > [data-team]') ??
@@ -376,9 +383,6 @@ function polishBattlefieldTokens(
 
     // Portraits, rings and facing cues scale from the actual tile, including nonstandard maps.
     // Use the tile's local dimensions before projection so the token scales only once.
-    const cell = terrace
-      ? { width: tile.offsetWidth, height: tile.offsetHeight }
-      : tile.getBoundingClientRect()
     const tokenSize = `${Math.max(0, Math.min(cell.width, cell.height) * 0.85)}px`
     token.style.setProperty('--battle-token-size', tokenSize)
     token.style.setProperty('position', 'absolute', 'important')
@@ -439,6 +443,12 @@ function polishBattlefieldTokens(
       portrait.style.setProperty('clip-path', 'circle(50% at 50% 50%)', 'important')
     }
   }
+  if (terrace) {
+    polishTerraceScene(
+      Array.from(terrace.querySelectorAll<HTMLButtonElement>(':scope > button[data-battle-tile]')),
+      terrace,
+    )
+  }
 }
 
 interface BattleMapTokenPolishProps {
@@ -451,18 +461,65 @@ export function BattleMapTokenPolish({
   combatantAccents = {},
 }: BattleMapTokenPolishProps = {}) {
   useLayoutEffect(() => {
-    const polish = () => polishBattlefieldTokens(playerName, combatantAccents)
-
-    polish()
     const battlefield = document.querySelector('#battlefield')
     if (!battlefield) return
 
-    const battlefieldObserver = new MutationObserver(polish)
+    const polishTokens = () => polishBattlefieldTokens(battlefield, playerName, combatantAccents)
+    const polishTargets = () => polishBattlefieldTargets(battlefield)
+    syncBoardScale()
+    polishTokens()
+    polishTargets()
+
+    let frame: number | null = null
+    let needsFit = false
+    let needsTokens = false
+    let needsTargets = false
+    const schedule = () => {
+      if (frame !== null) return
+      frame = window.requestAnimationFrame(() => {
+        frame = null
+        if (needsFit) syncBoardScale()
+        if (needsFit || needsTokens) polishTokens()
+        if (needsTargets) polishTargets()
+        needsFit = needsTokens = needsTargets = false
+      })
+    }
+    const fit = () => {
+      needsFit = true
+      schedule()
+    }
+    const target = () => {
+      needsTargets = true
+      schedule()
+    }
+
+    const battlefieldObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'childList') {
+          if (!(record.target instanceof Element)) continue
+          if (
+            record.target.closest('[data-battle-tile]') ||
+            record.target.matches('[data-board-auto-fit]')
+          ) {
+            needsTokens = true
+            needsTargets = true
+          }
+        } else if (
+          record.attributeName === 'data-terrace-height' ||
+          record.attributeName === 'data-terrain-overlay' ||
+          record.attributeName === 'aria-label'
+        ) {
+          needsTokens = true
+        } else needsTargets = true
+      }
+      if (needsTokens || needsTargets) schedule()
+    })
     battlefieldObserver.observe(battlefield, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: [
+        'aria-label',
         'data-target',
         'data-attack-path',
         'data-buff-path',
@@ -475,36 +532,27 @@ export function BattleMapTokenPolish({
     })
 
     const boardViewport = battlefield.querySelector('[data-board-auto-fit]')?.parentElement
-    let resizeFrame: number | null = null
-    const sizeObserver = new ResizeObserver(() => {
-      if (resizeFrame !== null) return
-      // A gutter transfer resizes this viewport. Write after observer delivery so a real
-      // height/font change cannot create an undelivered ResizeObserver notification loop.
-      resizeFrame = window.requestAnimationFrame(() => {
-        resizeFrame = null
-        polish()
-      })
-    })
+    const sizeObserver = new ResizeObserver(fit)
     if (boardViewport) sizeObserver.observe(boardViewport)
 
     const commandDeck = document.querySelector(
       '[data-battle-layout="refined"], section[aria-label="Command Deck"]',
     )
-    const commandObserver = commandDeck ? new MutationObserver(polish) : null
+    const commandObserver = commandDeck ? new MutationObserver(target) : null
     commandObserver?.observe(commandDeck!, {
       subtree: true,
       attributes: true,
       attributeFilter: ['data-active', 'data-battle-active', 'data-battle-action-mode'],
     })
 
-    window.addEventListener('resize', polish)
+    window.addEventListener('resize', fit)
 
     return () => {
       battlefieldObserver.disconnect()
       sizeObserver.disconnect()
-      if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame)
+      if (frame !== null) window.cancelAnimationFrame(frame)
       commandObserver?.disconnect()
-      window.removeEventListener('resize', polish)
+      window.removeEventListener('resize', fit)
       battlefield.parentElement?.style.removeProperty(CHRONICLE_GUTTER_PROPERTY)
     }
   }, [combatantAccents, playerName])

@@ -955,6 +955,7 @@ export function createMapRenderer(
     heldPreviewDestination = null
     heldKeys.clear()
     heldDirection = null
+    if (sceneryDecodeQueue.length) requestDraw()
     if (keyTimer !== null) clearTimeout(keyTimer)
     keyTimer = null
     if (finishStep && direction && destination && !view.movementBlocked && !view.battleSessionId) {
@@ -1034,20 +1035,28 @@ export function createMapRenderer(
   const pendingSceneryBitmaps = new Set<ImageBitmap>()
   const decodeRequests = new AbortController()
   const sceneryDecodeQueue: (() => Promise<void>)[] = []
+  const groundDecodeQueue: (() => Promise<void>)[] = []
   let sceneryDecoding = false
-  const queueSceneryDecode = async (decode: () => Promise<void>, priority: boolean) => {
-    if (disposed) return
-    if (priority) sceneryDecodeQueue.unshift(decode)
-    else sceneryDecodeQueue.push(decode)
-    if (sceneryDecoding) return
-    // Downloads can overlap. Concurrent bitmap decodes compete with canvas
-    // submission, so allow only one scenery decode per renderer at a time.
+  const decodeNextScenery = () => {
+    if (disposed || sceneryDecoding) return
+    // Keep the base ground and water available on approach. Decorative sheets
+    // can finish downloading while walking, but their decodes share CPU with
+    // the canvas compositor, even when the browser runs them on other threads.
+    const decode =
+      groundDecodeQueue.shift() ??
+      (heldKeys.size || wasMoving ? undefined : sceneryDecodeQueue.shift())
+    if (!decode) return
     sceneryDecoding = true
-    try {
-      while (!disposed && sceneryDecodeQueue.length) await sceneryDecodeQueue.shift()!()
-    } finally {
+    void decode().finally(() => {
       sceneryDecoding = false
-    }
+      decodeNextScenery()
+    })
+  }
+  const queueSceneryDecode = (decode: () => Promise<void>, ground: boolean) => {
+    if (disposed) return
+    const queue = ground ? groundDecodeQueue : sceneryDecodeQueue
+    queue.push(decode)
+    decodeNextScenery()
   }
   const sceneryArt = (key: string) => decodedScenery.get(key) ?? images.get(key)
   const cache = new Map<
@@ -5682,6 +5691,7 @@ export function createMapRenderer(
     }
     wasMoving = sample.moving
     wasRemoteMoving = remoteMoving
+    if (!sample.moving && !heldKeys.size) decodeNextScenery()
     if (
       !frame &&
       (sample.moving ||
@@ -6183,6 +6193,7 @@ export function createMapRenderer(
       disposed = true
       decodeRequests.abort()
       sceneryDecodeQueue.length = 0
+      groundDecodeQueue.length = 0
       for (const { bitmap } of decodedScenery.values()) bitmap.close()
       decodedScenery.clear()
       for (const bitmap of pendingSceneryBitmaps) bitmap.close()

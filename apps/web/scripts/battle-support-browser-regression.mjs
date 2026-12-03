@@ -159,11 +159,57 @@ try {
           if (action.id === 'invocation') assert.equal(state.summons.length, 1)
         } else assert.equal(await page.locator('button[data-command-slot="guard"]').count(), 0)
         if (action.id === 'invocation') {
-          const portrait = page
-            .locator('#battlefield img[src*="/media/art/support/vesper-portrait-anime-v01.webp"]')
-            .first()
-          await portrait.waitFor()
-          await portrait.evaluate((img) => img.decode())
+          const summon = page.locator('#battlefield button[aria-label*="occupied by Vesper"]')
+          const actor = summon.locator('[data-battle-appearance-pose="idle"]')
+          await actor.waitFor()
+          const atlas = await actor.evaluate((element) => ({
+            src: getComputedStyle(element, '::before').backgroundImage,
+            dimensions: element.getBoundingClientRect(),
+          }))
+          assert.match(atlas.src, /vesper-battle-motion-anime-v01\.webp/)
+          assert.ok(atlas.dimensions.width > 0 && atlas.dimensions.height > 0)
+          assert.match(
+            await actor.getAttribute('data-appearance-facing'),
+            /^(north|east|south|west)$/,
+          )
+          if (mode !== 'spectator') {
+            // Replay a viewer-visible Move receipt against the production actor.
+            const facing = await page.evaluate(async () => {
+              const battle = structuredClone(window.fixtureBattle)
+              const vesper = battle.snapshot.effectState.summons.find(
+                (row) => row.profile.id === 'summon.vesper',
+              )
+              const placement = battle.snapshot.tactical.placements.find(
+                (row) => row.combatantId === vesper.combatantId,
+              )
+              const from = placement.position
+              const turn = { x: from.x, y: from.y - 1 }
+              const end = { x: from.x + 1, y: from.y - 1 }
+              placement.position = end
+              placement.facing = 'east'
+              battle.battleVersion++
+              battle.snapshot.recentWalks = [
+                {
+                  version: battle.battleVersion,
+                  combatantId: vesper.combatantId,
+                  path: [from, turn, end],
+                },
+              ]
+              const walked = new Set()
+              window.fixtureBattle = battle
+              window.publishBattle()
+              const until = performance.now() + 650
+              while (performance.now() < until && walked.size < 2) {
+                await new Promise((resolve) => requestAnimationFrame(resolve))
+                const walking = document.querySelector(
+                  '#battlefield button[aria-label*="occupied by Vesper"] [data-battle-appearance-pose="walk"]',
+                )
+                if (walking) walked.add(walking.dataset.appearanceFacing)
+              }
+              return [...walked]
+            })
+            assert.deepEqual(facing, ['north', 'east'])
+          }
         }
         await page.screenshot({
           path: resolve(output, `${mode}-${width}-${action.id}.png`),
