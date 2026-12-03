@@ -6,7 +6,7 @@ import sharp from 'sharp'
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
 )
-const filename = 'world-motion-v2.webp'
+const filename = 'world-motion-v3.webp'
 const width = 96
 const height = 128
 const facings = 4
@@ -82,6 +82,12 @@ function paintFrame(source, facing, frame) {
   const phase = frame === null ? 0 : (frame / frames) * tau
   const step = frame === null ? 0 : Math.sin(phase)
   const sway = frame === null ? 0 : Math.sin(phase - 0.9)
+  const armPhase = frame === null ? 0 : Math.sin(phase - 0.24)
+  const shift = frame === null ? 0 : Math.cos(phase)
+  const ease = (value) => {
+    const weight = Math.max(0, Math.min(1, value))
+    return weight * weight * (3 - 2 * weight)
+  }
   const stride = frame === null ? 1 : 0.72 + Math.abs(Math.cos(phase)) * 0.28
   const profile = facing % 2 === 1
   const direction = facing === 3 ? -1 : 1
@@ -89,6 +95,10 @@ function paintFrame(source, facing, frame) {
     const leg = Math.max(0, Math.min(1, (y - 72) / 42))
     const cloth = Math.max(0, 1 - Math.abs(y - 85) / 29)
     const torso = Math.max(0, 1 - Math.abs(y - 54) / 50)
+    const upperBody = ease((y - 34) / 12) * ease((81 - y) / 17)
+    // The shoulder stays attached as the lower arm swings. Taper into the
+    // cloak and legs and keep the face and painted hands in the source art.
+    const armHeight = ease((y - 41) / 20) * ease((88 - y) / 13)
     for (let x = 1; x < width - 1; x++) {
       const lateral = Math.tanh((x - width / 2) / 7)
       const swing = step * lateral
@@ -96,9 +106,18 @@ function paintFrame(source, facing, frame) {
       const lift = toe * toe * (3 - 2 * toe) * (profile ? 7 : 11) * leg
       const support = frame === null ? 0 : -Math.cos(phase) * lateral * leg
       const reach = profile ? support * direction * 5.8 : swing * 2.1 * leg
-      const dx = reach + cloth * sway * lateral * 1.8 - torso * step * 0.82
+      const armSide = Math.tanh((x - width / 2) / 9)
+      const armWeight = armHeight * (profile ? 0.45 + Math.abs(armSide) * 0.55 : Math.abs(armSide))
+      const armSwing = profile ? -armPhase * direction * armWeight : -armPhase * armSide * armWeight
+      const lean = upperBody * (profile ? shift * direction * 1.2 : step * 1.1)
+      const dx =
+        reach +
+        cloth * sway * lateral * 1.8 -
+        torso * step * 0.82 +
+        lean +
+        armSwing * (profile ? 4 : 1.35)
       const depthStep = profile || frame === null ? 0 : support * (facing === 0 ? 3.2 : -3.2)
-      const dy = depthStep - lift - torso * step * step * 1.3
+      const dy = depthStep - lift - torso * step * step * 1.3 + armSwing * (profile ? 0.9 : 2.7)
       // Close the stride during each passing pose. Compress only the lower
       // body so the hip and face stay registered to the same planted anchor.
       const centre = width / 2

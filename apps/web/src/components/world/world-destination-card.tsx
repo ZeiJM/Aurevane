@@ -1,3 +1,4 @@
+import { InterfaceIcon } from '@/components/interface-icon'
 import type { WorldAtlasCell, WorldPosition } from '@/world/types'
 import { positionLabel } from '@/world/coordinate-label'
 import { worldTravelDestination } from './world-travel-points'
@@ -6,28 +7,16 @@ import styles from './workspace.module.css'
 interface Props {
   destination: WorldAtlasCell
   arrival?: WorldPosition
-  disabled: boolean
-  reviewing: boolean
-  replacesRoute: boolean
   favorite?: boolean
   onToggleFavorite?: () => void
-  onReview?: () => void
-  onConfirm: () => void
-  onCancel: () => void
   onClear: () => void
 }
 
 export function WorldDestinationCard({
   destination,
   arrival,
-  disabled,
-  reviewing,
-  replacesRoute,
   favorite,
   onToggleFavorite,
-  onReview,
-  onConfirm,
-  onCancel,
   onClear,
 }: Props) {
   return (
@@ -70,34 +59,61 @@ export function WorldDestinationCard({
       <p className={styles.destinationCoordinates}>
         {positionLabel(destination, arrival ?? worldTravelDestination(destination.id))}
       </p>
-      {onReview ? (
-        <div
-          className={styles.destinationActions}
-          role={reviewing ? 'group' : undefined}
-          aria-label={reviewing ? 'Confirm world travel' : undefined}
-        >
-          {reviewing && replacesRoute ? (
-            <p id="world-travel-review-copy" role="status">
-              This journey will replace your current route.
-            </p>
-          ) : null}
-          <button
-            type="button"
-            className={`${styles.primary} ${reviewing ? styles.confirmTravel : styles.reviewTravel}`}
-            disabled={disabled}
-            aria-expanded={reviewing}
-            aria-describedby={reviewing && replacesRoute ? 'world-travel-review-copy' : undefined}
-            onClick={reviewing ? onConfirm : onReview}
-          >
-            {reviewing ? 'Confirm travel' : 'Travel here'}
-          </button>
-          {reviewing ? (
-            <button type="button" className={styles.cancelTravel} onClick={onCancel}>
-              Cancel
-            </button>
-          ) : null}
-        </div>
-      ) : null}
     </section>
+  )
+}
+
+interface AtlasTravelProps {
+  destination?: WorldAtlasCell
+  disabled: boolean
+  reviewing: boolean
+  replacesRoute: boolean
+  onReview: () => void
+  onConfirm: () => void
+  onCancel: () => void
+}
+
+/** Keep travel controls outside the Locations scrollport. */
+export function WorldAtlasTravelActions({
+  destination,
+  disabled,
+  reviewing,
+  replacesRoute,
+  onReview,
+  onConfirm,
+  onCancel,
+}: AtlasTravelProps) {
+  return (
+    <div
+      className={styles.atlasTravelActions}
+      role={reviewing ? 'group' : undefined}
+      aria-label={reviewing ? 'Confirm world travel' : undefined}
+    >
+      <button
+        type="button"
+        className={styles.mapTravel}
+        disabled={disabled}
+        aria-expanded={reviewing}
+        aria-describedby={destination ? 'world-inline-destination' : undefined}
+        onClick={reviewing ? onConfirm : onReview}
+      >
+        <span className={styles.tabIcon}>
+          <InterfaceIcon name="places" />
+        </span>
+        <span>{reviewing ? 'Confirm travel' : 'Travel here'}</span>
+      </button>
+      {destination ? (
+        <span id="world-inline-destination" hidden>
+          {reviewing && replacesRoute
+            ? `Travel to ${destination.name} and replace your current route.`
+            : `Destination: ${destination.name}`}
+        </span>
+      ) : null}
+      {reviewing ? (
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      ) : null}
+    </div>
   )
 }

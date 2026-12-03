@@ -68,7 +68,7 @@ try {
       )
       const vessel = ['harbor', 'bridge', 'moontide'].includes(scene)
         ? page.waitForResponse(
-            (response) => /ferry-passenger-hull-\w+\.webp$/.test(response.url()) && response.ok(),
+            (response) => /ferry-travel-hull-v0[567]\.webp$/.test(response.url()) && response.ok(),
           )
         : null
       await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=${scene}`)

@@ -188,6 +188,7 @@ import {
   ferryWaterFrame,
   paintFerryHull,
   paintFerrySea,
+  paintTravelingFerry,
 } from './map-ferry-deck'
 import {
   buildWarpedTerrainEdges,
@@ -919,11 +920,16 @@ export function createMapRenderer(
     dirty = true,
     wasMoving = false,
     wasRemoteMoving = false,
+    wasGroundBusy = false,
     pendingGroundRefinement = false,
+    nextMovingGroundBuildAt = 0,
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
   const heldKeys = new Map<string, MapDirection>()
   const pendingArtRefreshes = new Map<string, () => void>()
+  const movingGroundBuildReady = (now: number) =>
+    now >= nextMovingGroundBuildAt &&
+    ((paintCost < 11 && walkRasterPressure < 8) || now >= nextMovingGroundBuildAt + 750)
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
@@ -1027,6 +1033,22 @@ export function createMapRenderer(
   const decodedScenery = new Map<string, DecodedSceneryArt>()
   const pendingSceneryBitmaps = new Set<ImageBitmap>()
   const decodeRequests = new AbortController()
+  const sceneryDecodeQueue: (() => Promise<void>)[] = []
+  let sceneryDecoding = false
+  const queueSceneryDecode = async (decode: () => Promise<void>, priority: boolean) => {
+    if (disposed) return
+    if (priority) sceneryDecodeQueue.unshift(decode)
+    else sceneryDecodeQueue.push(decode)
+    if (sceneryDecoding) return
+    // Downloads can overlap. Concurrent bitmap decodes compete with canvas
+    // submission, so allow only one scenery decode per renderer at a time.
+    sceneryDecoding = true
+    try {
+      while (!disposed && sceneryDecodeQueue.length) await sceneryDecodeQueue.shift()!()
+    } finally {
+      sceneryDecoding = false
+    }
+  }
   const sceneryArt = (key: string) => decodedScenery.get(key) ?? images.get(key)
   const cache = new Map<
     string,
@@ -1090,11 +1112,11 @@ export function createMapRenderer(
   let wind: WorldWind | undefined
   let surfaceRain: number | undefined
   let chimneyPuff: HTMLCanvasElement | undefined
-  const loadFerryVessel = (id: string) => {
+  const loadFerryVessel = (id: string, art = 'ferry-passenger-hull') => {
     if (!id.startsWith('ferry:')) return
     const version = ferryVesselVersion(id)
-    const key = `ferry-passenger-hull-${version}`
-    if (!images.has(key)) load('ferry-passenger-hull', version, 'webp', key)
+    const key = `${art}-${version}`
+    if (!images.has(key)) load(art, version, 'webp', key)
     return images.get(key)
   }
   let ferryClockAt = performance.now()
@@ -1307,7 +1329,8 @@ export function createMapRenderer(
   }
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
-    if (name === 'regional-ground' || name === 'inland-liquids') image.fetchPriority = 'high'
+    const groundArt = name === 'regional-ground' || name === 'inland-liquids'
+    if (groundArt) image.fetchPriority = 'high'
     const ready = (publish: () => void) => {
       const publishAndRefresh = () => {
         publish()
@@ -1324,7 +1347,8 @@ export function createMapRenderer(
       const publish = () => {
         if (!disposed) ready(() => images.set(key, image))
       }
-      if (typeof image.decode === 'function') void image.decode().then(publish, publish)
+      if (typeof image.decode === 'function')
+        void queueSceneryDecode(() => image.decode().then(publish, publish), groundArt)
       else publish()
     }
     images.set(key, new Image())
@@ -1340,26 +1364,32 @@ export function createMapRenderer(
         if (!response.ok) throw new Error('World scenery could not be loaded.')
         return response.blob()
       })
-      .then((blob) => createImageBitmap(blob))
-      .then((bitmap) => {
-        if (disposed) {
-          bitmap.close()
-          return
-        }
-        pendingSceneryBitmaps.add(bitmap)
-        ready(() => {
-          pendingSceneryBitmaps.delete(bitmap)
-          decodedScenery.set(key, {
-            bitmap,
-            src: url,
-            complete: true,
-            width: bitmap.width,
-            height: bitmap.height,
-            naturalWidth: bitmap.width,
-            naturalHeight: bitmap.height,
-          })
-        })
-      })
+      .then((blob) =>
+        queueSceneryDecode(async () => {
+          try {
+            const bitmap = await createImageBitmap(blob)
+            if (disposed) {
+              bitmap.close()
+              return
+            }
+            pendingSceneryBitmaps.add(bitmap)
+            ready(() => {
+              pendingSceneryBitmaps.delete(bitmap)
+              decodedScenery.set(key, {
+                bitmap,
+                src: url,
+                complete: true,
+                width: bitmap.width,
+                height: bitmap.height,
+                naturalWidth: bitmap.width,
+                naturalHeight: bitmap.height,
+              })
+            })
+          } catch {
+            if (!disposed) image.src = url
+          }
+        }, groundArt),
+      )
       .catch(() => {
         if (!disposed) image.src = url
       })
@@ -1632,12 +1662,20 @@ export function createMapRenderer(
     view.position.sectorId.startsWith('ferry:')
       ? Math.min(51, width / 19, height / 16) * zoom
       : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
+  const sceneBackingRatio = (selectedQuality: MapQuality) => {
+    // The scenery canvas is submitted in full while the camera moves. Keep
+    // mobile Balanced below the cost of the HiDPI High path while the separate
+    // portrait and label layer continues to use the device's native density.
+    const maxSceneRatio =
+      selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
+    return Math.min(window.devicePixelRatio || 1, maxSceneRatio)
+  }
   const resize = () => {
     weatherVeil.clear()
     lighting.clear()
     width = canvas.clientWidth
     height = canvas.clientHeight
-    ratio = Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 1.5)
+    ratio = sceneBackingRatio(quality)
     canvas.width = Math.round(width * ratio)
     canvas.height = Math.round(height * ratio)
     // The canvas clears smoothing flags on backing-store resize. Restore the
@@ -2487,6 +2525,18 @@ export function createMapRenderer(
     ambient: boolean,
     moving: boolean,
   ) {
+    const effective = { x: camera.x + pan.x, y: camera.y + pan.y }
+    const previous = stationaryGround
+    const shift = previous && projectMapPoint(previous.camera, camera, pan, tile, width, height)
+    const left = shift ? (shift.x - width / 2) * ratio : 0
+    const top = shift ? (shift.y - height / 2) * ratio : 0
+    const withinRaster =
+      previous &&
+      previous.ambient === ambient &&
+      (previous.padding
+        ? Math.abs(left) <= previous.padding - 2 && Math.abs(top) <= previous.padding - 2
+        : !left && !top)
+    if (moving && !withinRaster) return null
     // Only combine a consecutive dry run. Liquid/coast ordering is unchanged.
     let start = 0,
       end = 0,
@@ -2508,22 +2558,11 @@ export function createMapRenderer(
         end = index + 1
       }
     })
-    const effective = { x: camera.x + pan.x, y: camera.y + pan.y }
     const ids = visible
       .slice(start, end)
       .map(({ id }) => id)
       .join(':')
-    const previous = stationaryGround
-    const shift = previous && projectMapPoint(previous.camera, camera, pan, tile, width, height)
-    const left = shift ? (shift.x - width / 2) * ratio : 0
-    const top = shift ? (shift.y - height / 2) * ratio : 0
-    if (
-      previous?.ambient === ambient &&
-      previous.ids === ids &&
-      (previous.padding
-        ? Math.abs(left) <= previous.padding - 2 && Math.abs(top) <= previous.padding - 2
-        : !left && !top)
-    ) {
+    if (previous && withinRaster && previous.ids === ids) {
       // Only the terrain bitmap follows this translation. Scenery includes
       // moving canopies and screen culling, so it keeps its original frame path.
       if (left || top) stationaryScenery = null
@@ -2813,9 +2852,9 @@ export function createMapRenderer(
         p.y < height + bleed
       )
     }
-    // Newly visible ground can require an entire sector raster. Keep available
-    // detail during movement and use the existing public chart for cold sectors.
-    // Once the camera settles, restore the same detailed ground nearest first.
+    // Keep already-painted detail. Refine a cold sector nearest the camera
+    // periodically during a long walk so the chart never replaces the whole
+    // scene until the player stops. Keep each refinement to one raster.
     const pendingDetail = new Map<string, WorldAtlasCell>()
     let groundRefinedThisFrame = false
     if (
@@ -2834,12 +2873,16 @@ export function createMapRenderer(
         const dy = p.y + (GRID_HEIGHT * tile * MAP_Y) / 2 - height / 2
         waiting.push({ id: sector.id, chart, distance: dx * dx + dy * dy })
       }
-      if (!deferGroundRefinement) {
-        waiting.sort((a, b) => a.distance - b.distance)
-        groundRefinedThisFrame = waiting.length > 0
+      if (waiting.length) {
+        const refineDuringWalk = sample.moving && movingGroundBuildReady(now)
+        if (!deferGroundRefinement || refineDuringWalk) {
+          waiting.sort((a, b) => a.distance - b.distance)
+          groundRefinedThisFrame = true
+          if (deferGroundRefinement) nextMovingGroundBuildAt = now + 250
+        }
+        for (const { id, chart } of waiting.slice(groundRefinedThisFrame ? 1 : 0))
+          pendingDetail.set(id, chart)
       }
-      for (const { id, chart } of waiting.slice(deferGroundRefinement ? 0 : 1))
-        pendingDetail.set(id, chart)
     }
     pendingGroundRefinement = pendingDetail.size > 0 || groundRefinedThisFrame
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -3955,12 +3998,22 @@ export function createMapRenderer(
           point.y > height + tile * 3
         )
           continue
-        const vessel = loadFerryVessel(passage.trip)
+        const vessel = loadFerryVessel(passage.trip, 'ferry-travel-hull')
         if (!vessel?.complete || !vessel.naturalWidth) continue
+        if (!images.has('ferry-wake')) load('ferry-wake', 'v01')
         const vesselWidth = tile * 3.5
         const vesselHeight = (vesselWidth * vessel.naturalHeight) / vessel.naturalWidth
         const hull = keepFerryHullClear(point, vesselWidth, vesselHeight, piers, tile * 0.1)
-        ctx.drawImage(vessel, hull.x, hull.y, vesselWidth, vesselHeight)
+        paintTravelingFerry(
+          ctx,
+          vessel,
+          { ...hull, width: vesselWidth, height: vesselHeight },
+          passage.heading,
+          { x: passage.heading.x * MAP_X, y: passage.heading.y * MAP_Y },
+          passage.progress,
+          ambient ? now : 0,
+          images.get('ferry-wake'),
+        )
       }
       for (const bridge of ARCHIPELAGO_BRIDGES) {
         const project = ({ x, y }: MapPoint) =>
@@ -5548,10 +5601,25 @@ export function createMapRenderer(
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
       deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
-    if (!deferGroundRefinement && !remoteMoving && pendingArtRefreshes.size) {
-      for (const publish of pendingArtRefreshes.values()) publish()
-      pendingArtRefreshes.clear()
-      dirty = true
+    // A step or a short walk can keep its existing rasters through the landing.
+    // Longer motion earns a bounded refinement slot after its first few frames.
+    const groundBusy = deferGroundRefinement || remoteMoving
+    if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
+    wasGroundBusy = groundBusy
+    if (pendingArtRefreshes.size) {
+      if (!groundBusy) {
+        for (const publish of pendingArtRefreshes.values()) publish()
+        pendingArtRefreshes.clear()
+        dirty = true
+      } else if ((sample.moving || remoteMoving) && movingGroundBuildReady(now)) {
+        const [key, publish] = pendingArtRefreshes.has('regional-ground')
+          ? (['regional-ground', pendingArtRefreshes.get('regional-ground')!] as const)
+          : pendingArtRefreshes.entries().next().value!
+        pendingArtRefreshes.delete(key)
+        publish()
+        nextMovingGroundBuildAt = now + 250
+        dirty = true
+      }
     }
     const balancedWalking = quality === 'balanced' && cameraMoving
     if (!balancedWalking) {
@@ -5642,6 +5710,8 @@ export function createMapRenderer(
       nextBalancedWalkPaint = -Infinity
       priorWalkRaf = null
       walkRasterPressure = 0
+      wasGroundBusy = false
+      nextMovingGroundBuildAt = 0
       nextSeaPaint = -Infinity
       dirty = true
       frame = requestAnimationFrame(loop)
@@ -6087,7 +6157,7 @@ export function createMapRenderer(
       animate = value.animate
       showLocationLabels = value.showLocationLabels ?? true
       const nextQuality = value.quality ?? DEFAULT_MAP_QUALITY
-      const terrainResolutionChanged = (quality === 'low') !== (nextQuality === 'low')
+      const terrainResolutionChanged = ratio !== sceneBackingRatio(nextQuality)
       quality = nextQuality
       preview = value.preview ?? false
       authorityOverlay = value.authorityOverlay ?? false
@@ -6109,6 +6179,7 @@ export function createMapRenderer(
       releaseHeldKeys()
       disposed = true
       decodeRequests.abort()
+      sceneryDecodeQueue.length = 0
       for (const { bitmap } of decodedScenery.values()) bitmap.close()
       decodedScenery.clear()
       for (const bitmap of pendingSceneryBitmaps) bitmap.close()

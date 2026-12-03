@@ -235,7 +235,7 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v2\.webp$/.test(response.url()))
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v3\.webp$/.test(response.url()))
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)

@@ -1549,7 +1549,7 @@
   border-bottom: 1px solid var(--console-line);
   color: var(--console-ink);
 }
-.atlasTools h2 {
+.conditions h2 {
   margin: 0;
   color: var(--console-ink);
   font: 650 0.95rem / 1.25 var(--av-font-body, system-ui, sans-serif);
@@ -1578,7 +1578,7 @@
     padding: 10px 14px;
     gap: 8px;
   }
-  .atlasTools h2 {
+  .conditions h2 {
     font-size: 18px;
   }
 }
@@ -1637,51 +1637,6 @@
   margin: 0 0 12px;
   font-size: 12px;
 }
-.destinationActions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
-}
-.destinationActions p {
-  grid-column: 1 / -1;
-  margin: 0;
-  font:
-    12px/1.5 system-ui,
-    sans-serif;
-  color: var(--console-muted);
-}
-.destinationActions > .primary {
-  margin: 0;
-  font-size: 12px !important;
-}
-
-.workspace .destinationActions > .confirmTravel {
-  background: #286248;
-  border-color: #6dad8c;
-  color: #f6fbf5;
-}
-
-.workspace .destinationActions > .confirmTravel:hover:not(:disabled) {
-  background: #337857;
-}
-
-.workspace .destinationActions > .reviewTravel {
-  background: var(--console-active);
-  border-color: var(--av-iris-edge);
-  color: var(--av-iris-on);
-}
-.workspace .destinationActions > .reviewTravel:hover:not(:disabled) {
-  background: #3c6484;
-}
-.workspace .destinationActions > .cancelTravel {
-  background: #742e38;
-  border-color: #b65c66;
-  color: #fff1ef;
-}
-.workspace .destinationActions > .cancelTravel:hover:not(:disabled) {
-  background: #913944;
-}
-
 .workspace[data-world-workspace] {
   --map-ink: var(--av-mist-ink);
   --map-muted: var(--av-mist-muted);
@@ -1826,21 +1781,25 @@
     border-radius: 0.92rem;
     overflow: hidden;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) {
+  .workspace[data-world-view]:not([data-world-drawer-layout]) {
     --world-rail: min(35%, clamp(16rem, 29%, 27rem));
     --world-details-row: minmax(0, 0.7fr);
     --world-chat-row: minmax(0, 1.3fr);
     grid-template-rows: auto var(--world-details-row) var(--world-chat-row);
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) > .header {
+  .workspace[data-world-view='globe']:not([data-world-drawer-layout]) {
+    --world-details-row: minmax(0, 0.98fr);
+    --world-chat-row: minmax(0, 1.02fr);
+  }
+  .workspace[data-world-view]:not([data-world-drawer-layout]) > .header {
     grid-area: 1 / 1;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) > .body {
+  .workspace[data-world-view]:not([data-world-drawer-layout]) > .body {
     grid-area: 1 / 1 / -1;
     grid-template-areas: none;
     grid-template-rows: subgrid;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .detailsRail {
+  .workspace[data-world-view]:not([data-world-drawer-layout]) .detailsRail {
     grid-area: 1 / 2 / 3;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1848,18 +1807,16 @@
     min-height: 0;
     min-width: 0;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout])
-    .detailsRail
-    > :is(.tabs, .sidebar) {
+  .workspace[data-world-view]:not([data-world-drawer-layout]) .detailsRail > :is(.tabs, .sidebar) {
     grid-area: auto;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .stageArea {
+  .workspace[data-world-view]:not([data-world-drawer-layout]) .stageArea {
     grid-area: 2 / 1 / 4;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout]) .chatHost {
+  .workspace[data-world-view]:not([data-world-drawer-layout]) .chatHost {
     grid-area: 3 / 2;
   }
-  .workspace[data-world-view='sector']:not([data-world-drawer-layout])
+  .workspace[data-world-view]:not([data-world-drawer-layout])
     .body[data-world-details-expanded]
     .detailsRail {
     grid-row: 1 / -1;
@@ -2001,8 +1958,9 @@
     height: min(21rem, 57%, calc(100% - 4.82rem));
     overflow: hidden;
   }
-  .workspace[data-world-view='sector'] .body[data-world-details-expanded] .sidebar.open {
+  .workspace[data-world-view] .body[data-world-details-expanded] .sidebar.open {
     height: calc(100% - 4.82rem);
+    max-height: calc(100% - 4.82rem);
   }
   .detailsResize {
     width: 2.65rem;
@@ -2032,8 +1990,16 @@
   color: #fff4df;
 }
 
-.atlasLocations {
+.atlasLocations,
+.atlasTravelActions {
   display: flex;
   flex: 1;
   min-width: 0;
+}
+
+.atlasTravelActions {
+  gap: inherit;
+}
+.atlasTravelActions[role='group'] {
+  flex: 2;
 }

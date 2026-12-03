@@ -1611,6 +1611,57 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('publishes late ground and refines one detailed sector at a time during a longer walk', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
+    const base = projectWorld({ ...newWorldState(), position }, [], 1000)
+    const view = {
+      ...base,
+      sectors: base.sectors.map((sector) =>
+        sector.id === position.sectorId
+          ? { ...sector, cells: sector.cells.map((cell) => ({ ...cell, walkable: true })) }
+          : sector,
+      ),
+    }
+    const groundSheet = 'regional-ground-v07.webp'
+    const s = scene(true, view, groundSheet)
+    try {
+      Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.frame(40)
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...position, x },
+        durationMs: 200,
+      }))
+      s.motion.reconcile({ ...view, nextStepAt: 1200, route }, 40)
+      s.renderer.update(view)
+      s.frame(80)
+      expect(s.motion.sample(80).moving).toBe(true)
+      const image = s.images.find((source) =>
+        (source as HTMLImageElement).src.endsWith(groundSheet),
+      )!
+      Object.assign(image, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+      image.onload!()
+      s.draws.length = 0
+      s.frame(120)
+      expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(false)
+      const builds: number[] = []
+      for (let at = 136; at <= 1250; at += 16) {
+        expect(s.motion.sample(at).moving).toBe(true)
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(true)
+      expect(builds.filter((count) => count > 0).length).toBeGreaterThan(1)
+      expect(Math.max(...builds)).toBe(1)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('keeps cold public ground on the chart while a held walk is waiting for its receipt', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
@@ -1644,22 +1695,31 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('decodes hot scenery before painting and falls back when a sheet fetch fails', async () => {
+  it('decodes one hot scenery sheet at a time and falls back when a sheet fetch fails', async () => {
     const fetchSheet = vi.fn(async (url: string) =>
       url.endsWith('props-v03.webp')
         ? new Response(null, { status: 503 })
         : new Response(new Blob(['sheet'])),
     )
     const bitmaps: { width: number; height: number; close: ReturnType<typeof vi.fn> }[] = []
+    let finishFirstDecode: (() => void) | undefined
+    const firstDecode = new Promise<void>((resolve) => {
+      finishFirstDecode = resolve
+    })
     const decode = vi.fn(async () => {
       const bitmap = { width: 1200, height: 1200, close: vi.fn() }
       bitmaps.push(bitmap)
+      if (bitmaps.length === 1) await firstDecode
       return bitmap
     })
     vi.stubGlobal('fetch', fetchSheet)
     vi.stubGlobal('createImageBitmap', decode)
     const s = scene(true)
     try {
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1))
+      expect(fetchSheet.mock.calls.length).toBeGreaterThan(2)
+      expect(decode).toHaveBeenCalledTimes(1)
+      finishFirstDecode!()
       await vi.waitFor(() => {
         expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length - 1)
         expect(
@@ -1677,6 +1737,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(bitmaps.length).toBeGreaterThan(0)
       expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
     } finally {
+      finishFirstDecode!()
       s.renderer.dispose()
       vi.unstubAllGlobals()
     }
@@ -3471,8 +3532,8 @@ describe('native map input and bounded lifecycle', () => {
               Math.abs(draw.args[2]! - 13 * tile) < 1e-6,
           )
           .at(-1)!
-        expect(finalGround.image.width).toBe(13 * Math.ceil(tile * 1.5))
-        expect(finalGround.image.height).toBe(9 * Math.ceil(tile * 1.5))
+        expect(finalGround.image.width).toBe(13 * Math.ceil(tile * (width < 600 ? 1.25 : 1.5)))
+        expect(finalGround.image.height).toBe(9 * Math.ceil(tile * (width < 600 ? 1.25 : 1.5)))
         expect([s.canvas.dataset.cameraX, s.canvas.dataset.cameraY]).toEqual(camera)
         expect(s.select).not.toHaveBeenCalled()
         expect(s.frames.size).toBe(0)
@@ -3855,6 +3916,7 @@ describe('native map input and bounded lifecycle', () => {
           s.ellipses.length = 0
           s.frame(now)
           const tile = width < 600 ? 16.8 : 22.4
+          const ratio = width < 600 ? 1.25 : 1.5
           const camera = {
             x: Number(s.canvas.dataset.cameraX),
             y: Number(s.canvas.dataset.cameraY),
@@ -3877,8 +3939,8 @@ describe('native map input and bounded lifecycle', () => {
                 const rootX = x! + width! * 0.5
                 const rootY = y! + height! * (488 / 512)
                 return key(
-                  (draw.matrix[0]! * rootX + draw.matrix[2]! * rootY + draw.matrix[4]!) / 1.5,
-                  (draw.matrix[1]! * rootX + draw.matrix[3]! * rootY + draw.matrix[5]!) / 1.5,
+                  (draw.matrix[0]! * rootX + draw.matrix[2]! * rootY + draw.matrix[4]!) / ratio,
+                  (draw.matrix[1]! * rootX + draw.matrix[3]! * rootY + draw.matrix[5]!) / ratio,
                 )
               }),
           )
@@ -4162,7 +4224,7 @@ describe('native map input and bounded lifecycle', () => {
       }
       expect(s.draws.some(({ image }) => image === projection!.image)).toBe(true)
       expect(s.layerCount()).toBe(layers)
-      expect(s.canvas.width).toBe(Math.round(414 * 1.5))
+      expect(s.canvas.width).toBe(Math.round(414 * 1.25))
       expect(s.identityCanvas.width).toBe(Math.round(414 * 2.625))
       expect(Number(s.canvas.dataset.cachedPixels)).toBeLessThanOrEqual(8_000_000)
       expect(Number(s.canvas.dataset.cachedGroundProjectionPixels)).toBeGreaterThan(0)
@@ -4205,7 +4267,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v2.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v3.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4668,7 +4730,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.settings({ animate: true, zoom: 0.35 })
       const projectedGround = () =>
         s.draws.find(
-          ({ image, args }) => image.width === 590 && image.height === 1277 && args.length === 2,
+          ({ image, args }) => image.width === 491 && image.height === 1064 && args.length === 2,
         )
       const liquidStrokes = () =>
         s.strokes.filter(({ colour }) => colour === '#bbded0' || colour === '#82c6c7')
@@ -5081,11 +5143,12 @@ it('reduces phone cloud compositing by default and keeps Low identity sharp', ()
     s.resize()
     s.frame(40)
     expect(s.canvas.dataset.clouds).toBe('0')
-    expect(s.canvas.width).toBe(Math.round(393 * 1.5))
+    expect(s.canvas.width).toBe(Math.round(393 * 1.25))
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
     s.frame(100)
     expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+    expect(s.canvas.width).toBe(Math.round(393 * 1.5))
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'low' })
     s.frame(160)
@@ -5293,8 +5356,8 @@ it('reuses cropped scenery rasters across zoomed-out phone frames', () => {
         image.height === crop!.args[7],
     )
     expect(cachedDraw).toBeDefined()
-    expect(cachedDraw!.image.width).toBe(Math.ceil(cachedDraw!.args[2]! * 1.5))
-    expect(cachedDraw!.image.height).toBe(Math.ceil(cachedDraw!.args[3]! * 1.5))
+    expect(cachedDraw!.image.width).toBe(Math.ceil(cachedDraw!.args[2]! * 1.25))
+    expect(cachedDraw!.image.height).toBe(Math.ceil(cachedDraw!.args[3]! * 1.25))
 
     s.draws.length = 0
     s.frame(100)

@@ -2049,7 +2049,7 @@ test('the globe rotates by dragging and has a usable charted fallback without We
   await page.mouse.up()
   await expect.poll(() => pin.getAttribute('style')).not.toBe(style)
   const unselectedTravel = page.getByRole('button', { name: 'Travel here', exact: true })
-  if (await unselectedTravel.count()) await expect(unselectedTravel).toBeDisabled()
+  await expect(unselectedTravel).toBeDisabled()
 
   await capture(page, info, 'rotated-globe')
   await page.addInitScript(() => {
@@ -2145,13 +2145,30 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect((await world(page)).position).toEqual(before.position)
   expect((await world(page)).route).toEqual(before.route)
   expect(commands).toEqual([])
-  const destinationCard = page.getByRole('region', { name: 'Selected destination' })
   const mobile = info.project.name === 'mobile-chromium'
-  const travelControls = mobile
-    ? page.locator('[data-world-map-actions]').filter({
-        has: page.getByRole('tab', { name: 'Locations', exact: true }),
-      })
-    : destinationCard
+  const travelControls = page.locator('[data-world-map-actions]').filter({
+    has: page.getByRole('tab', { name: 'Locations', exact: true }),
+  })
+  if (!mobile) {
+    const toolbar = (await travelControls.boundingBox())!
+    const header = (await page.locator('[data-world-workspace] > header').boundingBox())!
+    expect(Math.abs(toolbar.y - header.y)).toBeLessThanOrEqual(1)
+    const panel = page.locator('#world-panel')
+    const compact = (await panel.boundingBox())!
+    const chat = page.locator('[data-world-chat]')
+    await expect(chat).toBeVisible()
+    await panel.getByRole('button', { name: 'Maximize Locations' }).click()
+    expect((await panel.boundingBox())!.height).toBeGreaterThan(compact.height)
+    await expect(chat).toBeHidden()
+    await expect(travelControls.getByRole('button', { name: 'Travel here' })).toBeInViewport()
+    await panel.getByRole('button', { name: 'Minimize Locations' }).click()
+    await expect(chat).toBeVisible()
+    await panel.locator('#world-panel-content').evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+    })
+    const scrolledToolbar = (await travelControls.boundingBox())!
+    expect(scrolledToolbar.y).toBeCloseTo(toolbar.y, 0)
+  }
   await travelControls.getByRole('button', { name: 'Travel here', exact: true }).click()
   const confirm = travelControls.getByRole('button', { name: 'Confirm travel', exact: true })
   await expect(confirm).toBeInViewport()

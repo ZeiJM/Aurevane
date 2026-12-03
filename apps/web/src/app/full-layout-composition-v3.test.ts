@@ -25,7 +25,7 @@ const compositionContracts = [
   {
     component: '../components/wayfarers-practice/offline-training-shell.tsx',
     stylesheet: '../components/wayfarers-practice/offline-training-shell.module.css',
-    markers: ['data-training-scene="true"', 'data-training-workspace="true"'],
+    markers: ['data-faded-workspace="true"', 'data-training-workspace="true"'],
   },
   {
     component: './game/(roaming)/online/page.tsx',
@@ -56,10 +56,10 @@ describe('full layout composition v3', () => {
       expect(stylesheetSource).toContain('@media (max-width: 760px)')
       if (component.includes('offline-training-shell')) {
         expect(source('./approved-mist.css')).toMatch(
-          /\[data-training-scene\][^{]*\{[^}]*var\(--av-aether-pasture\)/,
+          /--av-profile-landscape:[^;]*var\(--av-aether-pasture\)/,
         )
-        expect(stylesheetSource).toContain('grid-template-rows: auto minmax(0, 1fr)')
-        expect(stylesheetSource).toMatch(/\.hero\s*\{[^}]*padding:/)
+        expect(stylesheetSource).toContain('grid-template-rows: minmax(0, 1fr)')
+        expect(componentSource).toContain('className="av-workspace-title"')
         expect(componentSource).toContain('<PracticePlanCard')
         expect(componentSource).toContain('trainingReport={trainingReport}')
         expect(componentSource).not.toContain('<TrainingReportCard')

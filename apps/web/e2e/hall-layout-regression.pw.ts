@@ -27,7 +27,14 @@ async function enterHall(page: Page, testInfo: TestInfo, suffix: string) {
     characterName: `${suffix === 'lobby' ? 'Mira' : 'Arin'} ${nameSuffix}`,
   })
   await page.goto('/game/battle')
-  await expect(page.getByRole('heading', { name: 'Battle Hall', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Battle Hall', exact: true })).toHaveCSS(
+    'clip-path',
+    'inset(50%)',
+  )
+  await expect(page.locator('[data-hall-concept]')).toHaveCSS(
+    'background-image',
+    /aether-pasture-v01/,
+  )
   return mobile
 }
 
@@ -92,7 +99,6 @@ async function captureDesktopHallGeometry(
     const main = document.getElementById('game-main')!
     const mainRect = main.getBoundingClientRect()
     const hall = element.closest('[data-hall-concept]')!
-    const heading = hall.querySelector('[data-hall-scene]')!
     const modeRail = hall.querySelector('[data-hall-mode-rail]')!
     const rect = (node: Element) => {
       const bounds = node.getBoundingClientRect()
@@ -139,7 +145,6 @@ async function captureDesktopHallGeometry(
     const vista = element.querySelector('figure')
     return {
       viewport: { width: innerWidth, height: innerHeight },
-      heading: rect(heading),
       modeRail: rect(modeRail),
       workspace: rect(element),
       columnGap: parseFloat(getComputedStyle(hall).columnGap),
@@ -346,18 +351,11 @@ test('Battle Hall places one arena workspace below the scenic mode tabs with all
       'ai-record-purpose',
     )
     await expect(purpose).toHaveText(record.purpose)
-    const visiblePurpose = mobile
-      ? ai
-          .locator('button')
-          .filter({ hasText: recordDisplayNameForTest(mode, record.name) })
-          .first()
-          .getByText(record.purpose, { exact: true })
-      : purpose
-    if (mobile) await visiblePurpose.scrollIntoViewIfNeeded()
-    await expect(visiblePurpose).toBeInViewport()
+    if (mobile) await purpose.scrollIntoViewIfNeeded()
+    await expect(purpose).toBeInViewport()
     expect(
-      await visiblePurpose.evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
-    ).toBeGreaterThanOrEqual(11)
+      await purpose.evaluate((node) => parseFloat(getComputedStyle(node).fontSize)),
+    ).toBeGreaterThanOrEqual(14)
     await expect(page.getByRole('button', { name: 'Enter Battle', exact: true })).toBeEnabled()
     if (mode === 'mastery-trial') {
       await expect(page.getByRole('button', { name: 'Easy', exact: true })).toHaveCount(0)

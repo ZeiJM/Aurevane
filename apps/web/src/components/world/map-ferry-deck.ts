@@ -51,6 +51,11 @@ export function ferryVesselVersion(sectorId: string) {
   return ferryVesselVersions[hashString(sectorId) % ferryVesselVersions.length]!
 }
 
+export function ferryTravelSprite({ x, y }: { x: number; y: number }) {
+  if (Math.abs(x) >= Math.abs(y)) return x < 0 ? 1 : 0
+  return y < 0 ? 2 : 3
+}
+
 type FerryWaterFrame = ReturnType<typeof ferryWaterFrame>
 
 const sightingKinds = ['dolphins', 'gulls', 'shoal', 'whale'] as const
@@ -82,6 +87,56 @@ type SeaArt = {
 
 function ready(image: HTMLImageElement | undefined): image is HTMLImageElement {
   return Boolean(image?.complete && image.naturalWidth)
+}
+
+export function paintTravelingFerry(
+  context: CanvasRenderingContext2D,
+  sheet: HTMLImageElement,
+  hull: { x: number; y: number; width: number; height: number },
+  heading: { x: number; y: number },
+  screenHeading: { x: number; y: number },
+  progress: number,
+  phase: number,
+  wake?: HTMLImageElement,
+) {
+  const { x, y, width, height } = hull
+  const frame = ferryTravelSprite(heading)
+  const sw = sheet.naturalWidth / 2
+  const sh = sheet.naturalHeight / 2
+  const wakeStrength = Math.min(1, progress * 55, (1 - progress) * 55)
+  if (wakeStrength > 0 && ready(wake)) {
+    const stern = width * (frame < 2 ? 0.36 : 0.1)
+    const swell = Math.sin(phase * 0.002)
+    const washLength = width * (0.42 + swell * 0.04)
+    const washWidth = width * (0.24 + swell * 0.015)
+    context.save()
+    context.translate(x + width * 0.5, y + height * 0.84)
+    context.rotate(Math.atan2(screenHeading.y, screenHeading.x))
+    context.globalAlpha *= wakeStrength * (0.62 + swell * 0.07)
+    context.drawImage(
+      wake,
+      0,
+      0,
+      wake.naturalWidth / 2,
+      wake.naturalHeight,
+      -stern - washLength,
+      -washWidth * 0.58,
+      washLength,
+      washWidth,
+    )
+    context.restore()
+  }
+  context.drawImage(
+    sheet,
+    (frame % 2) * sw,
+    Math.floor(frame / 2) * sh,
+    sw,
+    sh,
+    x,
+    y,
+    width,
+    height,
+  )
 }
 
 function paintFerryCreature(

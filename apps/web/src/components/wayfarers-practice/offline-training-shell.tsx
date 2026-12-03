@@ -23,13 +23,15 @@ export function OfflineTrainingShell({
     <CharacterRailSynchronizedLayout className={styles.layout} data-training-concept="true">
       <CharacterIdentityCard {...identity} />
 
-      <section className={styles.sheet} data-training-sheet="true">
-        <section className={styles.hero} data-training-scene="true">
-          <header className={styles.heroCopy}>
-            <h1>Passive Training</h1>
-          </header>
-        </section>
-
+      <section
+        className={styles.sheet}
+        data-training-sheet="true"
+        data-faded-workspace="true"
+        aria-labelledby="passive-training-title"
+      >
+        <h1 className="av-workspace-title" id="passive-training-title">
+          Passive Training
+        </h1>
         <div className={styles.workspace} data-training-workspace="true">
           <PracticePlanCard practice={practicePlan} trainingReport={trainingReport} />
         </div>

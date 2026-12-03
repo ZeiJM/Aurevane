@@ -1,7 +1,7 @@
 'use client'
 import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from '@/world/ferry'
 import type { MapDirection } from '@/world/wild-ids'
-import { WorldDestinationCard } from './world-destination-card'
+import { WorldAtlasTravelActions, WorldDestinationCard } from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
 import { InterfaceIcon } from '@/components/interface-icon'
 import {
@@ -227,8 +227,7 @@ export function WorldWorkspace({
     return startVisibleChatPolling(refreshChatInbox, 10_000)
   }, [mode, refreshChatInbox])
   const chatUnread = (chatInbox?.unreadTotal ?? 0) + (chatInbox?.publicUnread ?? 0)
-  const localDetailsExpanded = mode === 'local' && detailsExpanded
-  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !localDetailsExpanded
+  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !detailsExpanded
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -963,7 +962,15 @@ export function WorldWorkspace({
     if (next) setQuickChoiceId(next.key)
   }
   const nearbyCount = nearby.length + nearbyNpcs.length
-  const detailsLabel = tab === 'nearby' ? 'Nearby' : tab === 'places' ? 'Places' : 'Missions'
+  const detailsLabel =
+    mode === 'global'
+      ? 'Locations'
+      : tab === 'nearby'
+        ? 'Nearby'
+        : tab === 'places'
+          ? 'Places'
+          : 'Missions'
+  const detailsResizeLabel = (detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel
   const destination = view.atlas?.find((cell) => cell.id === destinationId && cell.charted)
   const favoriteKey = 'aurevane.worldFavorite.' + view.characterId
   const readWorldFavorite = useCallback(() => {
@@ -1037,6 +1044,7 @@ export function WorldWorkspace({
     walk(destinationArrival)
     setConfirmDestinationId(null)
     setMode('local')
+    setDetailsExpanded(false)
     setDestinationId(null)
     setDrawer(null)
   }
@@ -1130,6 +1138,7 @@ export function WorldWorkspace({
               setDrawer(null)
               setSettings(false)
               setConfirmDestinationId(null)
+              setDetailsExpanded(false)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1169,7 +1178,7 @@ export function WorldWorkspace({
       <div
         className={styles.body}
         data-world-drawer={drawer ?? undefined}
-        data-world-details-expanded={localDetailsExpanded || undefined}
+        data-world-details-expanded={detailsExpanded || undefined}
       >
         <div className={styles.detailsRail}>
           <div
@@ -1241,38 +1250,15 @@ export function WorldWorkspace({
                     <span>Locations</span>
                   </button>
                 </div>
-                {drawerLayout ? (
-                  <>
-                    <button
-                      type="button"
-                      className={styles.mapTravel}
-                      disabled={!canTravel}
-                      aria-describedby={destination ? 'world-inline-destination' : undefined}
-                      onClick={
-                        reviewingTravel
-                          ? confirmTravel
-                          : () => setConfirmDestinationId(destination?.id ?? null)
-                      }
-                    >
-                      <span className={styles.tabIcon}>
-                        <InterfaceIcon name="places" />
-                      </span>
-                      <span>{reviewingTravel ? 'Confirm travel' : 'Travel here'}</span>
-                    </button>
-                    {destination ? (
-                      <span id="world-inline-destination" hidden>
-                        {reviewingTravel && view.route.length
-                          ? `Travel to ${destination.name} and replace your current route.`
-                          : `Destination: ${destination.name}`}
-                      </span>
-                    ) : null}
-                    {reviewingTravel ? (
-                      <button type="button" onClick={() => setConfirmDestinationId(null)}>
-                        Cancel
-                      </button>
-                    ) : null}
-                  </>
-                ) : null}
+                <WorldAtlasTravelActions
+                  destination={destination}
+                  disabled={!canTravel}
+                  reviewing={reviewingTravel}
+                  replacesRoute={view.route.length > 0}
+                  onReview={() => setConfirmDestinationId(destination?.id ?? null)}
+                  onConfirm={confirmTravel}
+                  onCancel={() => setConfirmDestinationId(null)}
+                />
               </>
             )}
             {mode === 'local' ? (
@@ -1305,30 +1291,31 @@ export function WorldWorkspace({
             className={`${styles.sidebar} ${drawer === 'details' ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
             aria-label="World details"
           >
-            {mode === 'local' ? (
-              <div className={styles.conditions}>
+            <div className={styles.conditions}>
+              {mode === 'local' ? (
                 <span aria-label="World conditions">
                   {time} · {dayPhase} · {weatherLabel}
                   {view.environment.frozen ? ' · Frozen' : ''}
                 </span>
-                <button
-                  type="button"
-                  className={styles.detailsResize}
-                  aria-label={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
-                  title={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
-                  aria-controls={tab + '-content'}
-                  aria-expanded={detailsExpanded}
-                  onClick={() => setDetailsExpanded(!detailsExpanded)}
-                >
-                  <InterfaceIcon name={detailsExpanded ? 'minimize' : 'maximize'} />
-                </button>
-              </div>
-            ) : null}
-            <div className={styles.panelScroll}>
+              ) : (
+                <h2>World Atlas</h2>
+              )}
+              <button
+                type="button"
+                className={styles.detailsResize}
+                aria-label={detailsResizeLabel}
+                title={detailsResizeLabel}
+                aria-controls="world-panel-content"
+                aria-expanded={detailsExpanded}
+                onClick={() => setDetailsExpanded(!detailsExpanded)}
+              >
+                <InterfaceIcon name={detailsExpanded ? 'minimize' : 'maximize'} />
+              </button>
+            </div>
+            <div className={styles.panelScroll} id="world-panel-content">
               {mode === 'global' ? (
                 <>
                   <section className={styles.atlasTools} aria-label="World Atlas controls">
-                    <h2>World Atlas</h2>
                     <select
                       aria-label="Key locations"
                       value={
@@ -1455,22 +1442,14 @@ export function WorldWorkspace({
                     <WorldDestinationCard
                       destination={destination}
                       arrival={destinationArrival ?? undefined}
-                      disabled={!canTravel}
-                      reviewing={reviewingTravel}
-                      replacesRoute={view.route.length > 0}
                       favorite={favoriteSectorId === destination.id}
                       onToggleFavorite={() =>
                         assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
                       }
-                      onReview={
-                        drawerLayout ? undefined : () => setConfirmDestinationId(destination.id)
-                      }
-                      onCancel={() => setConfirmDestinationId(null)}
                       onClear={() => {
                         setConfirmDestinationId(null)
                         setDestinationId(null)
                       }}
-                      onConfirm={confirmTravel}
                     />
                   ) : null}
                   {mode === 'local' ? (
