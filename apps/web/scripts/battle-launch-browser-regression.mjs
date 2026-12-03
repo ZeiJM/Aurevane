@@ -265,10 +265,31 @@ try {
       assert.ok(bounds.top >= 0 && bounds.bottom <= viewport.height, `${label}: Hall fits viewport`)
       assert.ok(bounds.overflowX <= 1 && bounds.overflowY <= 1, `${label}: no outer Hall scrolling`)
       if (name === 'Sparring Yard') {
+        await page.getByRole('button', { name: /^AI Sparring/ }).click()
         const enter = page.getByRole('button', { name: 'Enter Battle', exact: true })
         await enter.scrollIntoViewIfNeeded()
         const box = await enter.boundingBox()
         assert.ok(box.y + box.height <= viewport.height, `${label}: Enter Battle reachable`)
+        await page.getByLabel('Battle mode').selectOption('mastery-trial')
+        const reward = page
+          .getByRole('region', { name: 'Sparring Yard' })
+          .getByText(/50 Mastery XP/)
+          .filter({ visible: true })
+        await reward.waitFor()
+        const trialFits = await reward.evaluate((element) => {
+          const body = element.closest('[data-hall-scroll-body]')
+          const bodyBounds = body.getBoundingClientRect()
+          const rewardBounds = element.getBoundingClientRect()
+          const actionBounds = body.querySelector('[data-hall-action-row]').getBoundingClientRect()
+          return (
+            body.scrollHeight <= body.clientHeight + 1 &&
+            rewardBounds.top >= bodyBounds.top &&
+            rewardBounds.bottom <= actionBounds.top &&
+            actionBounds.bottom <= bodyBounds.bottom + 1
+          )
+        })
+        assert.ok(trialFits, `${label}: the Mastery reward and launch fit without scrolling`)
+        await page.getByLabel('Battle mode').selectOption('recruit-sparring')
       }
       if (name === 'PVP') {
         await page.getByRole('button', { name: 'Create Lobby', exact: true }).click()

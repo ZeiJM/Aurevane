@@ -291,7 +291,7 @@
   animation: groundHolyLight 18s linear infinite;
 }
 .layer[data-ground-area-preset='void'] {
-  --ground-art: url('/media/art/battle/ground/void-v03.webp');
+  --ground-art: url('/media/art/battle/ground/void-v04.webp');
   --ground-color: #aa9bc8ed;
   --ground-fill: #51447b68;
 }
@@ -304,7 +304,7 @@
   animation: groundVoid 8.5s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='runes'] {
-  --ground-art: url('/media/art/battle/ground/runes-v03.webp');
+  --ground-art: url('/media/art/battle/ground/runes-v04.webp');
   --ground-color: #beaae0ed;
   --ground-fill: #8565ad68;
 }
@@ -319,7 +319,7 @@
   animation: groundRunes 16s linear infinite;
 }
 .layer[data-ground-area-preset='crystals'] {
-  --ground-art: url('/media/art/battle/ground/crystals-v03.webp');
+  --ground-art: url('/media/art/battle/ground/crystals-v04.webp');
   --ground-color: #9ed6d2ed;
   --ground-fill: #6ba9c068;
 }
@@ -340,7 +340,7 @@
   animation: groundCrystals 6.5s ease-in-out infinite;
 }
 .layer[data-ground-area-preset='spores'] {
-  --ground-art: url('/media/art/battle/ground/spores-v03.webp');
+  --ground-art: url('/media/art/battle/ground/spores-v04.webp');
   --ground-color: #c6c28eed;
   --ground-fill: #85895768;
 }

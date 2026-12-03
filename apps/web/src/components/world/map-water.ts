@@ -962,84 +962,6 @@ function paintDepth(
     context.fillRect(0, 0, tile, tile)
   }
 }
-// Interior crops from the four painted lake surfaces. Their basin-space
-// registration continues through adjacent tiles.
-const lakeWaterCrops = [
-  [0.34, 0.35, 0.3, 0.28],
-  [0.55, 0.36, 0.22, 0.3],
-  [0.35, 0.39, 0.26, 0.27],
-  [0.43, 0.36, 0.26, 0.25],
-] as const
-function paintLakeSurface(
-  context: CanvasRenderingContext2D,
-  cell: WaterCell,
-  tile: number,
-  worldX: number,
-  worldY: number,
-  art?: HTMLImageElement,
-) {
-  const basin = cell.basin
-  if (!basin || !art?.complete || !art.naturalWidth) return
-  const index = basin.seed % 4,
-    [x, y, width, height] = lakeWaterCrops[index]!
-  const sw = art.width / 2,
-    sh = art.height / 2
-  const dx = wrapX(worldX - basin.left),
-    dy = worldY - basin.top
-  if (dx >= basin.width || dy < 0 || dy >= basin.height) return
-  context.save()
-  context.globalAlpha = 0.34
-  context.drawImage(
-    art,
-    ((index % 2) + x + (dx / basin.width) * width) * sw,
-    (Math.floor(index / 2) + y + (dy / basin.height) * height) * sh,
-    (width * sw) / basin.width,
-    (height * sh) / basin.height,
-    0,
-    0,
-    tile,
-    tile,
-  )
-  context.restore()
-}
-
-/**
- * Blend wet sediment into the dry side of a supplied bank. The ground cache
- * owns this soft transition; the existing moving water still uses its clip.
- */
-export function paintLiquidBankTransition(
-  context: CanvasRenderingContext2D,
-  cell: { x: number; y: number },
-  tile: number,
-  terrainAt: (x: number, y: number) => string | undefined,
-  seed: number,
-  tint: WaterTint = false,
-) {
-  const palette = waterPalette(tint)
-  for (const [side, [dx, dy]] of directions.entries()) {
-    const material = terrainAt(cell.x + dx, cell.y + dy)
-    if (!isWaterTerrain(material) && material !== 'l') continue
-    const edge = side as Side
-    const depth = 0.23 + 0.15 * (1 + Math.sin(seed * 0.14 + side * 2.3))
-    const point = (along: number, inset: number) => {
-      const [x, y] = bankPoint(edge, along, inset)
-      return [(cell.x + x) * tile, (cell.y + y) * tile] as const
-    }
-    const wash = context.createLinearGradient(...point(0.5, 0), ...point(0.5, depth))
-    const lava = material === 'l'
-    wash.addColorStop(0, lava ? '#422a2aaa' : palette ? rgba(palette.deep, 0.48) : '#536c5a88')
-    wash.addColorStop(0.4, lava ? '#63403761' : palette ? rgba(palette.shallow, 0.31) : '#5e74614d')
-    wash.addColorStop(1, 'transparent')
-    context.beginPath()
-    context.moveTo(...point(0, 0))
-    context.lineTo(...point(1, 0))
-    context.bezierCurveTo(...point(0.77, depth), ...point(0.33, depth * 0.7), ...point(0, 0))
-    context.closePath()
-    context.fillStyle = wash
-    context.fill()
-  }
-}
-
 /** Carry the painted surface across the same eight-cell period at every zoom. */
 function paintInlandMaterial(
   context: CanvasRenderingContext2D,
@@ -1085,7 +1007,6 @@ export function paintWaterGround(
   material?: HTMLImageElement,
   worldX = cell.x,
   worldY = cell.y,
-  lakeArt?: HTMLImageElement,
   inlandArt?: HTMLImageElement,
 ) {
   const palette = waterPalette(tint)
@@ -1148,7 +1069,6 @@ export function paintWaterGround(
     paintTexture(palette ? 3 : 1, palette ? 0.12 : 0.2)
     if (!palette) paintTexture(2, 0.12)
   }
-  if (!palette && !paintedInland) paintLakeSurface(context, cell, tile, worldX, worldY, lakeArt)
   // Shared corner depth already shades the river bed. Broad per-cell flow
   // strokes end at the clip boundary and stamp dark tile-shaped slabs where
   // a narrow channel joins a pool. Keep the finer flow filaments below.

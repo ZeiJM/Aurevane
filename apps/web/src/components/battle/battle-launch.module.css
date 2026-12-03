@@ -425,6 +425,7 @@
   overflow: visible;
   opacity: 0;
   white-space: nowrap;
+  pointer-events: none;
 }
 
 .visuallyHiddenSelect select {
@@ -2714,6 +2715,7 @@
     font-size: 0.72rem;
   }
   .page .workspace[data-hall-workspace='ai'] .recordPurpose {
+    display: block;
     margin-block: 0 0.2rem;
     font-size: 0.69rem;
     line-height: 1.26;

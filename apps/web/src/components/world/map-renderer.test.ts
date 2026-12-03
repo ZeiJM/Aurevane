@@ -529,7 +529,7 @@ describe('native map input and bounded lifecycle', () => {
           stops.some(([, colour]) => colour === 'rgba(37,44,61,.71)'),
         ),
       ).toBe(false)
-      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v03.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -685,7 +685,7 @@ describe('native map input and bounded lifecycle', () => {
       const desertCrop = () =>
         s.draws.some(
           ({ src, args }) =>
-            src.endsWith('regional-ground-v06.webp') &&
+            src.endsWith('regional-ground-v07.webp') &&
             args[0]! >= 300 &&
             args[0]! < 600 &&
             args[1]! >= 600,
@@ -748,7 +748,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.rectangles.some(({ colour }) => colour === '#233d3c')).toBe(false)
       const sampledMaterial = s.draws.find(
         ({ src, args }) =>
-          src.endsWith('regional-ground-v06.webp') && args[6] === 25 && args[7] === 25,
+          src.endsWith('regional-ground-v07.webp') && args[6] === 25 && args[7] === 25,
       )
       expect(sampledMaterial).toBeDefined()
       s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
@@ -768,7 +768,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.update({ ...view, sectors: [], scenery: [] })
       s.frame(90)
       const groundSheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('regional-ground-v06.webp'),
+        (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
       )!
       expect(
         s.draws.some(({ image }) =>
@@ -1210,6 +1210,33 @@ describe('native map input and bounded lifecycle', () => {
       }
       expect(Number(s.canvas.dataset.renderFrames)).toBeGreaterThanOrEqual(38)
       expect(Number(s.canvas.dataset.renderFrames)).toBeLessThanOrEqual(42)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('recognizes compositor pressure during walking and recovers on steady refreshes', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (now: number) => {
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      for (let tick = 1; tick <= 10; tick++) frame(tick * 34)
+      const pressured = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(pressured.walkRasterPressure).toBeGreaterThanOrEqual(8)
+      for (let tick = 1; tick <= 22; tick++) frame(340 + (tick * 1000) / 60)
+      const recovered = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(recovered.walkRasterPressure).toBe(0)
+      expect(s.motion.sample(700).moving).toBe(true)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -4756,7 +4783,7 @@ describe('native map input and bounded lifecycle', () => {
           [...s.composites]
             .filter(([, sources]) =>
               sources.some((source) =>
-                (source as HTMLImageElement).src?.endsWith('regional-ground-v06.webp'),
+                (source as HTMLImageElement).src?.endsWith('regional-ground-v07.webp'),
               ),
             )
             .map(([layer]) => layer),
@@ -5481,7 +5508,7 @@ it('draws the new regional material and focal asset at normal zoom', () => {
   const s = scene(true, projectWorld(state, [], 1000))
   try {
     s.frame(40)
-    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v06.webp'))
+    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v07.webp'))
     expect(material.length).toBeGreaterThan(0)
     expect(material.every(({ matrix }) => matrix[0]! > 0 && matrix[3]! > 0)).toBe(true)
     expect(s.draws.some(({ src }) => src.endsWith('town-centres-north-v02.webp'))).toBe(true)
@@ -5498,7 +5525,7 @@ it('samples the seamless snow material in contiguous non-reflected sections', ()
   const s = scene(true, { ...view, sectors: [sector], scenery: [], players: [] })
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('regional-ground-v06.webp'),
+      (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
     )!
     Object.assign(atlas, { width: 1792, height: 896, naturalWidth: 1792 })
     s.frame(40)
@@ -5587,8 +5614,8 @@ it.each([
       expect(s.gradients.some(({ stops }) => stops.some(([, colour]) => colour === water))).toBe(
         true,
       )
-      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
-      expect(s.draws.some(({ src }) => src.endsWith('void-water-v01.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v03.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-water-v02.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -5609,7 +5636,7 @@ it('uses dedicated Void ground only for supplied private scenery', () => {
   const s = scene(true, { ...view, sectors: [sector], scenery: undefined })
   try {
     s.frame(40)
-    expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('void-ground-v03.webp'))).toBe(true)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -6080,7 +6107,7 @@ it.each([
   try {
     s.frame(40)
     const material =
-      sectorId === 'verdant-expanse' ? 'verdant-paving-v02.webp' : 'settlement-floors-v02.webp'
+      sectorId === 'verdant-expanse' ? 'verdant-paving-v03.webp' : 'settlement-floors-v03.webp'
     expect(s.draws.some((d) => d.src.endsWith(material))).toBe(true)
   } finally {
     s.renderer.dispose()
@@ -6092,20 +6119,20 @@ it('retains paving fallback until dedicated floors decode, then rebuilds cached 
   const s = scene(true)
   try {
     const floor = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('settlement-floors-v02.webp'),
+      i.src.endsWith('settlement-floors-v03.webp'),
     )!
     const verdant = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('verdant-paving-v02.webp'),
+      i.src.endsWith('verdant-paving-v03.webp'),
     )!
     expect(floor).toBeDefined()
     Object.assign(floor, { complete: false, naturalWidth: 0 })
     Object.assign(verdant, { complete: false, naturalWidth: 0 })
     s.frame(40)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v02.webp'))).toBe(false)
+    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v03.webp'))).toBe(false)
     Object.assign(floor, { complete: true, naturalWidth: 1200 })
     floor.onload!(new Event('load'))
     s.frame(80)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v02.webp'))).toBe(true)
+    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v03.webp'))).toBe(true)
     const layers = s.layerCount()
     s.frame(120)
     expect(s.layerCount()).toBe(layers)
@@ -6411,9 +6438,8 @@ it.each([
       const mouth = cell(mouthY)!
       expect(mouth[1].banks.some((bank) => bank.side === side)).toBe(false)
       expect(under![7]).toBe(mouth[7])
-      expect(under![8]).toBe(mouth[8])
     }
-    expect(under![8]?.src).toContain('inland-liquids-v02.webp')
+    expect(under![7]?.src).toContain('inland-liquids-v03.webp')
     expect(lavaMotion).not.toHaveBeenCalled()
     const paints = water.mock.calls.length
     s.frame(120)
@@ -7061,7 +7087,7 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     expect(moved.at(-1)!.args).not.toEqual(initial.args)
     expect(s.layerCount()).toBe(before)
     expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
-    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v06.webp'))!
+    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'))!
       .onload!()
     s.draws.length = 0
     s.frame(160)
@@ -7183,15 +7209,15 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
         ([layer, sources]) =>
           (layer as HTMLCanvasElement).width > 100 &&
           sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('inland-liquids-v02.webp'),
+            (source as HTMLImageElement).src?.endsWith('inland-liquids-v03.webp'),
           ) &&
           sources.some(
             (source) =>
-              (source as HTMLImageElement).src?.endsWith('regional-ground-v06.webp') ||
+              (source as HTMLImageElement).src?.endsWith('regional-ground-v07.webp') ||
               s.composites
                 .get(source)
                 ?.some((stamp) =>
-                  (stamp as HTMLImageElement).src?.endsWith('regional-ground-v06.webp'),
+                  (stamp as HTMLImageElement).src?.endsWith('regional-ground-v07.webp'),
                 ),
           ),
       )

@@ -60,10 +60,6 @@ const ally = (range: number) => aim('ally', range)
 const circle = (radius: number) => aim('enemy', radius, { kind: 'circle', radius })
 const line = (length: number) => aim('enemy', length, { kind: 'line', length })
 const field = (range: number) => aim('ground', range)
-const landing = (range: number): AbilityTargeting => ({
-  ...aim('ground', range),
-  kind: 'empty-tile',
-})
 
 function status(statusId: string, durationTurns: number, fields: Partial<Status> = {}): Status {
   return {
@@ -208,10 +204,12 @@ function recovery(
   }
 }
 
-const step = (maximumTiles: number): CombatTagPayload => ({
+const step = (maximumTiles: number, maximumElevation = 2): CombatTagPayload => ({
   type: 'move',
   recipient: 'actor',
   maximumTiles,
+  maximumElevation,
+  requiresLineOfSight: true,
 })
 const slow = (recipient: Recipient = 'primary-unit') =>
   status('slow', 1, { recipient, movementApAdjustment: 5 })
@@ -337,7 +335,7 @@ const inputs: readonly DisciplineInput[] = [
         'Step to a legal nearby landing with short Guard and Damage Up.',
         45,
         3,
-        landing(3),
+        self,
         [step(3), guard(10), inspired(8)],
       ),
       attack(
@@ -546,7 +544,7 @@ const inputs: readonly DisciplineInput[] = [
         'Step to a legal landing. Gain brief Guard and Damage Up.',
         45,
         3,
-        landing(3),
+        self,
         [step(3), guard(10), inspired(8)],
       ),
       utility(
@@ -715,7 +713,7 @@ const inputs: readonly DisciplineInput[] = [
         'Move to a legal landing and briefly gain Guard and Damage Up.',
         45,
         3,
-        landing(3),
+        self,
         [step(3), guard(10), inspired(8)],
       ),
       attack(
@@ -868,9 +866,7 @@ const inputs: readonly DisciplineInput[] = [
     description:
       'Starfall cliff couriers learn to read a ledge with one glance. Their techniques use steps, ropes and short blades where there is little room to draw back.',
     techniques: [
-      utility('Traverse', 'Move up to two tiles to a legal empty landing.', 40, 2, landing(2), [
-        step(2),
-      ]),
+      utility('Traverse', 'Move up to two tiles to a legal empty landing.', 40, 2, self, [step(2)]),
       attack('Ledge Cut', 'A fast strike at melee reach.', 45, 2, enemy(1), 'physical', 11),
       utility('Scree Step', 'Make an enemy’s next movement more costly.', 35, 2, enemy(3), [
         slow(),
@@ -1053,7 +1049,7 @@ const inputs: readonly DisciplineInput[] = [
         'Reach a legal landing within three tiles and briefly extend your attack reach.',
         45,
         3,
-        landing(3),
+        self,
         [step(3), rangeUp()],
       ),
       attack(
@@ -1502,12 +1498,11 @@ const powers: Readonly<Record<string, RelationshipPower>> = {
     ),
     resonance: {
       name: 'Measured Drift',
-      description:
-        'Once per round, your successful displacement shortens the enemy’s reach if it was already Rooted.',
+      description: 'Once per round, displacing an already Slowed enemy shortens its reach.',
       trigger: 'displaced',
       subject: 'affected',
       targeting: enemy(3),
-      requires: has('root', 'affected'),
+      requires: has('slow', 'affected'),
       effects: [rangeDown()],
     },
   },
@@ -1591,17 +1586,8 @@ const powers: Readonly<Record<string, RelationshipPower>> = {
       'Traverse up to three tiles and up to three elevation levels to a legal visible landing, then gain Haste.',
       60,
       4,
-      { ...landing(3), maximumElevationDifference: 3 },
-      [
-        {
-          type: 'move',
-          recipient: 'actor',
-          maximumTiles: 3,
-          maximumElevation: 3,
-          requiresLineOfSight: true,
-        },
-        haste(),
-      ],
+      self,
+      [step(3, 3), haste()],
     ),
     resonance: {
       name: 'Cragline',
@@ -1880,8 +1866,8 @@ export const EXPANSION_PAIRED_RESONANCES = [
     resonance: {
       name: 'Gravity Fault',
       description:
-        'Once per round, displacing a Rooted foe within three tiles makes that foe Vulnerable.',
-      trigger: 'displaced',
+        'Once per round, damaging a Rooted foe within three tiles makes that foe Vulnerable.',
+      trigger: 'damage-dealt',
       subject: 'affected',
       targeting: enemy(3),
       requires: has('root', 'affected'),

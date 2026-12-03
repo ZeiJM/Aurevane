@@ -113,7 +113,6 @@ import {
   paintPrivateLiquidShoreMask,
   type WaterCell,
   paintWaterGround,
-  paintLiquidBankTransition,
   paintWaterMotion,
   paintWaterfallMotion,
 } from './map-water'
@@ -268,7 +267,7 @@ const regionalGround: Readonly<Partial<Record<string, number>>> = {
   'glasswind-desert': 5,
   'hollow-coast': 6,
   'umbral-march': 7,
-  [ASTERWAKE_REGION_ID]: 7,
+  [ASTERWAKE_REGION_ID]: 6,
 }
 type MaterialCell = Pick<WorldCell, 'x' | 'y' | 'terrain'>
 function terrainMaterialPainter(
@@ -297,14 +296,11 @@ function terrainMaterialPainter(
       ? warpedPalette[theme]
       : (groundColours[regionId] ?? groundColours['verdant-expanse']!)
     target.fillRect(x, y, tile + 1, tile + 1)
-    const privateIndex =
-      theme && privateGround?.complete && privateGround.naturalWidth
-        ? voidTerrainIndex[theme]
-        : undefined
+    const privateIndex = theme ? voidTerrainIndex[theme] : undefined
     const sheet = theme ? privateGround : groundArt
     const loading = !sheet?.complete || !sheet.naturalWidth
-    const source = loading ? groundMaterialPreview() : sheet
-    target.globalAlpha = theme && loading ? 0.32 : 0.96
+    const source = loading ? groundMaterialPreview(Boolean(theme)) : sheet
+    target.globalAlpha = 0.96
     const columns = privateIndex !== undefined ? 3 : 4
     const sw = source.width / columns,
       sh = source.height / 2
@@ -914,6 +910,8 @@ export function createMapRenderer(
     last = 0,
     lastPaintRaf = -Infinity,
     nextBalancedWalkPaint = -Infinity,
+    priorWalkRaf: number | null = null,
+    walkRasterPressure = 0,
     nextSeaPaint = -Infinity,
     openSeaVisible = false,
     paintCost = 0,
@@ -1366,7 +1364,7 @@ export function createMapRenderer(
         if (!disposed) image.src = url
       })
   }
-  load('regional-ground', 'v06')
+  load('regional-ground', 'v07')
   load('buildings', 'v03')
   load('props', 'v03')
   load('painterly-landmarks', 'v01')
@@ -1383,12 +1381,12 @@ export function createMapRenderer(
             regionId === ASTERWAKE_REGION_ID || oceanTiles || coastField.get(id)?.length,
         ))
     )
-      load('ocean-swell', 'v01')
+      load('ocean-swell', 'v02')
     if (
       !images.has('verdant-paving') &&
       renderSectors.some((sector) => sector.townId === 'verdant-expanse')
     )
-      load('verdant-paving', 'v02')
+      load('verdant-paving', 'v03')
     for (const discovery of [...grandDiscoveries, ...oceanDiscoveries])
       if (!images.has(discovery.sheet))
         load(discovery.sheet, discovery.sheet === 'ocean-features' ? 'v01' : 'v02')
@@ -1430,24 +1428,17 @@ export function createMapRenderer(
         ),
       )
     )
-      load('inland-liquids', 'v02')
-    if (
-      !images.has('natural-lakes') &&
-      [...waterField.values()].some((sector) =>
-        [...sector.cells.values()].some((cell) => cell.basin),
-      )
-    )
-      load('natural-lakes', 'v02')
+      load('inland-liquids', 'v03')
     if (
       !images.has('settlement-floors') &&
       renderSectors.some((s) => settlementFloorIndex(s) !== undefined)
     )
-      load('settlement-floors', 'v02')
+      load('settlement-floors', 'v03')
     if (
       !images.has('regional-trails') &&
       renderSectors.some((sector) => sector.charted && sector.cells.some(isBridgeRoad))
     )
-      load('regional-trails', 'v01')
+      load('regional-trails', 'v02')
     if (!images.has('impact-basins') && renderSectors.some((s) => impactSite(s)))
       load('impact-basins', 'v02')
     if (
@@ -1496,7 +1487,7 @@ export function createMapRenderer(
     )
       load('lavafalls', 'v02')
     if (!images.has('void-ground') && renderSectors.some((sector) => sector.warpedTheme))
-      load('void-ground', 'v02')
+      load('void-ground', 'v03')
     if (
       !images.has('void-bridge-treads') &&
       renderSectors.some(
@@ -1515,7 +1506,7 @@ export function createMapRenderer(
           sector.warpedTheme && sector.cells.some(({ terrain }) => isWaterTerrain(terrain)),
       )
     )
-      load('void-water', 'v01')
+      load('void-water', 'v02')
     if (
       !images.has('void-waterfalls') &&
       renderSectors.some(
@@ -1562,7 +1553,7 @@ export function createMapRenderer(
       load('ferry-pine-coast', 'v03')
       load('ferry-cliff-coast', 'v03')
       load('ferry-sea-life', 'v01')
-      load('ferry-water', 'v01')
+      if (!images.has('ocean-swell')) load('ocean-swell', 'v02')
       load('ferry-wake', 'v01')
     }
     if (
@@ -1570,7 +1561,7 @@ export function createMapRenderer(
       renderSectors.some((sector) => sector.landmarks.some(({ id }) => isFerryTerminalLandmark(id)))
     ) {
       load('ferry-terminal', 'v04')
-      load('ferry-deck-planks', 'v02')
+      load('ferry-deck-planks', 'v03')
     }
     if (
       !images.has('isola-ferry-terminal') &&
@@ -1823,7 +1814,7 @@ export function createMapRenderer(
           (terrain, index) =>
             (terrain === 'l' || isWaterTerrain(terrain)) && sector.oceanTiles?.[index] !== '~',
         )
-      if (pendingInlandArt && !images.has('inland-liquids')) load('inland-liquids', 'v02')
+      if (pendingInlandArt && !images.has('inland-liquids')) load('inland-liquids', 'v03')
       if (!island && sector.waterTiles && !sector.id.startsWith('asterwake-offshore:'))
         paintChartLiquids(c, sector, chartCellSize, lookupChart, images.get('inland-liquids'))
       if (!isIsola && !island && !sector.id.startsWith('asterwake-offshore:'))
@@ -1943,7 +1934,6 @@ export function createMapRenderer(
           undefined,
           worldX,
           worldY,
-          images.get('natural-lakes'),
           images.get(sector.warpedTheme ? 'void-water' : 'inland-liquids'),
         )
       else paintLavaGround(target, profile, tile, images.get('inland-liquids'), worldX, worldY)
@@ -2051,7 +2041,6 @@ export function createMapRenderer(
       const neighbor = trailTerrain.get(key)
       return Boolean(neighbor?.safe && (neighbor.terrain === 's' || neighbor.terrain === '='))
     }
-    const terrainAt = (x: number, y: number) => trailTerrain.get(`${x}:${y}`)?.terrain
     const trailTexture = naturalRoads.size
       ? trailSurfacePattern(
           c,
@@ -2172,16 +2161,8 @@ export function createMapRenderer(
           )
       }
       if (islandOcean && isWaterTerrain(cell.terrain)) continue
-      if (cell.terrain === '.' && hasInlandLiquid && !warped) {
-        paintLiquidBankTransition(
-          c,
-          cell,
-          tile,
-          terrainAt,
-          materialOrigin.x + cell.x + (materialOrigin.y + cell.y) * 13,
-          sector.warpedTheme ?? false,
-        )
-      }
+      // The liquid bed paints sediment along its curved banks. An additional
+      // wash clipped to neighbouring land cells stamps square corners outside.
       if (isWaterTerrain(cell.terrain) || cell.terrain === 'l') {
         const water = isWaterTerrain(cell.terrain)
         const material = water ? waterGround : lavaGround
@@ -2341,8 +2322,6 @@ export function createMapRenderer(
       pendingMaterials.push('inland-liquids')
     if (wetCells?.size && !onFerry) {
       if (warped && awaiting('void-water')) pendingMaterials.push('void-water')
-      if (!warped && awaiting('natural-lakes') && [...wetCells.values()].some((cell) => cell.basin))
-        pendingMaterials.push('natural-lakes')
     }
     cache.set(sector.id, {
       key,
@@ -2655,6 +2634,7 @@ export function createMapRenderer(
           groundResampleMs: 0,
           staticRasterBuilds: 0,
           staticRasterTransfers: 0,
+          walkRasterPressure,
         }
       : null
     pendingTiming = null
@@ -2879,7 +2859,7 @@ export function createMapRenderer(
           pine: images.get('ferry-pine-coast'),
           cliff: images.get('ferry-cliff-coast'),
           wildlife: images.get('ferry-sea-life'),
-          water: images.get('ferry-water'),
+          water: images.get('ocean-swell'),
           wake: images.get('ferry-wake'),
         },
       )
@@ -5573,8 +5553,23 @@ export function createMapRenderer(
       pendingArtRefreshes.clear()
       dirty = true
     }
-    const balancedWalking = quality === 'balanced' && cameraMoving,
-      // Fill the gaps in water motion only when the visible scene fits the budget.
+    const balancedWalking = quality === 'balanced' && cameraMoving
+    if (!balancedWalking) {
+      priorWalkRaf = null
+      walkRasterPressure = 0
+    } else {
+      // Canvas backing-store submission happens after draw() finishes. Repeated
+      // missed refreshes immediately after a paint indicate work the JS timer
+      // cannot measure. Leave a refresh interval free without changing motion.
+      const latePaint =
+        priorWalkRaf !== null && lastPaintRaf === priorWalkRaf && rafAt - priorWalkRaf >= 25
+      walkRasterPressure = latePaint
+        ? Math.min(18, walkRasterPressure + 7)
+        : Math.max(0, walkRasterPressure - 1)
+      priorWalkRaf = rafAt
+    }
+    const constrainedWalk = paintCost > 13 || walkRasterPressure >= 8
+    const // Fill the gaps in water motion only when the visible scene fits the budget.
       smoothSea =
         openSeaVisible &&
         animate &&
@@ -5585,7 +5580,7 @@ export function createMapRenderer(
         paintCost < 12,
       interval =
         cameraMoving || remoteMoving
-          ? 1000 / (balancedWalking ? (paintCost > 13 ? 30 : 40) : 60)
+          ? 1000 / (balancedWalking ? (constrainedWalk ? 30 : 40) : 60)
           : animate && !reduced
             ? 1000 /
               (smoothSea ? (quality === 'high' ? 45 : 40) : mapQualityBudgets[quality].idleFps)
@@ -5645,6 +5640,8 @@ export function createMapRenderer(
       last = 0
       lastPaintRaf = -Infinity
       nextBalancedWalkPaint = -Infinity
+      priorWalkRaf = null
+      walkRasterPressure = 0
       nextSeaPaint = -Infinity
       dirty = true
       frame = requestAnimationFrame(loop)

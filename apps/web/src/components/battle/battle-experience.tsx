@@ -3592,7 +3592,10 @@ function BattleExperienceContent({
               data-battle-preview-strip="true"
               data-battle-item-picker-open={itemsOpen || undefined}
               data-battle-preview-inspect={
-                ((mode === 'inspect' || mode === 'crown') && !terrainView && !itemsOpen) ||
+                (!desktopLayout &&
+                  (mode === 'inspect' || mode === 'crown') &&
+                  !terrainView &&
+                  !itemsOpen) ||
                 undefined
               }
               aria-label="Target forecast"
@@ -3641,7 +3644,7 @@ function BattleExperienceContent({
                 </details>
               ) : inspectedAbility ? (
                 <p data-battle-instruction-description="true">{inspectedAbility.caption}</p>
-              ) : mode === 'inspect' || mode === 'crown' ? (
+              ) : !desktopLayout && (mode === 'inspect' || mode === 'crown') ? (
                 <p className={mobileStyles.inspectPreview}>{contextDescription}</p>
               ) : mode === 'finish' ? (
                 <div className={styles.previewFacing} role="group" aria-label="Choose final facing">

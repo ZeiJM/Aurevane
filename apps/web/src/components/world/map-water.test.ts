@@ -1180,79 +1180,34 @@ it('registers one closed fully known basin across its cells and refuses withheld
   expect(profile.basin).toBeUndefined()
   expect(profile.banks.some((b) => b.side === 3)).toBe(false)
 })
-it('samples generated lake water continuously across its basin without drawing a whole bank or tree sprite', () => {
-  vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
-  try {
-    const lake = closedLake(),
-      cells = buildWaterField([lake]).get(lake.id)!.cells
-    const art = {
-      complete: true,
-      naturalWidth: 1024,
-      width: 1024,
-      height: 1024,
-    } as HTMLImageElement
-    const first = surfaceCanvas(),
-      second = surfaceCanvas()
+it('samples the same painted water continuously where a river meets a lake', () => {
+  const lake = closedLake()
+  const cells = buildWaterField([lake]).get(lake.id)!.cells
+  const river = buildWaterField([sector('river', 0, [[2, 3, '~']])]).get('river')!.cells
+  const art = { complete: true, naturalWidth: 1024, naturalHeight: 1024 } as HTMLImageElement
+  const sample = (profile: WaterCell, x: number, y: number) => {
+    const context = surfaceCanvas()
     paintWaterGround(
-      first as unknown as CanvasRenderingContext2D,
-      cells.get('2:3')!,
+      context as unknown as CanvasRenderingContext2D,
+      profile,
       64,
       false,
       undefined,
-      2,
-      3,
+      x,
+      y,
       art,
     )
-    paintWaterGround(
-      second as unknown as CanvasRenderingContext2D,
-      cells.get('3:3')!,
-      64,
-      false,
-      undefined,
-      3,
-      3,
-      art,
-    )
-    const a = first.drawImage.mock.calls.find(([image]) => image === art)!,
-      b = second.drawImage.mock.calls.find(([image]) => image === art)!
-    expect(a).toBeDefined()
-    expect(b).toBeDefined()
-    expect(a[1] + a[3]).toBeCloseTo(b[1], 9)
-    expect(a[2]).toBe(b[2])
-    expect(a[3]).toBeLessThan(100)
-    expect(a[4]).toBeLessThan(100)
-    expect(a[1] % 512).toBeGreaterThan(150)
-    expect(a[2] % 512).toBeGreaterThan(150)
-    const partial = buildWaterField([sector('partial', 0, [[2, 3, '~']])])
-        .get('partial')!
-        .cells.get('2:3')!,
-      masked = surfaceCanvas()
-    paintWaterGround(
-      masked as unknown as CanvasRenderingContext2D,
-      partial,
-      64,
-      false,
-      undefined,
-      2,
-      3,
-      art,
-    )
-    expect(masked.drawImage.mock.calls.some(([image]) => image === art)).toBe(false)
-    const warped = surfaceCanvas()
-    paintWaterGround(
-      warped as unknown as CanvasRenderingContext2D,
-      cells.get('2:3')!,
-      64,
-      'amethyst',
-      undefined,
-      2,
-      3,
-      art,
-    )
-    expect(warped.drawImage.mock.calls.some(([image]) => image === art)).toBe(false)
-  } finally {
-    vi.unstubAllGlobals()
+    const call = context.drawImage.mock.calls.find(([image]) => image === art)
+    expect(call).toBeDefined()
+    return call!
   }
+  const first = sample(cells.get('2:3')!, 2, 3)
+  const second = sample(cells.get('3:3')!, 3, 3)
+  expect(sample(river.get('2:3')!, 2, 3)).toEqual(first)
+  expect(first[1] + first[3]).toBeCloseTo(second[1])
+  expect(first[2]).toBe(second[2])
+  expect(first[3]).toBeLessThan(100)
+  expect(first[4]).toBeLessThan(100)
 })
 it('retains contrasting shallow/deep colour without textures or a secondary raster context', () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })

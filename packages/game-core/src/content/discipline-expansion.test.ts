@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { executeCombatAction } from '../combat/actions'
+import { executeCombatAction, type CombatTargetSelection } from '../combat/actions'
+import {
+  commitCombatAbilityCommand,
+  prepareCombatAbilityCommand,
+} from '../combat/combat-ability-command'
+import {
+  capturedMatureSkillAbilitySource,
+  capturedResonanceAbilitySource,
+} from '../combat/combat-action-source'
+import {
+  primeCombatControlledAbility,
+  reconcileCombatAbilitySources,
+} from '../combat/combat-behavior-runtime'
+import { source as fixtureSource } from '../combat/combat-behavior.test-utils'
+import {
+  identityBaseline,
+  identityCommand,
+  identitySource,
+  identityState,
+  seedWitness,
+} from '../combat/essence-resonance-identity.test-utils'
 import { finishPv1fTurn } from '../combat/pv1f-action-economy'
 import { currentBarrierAmount } from '../combat/combat-barrier'
 import { captureCombatAbilitySource } from '../combat/combat-behavior-capture'
@@ -247,3 +267,210 @@ it('validates every expansion Essence and offers a distinct cross-expansion pair
     new Set(pairs.map((pairing) => JSON.stringify(pairing.ability?.behaviors[0]?.effects))).size,
   ).toBe(6)
 })
+
+it.each(DISCIPLINE_EXPANSION)(
+  'the $essence.name Essence executes from its immutable Discipline version',
+  ({ essence }) => {
+    const start = identityState([])
+    const captured = capturedMatureSkillAbilitySource(start, essence.skill, 'actor')!
+    const state = identityState([captured])
+    const behavior = captured.definition.behaviors[0]!
+    const targeting = behavior.targeting!
+    const selection: CombatTargetSelection =
+      targeting.kind === 'self'
+        ? { kind: 'self' }
+        : targeting.kind === 'empty-tile'
+          ? { kind: 'tile', position: { x: 0, y: 1 } }
+          : targeting.shape.kind === 'circle'
+            ? { kind: 'activate' }
+            : targeting.shape.kind === 'line'
+              ? { kind: 'direction', direction: 'east' }
+              : { kind: 'unit', combatantId: 'enemy' }
+    const move = behavior.effects.some(({ payload }) => payload.type === 'move')
+    const copy = behavior.effects.some(({ payload }) => payload.type === 'copy-statuses')
+    const reversal = behavior.effects.some(({ payload }) => payload.type === 'reversal')
+    const ready = seedWitness(
+      state,
+      copy
+        ? { kind: 'status-presence', subject: 'owner', statusId: 'slow', present: true }
+        : behavior.requirements,
+      { owner: 'actor', affected: 'enemy', selected: 'enemy', triggering: 'actor' },
+    )!
+    const command = {
+      ...identityCommand(ready, captured, selection),
+      ...(move
+        ? {
+            movementPath: [
+              { x: 1, y: 1 },
+              { x: 0, y: 1 },
+            ],
+          }
+        : {}),
+      ...(reversal ? { reversalPreparation: true as const } : {}),
+    }
+    const evaluation = prepareCombatAbilityCommand(command).evaluation
+    expect(evaluation.legal, JSON.stringify(evaluation.issues)).toBe(true)
+    const result = commitCombatAbilityCommand(command)
+    expect(result.events).toContainEqual(
+      expect.objectContaining({ event: 'combat_action_used', actionId: essence.essenceId }),
+    )
+    if (move) {
+      expect(
+        result.state.tactical.placements.find(({ combatantId }) => combatantId === 'actor')
+          ?.position,
+      ).toEqual({ x: 0, y: 1 })
+      const blocked = prepareCombatAbilityCommand({
+        ...command,
+        movementPath: [
+          { x: 1, y: 1 },
+          { x: 2, y: 1 },
+        ],
+      })
+      expect(blocked.evaluation.legal).toBe(false)
+    }
+  },
+)
+
+it.each(
+  DISCIPLINE_EXPANSION.flatMap(({ skills }) => skills).filter((skill) =>
+    skill.ability?.behaviors.some(({ effects }) =>
+      effects.some(({ payload }) => payload.type === 'move'),
+    ),
+  ),
+)('$name resolves its landing through the eligible Move path', (skill) => {
+  const start = identityState([])
+  const captured = capturedMatureSkillAbilitySource(start, skill, 'actor')!
+  const state = identityState([captured])
+  const command = {
+    ...identityCommand(state, captured, { kind: 'self' }),
+    movementPath: [
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ],
+  }
+  const evaluation = prepareCombatAbilityCommand(command).evaluation
+  expect(evaluation.legal, JSON.stringify(evaluation.issues)).toBe(true)
+  expect(
+    commitCombatAbilityCommand(command).state.tactical.placements.find(
+      ({ combatantId }) => combatantId === 'actor',
+    )?.position,
+  ).toEqual({ x: 0, y: 1 })
+})
+
+const reciprocalCases = [
+  { name: 'Splintered Guard', setup: 'exposed', effect: 'status_removed' },
+  { name: 'Debt of the Unbowed', setup: 'low-hp', effect: 'resource_changed' },
+  { name: 'Gravity Fault', setup: 'root', effect: 'effect_pending' },
+  { name: 'Borrowed Road', setup: 'slow', effect: 'status_removed' },
+  { name: 'Updraft Circuit', setup: 'airborne', effect: 'effect_pending' },
+  { name: 'Redacted Tithe', setup: 'prime', effect: 'resource_changed' },
+] as const
+it.each(reciprocalCases)(
+  '$name responds to the actual trigger and only to its own setup',
+  ({ name, setup, effect }) => {
+    const definition = EXPANSION_PAIRED_RESONANCES.find((row) => row.name === name)!
+    const actorId = setup === 'low-hp' || setup === 'prime' ? 'enemy' : 'actor'
+    const target = actorId === 'actor' ? 'enemy' : 'actor'
+    const strike = captureCombatAbilitySource({
+      ...fixtureSource(
+        {
+          costs: [],
+          effects:
+            setup === 'exposed'
+              ? [
+                  {
+                    id: 'push',
+                    timing: 'instant',
+                    payload: {
+                      type: 'displace',
+                      recipient: 'primary-unit',
+                      direction: 'push',
+                      distance: 1,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: 'hit',
+                    timing: 'instant',
+                    payload: { type: 'damage', recipient: 'primary-unit', amount: 8 },
+                  },
+                ],
+        },
+        'test.expansion-strike',
+      ),
+      ownerCombatantId: actorId,
+    })
+    const start = identityState([strike])
+    const resonance = capturedResonanceAbilitySource(
+      start,
+      'actor',
+      definition,
+      definition.disciplinePair,
+    )!
+    const controlled = identitySource(
+      identityBaseline.records.find(({ id }) => id === 'chronist.rewind-step')!,
+      'enemy',
+    )
+    const prepared = reconcileCombatAbilitySources(start, [
+      strike,
+      resonance,
+      ...(setup === 'prime' ? [controlled] : []),
+    ])
+    function run(withSetup: boolean) {
+      let state = structuredClone(prepared) as typeof start
+      state.tactical.placements.find(({ combatantId }) => combatantId === 'other')!.position = {
+        x: 4,
+        y: 4,
+      }
+      if (setup === 'exposed') {
+        state = seedWitness(
+          state,
+          { kind: 'status-presence', subject: 'affected', statusId: 'guarded', present: true },
+          {
+            owner: 'actor',
+            affected: 'enemy',
+            selected: 'enemy',
+            triggering: 'actor',
+          },
+        ) as typeof start
+      }
+      if (actorId === 'enemy') state = finishPv1fTurn(state, 'west').state
+      if (withSetup) {
+        if (setup === 'prime') {
+          state = primeCombatControlledAbility({
+            state,
+            actorId,
+            sourceInstanceId: controlled.sourceInstanceId,
+            behaviorId: controlled.definition.behaviors[0]!.id,
+          }).state as typeof start
+        } else {
+          state = seedWitness(state, resonance.definition.behaviors[0]!.requirements, {
+            owner: 'actor',
+            affected: target,
+            selected: target,
+            triggering: actorId,
+          }) as typeof start
+        }
+      }
+      return setup === 'prime'
+        ? finishPv1fTurn(state, 'west')
+        : commitCombatAbilityCommand(
+            identityCommand(state, strike, { kind: 'unit', combatantId: target }),
+          )
+    }
+    const enabled = run(true)
+    expect(enabled.events).toContainEqual(
+      expect.objectContaining({ event: 'combat_action_used', actionId: definition.id }),
+    )
+    expect(enabled.events).toContainEqual(
+      expect.objectContaining({ event: effect, actionId: definition.id }),
+    )
+    expect(enabled.state.abilityRuntime!.usage.some(({ key }) => key.includes(definition.id))).toBe(
+      true,
+    )
+    expect(run(false).events).not.toContainEqual(
+      expect.objectContaining({ event: 'combat_action_used', actionId: definition.id }),
+    )
+  },
+)

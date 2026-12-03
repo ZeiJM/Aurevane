@@ -337,7 +337,10 @@ test('Phase 4 preserves testing access and shows advanced Skills and descriptive
   await expect(page.getByRole('button', { name: 'Easy', exact: true })).toHaveCount(0)
   await expect(page.getByLabel('AI sparring arena')).toHaveValue('terraced-yard')
   await expect(
-    page.getByRole('button', { name: /Mastery Trial/ }).getByText(/50 Mastery XP/),
+    page
+      .getByRole('region', { name: 'Sparring Yard' })
+      .getByText(/50 Mastery XP/)
+      .filter({ visible: true }),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Enter Battle', exact: true }).click()
   await expect(page).toHaveURL(/\/game\/battle\/[0-9a-f-]{36}$/)

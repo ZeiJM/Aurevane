@@ -14,6 +14,7 @@ const { createServer } = await import(
 const { chromium } = require(
   require.resolve('playwright', { paths: [require.resolve('@playwright/test')] }),
 )
+const sharp = require('sharp')
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(web, '../..')
 const fixture = await fs.mkdtemp(resolve(tmpdir(), 'battle-mobile-panel-'))
@@ -211,7 +212,9 @@ async function verifyMobileChronicleUpdates(page, geometry, frozen, label) {
   const inline = (await page.locator('[data-battle-cockpit-history]').count()) > 0
   const commandDeck = page.locator('[data-unified-command-deck]')
   const hasCommands = (await commandDeck.count()) > 0
-  const restoredControls = hasCommands ? commandDeck : page.locator('[data-battle-command=inspect]')
+  const restoredControls = hasCommands
+    ? commandDeck
+    : page.getByRole('button', { name: 'Inspect', exact: true })
   const popup = inline
     ? page.getByRole('region', { name: /Chronicle action/i })
     : strip.getByRole('dialog', { name: /Chronicle action/i })
@@ -394,27 +397,71 @@ try {
         )
         const mobile = viewport.width <= 980
         if (columns === 9 && viewport.width === 390) {
-          const sky = page.locator('[data-battlefield-backdrop]')
-          const skyStyle = () =>
-            sky.evaluate((node) => {
-              const style = getComputedStyle(node, '::before')
-              return {
-                name: style.animationName,
-                art: style.backgroundImage,
-                transform: style.transform,
+          const backdrop = page.locator('[data-battlefield-backdrop]')
+          const art = [
+            '/media/art/battle/sky-wisps-v01.webp',
+            '/media/art/battle/ground-mist-v01.webp',
+          ]
+          await page.evaluate(
+            (paths) =>
+              Promise.all(
+                paths.map((path) => {
+                  const image = new Image()
+                  image.src = path
+                  return image.decode()
+                }),
+              ),
+            art,
+          )
+          const layers = () =>
+            backdrop.evaluate((node) =>
+              ['::before', '::after'].map((pseudo) => {
+                const style = getComputedStyle(node, pseudo)
+                return { name: style.animationName, art: style.backgroundImage }
+              }),
+            )
+          const activeLayers = await layers()
+          assert.match(activeLayers[0].name, /battlefieldSkyDrift/)
+          assert.match(activeLayers[0].art, /sky-wisps-v01/)
+          assert.match(activeLayers[1].name, /battlefieldGroundMist/)
+          assert.match(activeLayers[1].art, /ground-mist-v01/)
+          const bounds = await backdrop.boundingBox()
+          assert.ok(bounds && bounds.height > 40)
+          const skyClip = {
+            x: Math.ceil(bounds.x + bounds.width * 0.1),
+            y: Math.ceil(bounds.y + 2),
+            width: Math.floor(bounds.width * 0.8),
+            height: Math.floor(bounds.height * 0.13),
+          }
+          const skyAt = async (time) => {
+            await backdrop.evaluate((node, time) => {
+              for (const animation of node.getAnimations({ subtree: true })) {
+                if (!/battlefieldSkyDrift|battlefieldGroundMist/.test(animation.animationName))
+                  continue
+                animation.pause()
+                animation.currentTime = time
               }
-            })
-          const first = await skyStyle()
-          assert.match(first.name, /battlefieldSkyDrift/)
-          assert.match(first.art, /url\(/)
-          await page.waitForTimeout(300)
-          assert.notEqual(
-            (await skyStyle()).transform,
-            first.transform,
-            `${mode}: artwork animates`,
+            }, time)
+            return sharp(await page.screenshot({ clip: skyClip }))
+              .removeAlpha()
+              .raw()
+              .toBuffer()
+          }
+          const before = await skyAt(0)
+          const after = await skyAt(8_000)
+          const movingChannels = after.reduce(
+            (count, channel, index) => count + Number(Math.abs(channel - before[index]) >= 5),
+            0,
+          )
+          assert.ok(
+            movingChannels > after.length * 0.025,
+            `${mode}: the sky behind the grid changes visible pixels`,
           )
           await page.emulateMedia({ reducedMotion: 'reduce' })
-          assert.equal((await skyStyle()).name, 'none')
+          assert.deepEqual(
+            (await layers()).map(({ name }) => name),
+            ['none', 'none'],
+          )
           await page.emulateMedia({ reducedMotion: 'no-preference' })
 
           if (mode === 'pve') {

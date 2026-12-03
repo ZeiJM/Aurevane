@@ -151,7 +151,7 @@ export function correctionScenes() {
     {
       id: 'organic-lake-depth',
       position: point(byId.get(lake.sector.id)!, lake.cell),
-      assets: ['natural-lakes-v02.webp'],
+      assets: ['inland-liquids-v03.webp'],
       zoom: 0.65,
       expect: 'lake',
     },
