@@ -4389,6 +4389,54 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('draws the local walk animation from decoded art and frees superseded atlases', async () => {
+    const first = { width: 3072, height: 256, close: vi.fn() }
+    const second = { width: 3072, height: 256, close: vi.fn() }
+    let finishFirst: (() => void) | undefined
+    const firstDecode = new Promise<void>((resolve) => {
+      finishFirst = resolve
+    })
+    const decoder = vi
+      .fn(async () => second)
+      .mockImplementationOnce(async () => {
+        await firstDecode
+        return first
+      })
+    const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
+      url.endsWith('/world-motion-v3.webp')
+        ? new Response(new Blob(['motion']))
+        : new Response(null, { status: 503 }),
+    )
+    vi.stubGlobal('fetch', fetchArt)
+    vi.stubGlobal('createImageBitmap', decoder)
+    const s = scene(true, legacyTownView('verdant-expanse', 5, 4))
+    try {
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
+      s.frame(40)
+      await vi.waitFor(() => expect(decoder).toHaveBeenCalledTimes(1))
+      expect(s.canvas.dataset.embodiedActors).toBe('0')
+
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0009.v1/neutral.svg'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(80)
+      const previous = fetchArt.mock.calls.find(([url]) => url.includes('human-m-0008'))
+      expect(previous?.[1].signal?.aborted).toBe(true)
+      finishFirst!()
+      await vi.waitFor(() => expect(decoder).toHaveBeenCalledTimes(2))
+      s.frame(120)
+      expect(first.close).toHaveBeenCalledTimes(1)
+      expect(s.canvas.dataset.embodiedActors).toBe('1')
+      expect(s.draws.map(({ image }) => image)).toContain(second)
+      expect(
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v3.webp')),
+      ).toBe(false)
+    } finally {
+      finishFirst!()
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+    expect(second.close).toHaveBeenCalledTimes(1)
+  })
   it('repaints only the watch officer footprint when its idle pose advances', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = legacyTownView('verdant-expanse', 5, 4)
@@ -5961,6 +6009,7 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
 })
 
 it('reuses authored canopy geometry while walking in wind and refreshes it when the assets load', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const initial = projectWorld(newWorldState(), [], 1000)
   const own = initial.sectors.find((sector) => sector.id === initial.position.sectorId)!
   const view = {
@@ -5982,25 +6031,31 @@ it('reuses authored canopy geometry while walking in wind and refreshes it when 
   }
   const growth = vi.spyOn(vegetation, 'vegetationPose')
   const s = scene(false, view)
+  const frame = (now: number) => {
+    clock.mockReturnValue(now)
+    s.frame(now)
+  }
   try {
-    s.frame(40)
+    frame(40)
     expect(growth).toHaveBeenCalledTimes(own.cells.length)
     growth.mockClear()
     const next = { ...view.position, x: view.position.x + 1 }
-    s.motion.plan([{ position: next, durationMs: 200 }], view.sectors, 40)
+    s.motion.plan([{ position: next, durationMs: 450 }], view.sectors, 40)
     s.renderer.update({ ...view, players: [] })
-    s.frame(80)
-    s.frame(120)
+    for (let at = 56; at <= 120; at += 16) frame(at)
     expect(growth).not.toHaveBeenCalled()
     const sheet = s.images.find((image) =>
       (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'),
     )!
     sheet.onload!()
-    s.frame(160)
+    frame(136)
+    expect(growth).not.toHaveBeenCalled()
+    for (let at = 152; at <= 424 && !growth.mock.calls.length; at += 16) frame(at)
     expect(growth).toHaveBeenCalledTimes(own.cells.length)
   } finally {
     growth.mockRestore()
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })

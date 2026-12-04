@@ -21,7 +21,14 @@ import { bridgeDeckContains, paintNorthUpBridge, type BridgeDeck } from './map-b
 import { ARCHIPELAGO_BRIDGES } from '@/world/archipelago-bridges'
 import { paintArchipelagoBridge } from './map-archipelago-bridge'
 import { mapSceneDomain } from './map-scene-domain'
-import { worldDressingArtVersion, worldMapArtSource } from './map-art-source'
+import {
+  decodedWorldImage,
+  worldCanvasImage,
+  worldDressingArtVersion,
+  worldMapArtSource,
+  type DecodedWorldImage,
+  type WorldMapImage,
+} from './map-art-source'
 import {
   ferryMooringApproach,
   ferryPierPlacement,
@@ -273,7 +280,7 @@ const regionalGround: Readonly<Partial<Record<string, number>>> = {
 }
 type MaterialCell = Pick<WorldCell, 'x' | 'y' | 'terrain'>
 function terrainMaterialPainter(
-  art: (name: string) => MapSceneryArt | undefined,
+  art: (name: string) => WorldMapImage | undefined,
   tile: number,
   originX: number,
   originY: number,
@@ -305,7 +312,7 @@ function terrainMaterialPainter(
     const privateIndex = theme ? voidTerrainIndex[theme] : undefined
     const sheet = theme ? privateGround : groundArt
     const loading = !sheet?.complete || !sheet.naturalWidth
-    const source = loading ? groundMaterialPreview(Boolean(theme)) : scenerySource(sheet)
+    const source = loading ? groundMaterialPreview(Boolean(theme)) : worldCanvasImage(sheet)
     target.globalAlpha = 0.96
     const columns = privateIndex !== undefined ? 3 : 4
     const sw = source.width / columns,
@@ -503,7 +510,7 @@ interface Scenery {
   y: number
   width: number
   height: number
-  image: MapSceneryArt
+  image: WorldMapImage
   index: number
   columns: number
   rows: number
@@ -559,18 +566,6 @@ const decodedScenerySheets = new Set([
   'umbral-cardinal-buildings',
   ...colosseumDetailArt.map(({ sheet }) => sheet),
 ])
-type DecodedSceneryArt = {
-  bitmap: ImageBitmap
-  src: string
-  complete: true
-  width: number
-  height: number
-  naturalWidth: number
-  naturalHeight: number
-}
-type MapSceneryArt = HTMLImageElement | DecodedSceneryArt
-const scenerySource = (image: MapSceneryArt) => ('bitmap' in image ? image.bitmap : image)
-
 function usesCompactScenery(item: Scenery) {
   return !item.wall && !item.underpass && !item.mirror && !item.waterfall && !item.oceanFeature
 }
@@ -827,7 +822,7 @@ function indexBridgeWater(
 }
 function sprite(
   context: CanvasRenderingContext2D,
-  image: MapSceneryArt,
+  image: WorldMapImage,
   index: number,
   columns: number,
   rows: number,
@@ -840,7 +835,7 @@ function sprite(
   const sw = image.width / columns,
     sh = image.height / rows
   context.drawImage(
-    scenerySource(image),
+    worldCanvasImage(image),
     source ? source[0] * image.width : (index % columns) * sw,
     source ? source[1] * image.height : Math.floor(index / columns) * sh,
     source ? source[2] * image.width : sw,
@@ -1088,7 +1083,7 @@ export function createMapRenderer(
   >()
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
-  const decodedScenery = new Map<string, DecodedSceneryArt>()
+  const decodedScenery = new Map<string, DecodedWorldImage>()
   const pendingSceneryBitmaps = new Set<ImageBitmap>()
   const decodeRequests = new AbortController()
   const sceneryDecodeQueue: (() => Promise<void>)[] = []
@@ -1452,15 +1447,7 @@ export function createMapRenderer(
             pendingSceneryBitmaps.add(bitmap)
             ready(() => {
               pendingSceneryBitmaps.delete(bitmap)
-              decodedScenery.set(key, {
-                bitmap,
-                src: url,
-                complete: true,
-                width: bitmap.width,
-                height: bitmap.height,
-                naturalWidth: bitmap.width,
-                naturalHeight: bitmap.height,
-              })
+              decodedScenery.set(key, decodedWorldImage(url, bitmap))
             })
           } catch {
             if (!disposed) image.src = url
@@ -2635,7 +2622,7 @@ export function createMapRenderer(
       ctx.save()
       ctx.globalAlpha = Math.min(1, (item.width * ratio - detail.minProjectedMacroWidth) / 768)
       ctx.drawImage(
-        scenerySource(image),
+        worldCanvasImage(image),
         x + dx * item.width,
         y + dy * item.height,
         w * item.width,
@@ -2768,6 +2755,56 @@ export function createMapRenderer(
       while (portraits.size > PORTRAIT_CACHE_LIMIT) portraits.delete(portraits.keys().next().value!)
     }
     return image.complete && image.naturalWidth ? image : null
+  }
+  let localMotionImage: {
+    src: string
+    request: AbortController
+    decoded: DecodedWorldImage | null
+    useHtml: boolean
+  } | null = null
+  const releaseLocalMotionImage = () => {
+    localMotionImage?.request.abort()
+    localMotionImage?.decoded?.bitmap.close()
+    localMotionImage = null
+  }
+  const localMotionAtlas = (src: string) => {
+    if (typeof createImageBitmap !== 'function') return portrait(src)
+    if (localMotionImage?.src !== src) {
+      releaseLocalMotionImage()
+      const entry: NonNullable<typeof localMotionImage> = {
+        src,
+        request: new AbortController(),
+        decoded: null,
+        useHtml: false,
+      }
+      localMotionImage = entry
+      const useHtml = () => {
+        if (localMotionImage !== entry) return
+        entry.useHtml = true
+        requestDraw()
+      }
+      void fetch(src, { cache: 'force-cache', signal: entry.request.signal, priority: 'high' })
+        .then((response) => {
+          if (!response.ok) throw new Error('World motion artwork could not be loaded.')
+          return response.blob()
+        })
+        .then((blob) =>
+          queueSceneryDecode(async () => {
+            if (localMotionImage !== entry) return
+            try {
+              const bitmap = await createImageBitmap(blob)
+              if (localMotionImage === entry) {
+                entry.decoded = decodedWorldImage(src, bitmap)
+                requestDraw()
+              } else bitmap.close()
+            } catch {
+              useHtml()
+            }
+          }, true),
+        )
+        .catch(useHtml)
+    }
+    return localMotionImage.useHtml ? portrait(src) : localMotionImage.decoded
   }
   function draw(now: number, rafAt: number, remoteMoving: boolean) {
     hitTargets = []
@@ -4374,6 +4411,7 @@ export function createMapRenderer(
     const localImage = selfStack.people[0]?.image ?? null
     const selfIcon = compactPortraitSource(localImage)
     const selfAtlas = manifestFor(localImage)?.worldMotionAtlas
+    if (localMotionImage && localMotionImage.src !== selfAtlas) releaseLocalMotionImage()
     if (selfIcon) requestedImages.add(selfIcon)
     const localOverview = !ferryFrame && zoom <= WORLD_MIN_ZOOM + 0.0001
     if (selfAtlas && !localOverview) requestedImages.add(selfAtlas)
@@ -4410,7 +4448,10 @@ export function createMapRenderer(
       const asset = manifestFor(image)
       if (!asset) return null
       requestedActors++
-      const worldAtlas = visibleImage(asset.worldMotionAtlas)
+      const worldAtlas =
+        self && asset.blueprint.v === 7
+          ? localMotionAtlas(asset.worldMotionAtlas)
+          : visibleImage(asset.worldMotionAtlas)
       const failedAtlas = portraits.get(asset.worldMotionAtlas)
       const atlas =
         !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
@@ -4534,6 +4575,7 @@ export function createMapRenderer(
           scale,
           identityRatio,
           ghost,
+          !movementActive || (walkRasterPressure < 8 && performance.now() - start < 8),
         )
       } else {
         const shadow = 10 * tokenScale
@@ -4789,7 +4831,7 @@ export function createMapRenderer(
       if (object.type === 'animal') {
         const p = screen(object.point)
         const art = object.animal.index < 8 ? paintedWildlife! : paintedWildlifeExtra!
-        drawPaintedWildlife(ctx, scenerySource(art), object.animal, object.pose, p.x, p.y, tile)
+        drawPaintedWildlife(ctx, worldCanvasImage(art), object.animal, object.pose, p.x, p.y, tile)
         continue
       }
       const item = object.item,
@@ -6367,6 +6409,7 @@ export function createMapRenderer(
       decodedScenery.clear()
       for (const bitmap of pendingSceneryBitmaps) bitmap.close()
       pendingSceneryBitmaps.clear()
+      releaseLocalMotionImage()
       pendingArtRefreshes.clear()
       remoteMotion.dispose()
       compactPortraits.clear()

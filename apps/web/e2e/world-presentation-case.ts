@@ -93,10 +93,14 @@ function captureLocalIdentity(el: HTMLElement | SVGElement, frame: typeof LOCAL_
     const [left, top, width, height] = args.slice(-4)
     const ratio = context.getTransform().a
     const cached = args.length === 4
+    const isAtlas =
+      image instanceof HTMLImageElement
+        ? image.naturalWidth > 0
+        : image instanceof ImageBitmap && image.width > 0
     if (
       width &&
       height &&
-      ((args.length === 8 && image instanceof HTMLImageElement && image.naturalWidth > 0) ||
+      ((args.length === 8 && isAtlas) ||
         (cached && (image instanceof ImageBitmap || image instanceof HTMLCanvasElement)))
     ) {
       // The actor's marker is at the feet, above the padded raster's bottom edge.

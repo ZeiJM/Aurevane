@@ -1,12 +1,14 @@
 import { APPEARANCE_FRAME } from '@/appearance/appearance-manifest'
+import { worldCanvasImage, type WorldMapImage } from './map-art-source'
 import {
+  createStaticRasterLayer,
   releaseStaticRaster,
   snapshotStaticRaster,
   type StaticMapRaster,
 } from './map-static-raster'
 
 type Actor = {
-  atlas: HTMLImageElement
+  atlas: WorldMapImage
   column: number
   row: number
   still: boolean
@@ -32,7 +34,7 @@ function drawBody(
   const sourceWidth = width * (actor.frameScale ?? 1)
   const sourceHeight = height * (actor.frameScale ?? 1)
   ctx.drawImage(
-    actor.atlas,
+    worldCanvasImage(actor.atlas),
     actor.column * sourceWidth,
     actor.row * sourceHeight,
     actor.still ? actor.atlas.naturalWidth : sourceWidth,
@@ -57,6 +59,7 @@ export function createMapActorFrames() {
       scale: number,
       ratio: number,
       ghost: boolean,
+      prepareMissing = true,
     ) {
       const density = scale * ratio
       const key = JSON.stringify([
@@ -72,16 +75,13 @@ export function createMapActorFrames() {
       if (frame) {
         frames.delete(key)
         frames.set(key, frame)
-      } else {
+      } else if (prepareMissing) {
         const w = Math.ceil(width * density) + 2 * padding
         const h = Math.ceil(height * density) + 2 * padding
         const area = w * h
         if (area <= maxPixels) {
-          const layer = document.createElement('canvas')
-          layer.width = w
-          layer.height = h
-          const target = layer.getContext('2d')
-          if (target) {
+          const { canvas: layer, context: target } = createStaticRasterLayer(w, h)
+          if (target && (!('transferToImageBitmap' in layer) || 'filter' in target)) {
             target.imageSmoothingEnabled = true
             target.imageSmoothingQuality = 'high'
             target.filter = actorFilter(ghost)
@@ -96,7 +96,7 @@ export function createMapActorFrames() {
             }
             frames.set(key, frame)
             pixels += area
-          }
+          } else releaseStaticRaster(layer)
         }
       }
       if (!frame) {
