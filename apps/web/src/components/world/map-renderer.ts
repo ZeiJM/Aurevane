@@ -1448,6 +1448,8 @@ export function createMapRenderer(
   load('props', 'v03')
   load('painterly-landmarks', 'v01')
   load('rounded-outcrops', 'v01')
+  load('painterly-wildlife', 'v01')
+  load('painterly-wildlife-extra', 'v01')
   load('living-trees', 'v03')
   const loadRegionalArt = () => {
     if (
@@ -4123,40 +4125,36 @@ export function createMapRenderer(
       pose: WildlifePose
     }[] = []
     const daylight = worldDayPhase(visualMinuteOfDay)
-    for (const sector of visible) {
-      const origin = sectorOrigin(sector)
-      for (const animal of wildlife.get(sector) ?? []) {
-        if (!wildlifeVisible(animal, daylight, weather)) continue
-        const pose = wildlifePose(animal, now, ambient)
-        const point = { x: origin.x + pose.x, y: origin.y + pose.y },
-          p = screen(point)
-        if (
-          p.x < -40 ||
-          p.x > width + 40 ||
-          p.y < 0 ||
-          p.y > height ||
-          wildlifeCount >= budget.wildlife
-        )
-          continue
-        const art = animal.index < 8 ? paintedWildlife : paintedWildlifeExtra
-        if (!art?.naturalWidth) {
-          const sheet = animal.index < 8 ? 'painterly-wildlife' : 'painterly-wildlife-extra'
-          if (!images.has(sheet)) load(sheet, 'v01')
-          continue
+    if (paintedWildlife?.naturalWidth || paintedWildlifeExtra?.naturalWidth)
+      for (const sector of visible) {
+        const origin = sectorOrigin(sector)
+        for (const animal of wildlife.get(sector) ?? []) {
+          const art = animal.index < 8 ? paintedWildlife : paintedWildlifeExtra
+          if (!art?.naturalWidth || !wildlifeVisible(animal, daylight, weather)) continue
+          const pose = wildlifePose(animal, now, ambient)
+          const point = { x: origin.x + pose.x, y: origin.y + pose.y },
+            p = screen(point)
+          if (
+            p.x < -40 ||
+            p.x > width + 40 ||
+            p.y < 0 ||
+            p.y > height ||
+            wildlifeCount >= budget.wildlife
+          )
+            continue
+          wildlifeCount++
+          if (!animal.flying && pose.moving) wildlifeWalking++
+          animals.push({
+            y: point.y + (animal.flying ? 5 : 0),
+            type: 'animal',
+            animal,
+            point,
+            bob: pose.bob,
+            facing: pose.facing,
+            pose,
+          })
         }
-        wildlifeCount++
-        if (!animal.flying && pose.moving) wildlifeWalking++
-        animals.push({
-          y: point.y + (animal.flying ? 5 : 0),
-          type: 'animal',
-          animal,
-          point,
-          bob: pose.bob,
-          facing: pose.facing,
-          pose,
-        })
       }
-    }
     const stacks = new Map<
       string,
       {
