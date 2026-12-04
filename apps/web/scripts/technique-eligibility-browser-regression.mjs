@@ -142,8 +142,8 @@ try {
       })
       await page.screenshot({ path: resolve(output, `geometry-${width}-${measured.length}.png`) })
       assert.ok(
-        geometry.art.bottom <= geometry.nameBox.top + 1,
-        `Artwork overlaps Skill identity: ${JSON.stringify(geometry)}`,
+        geometry.art.right <= geometry.nameBox.left + 1,
+        `Mobile artwork must sit to the left of the Skill name: ${JSON.stringify(geometry)}`,
       )
       for (const glyph of geometry.glyphs)
         assert.ok(
@@ -154,14 +154,17 @@ try {
           `Skill name is clipped: ${JSON.stringify(geometry)}`,
         )
       assert.ok(
-        geometry.art.width >= (width === 844 ? 23 : 40) &&
-          geometry.art.height >= (width === 844 ? 23 : 40),
-        'Chooser artwork retains its mobile size',
+        geometry.art.width >= 50 && Math.abs(geometry.art.height - geometry.art.width) <= 1,
+        'Chooser artwork retains its larger square on mobile',
       )
-      assert.ok(
-        geometry.nameBox.bottom <= geometry.card.bottom + 1,
-        'Skill identity remains inside its card',
-      )
+      for (const box of [geometry.art, geometry.nameBox])
+        assert.ok(
+          box.left >= geometry.card.left - 1 &&
+            box.right <= geometry.card.right + 1 &&
+            box.top >= geometry.card.top - 1 &&
+            box.bottom <= geometry.card.bottom + 1,
+          `Skill identity remains inside its card: ${JSON.stringify(geometry)}`,
+        )
       measured.push(geometry)
     }
     const previewAfter = await preview.boundingBox()
