@@ -1264,10 +1264,19 @@ describe('native map input and bounded lifecycle', () => {
         clock.mockReturnValue(now)
         s.frame(now)
       }
-      for (let tick = 1; tick <= 10; tick++) frame(tick * 34)
+      frame(20)
+      frame(54)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).walkRasterPressure).toBeGreaterThanOrEqual(
+        8,
+      )
+      // One steady refresh is not enough to clear the compositor backlog.
+      frame(70)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(54)
+      frame(87)
       const pressured = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(pressured.frameAt).toBe(87)
       expect(pressured.walkRasterPressure).toBeGreaterThanOrEqual(8)
-      for (let tick = 1; tick <= 22; tick++) frame(340 + (tick * 1000) / 60)
+      for (let tick = 1; tick <= 22; tick++) frame(87 + (tick * 1000) / 60)
       const recovered = JSON.parse(s.canvas.dataset.renderTiming!)
       expect(recovered.walkRasterPressure).toBe(0)
       expect(s.motion.sample(700).moving).toBe(true)
@@ -1739,7 +1748,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('queues late decoration decodes until the walker settles', async () => {
+  it('decodes core terrain during walking and queues decorations until the walker settles', async () => {
     let releaseSheets: (() => void) | undefined
     const sheets = new Promise<void>((resolve) => {
       releaseSheets = resolve
@@ -1763,12 +1772,22 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.motion.sample(80).moving).toBe(true)
       expect(fetchSheet).toHaveBeenCalled()
       releaseSheets!()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(decode).not.toHaveBeenCalled()
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1))
+      expect(fetchSheet).toHaveBeenCalledWith(
+        expect.stringMatching(/regional-ground-v07\.webp$/),
+        expect.objectContaining({ priority: 'high' }),
+      )
+      expect(
+        s.images.some((image) =>
+          (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+        ),
+      ).toBe(false)
 
       s.frame(320)
       await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length))
       expect(s.motion.sample(320).moving).toBe(false)
+      for (let at = 360; at <= 880 && s.frames.size; at += 40) s.frame(at)
+      expect(s.draws.map(({ image }) => image)).toContain(await decode.mock.results[0]!.value)
     } finally {
       releaseSheets!()
       s.renderer.dispose()

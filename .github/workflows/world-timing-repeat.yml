@@ -90,7 +90,7 @@ jobs:
             --grep 'known neighbouring players follow the visible viewport|holding WASD walks repeatedly|rapid ground clicks settle at the last legal tile' \
             --reporter=list,github
           AUREVANE_WORLD_LONG_HOLD=1 pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts \
-            --project=desktop-chromium --workers=1 --retries=0 \
+            --project=desktop-chromium --workers=1 --repeat-each=2 --retries=0 \
             --output=test-results/desktop-long-hold \
             --grep 'one-minute .* key hold renders continuously across World sectors' \
             --reporter=list,github

@@ -273,14 +273,14 @@ const regionalGround: Readonly<Partial<Record<string, number>>> = {
 }
 type MaterialCell = Pick<WorldCell, 'x' | 'y' | 'terrain'>
 function terrainMaterialPainter(
-  images: ReadonlyMap<string, HTMLImageElement>,
+  art: (name: string) => MapSceneryArt | undefined,
   tile: number,
   originX: number,
   originY: number,
   warpedTheme?: WorldSectorView['warpedTheme'],
 ) {
-  const groundArt = images.get('regional-ground')
-  const privateGround = warpedTheme ? images.get('void-ground') : undefined
+  const groundArt = art('regional-ground')
+  const privateGround = warpedTheme ? art('void-ground') : undefined
   return (
     target: CanvasRenderingContext2D,
     cell: MaterialCell,
@@ -305,7 +305,7 @@ function terrainMaterialPainter(
     const privateIndex = theme ? voidTerrainIndex[theme] : undefined
     const sheet = theme ? privateGround : groundArt
     const loading = !sheet?.complete || !sheet.naturalWidth
-    const source = loading ? groundMaterialPreview(Boolean(theme)) : sheet
+    const source = loading ? groundMaterialPreview(Boolean(theme)) : scenerySource(sheet)
     target.globalAlpha = 0.96
     const columns = privateIndex !== undefined ? 3 : 4
     const sw = source.width / columns,
@@ -348,7 +348,7 @@ function terrainMaterialPainter(
   }
 }
 
-function paintBiomeBoundaries(
+function* paintBiomeBoundaries(
   c: CanvasRenderingContext2D,
   paintMaterial: ReturnType<typeof terrainMaterialPainter>,
   regionId: string,
@@ -357,7 +357,7 @@ function paintBiomeBoundaries(
   transition: { edges: readonly BiomeTransitionEdge[]; corners: readonly BiomeTransitionCorner[] },
   ground: Pick<WorldSectorView, 'cells' | 'oceanTiles'>,
   publicOrigin?: MapPoint,
-) {
+): Generator<void> {
   const materialLayer = (x: number, y: number, width: number, height: number, regionId: string) => {
     const strip = document.createElement('canvas')
     strip.width = Math.ceil(width * groundScale)
@@ -431,6 +431,7 @@ function paintBiomeBoundaries(
     maskMaterial(material, edge.side, width, height)
     c.drawImage(material.strip, x, y, width, height)
     material.strip.width = material.strip.height = 0
+    yield
   }
   // Rebuild shared corners with separable weights, rather than overlapping
   // two 50% strips in local edge order. All four quadrants meet at the same
@@ -452,6 +453,7 @@ function paintBiomeBoundaries(
     c.drawImage(own.strip, x, y, size, size)
     for (const material of [own, vertical, horizontal, diagonal])
       material.strip.width = material.strip.height = 0
+    yield
   }
 }
 
@@ -537,6 +539,8 @@ const PHONE_TILE_SIZE = 48
 const STATIONARY_SCENERY_PIXEL_LIMIT = 800_000
 const BIOME_RASTER_PIXEL_LIMIT = 4_000_000
 const decodedScenerySheets = new Set([
+  'regional-ground',
+  'void-ground',
   'buildings',
   'living-trees',
   'props',
@@ -550,6 +554,8 @@ const decodedScenerySheets = new Set([
   'painterly-regional-features',
   'painterly-wildlife',
   'painterly-wildlife-extra',
+  'hamlet-dressing',
+  'wild-verges',
   'umbral-cardinal-buildings',
   ...colosseumDetailArt.map(({ sheet }) => sheet),
 ])
@@ -973,7 +979,8 @@ export function createMapRenderer(
   }
   const movingGroundBuildReady = (now: number) =>
     now >= nextMovingGroundBuildAt &&
-    ((paintCost < 11 && walkRasterPressure < 8) || now >= nextMovingGroundBuildAt + 750)
+    walkRasterPressure < 8 &&
+    (paintCost < 11 || now >= nextMovingGroundBuildAt + 750)
   let keyTimer: ReturnType<typeof setTimeout> | null = null
   let heldDirection: MapDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
@@ -1391,7 +1398,10 @@ export function createMapRenderer(
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
     const groundArt =
-      name === 'regional-ground' || name === 'inland-liquids' || name === 'ocean-swell'
+      name === 'regional-ground' ||
+      name === 'void-ground' ||
+      name === 'inland-liquids' ||
+      name === 'ocean-swell'
     const coreScenery = groundArt || name === 'living-trees'
     image.fetchPriority = coreScenery ? 'high' : 'low'
     const ready = (publish: () => void) => {
@@ -1833,7 +1843,7 @@ export function createMapRenderer(
         8 * chartCellSize,
         8 * chartCellSize,
       )
-      const paint = terrainMaterialPainter(images, chartCellSize, 0, 0)
+      const paint = terrainMaterialPainter(sceneryArt, chartCellSize, 0, 0)
       for (let y = 0; y < 8; y++)
         for (let x = 0; x < 8; x++) paint(c, { x, y, terrain: '.' }, sector.regionId)
       material = snapshot(swatch)
@@ -1898,11 +1908,11 @@ export function createMapRenderer(
       // An offshore raster can hold the dry side of a curved bank. Give it
       // the same ground texture so the shore mask is continuous at the join.
       paintChartMaterial(c, sector, chartCellSize)
-      if (transition)
-        paintBiomeBoundaries(
+      if (transition) {
+        const boundaries = paintBiomeBoundaries(
           c,
           terrainMaterialPainter(
-            images,
+            sceneryArt,
             chartCellSize,
             sector.column * GRID_WIDTH,
             sector.row * GRID_HEIGHT,
@@ -1913,6 +1923,10 @@ export function createMapRenderer(
           transition,
           transition,
         )
+        while (!boundaries.next().done) {
+          // The public chart raster is needed for this paint.
+        }
+      }
       const pendingInlandArt =
         !island &&
         !images.get('inland-liquids')?.naturalWidth &&
@@ -2065,7 +2079,7 @@ export function createMapRenderer(
       target.restore()
     }
     const paintMaterial = terrainMaterialPainter(
-      images,
+      sceneryArt,
       tile,
       materialOrigin.x,
       materialOrigin.y,
@@ -2106,7 +2120,7 @@ export function createMapRenderer(
     yield
     const transition = biomeField.get(sector.id)
     if (transition)
-      paintBiomeBoundaries(
+      yield* paintBiomeBoundaries(
         c,
         paintMaterial,
         sector.warpedTheme ?? sector.regionId,
@@ -2448,7 +2462,7 @@ export function createMapRenderer(
     if (sector.townId === 'verdant-expanse' && awaiting('verdant-paving'))
       pendingMaterials.push('verdant-paving')
     if (naturalRoads.size && awaiting('regional-trails')) pendingMaterials.push('regional-trails')
-    if (warped && awaiting('void-ground')) pendingMaterials.push('void-ground')
+    if (warped && !sceneryArt('void-ground')?.naturalWidth) pendingMaterials.push('void-ground')
     if (awaiting('impact-basins') && impactSite(sector)) pendingMaterials.push('impact-basins')
     const wetCells = waterField.get(sector.id)?.cells
     if (hasInlandLiquid && !onFerry && awaiting('inland-liquids'))
@@ -3003,7 +3017,11 @@ export function createMapRenderer(
           }
         }
       }
-      if (movingGround && advanceGround(movingGround.raster, 4)) {
+      if (
+        movingGround &&
+        (!deferGroundRefinement || walkRasterPressure < 8) &&
+        advanceGround(movingGround.raster, 4)
+      ) {
         pendingDetail.delete(movingGround.id)
         movingGround = null
         groundRefinedThisFrame = true
@@ -4653,7 +4671,8 @@ export function createMapRenderer(
     let sceneryBuildsLeft = 2
     const reserveSceneryBuild = () => {
       if (!movementActive) return true
-      if (!sceneryBuildsLeft || performance.now() - start >= 8) return false
+      if (walkRasterPressure >= 8 || !sceneryBuildsLeft || performance.now() - start >= 8)
+        return false
       sceneryBuildsLeft--
       return true
     }
@@ -5786,8 +5805,9 @@ export function createMapRenderer(
       // even when JavaScript returned quickly.
       const latePaint =
         priorWalkRaf !== null && lastPaintRaf === priorWalkRaf && rafAt - priorWalkRaf >= 25
+      // Wait for several steady refreshes before raising the paint rate again.
       walkRasterPressure = latePaint
-        ? Math.min(18, walkRasterPressure + 8)
+        ? Math.min(18, walkRasterPressure + 14)
         : Math.max(0, walkRasterPressure - 1)
       priorWalkRaf = rafAt
     }
