@@ -95,11 +95,17 @@ export function useBattleRangePreviews({
     if (request.intents.length === 0) return
     let current = true
     const controller = new AbortController()
-    void requestBattleRangePreviews({ ...request, signal: controller.signal }).then((previews) => {
-      if (current && !controller.signal.aborted) setResult({ key: request.key, previews })
-    })
+    // Quick selects and commits should not be paired with a burst of speculative RPCs.
+    const delay = window.setTimeout(() => {
+      void requestBattleRangePreviews({ ...request, signal: controller.signal }).then(
+        (previews) => {
+          if (current && !controller.signal.aborted) setResult({ key: request.key, previews })
+        },
+      )
+    }, 140)
     return () => {
       current = false
+      window.clearTimeout(delay)
       controller.abort()
     }
   }, [request])

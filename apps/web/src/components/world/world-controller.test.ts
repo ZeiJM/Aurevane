@@ -33,6 +33,86 @@ it('retries a lost movement reply with the same command id and authority', async
   expect(accept).toHaveBeenCalledExactlyOnceWith(next, true)
 })
 
+it('keeps a held heading responsive through a slow continuation without a disconnect notice', async () => {
+  vi.useFakeTimers()
+  const connection = vi.fn()
+  const command = vi.fn().mockImplementation(
+    (_intent, source: WorldView, signal: AbortSignal) =>
+      new Promise<WorldView>((resolve, reject) => {
+        const timer = setTimeout(() => resolve({ ...source, version: source.version + 1 }), 2800)
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            reject(signal.reason)
+          },
+          { once: true },
+        )
+      }),
+  )
+  const controller = new WorldController(view, {
+    command,
+    refresh: vi.fn(),
+    accept: vi.fn(),
+    connection,
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  const hold = (x: number) =>
+    ({ kind: 'walk', direction: 'east', destination: { sectorId: 'a', x, y: 1 } }) as const
+  try {
+    const first = controller.send(hold(2))
+    const next = controller.send(hold(4), { keyboardContinuation: true })
+    await vi.advanceTimersByTimeAsync(5300)
+    expect(await first).toEqual({ applied: false })
+    expect(await next).toMatchObject({ applied: true })
+    expect(command).toHaveBeenCalledTimes(2)
+    expect(controller.view.version).toBe(2)
+    expect(connection).not.toHaveBeenCalled()
+  } finally {
+    controller.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it('lets a held move through when a background settlement stalls', async () => {
+  vi.useFakeTimers()
+  const connection = vi.fn()
+  const command = vi
+    .fn()
+    .mockImplementationOnce(
+      (_intent, _source, signal: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        }),
+    )
+    .mockResolvedValueOnce({ ...view, version: 2 })
+  const controller = new WorldController(view, {
+    command,
+    refresh: vi.fn(),
+    accept: vi.fn(),
+    connection,
+    error: vi.fn(),
+    busy: vi.fn(),
+  })
+  try {
+    const tick = controller.send({ kind: 'tick' }, { backgroundTick: true })
+    const walk = controller.send({
+      kind: 'walk',
+      direction: 'east',
+      destination: { sectorId: 'a', x: 2, y: 1 },
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(await tick).toEqual({ applied: false })
+    expect(await walk).toMatchObject({ applied: true })
+    expect(command.mock.calls.map(([intent]) => intent.kind)).toEqual(['tick', 'walk'])
+    expect(connection).not.toHaveBeenCalled()
+  } finally {
+    controller.dispose()
+    vi.useRealTimers()
+  }
+})
+
 it('keeps the approved route when a background tick loses its response', async () => {
   const current = {
     ...view,
@@ -931,7 +1011,7 @@ describe('world command ordering', () => {
         direction: 'south',
       } as const
       const latest = controller.send(turn)
-      await vi.advanceTimersByTimeAsync(1499)
+      await vi.advanceTimersByTimeAsync(2499)
       expect(command).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(1)
       expect(await stalled).toEqual({ applied: false })

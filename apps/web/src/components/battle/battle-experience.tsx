@@ -1506,6 +1506,7 @@ function BattleExperienceContent({
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          priority: 'high',
           body: JSON.stringify(bodyPayload),
         })
         const body = (await response.json()) as { battle?: BattleSessionView } & ApiErrorBody
@@ -1816,8 +1817,8 @@ function BattleExperienceContent({
         executionLock.current ||
         commitLock.current ||
         document.hidden ||
-        !document.hasFocus() ||
-        isTextEntryTarget(document.activeElement, keyboardCode)
+        (keyboardCode !== undefined && !document.hasFocus()) ||
+        isTextEntryTarget(keyboardCode === undefined ? null : document.activeElement, keyboardCode)
       )
         return
       if (intent.kind === 'action' || intent.kind === 'ability-prime') {
@@ -2409,7 +2410,7 @@ function BattleExperienceContent({
         )
       : new Set<string>()
   const handleTile = useCallback(
-    (position: BattleGridPosition) => {
+    (position: BattleGridPosition, keyboardCode?: string) => {
       const placement = placementByTile.get(positionKey(position))
       if (
         placement &&
@@ -2442,7 +2443,10 @@ function BattleExperienceContent({
       if (planningDisabled || executionLock.current) return
       if (mode === 'crown' && starlessTarget) {
         const cast = (target: Extract<BattleIntent, { kind: 'action' }>['target']) =>
-          void executeIntent({ kind: 'action', actionId: STARLESS_AP_COMMAND, target })
+          void executeIntent(
+            { kind: 'action', actionId: STARLESS_AP_COMMAND, target },
+            keyboardCode,
+          )
         if (echoShape === 'line' && (echoGeometry === 2 || echoGeometry === 3) && localPlacement) {
           const dx = position.x - localPlacement.position.x
           const dy = position.y - localPlacement.position.y
@@ -2516,7 +2520,7 @@ function BattleExperienceContent({
           selectedTarget: null,
           selectedTile: null,
         })
-        if (commit) void executeIntent(commit)
+        if (commit) void executeIntent(commit, keyboardCode)
         else {
           setNotice(
             stationary
@@ -2529,11 +2533,11 @@ function BattleExperienceContent({
       }
       if (mode === 'move' && !flatMoveMode) {
         const nextPath = reachablePaths.get(positionKey(position))
-        if (!nextPath || nextPath.length < 2) {
+        if (!nextPath || nextPath.length < 2 || (keyboardCode && nextPath.length !== 2)) {
           setNotice('Choose a highlighted destination within your remaining Movement and AP.')
           return
         }
-        void executeIntent({ kind: 'move', path: nextPath })
+        void executeIntent({ kind: 'move', path: nextPath }, keyboardCode)
       } else if (mode === 'attack' || mode === 'guard' || mode === 'recover' || flatMoveMode) {
         const descriptor = actionDescriptor(currentActionId)
         // An authored self action executes on a deliberate gesture, regardless of which tile was clicked.
@@ -2564,7 +2568,7 @@ function BattleExperienceContent({
             ? intent.target.combatantId
             : localCombatantId,
         )
-        submitTargetGesture(intent)
+        submitTargetGesture(intent, keyboardCode)
       }
     },
     [
@@ -2619,22 +2623,23 @@ function BattleExperienceContent({
       )
         return
       const action = COMBAT_KEYBIND_ACTIONS.find(
-        (key) =>
-          key !== 'modifiers' &&
-          bindings[key].code === event.code &&
-          bindings[key].shift === event.shiftKey,
+        (key) => bindings[key].code === event.code && bindings[key].shift === event.shiftKey,
       )
-      const arrow = !event.shiftKey
-        ? (
-            {
-              ArrowUp: 'faceNorth',
-              ArrowLeft: 'faceWest',
-              ArrowDown: 'faceSouth',
-              ArrowRight: 'faceEast',
-            } as const
-          )[event.code as 'ArrowUp']
-        : undefined
-      const selected = action ?? arrow
+      if (action === 'modifiers') return
+      const directionKeys = {
+        ArrowUp: 'faceNorth',
+        ArrowLeft: 'faceWest',
+        ArrowDown: 'faceSouth',
+        ArrowRight: 'faceEast',
+        KeyW: 'faceNorth',
+        KeyA: 'faceWest',
+        KeyS: 'faceSouth',
+        KeyD: 'faceEast',
+      } as const
+      const direction = event.shiftKey
+        ? undefined
+        : directionKeys[event.code as keyof typeof directionKeys]
+      const selected = action ?? direction
       if (!selected) return
       const facing = (
         { faceNorth: 'north', faceWest: 'west', faceSouth: 'south', faceEast: 'east' } as const
@@ -2665,10 +2670,13 @@ function BattleExperienceContent({
           east: { x: 1, y: 0 },
         }[facing]
         if ((choosingActionMovement || (mode === 'move' && !flatMoveMode)) && localPlacement) {
-          handleTile({
-            x: localPlacement.position.x + delta.x,
-            y: localPlacement.position.y + delta.y,
-          })
+          handleTile(
+            {
+              x: localPlacement.position.x + delta.x,
+              y: localPlacement.position.y + delta.y,
+            },
+            event.code,
+          )
           return
         }
         const intent = selectDirectionalBattleSkillPreviewIntent(
@@ -3660,6 +3668,7 @@ function BattleExperienceContent({
                       type="button"
                       key={facing}
                       aria-label={`Face ${facing}`}
+                      data-battle-facing-choice
                       disabled={
                         planningDisabled ||
                         ((battle.snapshot.elementalDamagePolicyVersion === 1 ||

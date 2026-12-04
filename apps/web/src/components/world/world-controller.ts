@@ -15,11 +15,14 @@ type Job = {
   resolve: (receipt: Receipt) => void
   promise: Promise<Receipt>
   interrupted?: boolean
+  keyboardContinuation?: boolean
+  backgroundTick?: boolean
 }
 const movement = (intent: WorldIntent) => ['walk', 'autopath', 'stop'].includes(intent.kind)
 const keyboardWalk = (intent: WorldIntent): intent is Extract<WorldIntent, { kind: 'walk' }> =>
   intent.kind === 'walk' && intent.direction !== undefined
-const WORLD_KEYBOARD_TIMEOUT_MS = 1500
+const WORLD_KEYBOARD_TIMEOUT_MS = 2500
+const WORLD_BACKGROUND_TICK_TIMEOUT_MS = 1500
 const WORLD_REQUEST_TIMEOUT_MS = 5000
 const WORLD_READ_TIMEOUT_MS = 12000
 const WORLD_ACTION_TIMEOUT_MS = 15000
@@ -155,7 +158,10 @@ export class WorldController {
     }
     return true
   }
-  send(intent: WorldIntent): Promise<Receipt> {
+  send(
+    intent: WorldIntent,
+    options: Pick<Job, 'keyboardContinuation' | 'backgroundTick'> = {},
+  ): Promise<Receipt> {
     if (this.disposed || this.view.battleSessionId || (intent.kind === 'tick' && this.pending))
       return Promise.resolve({ applied: false })
     if (keyboardWalk(intent)) {
@@ -199,7 +205,7 @@ export class WorldController {
     const promise = new Promise<Receipt>((accept) => {
       resolve = accept
     })
-    this.queue.push({ intent, sequence, resolve, promise })
+    this.queue.push({ intent, sequence, resolve, promise, ...options })
     if (intent.kind !== 'tick') {
       const action = [this.currentJob, ...this.queue].find(
         (job) => job && !movement(job.intent) && job.intent.kind !== 'tick',
@@ -503,11 +509,13 @@ export class WorldController {
     // a different heading. Explicit travel, bookings and other actions keep
     // their existing request budgets.
     const directional = keyboardWalk(job.intent)
-    const timeout = directional
-      ? WORLD_KEYBOARD_TIMEOUT_MS
-      : movement(job.intent) || job.intent.kind === 'tick'
-        ? WORLD_REQUEST_TIMEOUT_MS
-        : WORLD_ACTION_TIMEOUT_MS
+    const timeout = job.backgroundTick
+      ? WORLD_BACKGROUND_TICK_TIMEOUT_MS
+      : directional && !job.keyboardContinuation
+        ? WORLD_KEYBOARD_TIMEOUT_MS
+        : movement(job.intent) || job.intent.kind === 'tick'
+          ? WORLD_REQUEST_TIMEOUT_MS
+          : WORLD_ACTION_TIMEOUT_MS
     const execute = async (source: WorldView) => {
       const commandId = crypto.randomUUID()
       const dispatch = () =>
@@ -541,7 +549,7 @@ export class WorldController {
         receipt = await execute(source)
       } catch (error) {
         if (!(error instanceof WorldConflict)) throw error
-        if (job.interrupted) {
+        if (job.interrupted || (job.backgroundTick && this.queue.length)) {
           job.resolve({ applied: false })
           return
         }
@@ -595,7 +603,15 @@ export class WorldController {
       job.resolve({ applied: true, view })
     } catch (error) {
       const transient = isTransient(error)
-      if (transient) this.setConnectionDegraded(true)
+      const stalledDirection = keyboardWalk(job.intent) ? job.intent.direction : undefined
+      const hasNextDirectional =
+        stalledDirection !== undefined &&
+        this.queue.some(
+          (next) => keyboardWalk(next.intent) && next.intent.direction === stalledDirection,
+        )
+      // A late intermediate response does not mean a held heading is disconnected.
+      // The newer intent still has to pass the versioned authority channel.
+      if (transient && !job.backgroundTick && !hasNextDirectional) this.setConnectionDegraded(true)
       if (
         !this.disposed &&
         !(job.intent.kind === 'tick' && transient) &&

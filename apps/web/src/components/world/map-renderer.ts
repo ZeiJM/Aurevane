@@ -776,19 +776,27 @@ function indexBridgeWater(
         for (const strip of placement.bridgeStrips ?? [])
           for (let y = strip.y; y < strip.y + strip.height; y++)
             for (let x = strip.x; x < strip.x + strip.width; x++) decks.add(address(sector, x, y))
-  const presentation = decks.size
-    ? sectors.map((sector) => {
-        const origin = sectorMapOrigin(sector)
-        return {
-          ...sector,
-          cells: sector.cells.map((cell) =>
-            isBridgeRoad(cell) && decks.has(address(sector, origin.x + cell.x, origin.y + cell.y))
-              ? { ...cell, terrain: material === 'water' ? '~' : 'l', walkable: false }
-              : cell,
-          ),
-        }
-      })
-    : sectors
+  const presentation = sectors.map((sector) => {
+    if (!decks.size && (material !== 'water' || !sector.oceanTiles)) return sector
+    const origin = sectorMapOrigin(sector)
+    return {
+      ...sector,
+      cells: sector.cells.map((cell) => {
+        const underDeck = decks.has(address(sector, origin.x + cell.x, origin.y + cell.y))
+        if (underDeck && isBridgeRoad(cell))
+          return { ...cell, terrain: material === 'water' ? '~' : 'l', walkable: false }
+        if (
+          material === 'water' &&
+          !underDeck &&
+          sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] === '~' &&
+          isWaterTerrain(cell.terrain)
+        )
+          // A separate shore and open-sea pass already paints these cells.
+          return { ...cell, terrain: '?' }
+        return cell
+      }),
+    }
+  })
   const field = buildWaterField(presentation, material)
   const profiles = new Map<string, WaterCell>()
   for (const sector of presentation) {
@@ -896,6 +904,7 @@ export function createMapRenderer(
   onStop: () => void = () => {},
   identityCanvas?: HTMLCanvasElement,
   selectFerryman?: () => void,
+  onHeldMovementChange?: (held: boolean) => void,
 ) {
   const context = canvas.getContext('2d', { alpha: false })
   if (!context) return null
@@ -979,6 +988,7 @@ export function createMapRenderer(
     heldPreviewDestination = null
     heldKeys.clear()
     heldDirection = null
+    onHeldMovementChange?.(false)
     if (sceneryDecodeQueue.length) requestDraw()
     if (keyTimer !== null) clearTimeout(keyTimer)
     keyTimer = null
@@ -1362,8 +1372,10 @@ export function createMapRenderer(
   }
   const load = (name: string, version = 'v02', format = 'webp', key = name) => {
     const image = new Image()
-    const groundArt = name === 'regional-ground' || name === 'inland-liquids'
-    if (groundArt) image.fetchPriority = 'high'
+    const groundArt =
+      name === 'regional-ground' || name === 'inland-liquids' || name === 'ocean-swell'
+    const coreScenery = groundArt || name === 'living-trees'
+    image.fetchPriority = coreScenery ? 'high' : 'low'
     const ready = (publish: () => void) => {
       const publishAndRefresh = () => {
         publish()
@@ -1392,7 +1404,11 @@ export function createMapRenderer(
     }
     // These exact sheets triggered synchronous WebP decoding during movement
     // and canvas commits. Decode their compressed bytes before painting them.
-    void fetch(url, { cache: 'force-cache', signal: decodeRequests.signal })
+    void fetch(url, {
+      cache: 'force-cache',
+      signal: decodeRequests.signal,
+      priority: coreScenery ? 'high' : 'low',
+    })
       .then((response) => {
         if (!response.ok) throw new Error('World scenery could not be loaded.')
         return response.blob()
@@ -1432,8 +1448,6 @@ export function createMapRenderer(
   load('props', 'v03')
   load('painterly-landmarks', 'v01')
   load('rounded-outcrops', 'v01')
-  load('painterly-wildlife', 'v01')
-  load('painterly-wildlife-extra', 'v01')
   load('living-trees', 'v03')
   const loadRegionalArt = () => {
     if (
@@ -4109,36 +4123,40 @@ export function createMapRenderer(
       pose: WildlifePose
     }[] = []
     const daylight = worldDayPhase(visualMinuteOfDay)
-    if (paintedWildlife?.naturalWidth || paintedWildlifeExtra?.naturalWidth)
-      for (const sector of visible) {
-        const origin = sectorOrigin(sector)
-        for (const animal of wildlife.get(sector) ?? []) {
-          const art = animal.index < 8 ? paintedWildlife : paintedWildlifeExtra
-          if (!art?.naturalWidth || !wildlifeVisible(animal, daylight, weather)) continue
-          const pose = wildlifePose(animal, now, ambient)
-          const point = { x: origin.x + pose.x, y: origin.y + pose.y },
-            p = screen(point)
-          if (
-            p.x < -40 ||
-            p.x > width + 40 ||
-            p.y < 0 ||
-            p.y > height ||
-            wildlifeCount >= budget.wildlife
-          )
-            continue
-          wildlifeCount++
-          if (!animal.flying && pose.moving) wildlifeWalking++
-          animals.push({
-            y: point.y + (animal.flying ? 5 : 0),
-            type: 'animal',
-            animal,
-            point,
-            bob: pose.bob,
-            facing: pose.facing,
-            pose,
-          })
+    for (const sector of visible) {
+      const origin = sectorOrigin(sector)
+      for (const animal of wildlife.get(sector) ?? []) {
+        if (!wildlifeVisible(animal, daylight, weather)) continue
+        const pose = wildlifePose(animal, now, ambient)
+        const point = { x: origin.x + pose.x, y: origin.y + pose.y },
+          p = screen(point)
+        if (
+          p.x < -40 ||
+          p.x > width + 40 ||
+          p.y < 0 ||
+          p.y > height ||
+          wildlifeCount >= budget.wildlife
+        )
+          continue
+        const art = animal.index < 8 ? paintedWildlife : paintedWildlifeExtra
+        if (!art?.naturalWidth) {
+          const sheet = animal.index < 8 ? 'painterly-wildlife' : 'painterly-wildlife-extra'
+          if (!images.has(sheet)) load(sheet, 'v01')
+          continue
         }
+        wildlifeCount++
+        if (!animal.flying && pose.moving) wildlifeWalking++
+        animals.push({
+          y: point.y + (animal.flying ? 5 : 0),
+          type: 'animal',
+          animal,
+          point,
+          bob: pose.bob,
+          facing: pose.facing,
+          pose,
+        })
       }
+    }
     const stacks = new Map<
       string,
       {
@@ -5640,20 +5658,18 @@ export function createMapRenderer(
     const groundBusy = deferGroundRefinement || remoteMoving
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
-    if (pendingArtRefreshes.size) {
-      if (!groundBusy) {
-        for (const publish of pendingArtRefreshes.values()) publish()
-        pendingArtRefreshes.clear()
-        dirty = true
-      } else if ((sample.moving || remoteMoving) && movingGroundBuildReady(now)) {
-        const [key, publish] = pendingArtRefreshes.has('regional-ground')
-          ? (['regional-ground', pendingArtRefreshes.get('regional-ground')!] as const)
-          : pendingArtRefreshes.entries().next().value!
-        pendingArtRefreshes.delete(key)
-        publish()
-        nextMovingGroundBuildAt = now + 250
-        dirty = true
-      }
+    if (
+      pendingArtRefreshes.size &&
+      (!groundBusy || ((sample.moving || remoteMoving) && movingGroundBuildReady(now)))
+    ) {
+      // Apply one cache-invalidating decode per frame, including immediately after key release.
+      const [key, publish] = pendingArtRefreshes.has('regional-ground')
+        ? (['regional-ground', pendingArtRefreshes.get('regional-ground')!] as const)
+        : pendingArtRefreshes.entries().next().value!
+      pendingArtRefreshes.delete(key)
+      publish()
+      nextMovingGroundBuildAt = now + 250
+      dirty = true
     }
     const balancedWalking = quality === 'balanced' && cameraMoving
     if (!balancedWalking) {
@@ -6021,6 +6037,7 @@ export function createMapRenderer(
     if (navigator.onLine === false || event.repeat || heldKeys.has(name)) return
     const previous = [...heldKeys.values()].at(-1)
     heldKeys.set(name, direction)
+    if (!previous) onHeldMovementChange?.(true)
     if (previous === direction) return
     paintedHeldStep = null
     if (keyTimer !== null) clearTimeout(keyTimer)

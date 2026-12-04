@@ -390,6 +390,147 @@
   }
 }
 
+/* Both battle modes and spectators inherit the scenery key from the encounter. */
+@media (prefers-reduced-motion: no-preference) {
+  :global(
+    section#battlefield:is(
+        [data-battlefield-scenery='arcane-lake'],
+        [data-battlefield-scenery='hollow-coast'],
+        [data-battlefield-scenery='asterwake']
+      )
+      > [data-battlefield-backdrop]
+  )::after {
+    inset: 32% -7% -7%;
+    background-image: repeating-linear-gradient(
+      174deg,
+      transparent 0 14%,
+      #c2ecf91f 15%,
+      #edfcf52c 15.6%,
+      transparent 17% 23%
+    );
+    mask-image: radial-gradient(ellipse at 60% 63%, #000 10%, #0008 44%, transparent 73%);
+    animation: battlefieldWaterLight 10s ease-in-out infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='asterwake'] > [data-battlefield-backdrop]
+  )::after {
+    opacity: 0.72;
+    animation-duration: 7s;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='frostmere-shelf'] > [data-battlefield-backdrop]
+  )::after {
+    inset: -14% -8%;
+    background-image:
+      radial-gradient(circle at 18px 39px, #ebf6ffad 0 1px, transparent 1.8px),
+      radial-gradient(circle at 63px 81px, #e0f4ff87 0 1.15px, transparent 2px),
+      radial-gradient(circle at 104px 24px, #f2faff73 0 0.7px, transparent 1.5px);
+    background-size:
+      113px 101px,
+      151px 135px,
+      181px 79px;
+    background-repeat: repeat;
+    animation: battlefieldSnowFlurries 9s linear infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='emberreach-shelf'] > [data-battlefield-backdrop]
+  )::after {
+    inset: 21% -8% -14%;
+    background-image:
+      radial-gradient(ellipse at 29px 50px, #ffa55fb3 0 1px, transparent 2.2px),
+      radial-gradient(circle at 74px 23px, #ffd4ad93 0 0.8px, transparent 2px),
+      radial-gradient(ellipse at 53% 95%, #f08c3a2b, transparent 64%);
+    background-size:
+      127px 129px,
+      181px 109px,
+      100% 100%;
+    background-repeat: repeat, repeat, no-repeat;
+    mask-image: linear-gradient(transparent, #000 44%, #000 90%, transparent);
+    animation: battlefieldEmberLift 13s ease-in-out infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='glasswind-flats'] > [data-battlefield-backdrop]
+  )::after {
+    background-image:
+      url('/media/art/battle/ground-mist-v01.webp'),
+      linear-gradient(177deg, transparent 59%, #d29f645e 71%, transparent 84%);
+    background-position:
+      65% 53%,
+      center;
+    background-size:
+      66% 12%,
+      100% 100%;
+    animation: battlefieldDuneGust 7s ease-in-out infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='starfall-pass'] > [data-battlefield-backdrop]
+  )::after {
+    background-image: radial-gradient(ellipse at 53% 70%, #d9edf62f 5%, transparent 52%);
+    background-size: 100% 100%;
+    animation: battlefieldPassingShade 16s ease-in-out infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='umbral-march'] > [data-battlefield-backdrop]
+  )::after {
+    background-image:
+      radial-gradient(ellipse at 28% 61%, #a28acb33 4%, transparent 39%),
+      radial-gradient(ellipse at 78% 77%, #372c5980 3%, transparent 45%);
+    background-size: 100% 100%;
+    animation: battlefieldPassingShade 12s ease-in-out infinite alternate-reverse;
+  }
+}
+
+@keyframes battlefieldWaterLight {
+  from {
+    transform: translate3d(-2%, 1%, 0) scale(1.04);
+    opacity: 0.34;
+  }
+  to {
+    transform: translate3d(3%, -1%, 0) scale(1.08);
+    opacity: 0.67;
+  }
+}
+@keyframes battlefieldSnowFlurries {
+  from {
+    transform: translate3d(-3%, -4%, 0);
+    opacity: 0.44;
+  }
+  to {
+    transform: translate3d(5%, 8%, 0);
+    opacity: 0.71;
+  }
+}
+@keyframes battlefieldEmberLift {
+  from {
+    transform: translate3d(-2%, 3%, 0);
+    opacity: 0.44;
+  }
+  to {
+    transform: translate3d(4%, -8%, 0);
+    opacity: 0.78;
+  }
+}
+@keyframes battlefieldDuneGust {
+  from {
+    transform: translate3d(-10%, 1%, 0) scaleX(1.08);
+    opacity: 0.28;
+  }
+  to {
+    transform: translate3d(11%, -2%, 0) scaleX(1.15);
+    opacity: 0.72;
+  }
+}
+@keyframes battlefieldPassingShade {
+  from {
+    transform: translate3d(-8%, 2%, 0) scale(1.04);
+    opacity: 0.33;
+  }
+  to {
+    transform: translate3d(8%, -1%, 0) scale(1.13);
+    opacity: 0.72;
+  }
+}
+
 :global(#battlefield [data-terrace-relief='rough']) {
   filter: drop-shadow(0 1px 1px #2a180bd9);
 }

@@ -41,6 +41,7 @@ export function requestBattlePreview({
       response: (async () => {
         return fetchPreview(`/api/battles/${battleSessionId}/preview`, {
           method: 'POST',
+          priority: 'low',
           signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ expectedBattleVersion: battleVersion, intent }),

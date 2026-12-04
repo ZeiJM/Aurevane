@@ -110,7 +110,7 @@ export function WorldAtlasTravelActions({
         </span>
       ) : null}
       {reviewing ? (
-        <button type="button" onClick={onCancel}>
+        <button type="button" className={styles.cancelTravel} onClick={onCancel}>
           Cancel
         </button>
       ) : null}

@@ -66,6 +66,23 @@ describe('closed information trigger focus', () => {
   })
 })
 
+it('lets the facing buttons use directional hotkeys without dismissing the preview lane', () => {
+  class FacingControl {
+    isContentEditable = false
+    closest(selector: string) {
+      return ['[data-battle-preview-lane]', '[data-battle-facing-choice]'].includes(selector)
+        ? this
+        : null
+    }
+  }
+  vi.stubGlobal('document', { querySelector: () => null })
+  vi.stubGlobal('HTMLElement', FacingControl)
+  vi.stubGlobal('HTMLInputElement', class {})
+  vi.stubGlobal('HTMLTextAreaElement', class {})
+  vi.stubGlobal('HTMLSelectElement', class {})
+  expect(isBattleShortcutBlocked(new FacingControl() as unknown as EventTarget, 'KeyD')).toBe(false)
+})
+
 describe('forecast lane focus', () => {
   it.each(['ArrowRight', 'ArrowLeft', 'KeyD', 'Space', 'Digit4'])(
     'keeps %s inside a scrollable reading lane',
