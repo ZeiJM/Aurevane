@@ -42,7 +42,16 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   const control = (name: string) => dialog.getByRole('combobox', { name, exact: true })
   await control('Look').selectOption(look)
   await expect(control('Look')).toHaveValue(look)
-  await expect(control('Race').locator('option')).toHaveCount(4)
+  await expect(control('Race').locator('option')).toHaveText([
+    'Human',
+    'Elf',
+    'Fae',
+    'Mountain Orc',
+    'Vesperkin',
+    'Pelagari',
+    'Myrrel',
+    'Kithren',
+  ])
   await dialog.getByRole('button', { name: 'Use this appearance' }).click()
   await expect(dialog).toBeHidden({ timeout: 20_000 })
 

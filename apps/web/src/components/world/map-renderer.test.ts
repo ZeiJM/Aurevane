@@ -2236,40 +2236,43 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('finishes the painted step when key-up arrives just after an unpainted tile crossing', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    const s = scene()
-    const origin = s.view.position
-    s.select.mockImplementation((destination, _direction, preview = destination) => {
-      const now = performance.now()
-      const route = localRoute(s.view, s.motion.sample(now).position, preview)
-      if (route) s.motion.plan(route, s.view.sectors, now)
-    })
-    try {
-      s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
-      vi.advanceTimersByTime(595)
-      s.frame(595)
-      const start = mapPoint(origin, s.view.sectors)
-      expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 2.975)
-      vi.advanceTimersByTime(20)
-      expect(s.motion.nextLanding(615)).toEqual({ ...origin, x: origin.x + 4 })
-      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
-      expect(s.select).toHaveBeenLastCalledWith(
-        { ...origin, x: origin.x + 3 },
-        'east',
-        undefined,
-        'release',
-      )
-      // A paint before the release receipt must not show the unpainted
-      // fraction of the next tile, then backtrack to the selected landing.
-      s.frame(615)
-      expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 3, 8)
-    } finally {
-      s.renderer.dispose()
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-    }
-  })
+  it.each([595, 600])(
+    'finishes the painted landing at %i ms before an unpainted advance',
+    (paintedAt) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      const s = scene()
+      const origin = s.view.position
+      s.select.mockImplementation((destination, _direction, preview = destination) => {
+        const now = performance.now()
+        const route = localRoute(s.view, s.motion.sample(now).position, preview)
+        if (route) s.motion.plan(route, s.view.sectors, now)
+      })
+      try {
+        s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
+        vi.advanceTimersByTime(paintedAt)
+        s.frame(paintedAt)
+        const start = mapPoint(origin, s.view.sectors)
+        expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + paintedAt / 200)
+        vi.advanceTimersByTime(615 - paintedAt)
+        expect(s.motion.nextLanding(615)).toEqual({ ...origin, x: origin.x + 4 })
+        s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
+        expect(s.select).toHaveBeenLastCalledWith(
+          { ...origin, x: origin.x + 3 },
+          'east',
+          undefined,
+          'release',
+        )
+        // A paint before the release receipt must not show the unpainted
+        // fraction of the next tile, then backtrack to the selected landing.
+        s.frame(615)
+        expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 3, 8)
+      } finally {
+        s.renderer.dispose()
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it.each([200, 400].flatMap((stepMs) => [8, 20].map((cost) => ({ stepMs, cost }))))(
     'keeps held-key deadlines at $stepMs ms despite $cost ms selection work',
     ({ stepMs, cost }) => {

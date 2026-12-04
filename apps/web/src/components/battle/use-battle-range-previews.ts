@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import type { BattleIntent } from '@aurevane/validation/combat/battle-session'
 import type { BattleActionPreview } from '@/server/battle/battle-preview-service'
 import {
   battleRangePreviewIntents,
   requestBattleRangePreviews,
+  splitBattleRangePreviews,
   type BattleRangePreviewCombatant,
   type BattleRangePreviewSkill,
 } from './battle-range-previews'
@@ -18,6 +20,8 @@ export function useBattleRangePreviews({
   skill,
   combatants,
   enabled,
+  selectedIntent,
+  selectedPreview,
 }: {
   battleSessionId: string
   battleVersion: number
@@ -25,6 +29,8 @@ export function useBattleRangePreviews({
   skill: BattleRangePreviewSkill | null
   combatants: readonly BattleRangePreviewCombatant[]
   enabled: boolean
+  selectedIntent: BattleIntent | null
+  selectedPreview: BattleActionPreview | null
 }) {
   const id = skill?.id
   const targetKind = skill?.targetKind
@@ -37,6 +43,7 @@ export function useBattleRangePreviews({
   const movementPath = skill?.movementPath
   const manualModifierKey = JSON.stringify(skill?.manualModifiers)
   const target = skill ? battleSkillTargetSpec(skill) : undefined
+  const selectedKey = selectedIntent ? JSON.stringify(selectedIntent) : null
   const request = useMemo(() => {
     const descriptor =
       id &&
@@ -60,10 +67,14 @@ export function useBattleRangePreviews({
               : undefined,
           }
         : null
-    const intents = enabled ? battleRangePreviewIntents(descriptor, actorId, combatants) : []
+    const { intents, usesSelected } = splitBattleRangePreviews(
+      enabled ? battleRangePreviewIntents(descriptor, actorId, combatants) : [],
+      selectedKey,
+    )
     return {
       key: JSON.stringify([battleSessionId, battleVersion, actorId, id, target, enabled, intents]),
       intents,
+      usesSelected,
       battleSessionId,
       battleVersion,
       actorId,
@@ -82,6 +93,7 @@ export function useBattleRangePreviews({
     movementPath,
     manualModifierKey,
     minimumRange,
+    selectedKey,
     targetKind,
     targetTeamPolicy,
     target,
@@ -111,8 +123,12 @@ export function useBattleRangePreviews({
   }, [request])
 
   const current = result?.key === request.key ? result : null
+  const rangePreviews = enabled ? (current?.previews ?? []) : []
   return {
-    rangePreviews: enabled ? (current?.previews ?? []) : [],
+    rangePreviews:
+      request.usesSelected && selectedPreview?.legal
+        ? [selectedPreview, ...rangePreviews]
+        : rangePreviews,
     rangePreviewsPending: request.intents.length > 0 && current === null,
     rangePreviewActionId: enabled ? (id ?? null) : null,
   }

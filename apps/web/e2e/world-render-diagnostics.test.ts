@@ -132,8 +132,6 @@ const frame = (frameAt: number) => ({
   prepareMs: 0,
   terrainMs: 7,
   sceneryMs: 22,
-  wildlifePartBuilds: 5,
-  wildlifePartPixels: 120_000,
   weatherVeilBuilds: 1,
   weatherVeilPixels: 1_175_056,
   atmosphereMs: 0,

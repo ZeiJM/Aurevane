@@ -1764,7 +1764,7 @@ export function registerWorldInputCases({
     const canvas = page.locator('canvas[data-world-stage]')
     const targetX = 42 * GRID_WIDTH + 6.5
     await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX - 6))
-    await canvas.evaluate((element) => {
+    await canvas.evaluate((element, landingX) => {
       const workspace = element.closest('[data-world-workspace]')!
       const traveller = element as HTMLElement
       new MutationObserver(() => {
@@ -1773,7 +1773,17 @@ export function registerWorldInputCases({
         )
           traveller.dataset.sawTravelReconnect = 'true'
       }).observe(workspace, { subtree: true, childList: true, characterData: true })
-    })
+      // Deliver the release on the intended painted edge. A round trip from a
+      // Playwright wait to a separate key-up can run after a newer frame.
+      const release = new MutationObserver(() => {
+        const paintedX = Number(traveller.dataset.travellerX)
+        if (paintedX <= landingX - 1) return
+        release.disconnect()
+        traveller.dataset.testKeyReleaseX = String(paintedX)
+        traveller.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', bubbles: true }))
+      })
+      release.observe(traveller, { attributes: true, attributeFilter: ['data-traveller-x'] })
+    }, targetX)
     await page.route('**/api/world', async (route) => {
       const request = route.request()
       if (request.method() !== 'POST' || request.postDataJSON()?.intent?.kind !== 'walk')
@@ -1793,19 +1803,16 @@ export function registerWorldInputCases({
     await canvas.focus()
     await page.keyboard.down('d')
     try {
-      await page.waitForFunction(
-        (landing) =>
-          Number(
-            document.querySelector<HTMLElement>('canvas[data-world-stage]')?.dataset.travellerX,
-          ) >=
-          landing - 0.2,
-        targetX,
-        { timeout: 10000 },
-      )
+      await expect(canvas).toHaveAttribute('data-test-key-release-x', /\d/, { timeout: 10000 })
     } finally {
       await page.keyboard.up('d')
     }
-    expect((await landingReceipt).ok()).toBe(true)
+    const released = Number(await canvas.getAttribute('data-test-key-release-x'))
+    expect(released).toBeGreaterThan(targetX - 1)
+    expect(released).toBeLessThanOrEqual(targetX)
+    const receipt = await landingReceipt
+    expect(receipt.ok()).toBe(true)
+    expect(receipt.request().postDataJSON().intent.destination).toEqual({ sectorId, x: 6, y: 4 })
     await expect
       .poll(async () => (await world(page)).position, { timeout: 10000 })
       .toEqual({ sectorId, x: 6, y: 4 })

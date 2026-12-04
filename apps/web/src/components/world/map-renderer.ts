@@ -1013,14 +1013,14 @@ export function createMapRenderer(
       // already-approved route. Finish its first legal step instead.
       let released =
         first && (initialKeyStep || (origin && samePosition(landing, origin))) ? first : landing
-      // Key-up can run after the motion clock passes a tile edge while the
-      // last painted sprite still approaches it. Finish that visible edge.
+      // The motion clock can advance after the painted frame. Cap the release
+      // at the landing that frame showed, including an exact tile center.
       if (!initialKeyStep && paintedStep?.direction === direction) {
         const target = mapPoint(released, view.sectors, paintedStep.point)
+        const visible = mapPoint(paintedStep.landing, view.sectors, paintedStep.point)
         const offset = walkOffset[direction]
-        const distance =
-          (target.x - paintedStep.point.x) * offset.x + (target.y - paintedStep.point.y) * offset.y
-        if (distance > 1 + 1e-7) {
+        const advance = (target.x - visible.x) * offset.x + (target.y - visible.y) * offset.y
+        if (advance > 1e-7) {
           released = paintedStep.landing
           motion.finishPaintedLanding(released, view.sectors, now)
         }
@@ -5603,10 +5603,15 @@ export function createMapRenderer(
     canvas.dataset.cameraY = String(camera.y + pan.y)
     canvas.dataset.travellerX = String(selfPoint.x)
     canvas.dataset.travellerY = String(selfPoint.y)
-    paintedHeldStep =
-      heldDirection && sample.moving
-        ? { direction: heldDirection, landing: motion.nextLanding(now), point: selfPoint }
-        : null
+    if (heldDirection && sample.moving) {
+      const center = mapPoint(sample.position, view.sectors, selfPoint)
+      const atCenter = Math.hypot(selfPoint.x - center.x, selfPoint.y - center.y) < 1e-7
+      paintedHeldStep = {
+        direction: heldDirection,
+        landing: atCenter ? sample.position : motion.nextLanding(now),
+        point: selfPoint,
+      }
+    } else paintedHeldStep = null
     canvas.dataset.tileSize = String(tile)
     canvas.dataset.mapScaleX = String(MAP_X)
     canvas.dataset.mapScaleY = String(MAP_Y * deckRowScale())

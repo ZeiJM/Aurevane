@@ -2339,17 +2339,6 @@ function BattleExperienceContent({
       if (pluralSelection.current) void executeIntent(pluralSelection.current, 'Enter')
     } else if (pendingIntent) void executeIntent(pendingIntent, 'Enter')
   }, [executeIntent, maximumSelections, pendingIntent])
-  const { rangePreviews, rangePreviewsPending, rangePreviewActionId } = useBattleRangePreviews({
-    battleSessionId: battle.battleSessionId,
-    battleVersion: battle.battleVersion,
-    actorId: localCombatantId,
-    skill:
-      mode === 'attack' || mode === 'guard' || mode === 'recover' || flatMoveMode
-        ? actionDescriptor(currentActionId)
-        : null,
-    combatants: previewCombatants,
-    enabled: !planningDisabled,
-  })
   const selectedActionPreview =
     preview?.battleVersion === battle.battleVersion &&
     !currentDescriptor.unavailable &&
@@ -2360,6 +2349,24 @@ function BattleExperienceContent({
       JSON.stringify(currentDescriptor.manualModifiers ?? [])
       ? preview.preview
       : null
+  const { rangePreviews, rangePreviewsPending, rangePreviewActionId } = useBattleRangePreviews({
+    battleSessionId: battle.battleSessionId,
+    battleVersion: battle.battleVersion,
+    actorId: localCombatantId,
+    skill:
+      mode === 'attack' || mode === 'guard' || mode === 'recover' || flatMoveMode
+        ? currentDescriptor
+        : null,
+    combatants: previewCombatants,
+    enabled: !planningDisabled,
+    selectedIntent:
+      selectedActionPreview?.legal && preview
+        ? preview.intent
+        : previewPending
+          ? pendingIntent
+          : null,
+    selectedPreview: selectedActionPreview,
+  })
   // Target gestures stay available while informational forecasts load or fail.
   const basicAttackTargets = new Set(
     mode === 'attack' && !activeTechnique
