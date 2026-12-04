@@ -1,6 +1,7 @@
 'use client'
 
 import { currentGroundPresentation } from '@/lib/combat-ground-presentation'
+import { abilityCostDescription } from '@/lib/battle/ability-cost-presentation'
 
 import { readableDisciplineName } from '@/lib/discipline-display-name'
 import { contentArtworkKey } from '@aurevane/game-core/combat/content-media'
@@ -45,6 +46,8 @@ import { createPortal } from 'react-dom'
 import { battleSkillArtwork } from '../battle/battle-skill-presentation'
 import artworkScaleStyles from '../battle/battle-artwork-scale.module.css'
 import {
+  skillCooldownDescription,
+  skillCostDescription,
   skillDisplayName,
   skillParameterRows,
   skillTargetMethodExplanation,
@@ -136,6 +139,22 @@ function skillPaletteStyle(disciplineId: string): CSSProperties {
     '--skill-accent': palette.accent,
     '--skill-deep': palette.deep,
   } as CSSProperties
+}
+
+function techniqueCardFacts(skill: MatureSkillDefinition) {
+  const behaviors = skill.ability?.behaviors
+  if (!behaviors?.length)
+    return {
+      cost: skillCostDescription(skill),
+      cooldown: skill.cooldown?.ownerTurns ? skillCooldownDescription(skill) : null,
+    }
+  const costs = [...new Set(behaviors.map((behavior) => abilityCostDescription(behavior.costs)))]
+  const cooldowns = [...new Set(behaviors.map((behavior) => behavior.cooldown?.ownerTurns ?? null))]
+  const ownerTurns = cooldowns.length === 1 ? cooldowns[0] : null
+  return {
+    cost: costs.length === 1 ? costs[0] : 'Variable cost',
+    cooldown: ownerTurns ? skillCooldownDescription(skill, ownerTurns) : null,
+  }
 }
 
 function orderedSkillIds(equippedSkills: readonly EquippedSkillView[]): string[] {
@@ -905,6 +924,11 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
               const disabledByCapacity = !selected && selectedIds.length >= capacity
               const disabled = pending || disabledByCapacity || disabledBySource
               const label = skillDisplayName(entry.definition)
+              const previewing =
+                !focusedSupportActionId &&
+                !focusedEquipment &&
+                focusedSkill?.definition.id === entry.definition.id
+              const { cost, cooldown } = techniqueCardFacts(entry.definition)
 
               return (
                 <article
@@ -912,6 +936,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
                   data-technique-card="true"
                   key={`${entry.definition.id}:${entry.definition.contentVersion}`}
                   data-selected={selected ? 'true' : 'false'}
+                  data-previewing={previewing ? 'true' : undefined}
                   style={skillPaletteStyle(entry.definition.sourceDisciplineId)}
                   onMouseEnter={() => {
                     setFocusedSupportActionId(null)
@@ -926,7 +951,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
                     <input
                       type="checkbox"
                       checked={selected}
-                      disabled={disabled}
+                      disabled={!coarsePointer && disabled}
                       aria-label={`${selected ? 'Unselect' : 'Select'} ${label}`}
                       onClick={(event) => {
                         // Touch: a tap only previews. Equipping is the explicit button in the preview.
@@ -961,6 +986,10 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
                     <strong title={label}>{label}</strong>
                     <span className={styles.skillMeta} data-technique-meta="true">
                       {skillTypeDescription(entry.definition)}
+                    </span>
+                    <span className={styles.mobileSkillFacts} data-technique-mobile-facts="true">
+                      <span>{cost}</span>
+                      {cooldown ? <span>{cooldown} CD</span> : null}
                     </span>
                   </label>
                 </article>
@@ -1312,12 +1341,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
                                 : 'Equip technique'}
                             </button>
                             {equipBlockedReason(focusedSkill) ? (
-                              <small
-                                className={styles.equipHint}
-                                data-technique-capacity-note={
-                                  selectedIds.length >= capacity || undefined
-                                }
-                              >
+                              <small className={styles.equipHint}>
                                 {equipBlockedReason(focusedSkill)}
                               </small>
                             ) : null}
