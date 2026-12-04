@@ -57,6 +57,34 @@ export function installCorrectionObserver() {
       },
     })
   }
+  const recordAssetDraw = (image: CanvasImageSource) => {
+    const htmlImage = image instanceof HTMLImageElement ? image : undefined
+    const bitmap =
+      typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap ? image : undefined
+    const source = htmlImage?.src ?? (bitmap && bitmapSources.get(bitmap))
+    const width = htmlImage?.naturalWidth ?? bitmap?.width ?? 0
+    const height = htmlImage?.naturalHeight ?? bitmap?.height ?? 0
+    if (source && worldAsset(source) && width > 0 && height > 0) {
+      const name = source.split('/').at(-1)!
+      const previous = evidence.assets[name]
+      evidence.assets[name] = {
+        draws: (previous?.draws ?? 0) + 1,
+        width,
+        height,
+      }
+    }
+  }
+  // Ground art is painted on an offscreen layer before it reaches the visible map.
+  if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {
+    const offscreen = OffscreenCanvasRenderingContext2D.prototype
+    offscreen.drawImage = new Proxy(offscreen.drawImage, {
+      apply(target, receiver, values) {
+        const result = Reflect.apply(target, receiver, values)
+        recordAssetDraw(values[0])
+        return result
+      },
+    })
+  }
   const wrapped = new WeakSet<object>()
   const original = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = function (
@@ -106,22 +134,7 @@ export function installCorrectionObserver() {
     paint.drawImage = new Proxy(paint.drawImage, {
       apply(target, receiver, values) {
         const result = Reflect.apply(target, receiver, values)
-        const image = values[0]
-        const htmlImage = image instanceof HTMLImageElement ? image : undefined
-        const bitmap =
-          typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap ? image : undefined
-        const source = htmlImage?.src ?? (bitmap && bitmapSources.get(bitmap))
-        const width = htmlImage?.naturalWidth ?? bitmap?.width ?? 0
-        const height = htmlImage?.naturalHeight ?? bitmap?.height ?? 0
-        if (source && worldAsset(source) && width > 0 && height > 0) {
-          const name = source.split('/').at(-1)!
-          const previous = evidence.assets[name]
-          evidence.assets[name] = {
-            draws: (previous?.draws ?? 0) + 1,
-            width,
-            height,
-          }
-        }
+        recordAssetDraw(values[0])
         if (identity && Math.abs(paint.globalAlpha - 0.85) < 0.001) {
           evidence.ghostPaints++
           if (paint.strokeStyle === '#ead399') evidence.selfGhostPaints++
