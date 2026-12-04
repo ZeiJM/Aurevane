@@ -2146,14 +2146,14 @@ describe('native map input and bounded lifecycle', () => {
       error: (message) => failures.push(message),
       busy: () => {},
     })
-    s.select.mockImplementation((destination, direction, previewDestination, continuing) => {
+    s.select.mockImplementation((destination, direction, previewDestination, keyboard) => {
       const turn = s.motion.planDirectional(
         previewDestination ?? destination,
         direction,
         controller.view.sectors,
         performance.now(),
         controller.movementPending,
-        continuing,
+        keyboard === 'held',
       )
       void controller.send({ kind: 'walk', destination, direction }).then(({ applied, view }) => {
         if (applied && view && turn) s.motion.confirmDirectional(view, turn, performance.now())
@@ -2224,7 +2224,12 @@ describe('native map input and bounded lifecycle', () => {
       vi.advanceTimersByTime(20)
       expect(s.motion.nextLanding(615)).toEqual({ ...origin, x: origin.x + 4 })
       s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
-      expect(s.select).toHaveBeenLastCalledWith({ ...origin, x: origin.x + 3 }, 'east')
+      expect(s.select).toHaveBeenLastCalledWith(
+        { ...origin, x: origin.x + 3 },
+        'east',
+        undefined,
+        'release',
+      )
       // A paint before the release receipt must not show the unpainted
       // fraction of the next tile, then backtrack to the selected landing.
       s.frame(615)
