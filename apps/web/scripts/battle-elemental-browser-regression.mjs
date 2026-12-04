@@ -229,27 +229,33 @@ try {
               const callsAfterGround = await page.evaluate(() => window.calls.length)
               await page.keyboard.press('n')
               assert.equal(
-                await page.evaluate(() => window.calls.length),
-                callsAfterGround,
+                await page.evaluate(
+                  (start) =>
+                    window.calls.slice(start).some((call) => call.path.endsWith('/preview')),
+                  callsAfterGround,
+                ),
+                false,
                 'Target cycling cannot rearm a completed Ground cast',
               )
               await page.getByRole('button', { name: /^Selected Targeting Test,/ }).click()
-              await page.evaluate(() => {
-                window.calls = []
-              })
+              const affectedTarget = page.locator('#battlefield button[data-affected]')
+              await affectedTarget.waitFor()
+              const initialPosition = await affectedTarget.getAttribute('data-battle-tile')
+              assert.ok(['4:3', '2:3'].includes(initialPosition))
+              const nextPosition = initialPosition === '4:3' ? '2:3' : '4:3'
+
+              // Forecast requests may be shared with the in-range forecast strip.
+              // The affected tile still has to change when the player cycles targets.
               await page.keyboard.press('n')
-              await page.waitForFunction(() =>
-                window.calls.some(
-                  (call) =>
-                    call.path.endsWith('/preview') &&
-                    call.body.expectedBattleVersion === 2 &&
-                    call.body.intent.target.kind === 'unit',
-                ),
-              )
+              await affectedTarget
+                .and(page.locator(`[data-battle-tile="${nextPosition}"]`))
+                .waitFor()
               assert.equal(await page.evaluate(() => window.fixtureBattle.battleVersion), 2)
               assert.equal(
-                await page.evaluate(() =>
-                  window.calls.some((call) => /\/(commit|intents)$/.test(call.path)),
+                await page.evaluate(
+                  (start) =>
+                    window.calls.slice(start).some((call) => /\/(commit|intents)$/.test(call.path)),
+                  callsAfterGround,
                 ),
                 false,
                 'Rearming and target cycling only forecast the next cast',
