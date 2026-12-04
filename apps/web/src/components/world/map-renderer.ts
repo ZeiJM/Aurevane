@@ -1876,24 +1876,24 @@ export function createMapRenderer(
       canvas.width = GRID_WIDTH * chartCellSize
       canvas.height = GRID_HEIGHT * chartCellSize
       const c = canvas.getContext('2d')!
-      if (!fringe) {
-        paintChartMaterial(c, sector, chartCellSize)
-        if (transition)
-          paintBiomeBoundaries(
-            c,
-            terrainMaterialPainter(
-              images,
-              chartCellSize,
-              sector.column * GRID_WIDTH,
-              sector.row * GRID_HEIGHT,
-            ),
-            sector.regionId,
+      // An offshore raster can hold the dry side of a curved bank. Give it
+      // the same ground texture so the shore mask is continuous at the join.
+      paintChartMaterial(c, sector, chartCellSize)
+      if (transition)
+        paintBiomeBoundaries(
+          c,
+          terrainMaterialPainter(
+            images,
             chartCellSize,
-            1,
-            transition,
-            transition,
-          )
-      }
+            sector.column * GRID_WIDTH,
+            sector.row * GRID_HEIGHT,
+          ),
+          sector.regionId,
+          chartCellSize,
+          1,
+          transition,
+          transition,
+        )
       const pendingInlandArt =
         !island &&
         !images.get('inland-liquids')?.naturalWidth &&
