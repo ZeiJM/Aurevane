@@ -1241,6 +1241,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
 
       // Leave room for submission of the delayed paint before the next one.
+      s.renderer.update(s.view)
       frame(370.7, 383.5)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
     } finally {
@@ -1644,7 +1645,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('publishes late ground and refines one detailed sector at a time during a longer walk', () => {
+  it.each([0, 2])('bounds late ground work while walking (%sms clock step)', (clockStep) => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
     const base = projectWorld({ ...newWorldState(), position }, [], 1000)
@@ -1666,9 +1667,9 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(40)
       const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
         position: { ...position, x },
-        durationMs: 200,
+        durationMs: clockStep ? 550 : 200,
       }))
-      s.motion.reconcile({ ...view, nextStepAt: 1200, route }, 40)
+      s.motion.reconcile({ ...view, nextStepAt: clockStep ? 1550 : 1200, route }, 40)
       s.renderer.update(view)
       s.frame(80)
       expect(s.motion.sample(80).moving).toBe(true)
@@ -1681,14 +1682,24 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(120)
       expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(false)
       const builds: number[] = []
-      for (let at = 136; at <= 1250; at += 16) {
+      let frameWithIncompleteRaster = false
+      for (let at = 136; at <= (clockStep ? 3500 : 1250); at += 16) {
         expect(s.motion.sample(at).moving).toBe(true)
+        if (clockStep) {
+          let time = at
+          clock.mockImplementation(() => (time += clockStep))
+        }
         s.frame(at)
-        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+        const { frameAt, groundBuilds, groundBuildMs } = JSON.parse(s.canvas.dataset.renderTiming!)
+        if (frameAt >= at) {
+          builds.push(groundBuilds)
+          frameWithIncompleteRaster ||= groundBuildMs > 0 && groundBuilds === 0
+        }
       }
       expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(true)
       expect(builds.filter((count) => count > 0).length).toBeGreaterThan(1)
       expect(Math.max(...builds)).toBe(1)
+      if (clockStep) expect(frameWithIncompleteRaster).toBe(true)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -5881,6 +5892,7 @@ it('uses the decoded snowy hamlet sheet only in Frostmere and falls back while i
 })
 
 it('draws the moving camera past The Fallen Arch from its pre-scaled art after the first frame', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const initial = projectWorld(newWorldState(), [], 1000)
   const own = initial.sectors.find((s) => s.id === initial.position.sectorId)!
   const view = {
@@ -5916,6 +5928,7 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
       40,
     )
     for (const now of [80, 120]) {
+      clock.mockReturnValue(now)
       s.draws.length = 0
       s.frame(now)
       expect(s.draws.some((draw) => draw.src.endsWith('props-v03.webp'))).toBe(false)
@@ -5923,6 +5936,7 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
     }
   } finally {
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })

@@ -12,7 +12,7 @@ import { createMapActorFrames } from './map-actor-frames'
 import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
-  createGroundRasterLayer,
+  createStaticRasterLayer,
   releaseStaticRaster,
   snapshotStaticRaster,
   type StaticMapRaster,
@@ -960,6 +960,17 @@ export function createMapRenderer(
   const pan = { x: 0, y: 0 }
   const heldKeys = new Map<string, MapDirection>()
   const pendingArtRefreshes = new Map<string, () => void>()
+  let movingGround: {
+    id: string
+    key: string
+    raster: ReturnType<typeof prepareGround>
+  } | null = null
+  const cancelMovingGround = () => {
+    if (!movingGround) return
+    const { canvas } = movingGround.raster
+    canvas.width = canvas.height = 0
+    movingGround = null
+  }
   const movingGroundBuildReady = (now: number) =>
     now >= nextMovingGroundBuildAt &&
     ((paintCost < 11 && walkRasterPressure < 8) || now >= nextMovingGroundBuildAt + 750)
@@ -1331,6 +1342,7 @@ export function createMapRenderer(
   }
   indexTerrain()
   const clearCache = () => {
+    cancelMovingGround()
     groundProjections.clear()
     for (const { ground } of chartBackdrops.values()) releaseStaticRaster(ground)
     chartBackdrops.clear()
@@ -1346,6 +1358,7 @@ export function createMapRenderer(
     clearStationaryScenery()
   }
   const applyArtRefresh = (name: string) => {
+    cancelMovingGround()
     if (
       ['living-trees', 'rounded-outcrops', 'regional-outcrops', 'painterly-landmarks'].includes(
         name,
@@ -1816,9 +1829,10 @@ export function createMapRenderer(
     let material = chartMaterials.get(sector.regionId)
     if (!material) {
       // Both authored and fallback materials repeat every eight world cells.
-      const swatch = document.createElement('canvas')
-      swatch.width = swatch.height = 8 * chartCellSize
-      const c = swatch.getContext('2d')!
+      const { canvas: swatch, context: c } = createStaticRasterLayer(
+        8 * chartCellSize,
+        8 * chartCellSize,
+      )
       const paint = terrainMaterialPainter(images, chartCellSize, 0, 0)
       for (let y = 0; y < 8; y++)
         for (let x = 0; x < 8; x++) paint(c, { x, y, terrain: '.' }, sector.regionId)
@@ -1877,10 +1891,10 @@ export function createMapRenderer(
     }
     let saved = chartBackdrops.get(sector.id)
     if (!saved || !sameSurface(saved.metadata)) {
-      const canvas = document.createElement('canvas')
-      canvas.width = GRID_WIDTH * chartCellSize
-      canvas.height = GRID_HEIGHT * chartCellSize
-      const c = canvas.getContext('2d')!
+      const { canvas, context: c } = createStaticRasterLayer(
+        GRID_WIDTH * chartCellSize,
+        GRID_HEIGHT * chartCellSize,
+      )
       // An offshore raster can hold the dry side of a curved bank. Give it
       // the same ground texture so the shore mask is continuous at the join.
       paintChartMaterial(c, sector, chartCellSize)
@@ -1959,17 +1973,36 @@ export function createMapRenderer(
     featureKeys.get(sector.id) +
     ':' +
     rasterTile
-  const ground = (sector: WorldSectorView) => {
+  function prepareGround(sector: WorldSectorView, key: string) {
+    const began = timing ? performance.now() : 0
     const tile = rasterTile
-    const key = groundKey(sector)
-    const previous = cache.get(sector.id)
-    if (previous?.key === key) return previous.ground
-    const buildStarted = timing ? performance.now() : 0
-    const pixelsPerTile = Math.max(1, Math.round(tile * groundScale))
-    const { canvas: layer, context: c } = createGroundRasterLayer(
+    const scale = groundScale
+    const pixelsPerTile = Math.max(1, Math.round(tile * scale))
+    const { canvas, context } = createStaticRasterLayer(
       GRID_WIDTH * pixelsPerTile,
       GRID_HEIGHT * pixelsPerTile,
     )
+    if (timing) timing.groundBuildMs! += performance.now() - began
+    return {
+      canvas,
+      steps: paintGround(sector, key, { canvas, context, tile, scale, pixelsPerTile }),
+    }
+  }
+  function* paintGround(
+    sector: WorldSectorView,
+    key: string,
+    {
+      canvas: layer,
+      context: c,
+      tile,
+      scale,
+      pixelsPerTile,
+    }: ReturnType<typeof createStaticRasterLayer> & {
+      tile: number
+      scale: number
+      pixelsPerTile: number
+    },
+  ): Generator<void, StaticMapRaster> {
     // Make a tile an integer number of source pixels before projecting it.
     // Otherwise clips can expose the previous layer between liquid cells.
     c.scale(pixelsPerTile / tile, pixelsPerTile / tile)
@@ -2053,7 +2086,8 @@ export function createMapRenderer(
     else if (!onFerry) {
       const water = waterField.get(sector.id)?.cells
       const lava = lavaField.get(sector.id)?.cells
-      for (const cell of sector.cells) {
+      for (const [index, cell] of sector.cells.entries()) {
+        if (index > 0 && index % GRID_WIDTH === 0) yield
         if (sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] === '~') {
           if (islandShore) paintMaterial(c, { ...cell, terrain: '.' }, sector.regionId)
           continue
@@ -2069,6 +2103,7 @@ export function createMapRenderer(
         paintMaterial(c, cell, sector.regionId)
       }
     }
+    yield
     const transition = biomeField.get(sector.id)
     if (transition)
       paintBiomeBoundaries(
@@ -2076,11 +2111,12 @@ export function createMapRenderer(
         paintMaterial,
         sector.warpedTheme ?? sector.regionId,
         tile,
-        groundScale,
+        scale,
         transition,
         sector,
         sector.charted && !warped ? materialOrigin : undefined,
       )
+    yield
     const localTerrain = new Map(sector.cells.map((cell) => [`${cell.x}:${cell.y}`, cell]))
     const trailTerrain = buildTrailGround(sector, renderSectors)
     const winterMarket =
@@ -2149,7 +2185,8 @@ export function createMapRenderer(
       lavaField.get(sector.id)?.cells.size,
     )
     if (warped) paintTerrainContours(c, sector, tile)
-    for (const cell of sector.cells) {
+    for (const [index, cell] of sector.cells.entries()) {
+      if (index > 0 && index % GRID_WIDTH === 0) yield
       const x = cell.x * tile,
         y = cell.y * tile
       if (onFerry || sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] === '~') continue
@@ -2281,6 +2318,7 @@ export function createMapRenderer(
       ['lava', lavaGround, lavaMaterial],
     ] as const) {
       if (!liquid?.shore) continue
+      yield
       const surface = document.createElement('canvas')
       surface.width = layer.width
       surface.height = layer.height
@@ -2319,6 +2357,7 @@ export function createMapRenderer(
       c.drawImage(surface, 0, 0, GRID_WIDTH * tile, GRID_HEIGHT * tile)
       mask.width = mask.height = surface.width = surface.height = 0
     }
+    yield
     paintTerrainRelief(c, sector, tile)
     paintImpactGround(c, sector, tile, images.get('impact-basins'))
     const edges = settlementGround.edges.get(sector.id)
@@ -2332,16 +2371,17 @@ export function createMapRenderer(
     if (!archipelagoShore && !islandOcean)
       paintCoastLand(c, coastField.get(sector.id) ?? [], tile, sector.regionId, sector)
     if (islandShore) paintAsterwakeShore(c, tile, islandShore, materialOrigin.x, materialOrigin.y)
+    yield
     // Small unoccluded liquid surfaces share the terrain cache and its pixel cap.
     const surfaces = new Map<string, LiquidSurface>()
     for (const [id, placement] of featurePlacements.get(sector.id) ?? []) {
       if (!placement?.underpass || !placement.bridgeStrips?.length) continue
       const bounds = bridgeBounds(placement.bridgeStrips)
       const surface = document.createElement('canvas')
-      surface.width = Math.ceil(bounds.width * tile * groundScale)
-      surface.height = Math.ceil(bounds.height * tile * groundScale)
+      surface.width = Math.ceil(bounds.width * tile * scale)
+      surface.height = Math.ceil(bounds.height * tile * scale)
       const liquid = surface.getContext('2d')!
-      liquid.scale(groundScale, groundScale)
+      liquid.scale(scale, scale)
       const material = liquidMaterial(
         liquid,
         placement.underpass,
@@ -2418,7 +2458,7 @@ export function createMapRenderer(
     }
     cache.set(sector.id, {
       key,
-      scale: groundScale,
+      scale,
       ground: image,
       publicSurface,
       pendingMaterials,
@@ -2426,13 +2466,30 @@ export function createMapRenderer(
       pixels,
     })
     cachedPixels += pixels
-    if (timing) {
-      timing.groundBuilds!++
-      timing.groundBuildMs! += performance.now() - buildStarted
-    }
     return image
   }
-  function biomeRaster(item: Scenery) {
+  function advanceGround(
+    { steps }: ReturnType<typeof prepareGround>,
+    budgetMs: number,
+  ): StaticMapRaster | null {
+    const began = timing || budgetMs !== Infinity ? performance.now() : 0
+    const deadline = began + budgetMs
+    let step = steps.next()
+    while (!step.done && (budgetMs === Infinity || performance.now() < deadline))
+      step = steps.next()
+    if (timing) {
+      timing.groundBuildMs! += performance.now() - began
+      if (step.done) timing.groundBuilds!++
+    }
+    return step.done ? step.value : null
+  }
+  const ground = (sector: WorldSectorView) => {
+    const key = groundKey(sector)
+    const previous = cache.get(sector.id)
+    if (previous?.key === key) return previous.ground
+    return advanceGround(prepareGround(sector, key), Infinity)!
+  }
+  function biomeRaster(item: Scenery, reserveBuild: () => boolean) {
     // Individual tree growth changes CSS sizes continuously. Round only the
     // backing resolution upward so nearby sizes share a sharp, bounded crop;
     // the supplied width, height, root anchor and canopy transform stay exact.
@@ -2450,13 +2507,11 @@ export function createMapRenderer(
       biomeRasters.set(key, cached)
       return cached
     }
+    if (!reserveBuild()) return null
 
     // Pre-scale atlas crops that otherwise repeatedly resample large source
     // images for each canopy shear, including seasonal desktop foliage.
-    const layer = document.createElement('canvas')
-    layer.width = pixelWidth
-    layer.height = pixelHeight
-    const context = layer.getContext('2d')
+    const { canvas: layer, context } = createStaticRasterLayer(pixelWidth, pixelHeight)
     if (!context) return null
     context.imageSmoothingEnabled = true
     context.imageSmoothingQuality = 'high'
@@ -2907,9 +2962,8 @@ export function createMapRenderer(
         p.y < height + bleed
       )
     }
-    // Keep already-painted detail. Refine a cold sector nearest the camera
-    // periodically during a long walk so the chart never replaces the whole
-    // scene until the player stops. Keep each refinement to one raster.
+    // Keep already-painted detail. While walking, finish one cold sector over
+    // several frames and hold its drawable chart fallback until it is ready.
     const pendingDetail = new Map<string, WorldAtlasCell>()
     let groundRefinedThisFrame = false
     if (
@@ -2918,27 +2972,44 @@ export function createMapRenderer(
         pendingGroundRefinement ||
         (width >= 600 && tile < 32 && visible.length >= 16))
     ) {
-      const waiting: { id: string; chart: WorldAtlasCell; distance: number }[] = []
+      const waiting: { sector: WorldSectorView; key: string; distance: number }[] = []
       for (const sector of visible) {
-        if (!sector.charted || cache.get(sector.id)?.key === groundKey(sector)) continue
+        if (!sector.charted) continue
+        const key = groundKey(sector)
+        if (cache.get(sector.id)?.key === key) continue
         const chart = chartedTerrain.get(`${sector.atlasColumn}:${sector.atlasRow}`)
         const p = screen(sectorOrigin(sector))
         if (!chart || !groundInView(p)) continue
         const dx = p.x + (GRID_WIDTH * tile * MAP_X) / 2 - width / 2
         const dy = p.y + (GRID_HEIGHT * tile * MAP_Y) / 2 - height / 2
-        waiting.push({ id: sector.id, chart, distance: dx * dx + dy * dy })
+        waiting.push({ sector, key, distance: dx * dx + dy * dy })
+        pendingDetail.set(sector.id, chart)
       }
-      if (waiting.length) {
+      if (movingGround) {
+        const { id, key } = movingGround
+        if (!waiting.some((entry) => entry.sector.id === id && entry.key === key))
+          cancelMovingGround()
+      }
+      if (!movingGround && waiting.length) {
         const refineDuringWalk = sample.moving && movingGroundBuildReady(now)
         if (!deferGroundRefinement || refineDuringWalk) {
           waiting.sort((a, b) => a.distance - b.distance)
-          groundRefinedThisFrame = true
-          if (deferGroundRefinement) nextMovingGroundBuildAt = now + 250
+          const { sector, key } = waiting[0]!
+          if (deferGroundRefinement) {
+            movingGround = { id: sector.id, key, raster: prepareGround(sector, key) }
+          } else {
+            pendingDetail.delete(sector.id)
+            groundRefinedThisFrame = true
+          }
         }
-        for (const { id, chart } of waiting.slice(groundRefinedThisFrame ? 1 : 0))
-          pendingDetail.set(id, chart)
       }
-    }
+      if (movingGround && advanceGround(movingGround.raster, 4)) {
+        pendingDetail.delete(movingGround.id)
+        movingGround = null
+        groundRefinedThisFrame = true
+        nextMovingGroundBuildAt = now + 250
+      }
+    } else cancelMovingGround()
     pendingGroundRefinement = pendingDetail.size > 0 || groundRefinedThisFrame
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
@@ -3250,6 +3321,14 @@ export function createMapRenderer(
       .map((image) => (image?.complete ? image.naturalWidth : 0))
       .join(',')
     const woodlandKey = `${tile}:${availableTreeArt}:${docks.map(({ x, y }) => `${x},${y}`).join(';')}`
+    // Reuse the same device-aligned projection on subsequent walking frames.
+    // Warm at most one missing projection and leave busy frames to paint.
+    let prepareWalkingProjection =
+      movementActive &&
+      tile >= 32 &&
+      !movingGround &&
+      !groundRefinedThisFrame &&
+      walkRasterPressure < 8
     let waterCells = 0,
       wildlifeCount = 0,
       coastEdges = 0,
@@ -3345,17 +3424,33 @@ export function createMapRenderer(
           // Cache at settled scale, including the phone overview. While moving or zooming
           // draw existing surfaces directly until the new raster size is ready.
           const desktopOverview = tile < 32 && width >= 600
-          const projected =
-            rasterZoomAt === null && (tile >= 32 || desktopOverview || ratio > 1)
-              ? groundProjections.get(
-                  surface,
-                  GRID_WIDTH * tile,
-                  GRID_HEIGHT * tile,
-                  ratio,
-                  desktopOverview ? 96 : 16,
-                  !movementActive,
-                )
-              : null
+          const projectionLimit = desktopOverview ? 96 : 16
+          const canProject = rasterZoomAt === null && (tile >= 32 || desktopOverview || ratio > 1)
+          let projected = canProject
+            ? groundProjections.get(
+                surface,
+                GRID_WIDTH * tile,
+                GRID_HEIGHT * tile,
+                ratio,
+                projectionLimit,
+                !movementActive,
+              )
+            : null
+          if (
+            canProject &&
+            !projected &&
+            prepareWalkingProjection &&
+            performance.now() - start < 5
+          ) {
+            prepareWalkingProjection = false
+            projected = groundProjections.get(
+              surface,
+              GRID_WIDTH * tile,
+              GRID_HEIGHT * tile,
+              ratio,
+              projectionLimit,
+            )
+          }
           if (projected) {
             ctx.setTransform(1, 0, 0, 1, 0, 0)
             ctx.drawImage(
@@ -4555,6 +4650,13 @@ export function createMapRenderer(
       )
     }
     const cacheBiomeRasters = rasterZoomAt === null && (tile >= 32 || width >= 600 || ratio > 1)
+    let sceneryBuildsLeft = 2
+    const reserveSceneryBuild = () => {
+      if (!movementActive) return true
+      if (!sceneryBuildsLeft || performance.now() - start >= 8) return false
+      sceneryBuildsLeft--
+      return true
+    }
     // Swaying foliage breaks up the phone overview's scenery batches. Use the
     // same bounded crop cache for individual scenery in those mixed runs.
     const paintCompact = (
@@ -4570,7 +4672,7 @@ export function createMapRenderer(
           item.image === livingTrees ||
           item.image === paintedLandmarks ||
           (item.image === props && !item.underpass && item.index === 3))
-          ? biomeRaster(item)
+          ? biomeRaster(item, reserveSceneryBuild)
           : null
       if (raster) target.drawImage(raster, x, y, item.width, item.height)
       else
@@ -5679,13 +5781,13 @@ export function createMapRenderer(
       priorWalkRaf = null
       walkRasterPressure = 0
     } else {
-      // Canvas backing-store submission happens after draw() finishes. Repeated
-      // missed refreshes immediately after a paint indicate work the JS timer
-      // cannot measure. Leave a refresh interval free without changing motion.
+      // Canvas backing-store submission happens after draw() finishes. A
+      // missed refresh immediately after a paint counts as renderer pressure,
+      // even when JavaScript returned quickly.
       const latePaint =
         priorWalkRaf !== null && lastPaintRaf === priorWalkRaf && rafAt - priorWalkRaf >= 25
       walkRasterPressure = latePaint
-        ? Math.min(18, walkRasterPressure + 7)
+        ? Math.min(18, walkRasterPressure + 8)
         : Math.max(0, walkRasterPressure - 1)
       priorWalkRaf = rafAt
     }
@@ -5708,10 +5810,12 @@ export function createMapRenderer(
             : 250
     // A callback delayed by canvas submission can arrive after the paint
     // budget even when its original refresh timestamp falls before the target.
-    const walkingPaintDue = rafAt >= nextBalancedWalkPaint - 1 || now - last >= interval
+    const walkingPaintDue = constrainedWalk
+      ? now - last >= interval - 1
+      : rafAt >= nextBalancedWalkPaint - 1 || now - last >= interval
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
-      dirty ||
+      (dirty && !balancedWalking) ||
       (pendingGroundRefinement && !deferGroundRefinement) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
