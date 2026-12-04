@@ -2537,21 +2537,17 @@ registerWorldArtReviewCases({ enter, world, sql, capture, stageWalk })
 registerWorldMapCorrectionCases({ enter, world, sql, stageWalk })
 registerWorldMultiplayerLoadCase({ enter, world, place, sql })
 
-test.describe('World presence', () => {
-  // This test measures two live canvases and captures its own browser timings.
-  test.use({ trace: 'off' })
-  test('known neighbouring players follow the visible viewport with service-only presence authority', async ({
-    page,
-    browser,
-  }, info) => {
-    await verifyWorldScenePresence(page, browser, info, {
-      enter,
-      world,
-      place,
-      sql,
-      capture,
-      stageWalk,
-    })
+test('known neighbouring players follow the visible viewport with service-only presence authority', async ({
+  page,
+  browser,
+}, info) => {
+  await verifyWorldScenePresence(page, browser, info, {
+    enter,
+    world,
+    place,
+    sql,
+    capture,
+    stageWalk,
   })
 })
 
