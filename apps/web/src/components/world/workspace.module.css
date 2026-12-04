@@ -1794,9 +1794,6 @@
     --world-details-row: minmax(0, 0.98fr);
     --world-chat-row: minmax(0, 1.02fr);
   }
-  .workspace[data-world-view='globe']:not([data-world-drawer-layout]) .detailsRail {
-    grid-template-rows: minmax(0, 1fr);
-  }
   .workspace[data-world-view='globe']:not([data-world-drawer-layout]) .sidebar {
     border-top: 1px solid var(--av-mist-line);
     border-radius: 0.9rem;
@@ -1816,6 +1813,9 @@
     grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
     min-width: 0;
+  }
+  .workspace[data-world-view='globe']:not([data-world-drawer-layout]) .detailsRail {
+    grid-template-rows: minmax(0, 1fr);
   }
   .workspace[data-world-view]:not([data-world-drawer-layout]) .detailsRail > :is(.tabs, .sidebar) {
     grid-area: auto;

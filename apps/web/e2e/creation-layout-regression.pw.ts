@@ -11,7 +11,7 @@ const creationLooks = {
   'mobile-chromium': { label: 'Cedarwood Archer', key: 'elf-f-0001' },
 }
 
-test('Creation exposes four race portraits per gender and preserves the complete authenticated three-step journey', async ({
+test('Creation exposes all eight races per gender and preserves the complete authenticated three-step journey', async ({
   page,
 }, info) => {
   test.setTimeout(120_000)
@@ -48,7 +48,7 @@ test('Creation exposes four race portraits per gender and preserves the complete
   const library = creation.locator('[data-portrait-library]')
   const portraits = library.locator('input[name="portrait"]')
   await expect(library).toBeVisible()
-  await expect(portraits).toHaveCount(4)
+  await expect(portraits).toHaveCount(8)
   const decoded = await library.locator('img').evaluateAll(async (images) => {
     return Promise.all(
       images.map(async (image) => {
@@ -73,11 +73,11 @@ test('Creation exposes four race portraits per gender and preserves the complete
       }),
     )
   })
-  expect(decoded).toHaveLength(4)
+  expect(decoded).toHaveLength(8)
   expect(
     decoded.every((image) => image.loaded && image.width >= 96 && image.width === image.height),
   ).toBe(true)
-  expect(new Set(decoded.map((image) => image.src)).size).toBe(4)
+  expect(new Set(decoded.map((image) => image.src)).size).toBe(8)
 
   const sizes =
     info.project.name === 'mobile-chromium'
@@ -202,7 +202,7 @@ test('Creation exposes four race portraits per gender and preserves the complete
   await portraits.last().check()
   await portraits.last().focus()
   await page.keyboard.press('ArrowLeft')
-  await expect(portraits.nth(2)).toBeChecked()
+  await expect(portraits.nth(6)).toBeChecked()
   await page.keyboard.press('ArrowRight')
   await expect(portraits.last()).toBeChecked()
   await expect(portraits.last()).toBeInViewport({ ratio: 1 })
@@ -214,7 +214,7 @@ test('Creation exposes four race portraits per gender and preserves the complete
   expect(focusedPortrait.top).toBeGreaterThanOrEqual(0)
   expect(focusedPortrait.bottom).toBeLessThanOrEqual(focusedPortrait.viewportHeight + 1)
   await creation.getByRole('radio', { name: 'Female', exact: true }).check()
-  await expect(portraits).toHaveCount(4)
+  await expect(portraits).toHaveCount(8)
   await expect(portraits.first()).toBeChecked()
   const look = creationLooks[info.project.name as keyof typeof creationLooks]
   const selectedPortrait = library.getByRole('radio', { name: look.label, exact: true })

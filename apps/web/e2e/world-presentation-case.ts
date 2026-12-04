@@ -307,10 +307,13 @@ export async function verifyWorldPresentation(
     await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
-  const labelsToggle = panel.getByRole('button', { name: 'Map location labels', exact: true })
+  const labelsToggle = workspace.getByRole('button', {
+    name: 'Map location labels',
+    exact: true,
+  })
   const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
   const ensureDetails = async () => {
-    if (await labelsToggle.isVisible()) return
+    if (await panel.isVisible()) return
     if (await atlasTab.isVisible()) await atlasTab.click()
     else await openWorldTab(page, /^Nearby/)
   }

@@ -705,5 +705,174 @@
         "spriteSheet": "exec-0e4ac939-c3a2-483e-9232-8935b29cf5be.png"
       }
     ]
+  },
+  "decemberRaceExpansion": {
+    "date": "2026-12-04",
+    "status": "validated-runtime-art",
+    "briefs": "content/art-requests/sources/authored-races-20261204.json",
+    "visualDirection": "Existing Aurevane authored portraits and four-facing sprites served as the style references for original painted masters.",
+    "motion": "Four painted facings per outfit drive grounded idle, walk, attack, cast, hit, and down frames. The build generates the two-row World raster from the same appearance.",
+    "masterSha256": {
+      "human-f-0011": [
+        "3e564b6ec07eeebe443a16fc6731a791a990363a280e437803f29e18c8b3bbd8",
+        "bd82d3afc86a434faa3605bc4dd83790003c8a06e790fd5f367d03aecd5fbe71"
+      ],
+      "human-f-0012": [
+        "ca3f8e4a3f6fe989933d8627b8b41fab75d2c2cec5571943a8bd5518b74f1bd8",
+        "96e34ecd184f1e946c1727fe65d40bf707e4ad80e935230ea9f7702dfdca66a0"
+      ],
+      "human-f-0013": [
+        "2c821216cc05cfb7903af6b36fe908be2bf75ce139e8a0115d595f7c0f80965f",
+        "d25b3641a72094fbeb3e3bb0e5d7efa7388912562a2600538bc0086e840c380b"
+      ],
+      "human-f-0014": [
+        "69ebf89ba67cee16abe9350dcdc8d813de526b59a2ad97d33e22f0c72934fc9b",
+        "c3a4ad1148ff7862076314b63ef8fee6cdb2ca61a52eae249e64466efbff8c68"
+      ],
+      "human-m-0011": [
+        "45f2996ed07a36e58eca28f5da833a205f0b15f6cc6fb3ef8926cc542e704505",
+        "58d6b48a484d17f0d31bdc084d3b0db3bcb3e6f41d67e94e5a61395160432a3c"
+      ],
+      "human-m-0012": [
+        "196fd621170c03ec8feb075f354722f80a1ce9f2c307249cb98f41d4678c43a5",
+        "984f893383fc3ddd56f06410f6c7104dd012fd8ed8815e7e0e6277fcb6375021"
+      ],
+      "human-m-0013": [
+        "17de5b5308267566b8f9e14e9be3b5cf189acceaceb6496a69db8807b64f44c4",
+        "5aa867f4f4e381731f619cc91235e1e1095a0f4c8099090994308ff97a4fc116"
+      ],
+      "human-m-0014": [
+        "4aba078b02cbbeeef9c28117415fe06245e1a4e5cb20ee6d613ef7cdf1167076",
+        "a9cab3ae08d84a37a9bbc90222a203fe8c9d81f6a15b97a3157bc66114d23c70"
+      ],
+      "kithren-f-0001": [
+        "43c471690d2c9eaae3bc59c5dca55534d6859b7db0a8a1eac9b6ab786ba38eed",
+        "4df060bb143ce605bd3e34a842d294323203fc09f98df5407f54c6c4b0e74920"
+      ],
+      "kithren-f-0002": [
+        "edd80a5db767f80c2be7e808b923f1f615cc59e62b1144febd281ba30d8be5ad",
+        "4a30d52bf048755b8f8cf7fbec491ac34ec56692db15ac473b521cea4a135ad2"
+      ],
+      "kithren-f-0003": [
+        "10bf7126a7d590c0cf03e17d157e3fad591fbf4cd782809c9cef44b12e72ac83",
+        "149ee7f6b0c85a826ff4477812d069eb3ba401bc501ee89f04d4a84dff8ceb2d"
+      ],
+      "kithren-f-0004": [
+        "623b8238f042c2f982709923aed33539817c73ab04b3179dc821fd502b02d3e3",
+        "6f74bc136c524a6c3a469f3fdd7ee56d7801ef979e0889a09e212b15fb96a041"
+      ],
+      "kithren-m-0001": [
+        "17094b7824a312c64ed41b06b1b4cc504e3c0c8413e3f23b3cd7255689acb525",
+        "b124b80d290a74b6322d682d9288f701a566484659065578d6fb0b6e14eb7080"
+      ],
+      "kithren-m-0002": [
+        "09bbb5d346dfe3869aa39b540c4925417ec3c7b27db2e1c7a7fd5d3dc7642fd4",
+        "938aa1dc77c0807eee96d836b99b77c66dd204636aece146511ee344936f8f27"
+      ],
+      "kithren-m-0003": [
+        "5afadff11b8141950af0cc7bf47f6dce61b595da3a13a5cff6c9f6e9e8fbba58",
+        "374c0181790ef76bd49a723dbbb8ad960359f3d5d57849f00088f16e96bb239e"
+      ],
+      "kithren-m-0004": [
+        "da8be8586c9db75fb05b771a81a7f1ca4b765fa186d5a737c4ae0fc9fb4d5e65",
+        "b55b6a464151068fe068b5b0b5192154030ab45f2f144cca91494438ac5d865e"
+      ],
+      "myrrel-f-0001": [
+        "b43e30483bf0898aa1e22d5c7764c4fbac7b592f3afd80b511cbbe2ed0bbe272",
+        "f4302c7edc2e2b80d7f57d558206231cd3b174f4c381376b63929e0b7e2ce51c"
+      ],
+      "myrrel-f-0002": [
+        "fa2f5f5c401afb1f6ed5825319a45dbadc84edc3049eb991ce48463a4db662b9",
+        "5c70cbde6e64d3855ed0cfabf8dda3f93959d5dc3d1dfc66136faa66ab4da1a9"
+      ],
+      "myrrel-f-0003": [
+        "8834abc0a91956894ff3162e466575a888322658ab23daeb54aa228f6411bf1a",
+        "558f2554971e8f73c84583eda71d4e71ad075a92a7ccfcab3540bf96edb1c400"
+      ],
+      "myrrel-f-0004": [
+        "4b3bdf970c9cb0d8b0e240e318de147e9b08de759e4e47aae9e0df75feb8d748",
+        "1609018c8bd89bdbd8e93995d4dbf656e00239fa3f87a2c00a7d34586a2013df"
+      ],
+      "myrrel-m-0001": [
+        "603555e9195dab4d8d31bbde255b1423878cee9fb4ec066250b07d76373c8c32",
+        "460fefedc9e2cd6036a0bace9dd37f095869f7c0e8b4e58cb8a884dae87b6ad6"
+      ],
+      "myrrel-m-0002": [
+        "0a747f29d4b18691c4b7cb88d0a55afb41bf4c4a46288da956389e144b7c7888",
+        "c25291a316647664d6163a9a0ad2cec56efcb0dc81d73a7e140027273f40b1be"
+      ],
+      "myrrel-m-0003": [
+        "9e9f7fff04b1e114a3407a96185c02b9d03661c10c4a4488f5bd832069fc5e31",
+        "bfab708333bb00a525b26b75343e05dde46c9d85a737c295f3a8437bf82b3643"
+      ],
+      "myrrel-m-0004": [
+        "d2d2da5764c4cadd2544ae50a25654bd76239554ecda12461b9bb41b12d91ea7",
+        "59dc32f73664921d5df36fa7018ea530da0d7da993477c528ad3404da2cf61c3"
+      ],
+      "pelagari-f-0001": [
+        "738c51619a21f15e522649612778d86b283bcff433730a84b7b1c640fc01134d",
+        "f6c5e2a0e4b4d4ee173e01bd9b5d808fd0efc78e17fcccb0d608fe0f1ce817b7"
+      ],
+      "pelagari-f-0002": [
+        "cd1c0d91a027cd974c3152727844b15720614a587bb6bdf3f75a861a457ef99e",
+        "3d2d892d85deb22f001123f5c1e701dfa126f8bf3463d7490a801a3cb630d9d3"
+      ],
+      "pelagari-f-0003": [
+        "9d0e87e4b6ea2c2513535d288e24298910fa086844c890af958111d4ba09dc00",
+        "6d35f7e8dd64155c69bc99882102003e3be53762e3e56f080d97448953fc3f12"
+      ],
+      "pelagari-f-0004": [
+        "63b0ae3e560b4baa9333671f73ef89bad288ce9937247572c36946fe7756eea6",
+        "f396bdebf151e3ef506f0290d0f4fb8a38012955877a37e4d827fb4dca5fdcec"
+      ],
+      "pelagari-m-0001": [
+        "1298670a78b08704defd63579d0b6f1dcbc46c536d503f073d512623826bcab4",
+        "9dfa1c5da6e94ad108395dd59d91c4457b35ef34a744c23e815198d121902e43"
+      ],
+      "pelagari-m-0002": [
+        "ffc49c89d02cc9561bfd57be11e9db13ddcd5cdfa1adaf13ae773b4923a51c47",
+        "40a8a83cdd075611cfd230e7396e432b5990c91836fac64eb33e8d5920a8de45"
+      ],
+      "pelagari-m-0003": [
+        "4688fea71fb322b8984f9cf8cb41aba050484b071be771a9fe7f81ff853fdfd3",
+        "edfd467860187d3a943bac22ef1c29f8a069dc2c5aa3dd3d91d2e3ec024f099c"
+      ],
+      "pelagari-m-0004": [
+        "4d993d9703b51a83d2b1f99d4b6b21739fcdbf2d06d09383cc9445b33afa0cd6",
+        "ff5b11d499a47810c7326868df591c88650f28de2caac5c7b7cbf62ac1d15b8d"
+      ],
+      "vesperkin-f-0001": [
+        "a635f668b7da2c60be9e55e467fd9b6e44a61743bd1817534c0c35f2298a785a",
+        "cf3df41ab2fac624a4f7cb52be7a0d721bb3a3e7497445d133766d5845fbb12c"
+      ],
+      "vesperkin-f-0002": [
+        "76107e2de3576938156720af60013645f167012a78d57b8342b6384a53ddc1ee",
+        "8aff66aaadd73bb83d0c6d2832ecf2cd88229ef6206918584e5720fa9542c252"
+      ],
+      "vesperkin-f-0003": [
+        "2121ffe1958b5c940a307c66cfc9fa07f86c4d55448789783936d10d488a5ec4",
+        "b7ad26c22afa8d1bca134022443e96e76754dc1c135d44026af3e889974fe0e1"
+      ],
+      "vesperkin-f-0004": [
+        "061253c9181dbff0ffc635cb4962d0e8ca23a45f4feeb84f79d9a602295f3ac6",
+        "b16cf557326ad8dfb417010d8ae19fc4844022c64ef5472ebb8ece2037002038"
+      ],
+      "vesperkin-m-0001": [
+        "3e5a17b52198498ed71a436912e1f6afb88823015814257fe582b11698f1ddb8",
+        "8e66899a4b4ba763d2543d7d7f17038f22cc209ab912c71651c7793b36a2e84f"
+      ],
+      "vesperkin-m-0002": [
+        "0903618a8c86f57d516c36090fda93bc6b179867ee35fde3a6595d21c3e98d9c",
+        "b9beb482453e70ab4e3aa890e76cfb1519a7b1e95d6f390cdb1cb7e38c9dba6f"
+      ],
+      "vesperkin-m-0003": [
+        "7f6d13df6a19246493a3a6cdabfda57087f85a3e49c5173ab1ee5b3de4e842d8",
+        "a3674bb368080999e5f0fb1d31784452a24b6d54844537d48d651646ea41e269"
+      ],
+      "vesperkin-m-0004": [
+        "5549e11b62836f1b54af7616b75d1c04face78be8ee71d4503ec3ee15ca5ed12",
+        "b40329333c77c399951a3cb48894f54a134fbec065a7fcada0f67f18017bd890"
+      ]
+    }
   }
 }
