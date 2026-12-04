@@ -38,6 +38,8 @@ import {
 import { createBattleRngState } from '@aurevane/game-core/combat/battle-state'
 import { createStandardBattlefieldTiles } from '@aurevane/game-core/combat/standard-battlefield'
 import { executeStarlessCommand } from '@aurevane/game-core/combat/starless-crown'
+import * as summonAi from '@aurevane/game-core/combat/summon-ai'
+import { AurevaneError } from '@aurevane/game-core/errors'
 import { spawnCombatSummon } from '@aurevane/game-core/combat/combat-summons'
 import { normalizeCombatEffectState } from '@aurevane/game-core/combat/combat-effect-state'
 import type { RecruitAiDecision } from '@aurevane/game-core/combat/recruit-ai'
@@ -969,6 +971,38 @@ describe('P2.6 authoritative Recruit AI turn service', () => {
       ]),
     )
     expect(result.snapshot).not.toHaveProperty('pendingEffects')
+  })
+
+  it('commits one legal turn end when a summon forecast rejects its ability', async () => {
+    const active = stateWithActiveSummonTurn(await initialEncounter())
+    const fixture = createStatefulRepository(active.state)
+    const planner = vi.spyOn(summonAi, 'chooseSummonAiDecision').mockImplementationOnce(() => {
+      throw new AurevaneError('INVALID_REQUEST', 'The target is no longer valid.')
+    })
+    try {
+      const result = await createBattleRecruitAiService(fixture.repository).runTurn({
+        userId: USER_ID,
+        battleSessionId: SESSION_ID,
+        expectedBattleVersion: 1,
+      })
+
+      expect(result.battleVersion).toBe(2)
+      expect(result.snapshot.tactical.battle.currentTurn?.combatantId).not.toBe(active.summonId)
+      expect(fixture.commits).toHaveLength(1)
+      expect(fixture.commits[0]!.events).toContainEqual(
+        expect.objectContaining({
+          event: 'summon_ai_decision',
+          combatantId: active.summonId,
+          reason: 'safe-end-turn',
+          recovery: 'end-turn',
+        }),
+      )
+      expect(fixture.commits[0]!.events).not.toContainEqual(
+        expect.objectContaining({ event: 'summon_ability_used' }),
+      )
+    } finally {
+      planner.mockRestore()
+    }
   })
 
   it('routes summon turns through authored summon AI and returns control after the summon turn', async () => {

@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, pg_catalog;
-select plan(77);
+select plan(83);
 
 -- Surface and privileges -------------------------------------------------------------------
 select has_function('public', 'chat_send_v1', array['uuid','uuid','text','text','bigint'], 'send exists');
@@ -61,6 +61,22 @@ select throws_ok(format($q$select public.chat_send_v1(%L,%L,'world','Hello, Aure
 select throws_ok(format($q$select public.chat_send_v1(%L,%L,'nonsense','hi')$q$, (select u from ids where n=1), (select c from ids where n=1)), '42501', 'CHAT_FORBIDDEN', 'unknown channel keys are refused');
 select ok((public.chat_send_v1((select u from ids where n=1), (select c from ids where n=1), 'village:duskhaven', 'Anyone at the chapel?', (public.chat_list_v1((select u from ids where n=1), (select c from ids where n=1), 'world', 0, 1)->0->>'id')::bigint)->>'id') is not null, 'village send works');
 select is((public.chat_list_v1((select u from ids where n=1), (select c from ids where n=1), 'village:duskhaven', 0, 10)->0->'replyTo'), 'null'::jsonb, 'reply targets from another channel are dropped');
+
+-- The World badge counts only readable, recent incoming chat in the active rooms.
+select ok(not has_function_privilege('authenticated','public.chat_inbox_v2(uuid,uuid,text)','execute'),
+  'the inbox badge reader is service only');
+select throws_ok(format($q$select public.chat_inbox_v2(%L,%L,'village:duskhaven')$q$,
+  (select u from ids where n=2), (select c from ids where n=1)),
+  '42501', 'CHAT_FORBIDDEN', 'the badge requires the owning account');
+select is((public.chat_inbox_v2((select u from ids where n=1),(select c from ids where n=1),'village:duskhaven')->>'publicUnread')::integer, 0,
+  'your own chat never contributes to the badge');
+select is((public.chat_inbox_v2((select u from ids where n=2),(select c from ids where n=2),'village:duskhaven')->>'publicUnread')::integer, 2,
+  'World and the current Village contribute to the badge');
+select is((public.chat_inbox_v2((select u from ids where n=2),(select c from ids where n=2),null)->>'publicUnread')::integer, 1,
+  'other Village rooms do not contribute');
+select public.chat_mark_read_v1((select u from ids where n=2),(select c from ids where n=2),'world',999999999);
+select is((public.chat_inbox_v2((select u from ids where n=2),(select c from ids where n=2),'village:duskhaven')->>'publicUnread')::integer, 1,
+  'reading World clears that room and preserves unread Village chat');
 
 -- Rate limit: six per ten seconds ---------------------------------------------------------
 do $$

@@ -23,6 +23,9 @@
   --av-mist-flats: url('/media/art/adventure/mist-flats-v01.webp');
   --av-aether-pasture: url('/media/art/adventure/aether-pasture-v01.webp');
   --av-spellwater-terrain: url('/media/art/adventure/spellwater-terrain-v01.webp');
+  --av-profile-landscape:
+    linear-gradient(155deg, #eeedf6f0, #eeeaf5ae 65%, #e5e7f14f),
+    var(--av-aether-pasture) center 57% / cover no-repeat;
   --av-scenic-wash: linear-gradient(90deg, #eeeef7f6, #ebedf6b5 52%, #d4d6ef37);
 }
 @media (max-width: 760px) {
@@ -135,7 +138,6 @@ img[data-battle-command-artwork] {
   color: var(--av-mist-ink);
   border-radius: 1rem;
 }
-[data-training-scene],
 [data-haven-scene] {
   background:
     var(--av-scenic-wash),
@@ -144,7 +146,6 @@ img[data-battle-command-artwork] {
   color: var(--av-mist-ink) !important;
   border-radius: 1rem;
 }
-[data-training-scene] :is(h1, p, span),
 [data-haven-scene] :is(h1, p, span) {
   color: var(--av-mist-ink);
   text-shadow: none;
@@ -208,4 +209,18 @@ html:has(:is([data-av-header-mode], [data-approved-entry])) {
       linear-gradient(100deg, #f0eef8f5 12%, #eae7f5b8 58%, #e9e4f06e),
       url('/media/art/adventure/twilight-citadel-v01.webp') center 58% / cover no-repeat !important;
   }
+}
+
+:is([data-hall-concept], [data-training-sheet])[data-faded-workspace] {
+  background: var(--av-profile-landscape) !important;
+}
+
+.av-workspace-title {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

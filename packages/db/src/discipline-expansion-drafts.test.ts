@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { DISCIPLINE_EXPANSION } from '../../game-core/src/content/discipline-expansion'
+import {
+  DISCIPLINE_EXPANSION,
+  EXPANSION_PAIRED_RESONANCES,
+} from '../../game-core/src/content/discipline-expansion'
 import { createCombatContentTestDatabase } from './test-support/combat-content-test-database'
 
 it('imports the full pack through the real Master writer, keeping editable drafts on retry', async () => {
@@ -29,13 +32,17 @@ it('imports the full pack through the real Master writer, keeping editable draft
           (select count(*)::int from app_private.combat_content_publications) publications
       `)
       ).rows[0]!
-    const importAs = async (actor: string) => {
+    const importAs = async (actor: string, paired = false) => {
       await db.exec('set role service_role')
       try {
         return (
           await db.query<{ result: unknown }>(
-            'select public.create_discipline_expansion_drafts_v1($1,$2::jsonb) result',
-            [actor, payload],
+            paired
+              ? 'select public.create_discipline_expansion_drafts_v2($1,$2::jsonb,$3::jsonb) result'
+              : 'select public.create_discipline_expansion_drafts_v1($1,$2::jsonb) result',
+            paired
+              ? [actor, payload, JSON.stringify(EXPANSION_PAIRED_RESONANCES)]
+              : [actor, payload],
           )
         ).rows[0]!.result
       } finally {
@@ -70,6 +77,30 @@ it('imports the full pack through the real Master writer, keeping editable draft
       ).rows,
     ).toEqual([{ name: editedName }])
     expect(await counts()).toEqual(after)
+    await expect(importAs(outsider, true)).rejects.toMatchObject({ code: '42501' })
+    expect(await importAs(owner, true)).toEqual({ created: true, firstDisciplineId })
+    const withPairs = { ...after, records: after.records + 6, drafts: after.drafts + 6 }
+    expect(await counts()).toEqual(withPairs)
+    for (const { id, disciplinePair } of EXPANSION_PAIRED_RESONANCES) {
+      const linked = await db.query<{ content_key: string }>(
+        `select content_key from app_private.combat_content_drafts
+          where content_key = any($1::text[])
+            and (definition->'resonanceSelections') @> jsonb_build_array(jsonb_build_object('resonanceId',$2::text))
+          order by content_key`,
+        [disciplinePair, id],
+      )
+      expect(linked.rows.map(({ content_key }) => content_key)).toEqual(disciplinePair)
+    }
+    expect(
+      (
+        await db.query(
+          "select definition->>'name' name from app_private.combat_content_drafts where content_key=$1",
+          [firstDisciplineId],
+        )
+      ).rows,
+    ).toEqual([{ name: editedName }])
+    expect(await importAs(owner, true)).toEqual({ created: false, firstDisciplineId })
+    expect(await counts()).toEqual(withPairs)
   } finally {
     await db.close()
   }

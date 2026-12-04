@@ -1,16 +1,21 @@
-// Eight samples per axis from each painted regional-ground-v05 material.
+// Eight samples per axis from each painted regional-ground-v07 material.
 // This synchronous first-paint mip uses the same colours and phase as the full sheet.
-const pixels =
-  'prkloLUgp7YiorYdrLojpbYemrIaoLYfjbUnoL04jrcsk7sshLQkhbEwhbMmircn0dXvzNHy1NT43d3309fly9Pq2dv02NnzqbBjuKlmrKxjqrBirrZirrNlraxno6tdqrolnLEemrAesr4emrAin7Qdr7kjrbknjLYqh7MtgrUsj7wsi7Usj7gpqL5BlLk219nw29z30tT109L04uL35OP23t321dbyqqxesLJnr7hsr7lloK5bqKZlvKxquK1nnLIhqLkko7Uhn7YdrbshsLkoobQjmLEfh7UtmL8tkrwlfrErjrc1h7gqh7YoiLYuzdPk2dvw1tntz9Px4+L419j11Nb02dvvsLNos7Boqatgp65grK9mpadgqqxfqbFiqbYnqbcjpbcfqLchlq4bmrIZq7ggrLkikboriLAsh7Yhhbcog7UokLotd6srjLcr3+Dz3N7v3d712Njw09Xvws/j09jj3d/suatqqq1koqZemqlOtbBkv7FtrrBrs7BonLEhmq8itr0psb4jqrodp7Yis7wiorYgibgmi7gngLEkhLUpkbsqlrc0ibYth7Um1tf1vsXxvcrg09nv09f30tT3y9D03d74nKVVrKtjtK9nrLdjqrVks7dqp69epKxfpLcfr7wfobEknrMin7UeobQhqLckpLYko8E9lL0onb8uj7cwi7UwgLUhjrson8Mx1dby39/x39/03t710tTyyM7oydLl0dPxq6tfwLVprK9gqKZhp61cpKdbqqlfqqlko7QnnbMknrQhm7Ietb4ln7EkrbYmprUngLAphrIphbIshbUsj7ssjrkti7gsjrY32NvryNDnvsPyzM724+L53uD13t7219ruqatjrK5gsalmoKdZprJdubpusqxlpa1ZqbgknbIlpbUho7UgpLYlsLgmnrIgoLUgkrotoLw1mrsxk7orhbYji7UzjLcqibQtzdbo29332dv51df0zdTjv87k0tXy2d3xq7Nnu6xptK1kpq9bo6xYoaVdsatopq9fmk9hpk5Zs1BYpFNilU5fsFFYnUtVlUxd9rh6+rx9+sB/+sOB+bh6+LZ598GA+b975MN/0Llo4cR73MJ558mH6siG4cJ32b94aYsZf5khcHsWZX0TVn8bVHkdVXkna48TmlJboU1Ys1haq1NWrVFbnk9inlZrnFJd9r189rd6+Lx19bZ3+rp5+sF9+b589b+B38J99M2S0bxv5sN79dKV78mK8MqO68SEV4EnYXQ0d4gTaIoRZIYQaHYlYXYtT3MgrE9YtlNYsVVavFhUoExUnk5hoFNimUxZ+b16+sWB+Lt++71598WE+bl4+rp2+Lh40Llm48OE9tKT9c+Szr9ry7tr3sN22sFtY4gZY4UVdJUcZ4kZa5ISeYsXaJMSaocXolhnm1Feo1JfnEtZrk1OuFhcslJUpFRX+Lh/+rl2+cB/+bx5+b19+r569rF0+Ll53sN58MyM9MqU6cZ82L5l3sNy7cyP6MmIYnM5VXkgZYoVeYMecoIgTX0eUX8TY3Mom01XuFdbqE5Xmk1amlFcpk9esVdZrVJU9r2D9r9+9r15+LJ4+716+r96+cN79rt9071z4sV+9dGW8s2R986S9M+S9M+P075xTnchXnocW3wsZoUVbIgTbYcWcXklY4kaq1NVqk9ToE1WmVBhlU5bnVBhqVJao05T+8CA+ruB+beA+rp497l497yC+cGF+r6C5cV58c2P6caH99Sc2MV818Ju5cmC8c2PcJIbcYAibYYdZIYXZIcWaXwWdYQOZYcftFNWs1VOpExWr1Vfl05colFUp05Tq09T+Lh89ryA+b9/+cCA+b5/+Ld7+rp9+rl648KC8siY6caK2sOA3MJ+5MaHx7lq1rxuZIgdc5cZVmssWHkUZXctgoIYdoMYZHImnlJjm0xbsFZan05as1NbrFNVrE9Wn09b9759+bx6+rp8+rl++Ll++bZ39Lp+97t54sWF3sF17MmM3MGD5seG6ciG8MeJ38SCZ4EfdYwrX4QbZYcSZ4kTWn8eVX0hZYEa'
-let source: HTMLCanvasElement | undefined
-export function groundMaterialPreview() {
-  if (source) return source
+const regionalPixels =
+  'mKQvlZ8psrAnsrcura4ssbArpak1lqAsn8s2k8M1ksA9lsUwjcEtkMI2lsQxoMku2Nv12d723+H10dHK1dCs393c293k5OT2yLBZxqxSn56Tqa7Aw8LPwL/QsqmYxbKCr648s7cvsbUoubgyvLBT18ONqrI0oa02ps4xpc4wlMQuk8U6qNI8pdA2nMg4lcQ2xtDiy9Xw6ur37urt7uv26+r34OLxz9TeurStwapkqZ5xoqe+l6HAo6Ssu62Yva6JtLU+vbhPq6pIvrcfwLomlZ8qlqUrq7Axi70whLc3q9BBos06nMo4nco3irs9jcAywMKX09rx0trz0Nfz6un47Ov33t3Zx8WTnp+Xvq1ly7yYuLnItbS4srK6tLXJpKe1p7IysLAlp7AgsrQfpKgrk6sku70zu7pKm8U/hro0i74zos04jcA1lMU0oMsznMg1ysifwMi+rcXfssjo3+P38/D57+344d/dta2Lqq22qa/IubzRv8DSxb20urGfv65zsrY2n6wwqq4np7UinqwqmJ8vqqYwurY6o8w8rNIws9c3qdA5mMgyir8rfbcwl8FC6en21tvdv8Wt19zs5Ob35uf30Njz2N3zwbF2rqmUoai7u77RwLmxzrRZ3rk4w61WmKorqqkuzL17y7mBr60xr60+vLw0pbMvjsAzncotlME2k8E5jL86nsdClsUwi74z5OTx7uz20c61v76Ix8/UydXwvM7p2+Dxt7vNsbXIsrGwp6y8rqeIuqpzsqd8rK+8pqowsrNEurg+uK9LsqsppKEtqakss7M6k787ibsyhrsznss5s9c+ir4xkMIwnMY34+Hb3tzR0M6u7Ov36ur43eL13d7i09G6sLTGrq2ttK6fxrJkw6xQv61ruq+YtLO9pqg/lKgqpqkisrElr64qs7Yun6YysKpIjLs2jL40jcAvjcAwlcUxir4ymcUvkL8v4eL2z9b02d315OPt5OHa4N7czsyu6efztad4vK97s6mCpqq1uLe9vbvHuauLvKhyzYZn1Zx3xoJhw3NTzn5KxoVMwIlxw4tz+Lh8+bt9+bF09bBz+LZ7+bR6+LaA97V9pcNxr8lyqMZ/vr6B1cV/u8h7qsKBr756mL1smrphpdBNl8lHisFLi8RZf8RzjcFqxItsx3dZ0Hxb1YxqxYtt05dY05trxpFv+b9797d3+8KE+LmA9K54+8KB+saH+8KAvsRfmsFRi7ZGqr5rw79xrblux7Ju1rt2h7Vgm7lqlsVRrNZPrdZIjL5Gf6dqjLFq1ZFZ2KCEuoZxu5OCtot2wIBY4IU22otC+LR0/MB++7x5+bZ7+8eL+r188a5z+LR0pMNylLxntqVlw7ppnrxpubZu7bR8wbt2mMVPdbp2ecODk8pfo89Vlb9Qm79VncNQzJZ8xI91u4RuvXxjvolbzJZu1IxdyoZl+b6D+bmC+rZ797F6+bV6+cF++cGB+Lp/q8N/mLhu1LFx17Jz2rqCy8OC6c2b3temnMlGjrxzg7dvjcBLqtJGrNREuN5Tq9VIzXxNzn9Z0YZlvXlfyopuxYx0yHxe1oBX8qty8ahz86h0+biB+8aK+rt5+K9w9q11urt3t71k0rRt3bds2Mp99N2s++G+4s6fkrVpn7l5pcZmkcRMgrtTiMhtdsB9j7thwYppxJR5snpm0oVi4Zt23bOaypqCuXpi97V2+bZ9+r2E+8SG+rV0+758+L+B+rt5472C57R42MB+nLhhs8R1yMqO+d607dmthb52iMJZjLlMl8VElsVHfbM7h79Bi7Bpwo1t0ZdltYt5t4dy0pdnypZ3q3FcuoBn+LuB9byG+L+B+757+8SE+cCA+sKE+b6C4MSHqL9xqLxpysqN8t+2+t+9/ObI9d20fq9Vf7paksBJrNRHl8ZFk7F0la5zhrBYx4BZ1o5S0oFR0XpJzHhJzIRRxYxyxYdr+Lp/9bN5+bV6+r2A+8KB97p69bJ7+bd+psFwrb1qxcuI186f6dOi49yu4Nmrz82TkrlelLZgksNGksVPhcVifsJtf7dsmMZY'
+const privatePixels =
+  'NKiQOquMOamUNqqWub/WvMPYyMvhvsTZitPTec/WeMzSfM3QN6uKOquTOrCIPqeWv8bbv8TbvMPYucDVcsjOitbZftHXesvRMauQOaycMKqRN6mTzM7jvsTZvMLYycvhhM/Ses/VfczRhdDRNKmUPa6YOKiPNqmYvsbbuMDXu8LYwcXafMzRes7Sfc3PhtLTo7Hhprnhl7bdpbPh869e8rBm8atZ8apSwpnjxJTkvITeuIbcn67YmLjho7Lcn7Td76dV87Jr86xT8q5btYbftoXdxY3ltYDeobHfqb3inLrfmazb87Fi97dk8atc9LRowZLkxZneuILewI/gpbPepLjeoLLgobPe8bBq8rBj8q1X8qpVtIHguH/awpTgtYHh'
+const previews: Partial<Record<'regional' | 'private', HTMLCanvasElement>> = {}
+
+export function groundMaterialPreview(privateRealm = false) {
+  const key = privateRealm ? 'private' : 'regional'
+  const loaded = previews[key]
+  if (loaded) return loaded
   const canvas = document.createElement('canvas')
-  canvas.width = 32
-  canvas.height = 16
+  canvas.width = privateRealm ? 12 : 32
+  canvas.height = privateRealm ? 8 : 16
   const context = canvas.getContext('2d')!
   const preview = context.createImageData(canvas.width, canvas.height)
-  const bytes = atob(pixels)
+  const bytes = atob(privateRealm ? privatePixels : regionalPixels)
   for (let i = 0; i < bytes.length / 3; i++) {
     preview.data[i * 4] = bytes.charCodeAt(i * 3)
     preview.data[i * 4 + 1] = bytes.charCodeAt(i * 3 + 1)
@@ -18,6 +23,6 @@ export function groundMaterialPreview() {
     preview.data[i * 4 + 3] = 255
   }
   context.putImageData(preview, 0, 0)
-  source = canvas
+  previews[key] = canvas
   return canvas
 }

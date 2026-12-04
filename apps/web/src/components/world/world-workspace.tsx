@@ -1,7 +1,7 @@
 'use client'
 import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from '@/world/ferry'
 import type { MapDirection } from '@/world/wild-ids'
-import { WorldDestinationCard } from './world-destination-card'
+import { WorldAtlasTravelActions, WorldDestinationCard } from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
 import { InterfaceIcon } from '@/components/interface-icon'
 import {
@@ -86,6 +86,8 @@ import {
   worldZoomFromPercent,
   worldZoomPercent,
 } from './world-zoom'
+import { chatApi, type ChatInbox } from '@/components/social/chat/chat-api'
+import { startVisibleChatPolling } from '@/components/social/chat/chat-polling'
 import { battleSessionHref } from '@/components/battle/battle-return-navigation'
 import styles from './workspace.module.css'
 
@@ -213,8 +215,19 @@ export function WorldWorkspace({
     readWorldDrawerLayout,
     () => true,
   )
-  const localDetailsExpanded = mode === 'local' && detailsExpanded
-  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !localDetailsExpanded
+  const [chatInbox, setChatInbox] = useState<ChatInbox | null>(null)
+  const inboxSequence = useRef(0)
+  const refreshChatInbox = useCallback(async () => {
+    const sequence = ++inboxSequence.current
+    const inbox = await chatApi.inbox()
+    if (sequence === inboxSequence.current) startTransition(() => setChatInbox(inbox))
+  }, [])
+  useEffect(() => {
+    if (mode !== 'local') return
+    return startVisibleChatPolling(refreshChatInbox, 10_000)
+  }, [mode, refreshChatInbox])
+  const chatUnread = (chatInbox?.unreadTotal ?? 0) + (chatInbox?.publicUnread ?? 0)
+  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !detailsExpanded
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -949,7 +962,15 @@ export function WorldWorkspace({
     if (next) setQuickChoiceId(next.key)
   }
   const nearbyCount = nearby.length + nearbyNpcs.length
-  const detailsLabel = tab === 'nearby' ? 'Nearby' : tab === 'places' ? 'Places' : 'Missions'
+  const detailsLabel =
+    mode === 'global'
+      ? 'Locations'
+      : tab === 'nearby'
+        ? 'Nearby'
+        : tab === 'places'
+          ? 'Places'
+          : 'Missions'
+  const detailsResizeLabel = (detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel
   const destination = view.atlas?.find((cell) => cell.id === destinationId && cell.charted)
   const favoriteKey = 'aurevane.worldFavorite.' + view.characterId
   const readWorldFavorite = useCallback(() => {
@@ -1015,14 +1036,15 @@ export function WorldWorkspace({
   const confirmDestination = view.atlas?.find(
     (cell) => cell.id === confirmDestinationId && cell.charted,
   )
-  const canTravel = !disabled && Boolean(destinationArrival)
+  const canTravel =
+    !disabled && destinationArrival !== null && !samePosition(approvedPosition, destinationArrival)
   const reviewingTravel = Boolean(destination && confirmDestination?.id === destination.id)
-  const showMapTravel = mode === 'global' && drawerLayout && drawer !== 'details' && destination
   function confirmTravel() {
     if (!canTravel || !destinationArrival || !reviewingTravel) return
     walk(destinationArrival)
     setConfirmDestinationId(null)
     setMode('local')
+    setDetailsExpanded(false)
     setDestinationId(null)
     setDrawer(null)
   }
@@ -1116,6 +1138,7 @@ export function WorldWorkspace({
               setDrawer(null)
               setSettings(false)
               setConfirmDestinationId(null)
+              setDetailsExpanded(false)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1135,34 +1158,6 @@ export function WorldWorkspace({
               {positionLabel(currentSector, approvedPosition)}
             </small>
           </button>
-          {showMapTravel ? (
-            <div className={styles.mapTravelActions} data-world-map-actions>
-              <button
-                type="button"
-                disabled={!canTravel}
-                aria-describedby="world-inline-destination"
-                onClick={
-                  reviewingTravel ? confirmTravel : () => setConfirmDestinationId(destination.id)
-                }
-              >
-                {reviewingTravel ? 'Confirm travel' : 'Travel here'}
-              </button>
-              <span id="world-inline-destination" hidden>
-                {reviewingTravel && view.route.length
-                  ? `Travel to ${destination.name} and replace your current route.`
-                  : `Destination: ${destination.name}`}
-              </span>
-              {reviewingTravel ? (
-                <button
-                  type="button"
-                  className={styles.mapTravelCancel}
-                  onClick={() => setConfirmDestinationId(null)}
-                >
-                  Cancel
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
         <div className={styles.environment}>
           <span>
@@ -1183,12 +1178,12 @@ export function WorldWorkspace({
       <div
         className={styles.body}
         data-world-drawer={drawer ?? undefined}
-        data-world-details-expanded={localDetailsExpanded || undefined}
+        data-world-details-expanded={detailsExpanded || undefined}
       >
         <div className={styles.detailsRail}>
           <div
             className={styles.tabs}
-            role="tablist"
+            role={mode === 'local' ? 'tablist' : 'group'}
             aria-label="World details"
             data-world-map-actions
           >
@@ -1237,20 +1232,34 @@ export function WorldWorkspace({
                 </button>
               </>
             ) : (
-              <button
-                id="atlas-tab"
-                role="tab"
-                aria-selected={!drawerLayout || drawer === 'details'}
-                aria-controls="world-panel"
-                onClick={() =>
-                  drawerLayout && setDrawer((current) => (current === 'details' ? null : 'details'))
-                }
-              >
-                <span className={styles.tabIcon}>
-                  <InterfaceIcon name="atlas" />
-                </span>
-                <span>Locations</span>
-              </button>
+              <>
+                <div role="tablist" aria-label="Atlas details" className={styles.atlasLocations}>
+                  <button
+                    id="atlas-tab"
+                    role="tab"
+                    aria-selected={!drawerLayout || drawer === 'details'}
+                    aria-controls="world-panel"
+                    onClick={() =>
+                      drawerLayout &&
+                      setDrawer((current) => (current === 'details' ? null : 'details'))
+                    }
+                  >
+                    <span className={styles.tabIcon}>
+                      <InterfaceIcon name="atlas" />
+                    </span>
+                    <span>Locations</span>
+                  </button>
+                </div>
+                <WorldAtlasTravelActions
+                  destination={destination}
+                  disabled={!canTravel}
+                  reviewing={reviewingTravel}
+                  replacesRoute={view.route.length > 0}
+                  onReview={() => setConfirmDestinationId(destination?.id ?? null)}
+                  onConfirm={confirmTravel}
+                  onCancel={() => setConfirmDestinationId(null)}
+                />
+              </>
             )}
             {mode === 'local' ? (
               <button
@@ -1269,6 +1278,11 @@ export function WorldWorkspace({
                   <InterfaceIcon name="tavern" />
                 </span>
                 <span>Chat</span>
+                {chatUnread > 0 ? (
+                  <i className={styles.chatUnread} aria-label={`${chatUnread} unread messages`}>
+                    {chatUnread > 99 ? '99+' : chatUnread}
+                  </i>
+                ) : null}
               </button>
             ) : null}
           </div>
@@ -1277,30 +1291,31 @@ export function WorldWorkspace({
             className={`${styles.sidebar} ${drawer === 'details' ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
             aria-label="World details"
           >
-            {mode === 'local' ? (
-              <div className={styles.conditions}>
+            <div className={styles.conditions}>
+              {mode === 'local' ? (
                 <span aria-label="World conditions">
                   {time} · {dayPhase} · {weatherLabel}
                   {view.environment.frozen ? ' · Frozen' : ''}
                 </span>
-                <button
-                  type="button"
-                  className={styles.detailsResize}
-                  aria-label={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
-                  title={(detailsExpanded ? 'Minimize ' : 'Maximize ') + detailsLabel}
-                  aria-controls={tab + '-content'}
-                  aria-expanded={detailsExpanded}
-                  onClick={() => setDetailsExpanded(!detailsExpanded)}
-                >
-                  <InterfaceIcon name={detailsExpanded ? 'minimize' : 'maximize'} />
-                </button>
-              </div>
-            ) : null}
-            <div className={styles.panelScroll}>
+              ) : (
+                <h2>World Atlas</h2>
+              )}
+              <button
+                type="button"
+                className={styles.detailsResize}
+                aria-label={detailsResizeLabel}
+                title={detailsResizeLabel}
+                aria-controls="world-panel-content"
+                aria-expanded={detailsExpanded}
+                onClick={() => setDetailsExpanded(!detailsExpanded)}
+              >
+                <InterfaceIcon name={detailsExpanded ? 'minimize' : 'maximize'} />
+              </button>
+            </div>
+            <div className={styles.panelScroll} id="world-panel-content">
               {mode === 'global' ? (
                 <>
                   <section className={styles.atlasTools} aria-label="World Atlas controls">
-                    <h2>World Atlas</h2>
                     <select
                       aria-label="Key locations"
                       value={
@@ -1427,20 +1442,14 @@ export function WorldWorkspace({
                     <WorldDestinationCard
                       destination={destination}
                       arrival={destinationArrival ?? undefined}
-                      disabled={!canTravel}
-                      reviewing={reviewingTravel}
-                      replacesRoute={view.route.length > 0}
                       favorite={favoriteSectorId === destination.id}
                       onToggleFavorite={() =>
                         assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
                       }
-                      onReview={() => setConfirmDestinationId(destination.id)}
-                      onCancel={() => setConfirmDestinationId(null)}
                       onClear={() => {
                         setConfirmDestinationId(null)
                         setDestinationId(null)
                       }}
-                      onConfirm={confirmTravel}
                     />
                   ) : null}
                   {mode === 'local' ? (
@@ -1685,6 +1694,8 @@ export function WorldWorkspace({
                 selfName={character.name}
                 initialWhisper={whisper ?? undefined}
                 active={chatVisible}
+                sharedInbox={chatInbox}
+                refreshSharedInbox={refreshChatInbox}
                 docked
               />
             </Suspense>

@@ -3054,9 +3054,10 @@ function BattleExperienceContent({
         `Tile ${inspectedTerrain.position.x + 1}, ${inspectedTerrain.position.y + 1}; ${inspectedTerrain.terrainId}; elevation ${inspectedTerrain.elevation}${inspectedOverlay ? `; ${terrainOverlayDescription(inspectedOverlay)}` : ''}${battleGroundAreaLabel(battle.snapshot.groundAreas, tactical.battle.round, inspectedTerrain.position)}`,
       )
     : null
+  const submitting = executionPending || commitPending
   const contextDescription =
     mode === 'crown' && starlessCommand
-      ? `${starlessCommand.description} ${notice}`
+      ? notice
       : terrainInspection
         ? `${terrainInspection.title} · ${terrainInspection.description}${selectedParticipant ? ` · ${characterInspection}` : ''}`
         : characterInspection
@@ -3092,7 +3093,7 @@ function BattleExperienceContent({
         data-pvp-battle={runtime.kind === 'pvp' ? 'true' : undefined}
         data-local-turn={localTurn || undefined}
         data-battle-keyboard-focus-root="true"
-        data-battle-execution-pending={executionPending || commitPending || undefined}
+        data-battle-execution-pending={submitting || undefined}
         tabIndex={-1}
         aria-busy={recruitPending || undefined}
       >
@@ -3310,7 +3311,7 @@ function BattleExperienceContent({
                   ? `Waiting for ${activeName}`
                   : resultLabel()}
             </strong>
-            <span>{notice}</span>
+            <span>{submitting ? 'Resolving action…' : notice}</span>
           </div>
 
           <aside data-battle-side="local">
@@ -3352,7 +3353,7 @@ function BattleExperienceContent({
             }
             data-unified-battlefield="true"
           >
-            <div className={styles.boardViewport}>
+            <div className={styles.boardViewport} data-battlefield-backdrop="true">
               <div
                 className={styles.board}
                 style={boardStyle}
@@ -3563,6 +3564,7 @@ function BattleExperienceContent({
                           appearance={{
                             imageUrl:
                               participant.battlefieldImageUrl ?? participant.profileImageUrl,
+                            motionAtlasUrl: participant.battlefieldMotionAtlasUrl,
                             portraitAssetId: participant.portraitAssetId,
                             facing: placement.facing,
                             defeated: combatant?.hp === 0,
@@ -3591,6 +3593,13 @@ function BattleExperienceContent({
             <section
               data-battle-preview-strip="true"
               data-battle-item-picker-open={itemsOpen || undefined}
+              data-battle-preview-inspect={
+                (!desktopLayout &&
+                  (mode === 'inspect' || mode === 'crown') &&
+                  !terrainView &&
+                  !itemsOpen) ||
+                undefined
+              }
               aria-label="Target forecast"
               data-battle-turn-state={
                 battleState.lifecycle !== 'active' ? 'complete' : localTurn ? 'yours' : 'waiting'
@@ -3606,7 +3615,11 @@ function BattleExperienceContent({
                     ? starlessCommand?.name
                     : contextTitle}
               </strong>
-              {terrainView ? (
+              {submitting && !terrainView ? (
+                <p data-battle-instruction-description="true" role="status">
+                  Resolving action…
+                </p>
+              ) : terrainView ? (
                 <p data-battle-terrain-description="true">
                   {terrainPreview
                     ? `${terrainPreview.active ? 'Active' : 'Inactive'} · ${terrainPreview.description}`
@@ -3637,6 +3650,8 @@ function BattleExperienceContent({
                 </details>
               ) : inspectedAbility ? (
                 <p data-battle-instruction-description="true">{inspectedAbility.caption}</p>
+              ) : !desktopLayout && (mode === 'inspect' || mode === 'crown') ? (
+                <p className={mobileStyles.inspectPreview}>{contextDescription}</p>
               ) : mode === 'finish' ? (
                 <div className={styles.previewFacing} role="group" aria-label="Choose final facing">
                   <span>Choose facing</span>

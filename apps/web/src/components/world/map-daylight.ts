@@ -15,13 +15,13 @@ export function worldLightProfile(minuteOfDay: number, weather: WorldWeather) {
   const dusk = fade(1000, 1100, minute) * (1 - fade(1180, 1270, minute))
   const cloud =
     weather === 'overcast'
-      ? 0.27
+      ? 0.13
       : weather === 'storm'
-        ? 0.37
+        ? 0.24
         : weather === 'rain'
-          ? 0.13
+          ? 0.09
           : weather === 'fog'
-            ? 0.105
+            ? 0.075
             : 0
   return {
     minute,
@@ -30,7 +30,7 @@ export function worldLightProfile(minuteOfDay: number, weather: WorldWeather) {
     dawn,
     dusk,
     // Moonlight is visibly blue/indigo, not an opaque dark screen.
-    nightAlpha: 0.045 + (1 - daylight) * 0.34,
+    nightAlpha: 0.018 + (1 - daylight) * 0.29,
     cloudAlpha: cloud,
     peakBrightness: daylight * (1 - cloud),
   }

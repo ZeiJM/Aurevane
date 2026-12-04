@@ -386,34 +386,14 @@ export function BattleLaunch({
   return (
     <section
       data-hall-concept="true"
+      data-faded-workspace="true"
       className={styles.page}
       id="battle-launch"
       aria-labelledby="battle-launch-title"
     >
-      <header className={styles.heading} data-hall-scene="true">
-        <AurevaneImage
-          assetId="environment.battle.arcane-lake-terrace"
-          className={styles.heroMedia}
-          sizes="(max-width: 760px) 100vw, 72vw"
-        />
-        <span className={styles.heroWash} aria-hidden="true" />
-        <div className={styles.headingCopy}>
-          <span className={styles.pageIcon} aria-hidden="true">
-            ⚔
-          </span>
-          <div>
-            <p className={styles.eyebrow}>Test your skill. Find your next challenge.</p>
-            <h1 id="battle-launch-title">Battle Hall</h1>
-            <small>Practice, compete, and witness the art of battle.</small>
-          </div>
-        </div>
-        <blockquote>
-          “Discipline in combat
-          <br />
-          reveals the truest self.”
-          <cite>— An Aurevane Proverb</cite>
-        </blockquote>
-      </header>
+      <h1 className="av-workspace-title" id="battle-launch-title">
+        Battle Hall
+      </h1>
 
       <nav
         className={styles.categoryGrid}

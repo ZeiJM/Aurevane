@@ -162,11 +162,14 @@ export function projectIsolaVessel(lane: IsolaFerryLane, now: number) {
   const departureAt = Math.max(forward, reverse)
   const fraction = (now - departureAt) / durationMs
   if (fraction >= 1) return
-  const segment = (departureAt === forward ? fraction : 1 - fraction) * (lane.tiles.length / 4 - 1)
+  const last = lane.tiles.length / 4 - 1
+  const direction = departureAt === forward ? 'forward' : 'reverse'
+  const segment = (direction === 'forward' ? fraction : 1 - fraction) * last
   const start = Math.floor(segment)
   const end = Math.ceil(segment)
-  const a = parseInt(lane.tiles.slice(start * 4, start * 4 + 4), 36)
-  const b = parseInt(lane.tiles.slice(end * 4, end * 4 + 4), 36)
+  const cellAt = (index: number) => parseInt(lane.tiles.slice(index * 4, index * 4 + 4), 36)
+  const a = cellAt(start)
+  const b = cellAt(end)
   const startX = a % WORLD_MAP_WIDTH
   const rawX = (b % WORLD_MAP_WIDTH) - startX
   const dx = Math.abs(rawX) > 1 ? rawX - Math.sign(rawX) * WORLD_MAP_WIDTH : rawX
@@ -175,8 +178,24 @@ export function projectIsolaVessel(lane: IsolaFerryLane, now: number) {
   const ratio = segment - start
   const x = ((startX + ratio * dx + WORLD_MAP_WIDTH) % WORLD_MAP_WIDTH) + 0.5
   const y = startY + ratio * dy + 0.5
-  const direction = departureAt === forward ? 'forward' : 'reverse'
-  return { x, y, trip: `ferry:isola:${lane.id}:${direction}:${departureAt}` }
+  // The surveyed lane uses individual cells. Aim along several of them so
+  // stepped diagonals do not turn the vessel on every other tile.
+  const behind = cellAt(Math.max(0, start - 3))
+  const ahead = cellAt(Math.min(last, end + 3))
+  const headingX = (ahead % WORLD_MAP_WIDTH) - (behind % WORLD_MAP_WIDTH)
+  const wrappedHeadingX = headingX - Math.round(headingX / WORLD_MAP_WIDTH) * WORLD_MAP_WIDTH
+  const sign = direction === 'forward' ? 1 : -1
+  const heading = {
+    x: wrappedHeadingX * sign,
+    y: (Math.floor(ahead / WORLD_MAP_WIDTH) - Math.floor(behind / WORLD_MAP_WIDTH)) * sign,
+  }
+  return {
+    x,
+    y,
+    heading,
+    progress: fraction,
+    trip: `ferry:isola:${lane.id}:${direction}:${departureAt}`,
+  }
 }
 
 export function isIsolaServiceId(value: unknown): value is string {

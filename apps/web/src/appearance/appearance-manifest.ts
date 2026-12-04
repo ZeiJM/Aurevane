@@ -406,7 +406,7 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
       icon: `${base}/icon.svg`,
       atlas: motionAtlas,
       motionAtlas,
-      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/world-motion-v1.webp`,
+      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/world-motion-v3.webp`,
       frame: APPEARANCE_MOTION_FRAME,
     })
   }

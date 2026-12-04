@@ -921,9 +921,7 @@
       [data-online-users-heading]
     )
   ) {
-  background:
-    linear-gradient(155deg, #eeedf6f0, #eeeaf5ae 65%, #e5e7f14f),
-    var(--av-aether-pasture) center 57% / cover no-repeat;
+  background: var(--av-profile-landscape);
 }
 
 .masthead .rail {

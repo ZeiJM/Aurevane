@@ -27,6 +27,8 @@ export const VESPER_PORTRAIT_ART = {
   src: '/media/art/support/vesper-portrait-anime-v01.webp',
   generationRequestId: 'exec-8554861f-3e67-42fa-b6f2-a9629c32a4c0',
 } as const
+export const VESPER_BATTLEFIELD_ATLAS = '/media/art/support/vesper-battle-motion-anime-v01.webp'
+
 export function supportActionArtwork(actionId: string): string | null {
   if (actionId === 'summon.vesper.moon-bolt') return VESPER_PORTRAIT_ART.src
   return SUPPORT_ACTION_ART.find((row) => row.actionId === actionId)?.src ?? null

@@ -78,6 +78,7 @@ import {
 import './production-styles'
 
 const targetingCase = new URLSearchParams(location.search).get('targeting')
+const customTargetCycle = new URLSearchParams(location.search).get('cycleTarget') === 'custom'
 const canonicalCase = new URLSearchParams(location.search).get('canonical')
 const guidedCase = new URLSearchParams(location.search).get('guided')
 const guidedRun = new URLSearchParams(location.search).get('run')
@@ -168,7 +169,9 @@ const positions = [
   { x: 4, y: 3 },
   { x: 2, y: 3 },
 ]
-if (targetingCase || dotCase) positions[3] = { x: 5, y: 3 }
+// The single-target keyboard case needs two distinct legal forecasts in melee range.
+if (dotCase || (targetingCase && !(targetingCase === 'single' && customTargetCycle)))
+  positions[3] = { x: 5, y: 3 }
 // Leave the first enemy's recoil destination free in the radial Push demonstration.
 if (canonicalCase === 'all-self') positions[3] = { x: 7, y: 3 }
 if (
@@ -1369,9 +1372,7 @@ const fixtureControls = {
   ...(canonicalCase?.startsWith('modifier-') || mode === 'controls'
     ? { inspect: { code: 'KeyM', shift: false }, modifiers: { code: 'KeyM', shift: true } }
     : {}),
-  ...(new URLSearchParams(location.search).get('cycleTarget') === 'custom'
-    ? { nextTarget: { code: 'KeyN', shift: false } }
-    : {}),
+  ...(customTargetCycle ? { nextTarget: { code: 'KeyN', shift: false } } : {}),
 }
 if (new URLSearchParams(location.search).has('cooldownOverlay')) {
   const skill = runtime.techniques[0]

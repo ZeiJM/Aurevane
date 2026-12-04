@@ -40,6 +40,7 @@ export interface ChatInbox {
   groups: InboxGroup[]
   groupInvites: InboxInvite[]
   unreadTotal: number
+  publicUnread?: number
   village: { available: boolean }
 }
 

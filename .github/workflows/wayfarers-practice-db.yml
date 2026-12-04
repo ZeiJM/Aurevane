@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/**'
+      - '.github/scripts/configure-supabase-test-ports*'
       - '.github/scripts/configure-discipline-test-mail*'
       - '.github/scripts/verify-wayfarers-practice.sh'
       - '.github/scripts/verify-wayfarers-practice-planned-windows.sh'
@@ -17,6 +18,7 @@ on:
       - main
     paths:
       - 'supabase/migrations/**'
+      - '.github/scripts/configure-supabase-test-ports*'
       - '.github/scripts/configure-discipline-test-mail*'
       - '.github/scripts/verify-wayfarers-practice.sh'
       - '.github/scripts/verify-wayfarers-practice-planned-windows.sh'
@@ -57,9 +59,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Start local Supabase stack
-        # Sign-up fixtures need confirmation email. The hosted image can already
-        # own Mailpit's default web port, so select a free port before startup.
+        # The hosted runner can already own the default database and mail ports.
         run: |
+          python .github/scripts/configure-supabase-test-ports.test.py
+          python .github/scripts/configure-supabase-test-ports.py
           python .github/scripts/configure-discipline-test-mail.test.py
           python .github/scripts/configure-discipline-test-mail.py
           pnpm exec supabase start -x studio,imgproxy,logflare,vector,supavisor,edge-runtime

@@ -38,21 +38,11 @@ test('training centers one active panel within the desktop viewport', async ({
   await expect(page.getByRole('radio')).toHaveCount(3)
   await expect(page.getByRole('button', { name: 'Start Training', exact: true })).toBeEnabled()
   const trainingTitle = page.getByRole('heading', { name: 'Passive Training', exact: true })
-  await expect(trainingTitle).toBeInViewport({ ratio: 1 })
-  expect(
-    await trainingTitle.evaluate((heading) => {
-      const scene = heading.closest('[data-training-scene]')!.getBoundingClientRect()
-      const content = document.createRange()
-      content.selectNodeContents(heading)
-      return [...content.getClientRects()].every(
-        (line) =>
-          line.left >= scene.left &&
-          line.right <= scene.right &&
-          line.top >= scene.top &&
-          line.bottom <= scene.bottom,
-      )
-    }),
-  ).toBe(true)
+  await expect(trainingTitle).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(frame.locator('[data-training-sheet]')).toHaveCSS(
+    'background-image',
+    /aether-pasture-v01/,
+  )
   await expect(page.getByRole('radio', { name: 'Short Plan', exact: true })).toBeChecked()
   let starts = 0
   page.on('request', (r) => {

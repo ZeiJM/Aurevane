@@ -51,6 +51,11 @@ export function ferryVesselVersion(sectorId: string) {
   return ferryVesselVersions[hashString(sectorId) % ferryVesselVersions.length]!
 }
 
+export function ferryTravelSprite({ x, y }: { x: number; y: number }) {
+  if (Math.abs(x) >= Math.abs(y)) return x < 0 ? 1 : 0
+  return y < 0 ? 2 : 3
+}
+
 type FerryWaterFrame = ReturnType<typeof ferryWaterFrame>
 
 const sightingKinds = ['dolphins', 'gulls', 'shoal', 'whale'] as const
@@ -84,6 +89,56 @@ function ready(image: HTMLImageElement | undefined): image is HTMLImageElement {
   return Boolean(image?.complete && image.naturalWidth)
 }
 
+export function paintTravelingFerry(
+  context: CanvasRenderingContext2D,
+  sheet: HTMLImageElement,
+  hull: { x: number; y: number; width: number; height: number },
+  heading: { x: number; y: number },
+  screenHeading: { x: number; y: number },
+  progress: number,
+  phase: number,
+  wake?: HTMLImageElement,
+) {
+  const { x, y, width, height } = hull
+  const frame = ferryTravelSprite(heading)
+  const sw = sheet.naturalWidth / 2
+  const sh = sheet.naturalHeight / 2
+  const wakeStrength = Math.min(1, progress * 55, (1 - progress) * 55)
+  if (wakeStrength > 0 && ready(wake)) {
+    const stern = width * (frame < 2 ? 0.36 : 0.1)
+    const swell = Math.sin(phase * 0.002)
+    const washLength = width * (0.42 + swell * 0.04)
+    const washWidth = width * (0.24 + swell * 0.015)
+    context.save()
+    context.translate(x + width * 0.5, y + height * 0.84)
+    context.rotate(Math.atan2(screenHeading.y, screenHeading.x))
+    context.globalAlpha *= wakeStrength * (0.62 + swell * 0.07)
+    context.drawImage(
+      wake,
+      0,
+      0,
+      wake.naturalWidth / 2,
+      wake.naturalHeight,
+      -stern - washLength,
+      -washWidth * 0.58,
+      washLength,
+      washWidth,
+    )
+    context.restore()
+  }
+  context.drawImage(
+    sheet,
+    (frame % 2) * sw,
+    Math.floor(frame / 2) * sh,
+    sw,
+    sh,
+    x,
+    y,
+    width,
+    height,
+  )
+}
+
 function paintFerryCreature(
   context: CanvasRenderingContext2D,
   sheet: HTMLImageElement,
@@ -110,17 +165,17 @@ function paintFerryCreature(
 
 function paintFerrySighting(
   context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
+  deck: { x: number; y: number },
+  tile: number,
   sighting: NonNullable<FerryWaterFrame['sighting']>,
   wildlife?: HTMLImageElement,
 ) {
   if (!ready(wildlife)) return
   const { kind, progress, lane, count } = sighting
-  const scale = Math.min(1.3, Math.max(0.65, width / 900))
+  const scale = tile / 36
   const forward = kind === 'gulls' ? 1 : -1
-  const x = width * (0.5 + forward * (progress - 0.5) * 1.27)
-  const y = height * lane + (progress - 0.5) * 22
+  const x = deck.x + forward * (progress - 0.5) * 31 * tile
+  const y = deck.y + ((lane - 0.5) * 18 + (progress - 0.5)) * tile
   context.save()
   context.translate(x, y)
   context.scale(scale, scale)
@@ -169,6 +224,17 @@ function paintFerrySighting(
   context.restore()
 }
 
+const seaPaints = new WeakMap<
+  CanvasRenderingContext2D,
+  {
+    width: number
+    height: number
+    depth: CanvasGradient
+    water?: HTMLImageElement
+    pattern?: CanvasPattern | null
+  }
+>()
+
 export function paintFerrySea(
   context: CanvasRenderingContext2D,
   width: number,
@@ -179,35 +245,57 @@ export function paintFerrySea(
   lowDetail: boolean,
   art: SeaArt,
 ) {
-  const depth = context.createLinearGradient(0, 0, width * 0.2, height)
-  depth.addColorStop(0, '#386774')
-  depth.addColorStop(0.55, '#254f60')
-  depth.addColorStop(1, '#173a4d')
-  context.fillStyle = depth
+  context.save()
+  context.imageSmoothingQuality = 'low'
+  let paint = seaPaints.get(context)
+  if (!paint || paint.width !== width || paint.height !== height) {
+    const depth = context.createLinearGradient(0, 0, width * 0.2, height)
+    depth.addColorStop(0, '#427d8b')
+    depth.addColorStop(0.55, '#28687a')
+    depth.addColorStop(1, '#17465c')
+    paint = { width, height, depth }
+    seaPaints.set(context, paint)
+  }
+  context.fillStyle = paint.depth
   context.fillRect(0, 0, width, height)
 
   const wrap = (value: number, span: number) => ((value % span) + span) % span
   const water = art.water
+  const sceneScale = tile / 36
   if (ready(water)) {
-    const size = Math.max(620, Math.ceil(Math.max(width, height) * 0.82))
-    const x = wrap(-frame.advance * 0.42 + frame.drift * 0.12, size) - size
-    const y = wrap(-frame.advance * 0.12, size) - size
-    context.save()
-    context.globalAlpha = 0.79
-    for (let py = y; py < height; py += size)
-      for (let px = x; px < width; px += size) context.drawImage(water, px, py, size, size)
-    context.restore()
+    const size = 32 * tile
+    const x = wrap(deck.x + (-frame.advance * 0.42 + frame.drift * 0.12) * sceneScale, size) - size
+    const y = wrap(deck.y - frame.advance * 0.12 * sceneScale, size) - size
+    if (paint.water !== water) {
+      paint.water = water
+      paint.pattern = context.createPattern?.(water, 'repeat')
+    }
+    context.globalAlpha = 0.88
+    if (paint.pattern && typeof DOMMatrix !== 'undefined') {
+      paint.pattern.setTransform(
+        new DOMMatrix([size / water.naturalWidth, 0, 0, size / water.naturalHeight, x, y]),
+      )
+      context.fillStyle = paint.pattern
+      context.fillRect(0, 0, width, height)
+    } else {
+      for (let py = y; py < height; py += size)
+        for (let px = x; px < width; px += size) context.drawImage(water, px, py, size, size)
+    }
+    context.globalAlpha = 1
   }
   // Relative motion follows the passage clock even when weather is completely calm.
-  const waveCount = lowDetail ? 18 : 42
-  context.lineWidth = 0.8
+  const waveCount = lowDetail ? 10 : 22
+  context.lineWidth = Math.max(0.65, 0.8 * sceneScale)
   for (let i = 0; i < waveCount; i++) {
     const depth = ((i * 43) % 97) / 97
     const speed = 0.42 + depth * 0.58
-    const x = wrap(i * 173.17 + frame.drift * 0.2 - frame.advance * speed, width + 72) - 36
-    const y = wrap(i * 103.63 - frame.advance * speed * 0.24, height + 20) - 10
-    const length = 12 + depth * 48
-    const lift = Math.sin(frame.phase * (1.4 + depth) + i) * (2 + frame.chop * 3)
+    const x =
+      deck.x +
+      (wrap(i * 173.17 + frame.drift * 0.2 - frame.advance * speed, 1700) - 850) * sceneScale
+    const y = deck.y + (wrap(i * 103.63 - frame.advance * speed * 0.24, 1500) - 750) * sceneScale
+    const length = (12 + depth * 48) * sceneScale
+    if (x < -length || x > width || y < -12 || y > height + 12) continue
+    const lift = Math.sin(frame.phase * (1.4 + depth) + i) * (2 + frame.chop * 3) * sceneScale
     const alpha = (0.11 + depth * 0.1) * (0.65 + frame.chop * 0.65)
     if (ready(art.wake) && i % 5 === 0) {
       const size = art.wake.naturalWidth / 2
@@ -235,16 +323,17 @@ export function paintFerrySea(
   const coast = frame.shore ? art[frame.shore.coast] : undefined
   if (frame.shore && ready(coast)) {
     const { arriving, offset } = frame.shore
-    const coastWidth = 27 * tile
-    const coastHeight = coastWidth * (coast.naturalHeight / coast.naturalWidth)
+    const coastWidth = (frame.shore.coast === 'pine' ? 57 : 46) * tile
+    const coastHeight = 10 * tile
     const x = deck.x - coastWidth / 2 + (arriving ? 1.5 : -1.5) * tile
-    const y = deck.y - coastHeight - (1.5 + offset * 10) * tile
+    const y = deck.y - coastHeight * 0.66 - (1.3 + offset * 8) * tile
     context.save()
     context.globalAlpha *= Math.min(1, (1 - offset) * 4)
     context.drawImage(coast, x, y, coastWidth, coastHeight)
     context.restore()
   }
-  if (frame.sighting) paintFerrySighting(context, width, height, frame.sighting, art.wildlife)
+  if (frame.sighting) paintFerrySighting(context, deck, tile, frame.sighting, art.wildlife)
+  context.restore()
 }
 
 export function paintFerryHull(
@@ -324,10 +413,28 @@ export function paintFerryHull(
       ((nearStep.x - center.x) * sourceBow.x - (bowStep.x - center.x) * sourceNear.x) / determinant
     const d =
       ((nearStep.y - center.y) * sourceBow.x - (bowStep.y - center.y) * sourceNear.x) / determinant
-    context.save()
-    context.transform(a, b, c, d, center.x, center.y)
-    context.drawImage(hull, -700, -648, 1536, 1024)
-    context.restore()
+    const hinge = sourceBow.y / sourceBow.x
+    const paintPlane = (aboveDeck: boolean) => {
+      context.save()
+      // The floor is projected onto the narrow deck grid. The rigging instead
+      // pivots about that floor's centerline and keeps its height axis upright.
+      context.transform(aboveDeck ? a + c * hinge : a, b, aboveDeck ? 0 : c, d, center.x, center.y)
+      const left = -700
+      const right = 836
+      const edge = aboveDeck ? -648 : 376
+      const overlap = aboveDeck ? 1.5 : 0
+      context.beginPath()
+      context.moveTo(left, edge)
+      context.lineTo(right, edge)
+      context.lineTo(right, right * hinge + overlap)
+      context.lineTo(left, left * hinge + overlap)
+      context.closePath()
+      context.clip()
+      context.drawImage(hull, left, -648, 1536, 1024)
+      context.restore()
+    }
+    paintPlane(false)
+    paintPlane(true)
     return
   }
 

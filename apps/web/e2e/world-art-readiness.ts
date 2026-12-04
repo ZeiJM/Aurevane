@@ -25,11 +25,12 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
     'buildings-v03',
     'props-v03',
     'painterly-landmarks-v01',
-    'regional-ground-v05',
+    'regional-ground-v07',
     'living-trees-v03',
     'rounded-outcrops-v01',
     'painterly-wildlife-v01',
     'painterly-wildlife-extra-v01',
+    'ocean-swell-v02',
   ])
   const terrain = worldRenderTerrain(view)
   for (const placement of [
@@ -46,21 +47,22 @@ export async function waitForWorldArt(page: Page, view: WorldView) {
       const art = crownWallArt(building) ?? townArchitectureArt(sector, building)
       if (art) sheets.add(`${art.sheet}-v02`)
     }
-    if (settlementFloorIndex(sector) !== undefined) sheets.add('settlement-floors-v02')
+    if (settlementFloorIndex(sector) !== undefined) sheets.add('settlement-floors-v03')
     if (
       sector.charted &&
       sector.cells.some(({ terrain, walkable }) => walkable && (terrain === '=' || terrain === 's'))
     )
-      sheets.add('regional-trails-v01')
-    if (sector.regionId === 'verdant-expanse') sheets.add('verdant-meadow-v04')
-    if (sector.townId === 'verdant-expanse') sheets.add('verdant-paving-v02')
+      sheets.add('regional-trails-v02')
+    if (sector.townId === 'verdant-expanse') sheets.add('verdant-paving-v03')
     if (sector.regionId === 'umbral-march' && sector.buildings?.length)
       sheets.add('umbral-cardinal-buildings-v01')
     if (sector.warpedTheme) {
-      sheets.add('void-ground-v02')
+      sheets.add('void-ground-v03')
       if (sector.cells.some(({ terrain }) => terrain === '~' || terrain === 'w' || terrain === 'j'))
-        sheets.add('void-water-v01')
+        sheets.add('void-water-v02')
     }
+    if (sector.cells.some(({ terrain }) => ['~', 'w', 'j', 'l'].includes(terrain)))
+      sheets.add('inland-liquids-v03')
     if (sector.cells.some((cell) => cell.terrain === '#')) {
       sheets.add('mountains-v02')
       if (

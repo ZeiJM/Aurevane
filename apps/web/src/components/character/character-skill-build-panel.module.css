@@ -1661,6 +1661,32 @@
     line-height: 1.2;
     overflow: visible;
   }
+
+  .skillGrid .skill {
+    --av-gameplay-art-size: 3.75rem;
+  }
+  .skillGrid .skill > label {
+    grid-template-columns: min(42%, var(--av-gameplay-art-size)) minmax(0, 1fr);
+    grid-template-rows: 1fr auto 1fr;
+    gap: 0 0.45rem;
+  }
+  .skillGrid .skillArt {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
+    width: 100%;
+    height: auto;
+  }
+  .skillGrid .skill > label > strong {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: start;
+  }
+  .skillGrid .skillMeta {
+    grid-column: 2;
+    grid-row: 3;
+    text-align: start;
+  }
 }
 
 .dialog .autoSaveNote,

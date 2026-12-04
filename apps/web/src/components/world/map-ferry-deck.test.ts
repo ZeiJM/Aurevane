@@ -1,13 +1,74 @@
-import type { FerryPassage } from '@/world/ferry'
+import { projectIsolaVessel, REGULAR_FERRY_TIMETABLE, type FerryPassage } from '@/world/ferry'
+import { WORLD_MAP_WIDTH } from '@/world/topology'
 import { expect, it, vi } from 'vitest'
 import {
   ferrySeaSighting,
+  ferryTravelSprite,
   ferryVesselVersion,
   ferryWaterFrame,
   paintFerrySea,
+  paintTravelingFerry,
 } from './map-ferry-deck'
 
 const passage = { direction: 'outbound', departureAt: 10_000, arrivalAt: 310_000 } as const
+
+it('looks along the crossing, including return trips and lanes that wrap the map', () => {
+  const lane = (points: [number, number][]) => ({
+    id: 'test-to-harbor',
+    skipper: 'Test skipper',
+    offset: 0,
+    tiles: points.map(([x, y]) => (y * WORLD_MAP_WIDTH + x).toString(36).padStart(4, '0')).join(''),
+  })
+  const horizontal = lane([
+    [WORLD_MAP_WIDTH - 1, 40],
+    [0, 40],
+    [1, 40],
+  ])
+  const vertical = lane([
+    [25, 40],
+    [25, 41],
+    [25, 42],
+  ])
+  const { durationMs, boardingMs } = REGULAR_FERRY_TIMETABLE
+  const outbound = durationMs / 2
+  const inbound = durationMs + boardingMs + outbound
+  expect(ferryTravelSprite(projectIsolaVessel(horizontal, 0)!.heading)).toBe(0)
+  expect(ferryTravelSprite(projectIsolaVessel(horizontal, outbound)!.heading)).toBe(0)
+  expect(ferryTravelSprite(projectIsolaVessel(horizontal, inbound)!.heading)).toBe(1)
+  expect(ferryTravelSprite(projectIsolaVessel(vertical, outbound)!.heading)).toBe(3)
+  expect(ferryTravelSprite(projectIsolaVessel(vertical, inbound)!.heading)).toBe(2)
+  expect(projectIsolaVessel(horizontal, durationMs)).toBeUndefined()
+})
+
+it('draws the selected facing and sends the wake behind the vessel', () => {
+  const drawImage = vi.fn()
+  const rotate = vi.fn()
+  const context = {
+    drawImage,
+    rotate,
+    globalAlpha: 1,
+    save() {},
+    translate() {},
+    restore() {},
+  } as unknown as CanvasRenderingContext2D
+  const image = { naturalWidth: 768, naturalHeight: 512 } as HTMLImageElement
+  const wake = { complete: true, naturalWidth: 880, naturalHeight: 430 } as HTMLImageElement
+  const heading = { x: 0, y: -1 }
+  paintTravelingFerry(
+    context,
+    image,
+    { x: 10, y: 15, width: 100, height: 200 / 3 },
+    heading,
+    heading,
+    0.5,
+    0,
+    wake,
+  )
+  expect(drawImage).toHaveBeenCalledWith(image, 0, 256, 384, 256, 10, 15, 100, 200 / 3)
+  expect(rotate).toHaveBeenCalledWith(-Math.PI / 2)
+  expect(drawImage.mock.calls[0]!.slice(0, 5)).toEqual([wake, 0, 0, 440, 430])
+  expect(drawImage.mock.calls[0]![5]).toBeCloseTo(-52)
+})
 
 it('shows a wake only during a confirmed crossing and responds to wind', () => {
   const calm = { speed: 0.008, offset: 40 }

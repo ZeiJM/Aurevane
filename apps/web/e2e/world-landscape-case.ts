@@ -217,6 +217,18 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
         json: {
           ...body,
           sectors,
+          atlas: body.atlas?.map((cell) => {
+            const regionId = regions.get(`${cell.column}:${cell.row}`)
+            return regionId
+              ? {
+                  ...cell,
+                  regionId,
+                  townId: undefined,
+                  waterTiles: undefined,
+                  oceanTiles: undefined,
+                }
+              : cell
+          }),
           players: [],
           environment: { ...body.environment, minuteOfDay: 720, weather: 'clear', frozen: true },
         },
@@ -333,6 +345,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await expect(towns).toBeVisible()
     expect(await towns.locator('option').count()).toBeGreaterThanOrEqual(9)
     const destination = page.getByRole('region', { name: 'Selected destination', exact: true })
+    const travel = page.getByRole('button', { name: 'Travel here', exact: true })
     const vigil = initial.geography === 'isola-archipelago-v1' ? VIGIL_ARCHIPELAGO : VIGIL_MAINLAND
     for (const [sector, name] of [
       [vigil.sectorId, 'The Shadows’ Vigil'],
@@ -340,14 +353,14 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     ] as const) {
       await towns.selectOption(sector)
       await expect(destination).toContainText(name)
-      await expect(destination.getByRole('button', { name: 'Travel here' })).toBeEnabled()
+      await expect(travel).toBeEnabled()
     }
     await towns.selectOption('frostmere')
     await expect(destination).toContainText('Frostmere')
     await expect(
       page.getByRole('button', { name: 'Select Frostmere town', exact: true }),
     ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Travel here', exact: true })).toBeEnabled()
+    await expect(travel).toBeEnabled()
     await capture(page, info, 'accurate-globe-main-towns')
     const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
     if (await towns.isVisible()) await atlasTab.click()
@@ -369,9 +382,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await expect(page.locator('[data-world-coordinates] span')).toHaveText(currentCoordinates)
     if (info.project.name === 'mobile-chromium') {
       await expect(page.locator('#world-panel')).toBeHidden()
-      await expect(
-        page.locator('[data-world-map-header]').getByRole('button', { name: 'Travel here' }),
-      ).toBeInViewport()
+      await expect(travel).toBeInViewport()
       await atlasTab.click()
     }
     await expect(towns).toHaveValue('verdant-expanse')

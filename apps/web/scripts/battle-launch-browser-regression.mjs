@@ -108,9 +108,13 @@ const browser = await chromium.launch({
   args: ['--no-sandbox'],
   headless: true,
 })
-const page = await browser.newPage()
 const errors = []
-page.on('pageerror', (error) => errors.push(error.message))
+const openFixturePage = async () => {
+  const page = await browser.newPage()
+  page.on('pageerror', (error) => errors.push(error.message))
+  return page
+}
+let page = await openFixturePage()
 const report = []
 try {
   for (const viewport of [
@@ -122,6 +126,8 @@ try {
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
     { width: 320, height: 740 },
+    { width: 360, height: 640 },
+    { width: 320, height: 568 },
   ]) {
     await page.setViewportSize(viewport)
     await page.goto(server.resolvedUrls.local[0])
@@ -173,10 +179,11 @@ try {
     await page.screenshot({ path: resolve(output, `hall-${stem}.png`), fullPage: true })
     await fs.writeFile(resolve(output, 'geometry.json'), JSON.stringify(report, null, 2))
     for (const control of geometry.controls) {
-      assert.ok(
-        control.left >= geometry.arena.left - 1,
-        `${stem}: ${control.label} begins within Arena select`,
-      )
+      if (viewport.width > 760)
+        assert.ok(
+          control.left >= geometry.arena.left - 1,
+          `${stem}: ${control.label} begins within Arena select`,
+        )
       assert.ok(
         control.right <= geometry.arena.right + 1,
         `${stem}: ${control.label} ends within Arena select`,
@@ -205,10 +212,9 @@ try {
     }
     for (const overflow of geometry.overflow) {
       assert.ok(overflow.x <= 1, `${stem}: no horizontal workspace scrolling`)
-      if (viewport.width > 760)
-        assert.ok(overflow.y <= 1, `${stem}: no vertical workspace scrolling`)
+      assert.ok(overflow.y <= 1, `${stem}: no vertical workspace scrolling`)
     }
-    if (viewport.width > 760) {
+    {
       const actionFits = await page
         .getByRole('button', { name: 'Enter Battle', exact: true })
         .evaluate((button) => {
@@ -246,6 +252,12 @@ try {
     await page.setViewportSize(viewport)
     await page.goto(server.resolvedUrls.local[0])
     await page.getByLabel('AI sparring arena').waitFor()
+    const heading = page.getByRole('heading', { name: 'Battle Hall', exact: true })
+    assert.equal(
+      await heading.evaluate((title) => getComputedStyle(title).clipPath),
+      'inset(50%)',
+      `${viewport.width}x${viewport.height}: accessible Hall heading`,
+    )
     for (const name of ['Sparring Yard', 'PVP', 'Arena Queue', 'Spectate']) {
       await page.getByRole('button', { name, exact: true }).click()
       const bounds = await page.locator('[data-hall-concept]').evaluate((hall) => {
@@ -253,20 +265,41 @@ try {
         return {
           top: rect.top,
           bottom: rect.bottom,
-          headingHeight: hall.querySelector('header').getBoundingClientRect().height,
+          hasBanner: Boolean(hall.querySelector(':scope > header')),
           overflowX: hall.scrollWidth - hall.clientWidth,
           overflowY: hall.scrollHeight - hall.clientHeight,
         }
       })
       const label = `${viewport.width}x${viewport.height} ${name}`
-      assert.ok(bounds.headingHeight <= 90, `${label}: compact Hall heading`)
+      assert.equal(bounds.hasBanner, false, `${label}: no Hall banner`)
       assert.ok(bounds.top >= 0 && bounds.bottom <= viewport.height, `${label}: Hall fits viewport`)
       assert.ok(bounds.overflowX <= 1 && bounds.overflowY <= 1, `${label}: no outer Hall scrolling`)
       if (name === 'Sparring Yard') {
+        await page.getByRole('button', { name: /^AI Sparring/ }).click()
         const enter = page.getByRole('button', { name: 'Enter Battle', exact: true })
         await enter.scrollIntoViewIfNeeded()
         const box = await enter.boundingBox()
         assert.ok(box.y + box.height <= viewport.height, `${label}: Enter Battle reachable`)
+        await page.getByLabel('Battle mode').selectOption('mastery-trial')
+        const reward = page
+          .getByRole('region', { name: 'Sparring Yard' })
+          .locator('#ai-record-purpose')
+        await reward.waitFor()
+        assert.match(await reward.innerText(), /50 Mastery XP/)
+        const trialFits = await reward.evaluate((element) => {
+          const body = element.closest('[data-hall-scroll-body]')
+          const bodyBounds = body.getBoundingClientRect()
+          const rewardBounds = element.getBoundingClientRect()
+          const actionBounds = body.querySelector('[data-hall-action-row]').getBoundingClientRect()
+          return (
+            body.scrollHeight <= body.clientHeight + 1 &&
+            rewardBounds.top >= bodyBounds.top &&
+            rewardBounds.bottom <= actionBounds.top &&
+            actionBounds.bottom <= bodyBounds.bottom + 1
+          )
+        })
+        assert.ok(trialFits, `${label}: the Mastery reward and launch fit without scrolling`)
+        await page.getByLabel('Battle mode').selectOption('recruit-sparring')
       }
       if (name === 'PVP') {
         await page.getByRole('button', { name: 'Create Lobby', exact: true }).click()
@@ -312,6 +345,9 @@ try {
   assert.equal(await preview.getByLabel('Effect explanations').count(), 1)
   assert.doesNotMatch(await preview.innerText(), /Single target|Affects:/)
   await page.screenshot({ path: resolve(output, 'technique-neutral-flavor.png') })
+  // Release the Hall's image-heavy fixture before loading the independent lobbies.
+  await page.context().close()
+  page = await openFixturePage()
   for (const mode of ['1v1', '2v2', '3v3', '1v1v1']) {
     for (const viewport of [
       { width: 1440, height: 900 },

@@ -227,7 +227,7 @@ try {
     for (const cliff of relief.cliffs) {
       assert.equal(cliff.faceCount, 1)
       const material = cliff.terrain === 'open' ? `rise-${cliff.elevation}` : cliff.terrain
-      assert.ok(cliff.material.includes(`/${material}-v03.webp`), cliff.material)
+      assert.ok(cliff.material.includes(`/${material}-v04.webp`), cliff.material)
       assert.equal(cliff.faceWidth, cliff.tileWidth)
       assert.equal(cliff.topWidth, cliff.tileWidth)
       assert.equal(cliff.insideTile, true)
@@ -1018,7 +1018,7 @@ try {
         await airbornePage.locator('[data-command-slot="inspect"]').click()
         await tile(airbornePage, 2, 2).click()
         const groundNotice = await airbornePage
-          .locator('[data-battle-preview-lane="outcomes"]')
+          .locator('[data-battle-preview-lane="outcomes"], [data-battle-preview-inspect] > p')
           .innerText()
         assert.match(groundNotice, /Frozen Ground terrain · 2 rounds remaining/)
         assert.doesNotMatch(groundNotice, /Adds 10 AP|Airborne|caster’s enemies/)

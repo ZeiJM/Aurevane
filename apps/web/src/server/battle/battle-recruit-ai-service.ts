@@ -18,6 +18,7 @@ import {
 import {
   chooseRecruitAiDecision,
   getRecruitAiProfile,
+  RECRUIT_AI_RULES_VERSION,
   type RecruitAiDecision,
   type RecruitAiDifficulty,
   type RecruitAiIntent,
@@ -182,6 +183,7 @@ export function resolveRecruitDecisionWithFallback(
   tieBreakSeed: number,
   difficulty: RecruitAiDifficulty,
   summon: CombatSummonInstance | null = null,
+  isSummonTurn = summon !== null,
 ): {
   decision: RecruitAiDecision
   resolved: ReturnType<typeof resolveRecruitIntent>
@@ -193,12 +195,13 @@ export function resolveRecruitDecisionWithFallback(
       resolved: resolveRecruitIntent(state, selected.intent, skillOptions, summon),
     }
   } catch (error) {
-    if (error instanceof AurevaneError) throw error
+    if (error instanceof AurevaneError && !(isSummonTurn && error.code === 'INVALID_REQUEST'))
+      throw error
   }
 
   // A canonical Skill can have a valid preview but fail at commit. The ordinary
   // AI's independently quoted Basics, movement and facing are safer alternatives.
-  if (!summon) {
+  if (!isSummonTurn) {
     try {
       const basic = chooseRecruitAiDecision({
         state,
@@ -215,19 +218,28 @@ export function resolveRecruitDecisionWithFallback(
     }
   }
 
-  // A rejected AI command must never hold the battle hostage. Finish through the
-  // same final-facing and turn-boundary authority as a player, preserving Frozen.
+  return resolveAiTurnEnd(state, selected)
+}
+
+function resolveAiTurnEnd(
+  state: StatDrivenCombatEncounterState,
+  profile: Pick<
+    RecruitAiDecision,
+    'profileId' | 'profileVersion' | 'rulesVersion' | 'candidateCount'
+  >,
+) {
+  // Recovery uses the existing facing, including when a status prevents changing it.
+  const decision: RecruitAiDecision = {
+    ...profile,
+    intent: { kind: 'end-turn' },
+    reason: 'safe-end-turn',
+    utility: 0,
+  }
   try {
-    const ended: RecruitAiDecision = {
-      ...selected,
-      intent: { kind: 'end-turn' },
-      reason: 'safe-end-turn',
-      utility: 0,
-    }
     return {
-      decision: ended,
-      resolved: resolveRecruitIntent(state, ended.intent, skillOptions, summon),
-      recovery: 'end-turn',
+      decision,
+      resolved: resolveRecruitIntent(state, decision.intent, {}),
+      recovery: 'end-turn' as const,
     }
   } catch {
     throw persistenceInvalid('Combat AI produced a command rejected by shared combat legality.')
@@ -432,26 +444,36 @@ export function createBattleRecruitAiService(
           : summon
             ? { committedSkills: [], canonicalSources: replicaSources }
             : await resolveRecruitSkillOptions(state, turn.combatantId, resolver)
-        const selected = authoredSummon
-          ? chooseSummonAiDecision({
-              state,
-              summon: authoredSummon,
-              tieBreakSeed,
+        const profile = getRecruitAiProfile(difficulty)
+        const resolveTurnStep = () => {
+          let selected: RecruitAiDecision
+          try {
+            selected = authoredSummon
+              ? chooseSummonAiDecision({ state, summon: authoredSummon, tieBreakSeed })
+              : chooseBuildAwareRecruitAiDecision({ state, profile, tieBreakSeed, skillOptions })
+          } catch (error) {
+            // Forecasting is pure. An unsupported summon forecast can hand off
+            // the same turn, while persistence and version errors still surface.
+            if (!summon || (error instanceof AurevaneError && error.code !== 'INVALID_REQUEST'))
+              throw error
+            return resolveAiTurnEnd(state, {
+              profileId: profile.id,
+              profileVersion: profile.version,
+              rulesVersion: RECRUIT_AI_RULES_VERSION,
+              candidateCount: 0,
             })
-          : chooseBuildAwareRecruitAiDecision({
-              state,
-              profile: getRecruitAiProfile(difficulty),
-              tieBreakSeed,
-              skillOptions,
-            })
-        const { decision, resolved, recovery } = resolveRecruitDecisionWithFallback(
-          state,
-          selected,
-          skillOptions,
-          tieBreakSeed,
-          difficulty,
-          authoredSummon,
-        )
+          }
+          return resolveRecruitDecisionWithFallback(
+            state,
+            selected,
+            skillOptions,
+            tieBreakSeed,
+            difficulty,
+            authoredSummon,
+            summon !== null,
+          )
+        }
+        const { decision, resolved, recovery } = resolveTurnStep()
         const nextState = preserveFrozenBuildMetadata(state, resolved.state)
         const freeControlled =
           decision.intent.kind === 'ability-prime' ||

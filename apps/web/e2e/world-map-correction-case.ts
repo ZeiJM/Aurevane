@@ -397,15 +397,28 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
     const run = await setup(page)
     try {
       for (const side of spec.detailSides ?? []) {
+        const assets = [...spec.assets, side.asset]
         const sideView = await run.load(
           {
             ...spec,
             position: side.position,
             zoom: WORLD_MAX_ZOOM,
-            assets: [...spec.assets, side.asset],
+            assets,
           },
           side.identity,
         )
+        const before = (await observation(page)).assets
+        await expect
+          .poll(
+            async () => {
+              const after = (await observation(page)).assets
+              return assets.filter(
+                (asset) => (after[asset]?.draws ?? 0) <= (before[asset]?.draws ?? 0),
+              )
+            },
+            { message: `${side.id} Colosseum masonry must paint at maximum zoom` },
+          )
+          .toEqual([])
         await saveScene(page, info, `art-surfaces-${spec.id}-${side.id}-detail-maximum`)
         expect((await harness.world(page)).position).toEqual(sideView.position)
         await run.record(`${spec.id}-${side.id}-legal-detail-view`, sideView, {
@@ -645,7 +658,8 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
         ).toHaveCount(0)
         await expect(page.getByText('Uncharted Lands', { exact: true })).toBeVisible()
         await expect(page.getByText('Uncharted Waters', { exact: true })).toHaveCount(0)
-        await expect(page.getByRole('button', { name: 'Travel here', exact: true })).toHaveCount(0)
+        const travel = page.getByRole('button', { name: 'Travel here', exact: true })
+        if (await travel.count()) await expect(travel).toBeDisabled()
         await saveScene(page, info, `art-surfaces-correction-globe-${backend}-supercontinent`)
         await run.record(`globe-${backend}`)
         await page.getByRole('button', { name: /Return to local map/ }).click()

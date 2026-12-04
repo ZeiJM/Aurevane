@@ -235,7 +235,7 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v1\.webp$/.test(response.url()))
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v3\.webp$/.test(response.url()))
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -1355,23 +1355,30 @@ export function registerWorldInputCases({
       )
       await expect
         .poll(() =>
-          canvas.evaluate((el, frame) => {
-            if (!el.dataset.testIdentityDraw) return false
-            const { width, height, ratio, actor, cached } = JSON.parse(
-              el.dataset.testIdentityDraw,
-            ) as {
-              width: number
-              height: number
-              ratio: number
-              actor: boolean
-              cached: boolean
-            }
-            // The local actor stays embodied at every supported desktop zoom.
-            const scale = (Number(el.dataset.tileSize) / 64) * frame.scale
-            const expected = (side: number) =>
-              cached ? (Math.ceil(side * (scale * ratio)) + 8) / ratio : side * scale
-            return actor && width === expected(frame.width) && height === expected(frame.height)
-          }, LOCAL_AUTHORED_ACTOR),
+          canvas.evaluate(
+            (el, { frame, overview }) => {
+              if (!el.dataset.testIdentityDraw) return false
+              const { width, height, ratio, actor, cached } = JSON.parse(
+                el.dataset.testIdentityDraw,
+              ) as {
+                width: number
+                height: number
+                ratio: number
+                actor: boolean
+                cached: boolean
+              }
+              const zoomScale = Number(el.dataset.tileSize) / 64
+              if (overview) {
+                const diameter = Math.round(34 * zoomScale * ratio) / ratio
+                return !actor && width === diameter && height === diameter
+              }
+              const scale = zoomScale * frame.scale
+              const expected = (side: number) =>
+                cached ? (Math.ceil(side * (scale * ratio)) + 8) / ratio : side * scale
+              return actor && width === expected(frame.width) && height === expected(frame.height)
+            },
+            { frame: LOCAL_AUTHORED_ACTOR, overview: zoom === 0 },
+          ),
         )
         .toBe(true)
       const nameplate = await readLocalNameplate(canvas, name, 64 * worldZoomFromPercent(zoom))

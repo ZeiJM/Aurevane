@@ -14,6 +14,7 @@ const { createServer } = await import(
 const { chromium } = require(
   require.resolve('playwright', { paths: [require.resolve('@playwright/test')] }),
 )
+const sharp = require('sharp')
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(web, '../..')
 const fixture = await fs.mkdtemp(resolve(tmpdir(), 'battle-mobile-panel-'))
@@ -395,6 +396,103 @@ try {
           `${columns}x7`,
         )
         const mobile = viewport.width <= 980
+        if (columns === 9 && viewport.width === 390) {
+          const backdrop = page.locator('[data-battlefield-backdrop]')
+          const art = [
+            '/media/art/battle/sky-wisps-v01.webp',
+            '/media/art/battle/ground-mist-v01.webp',
+          ]
+          await page.evaluate(
+            (paths) =>
+              Promise.all(
+                paths.map((path) => {
+                  const image = new Image()
+                  image.src = path
+                  return image.decode()
+                }),
+              ),
+            art,
+          )
+          const layers = () =>
+            backdrop.evaluate((node) =>
+              ['::before', '::after'].map((pseudo) => {
+                const style = getComputedStyle(node, pseudo)
+                return { name: style.animationName, art: style.backgroundImage }
+              }),
+            )
+          const activeLayers = await layers()
+          assert.match(activeLayers[0].name, /battlefieldSkyDrift/)
+          assert.match(activeLayers[0].art, /sky-wisps-v01/)
+          assert.match(activeLayers[1].name, /battlefieldGroundMist/)
+          assert.match(activeLayers[1].art, /ground-mist-v01/)
+          const bounds = await backdrop.boundingBox()
+          assert.ok(bounds && bounds.height > 40)
+          const skyClip = {
+            x: Math.ceil(bounds.x + bounds.width * 0.1),
+            y: Math.ceil(bounds.y + 2),
+            width: Math.floor(bounds.width * 0.8),
+            height: Math.floor(bounds.height * 0.13),
+          }
+          const skyAt = async (time) => {
+            await backdrop.evaluate((node, time) => {
+              for (const animation of node.getAnimations({ subtree: true })) {
+                if (!/battlefieldSkyDrift|battlefieldGroundMist/.test(animation.animationName))
+                  continue
+                animation.pause()
+                animation.currentTime = time
+              }
+            }, time)
+            return sharp(await page.screenshot({ clip: skyClip }))
+              .removeAlpha()
+              .raw()
+              .toBuffer()
+          }
+          const before = await skyAt(0)
+          const after = await skyAt(8_000)
+          const movingChannels = after.reduce(
+            (count, channel, index) => count + Number(Math.abs(channel - before[index]) >= 5),
+            0,
+          )
+          assert.ok(
+            movingChannels > after.length * 0.025,
+            `${mode}: the sky behind the grid changes visible pixels`,
+          )
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          assert.deepEqual(
+            (await layers()).map(({ name }) => name),
+            ['none', 'none'],
+          )
+          await page.emulateMedia({ reducedMotion: 'no-preference' })
+
+          if (mode === 'pve') {
+            await page.locator('[data-battle-command=inspect]').click()
+            const preview = page.locator('[data-battle-preview-inspect]')
+            const reading = await preview.evaluate((node) => {
+              const title = node.querySelector('strong').getBoundingClientRect()
+              const body = node.querySelector('p')
+              const content = body.getBoundingClientRect()
+              const panel = node.getBoundingClientRect()
+              return {
+                titleBottom: title.bottom,
+                textTop: content.top,
+                textBottom: content.bottom,
+                panelBottom: panel.bottom,
+                readingHeight: body.clientHeight,
+              }
+            })
+            assert.ok(reading.textTop >= reading.titleBottom - 1, 'Inspect copy clears its heading')
+            assert.ok(
+              reading.textBottom <= reading.panelBottom + 1,
+              'Inspect copy stays in its panel',
+            )
+            assert.ok(reading.readingHeight > 11, 'Inspect copy has readable space')
+            await page.getByRole('button', { name: 'Cancel Action', exact: true }).click()
+            await page.locator('[data-unified-surrender]').click()
+            await page.getByRole('dialog', { name: 'Surrender this battle?' }).waitFor()
+            await page.screenshot({ path: resolve(output, 'mobile-surrender.png') })
+            await page.getByRole('button', { name: 'Stay in battle' }).click()
+          }
+        }
         const chronicleStrip = page.locator('[data-battle-mobile-chronicle-strip]')
         if (mode === 'pvp') {
           const shapes = await page

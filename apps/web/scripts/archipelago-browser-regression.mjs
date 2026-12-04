@@ -57,8 +57,8 @@ try {
       harbor: 'isola-ferry-terminal-v03.webp',
       bridge: 'wisteria-span-v01.webp',
       moontide: 'moontide-crossing-v01.webp',
-      river: 'inland-liquids-v01.webp',
-      lava: 'inland-liquids-v01.webp',
+      river: 'inland-liquids-v03.webp',
+      lava: 'inland-liquids-v03.webp',
     })) {
       const page = await browser.newPage(options)
       const errors = []
@@ -68,7 +68,7 @@ try {
       )
       const vessel = ['harbor', 'bridge', 'moontide'].includes(scene)
         ? page.waitForResponse(
-            (response) => /ferry-passenger-hull-\w+\.webp$/.test(response.url()) && response.ok(),
+            (response) => /ferry-travel-hull-v0[567]\.webp$/.test(response.url()) && response.ok(),
           )
         : null
       await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=${scene}`)

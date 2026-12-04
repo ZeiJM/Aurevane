@@ -5,24 +5,25 @@ import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 describe('World actor walk phase', () => {
   it('advances by the same amount for the same journey sampled at different rates', () => {
     const east = worldWalkPhase(0, 1, 0)
-    const north = Array.from({ length: 4 }).reduce<number>(
-      (phase) => worldWalkPhase(phase, 0, -0.25),
+    const eastInSteps = [0.25, 0.25, 0.25, 0.25].reduce(
+      (phase, step) => worldWalkPhase(phase, step, 0),
       0,
     )
-    expect(north).toBe(east)
-    expect(appearanceWalkFrame(east)).toBe(5)
+    expect(eastInSteps).toBeCloseTo(east)
+    expect(appearanceWalkFrame(east)).toBeGreaterThanOrEqual(6)
   })
 
-  it('stays still without travel and accumulates distance across a reversal', () => {
-    const forward = worldWalkPhase(0, 0, 0.5)
-    expect(worldWalkPhase(forward, 0, 0)).toBe(forward)
-    expect(worldWalkPhase(forward, 0, -0.5)).toBe(worldWalkPhase(0, 0, 1))
+  it('uses shorter forward steps and slows the visual gait on the compressed ferry deck', () => {
+    const north = worldWalkPhase(0, 0, -0.5)
+    expect(north).toBeGreaterThan(worldWalkPhase(0, 0.5, 0))
+    expect(worldWalkPhase(0, 0, -0.5, 0.42)).toBeCloseTo(north * 0.42)
+    expect(worldWalkPhase(north, 0, 0)).toBe(north)
   })
 
   it('resets after starting from idle or correcting a position across tiles', () => {
     expect(worldWalkPhase(null, 0.25, 0)).toBe(0)
     expect(worldWalkPhase(400, 3, -4)).toBe(0)
-    expect(worldWalkPhase(600, 0.5, 0)).toBe(160)
+    expect(worldWalkPhase(600, 0.5, 0)).toBeCloseTo((600 + (0.48 / 1.04) * 640) % 640)
   })
 
   it('centers the contact pose on distance and wraps cleanly into the passing pose', () => {

@@ -242,8 +242,10 @@ try {
           )
         if (mobile) {
           assert.ok(
-            before.art.width <= 44,
-            'mobile choices should use compact art: ' + JSON.stringify(before),
+            before.art.width >= 50 &&
+              before.art.width <= 60 &&
+              Math.abs(before.art.width - before.art.height) <= 1,
+            'Mobile Technique art uses a larger square within the existing cell',
           )
           assert.ok(
             before.preview.height >= (landscapePhone ? 88 : height * 0.42),
@@ -254,23 +256,37 @@ try {
           const reader = previewPane.locator('[data-technique-preview-details]')
           const fixedActions = previewPane.locator('[data-technique-preview-actions]')
           assert.equal(await reader.count(), 1, 'Only the details own preview scrolling')
-          const primaryCard = dialog
-            .locator('[data-technique-category="primary"] [data-technique-card]')
-            .first()
-          const cardSize = await primaryCard.boundingBox()
-          const centered = await primaryCard.evaluate((card) => {
-            const box = card.getBoundingClientRect(),
-              art = card.querySelector('img').getBoundingClientRect(),
-              name = card.querySelector('strong').getBoundingClientRect()
-            return {
-              x: Math.abs(art.x + art.width / 2 - box.x - box.width / 2),
-              y: Math.abs((art.y + name.bottom) / 2 - box.y - box.height / 2),
-            }
-          })
-          assert.ok(
-            centered.x <= 1 && centered.y <= 3,
-            'Skill artwork and name form a centered group: ' + JSON.stringify(centered),
+          const primaryCards = dialog.locator(
+            '[data-technique-category="primary"] article[data-technique-card]',
           )
+          const primaryCard = primaryCards.first()
+          const cardSize = await primaryCard.boundingBox()
+          const cardContents = await primaryCards.evaluateAll((cards) =>
+            cards.map((card) => {
+              const box = card.getBoundingClientRect(),
+                art = card.querySelector('img').getBoundingClientRect(),
+                name = card.querySelector('strong'),
+                range = document.createRange()
+              range.selectNodeContents(name)
+              const text = range.getBoundingClientRect()
+              return {
+                name: name.textContent,
+                sideBySide: text.left >= art.right + 4,
+                artworkFits: art.left >= box.left && art.top >= box.top && art.bottom <= box.bottom,
+                nameFits:
+                  text.top >= box.top && text.right <= box.right && text.bottom <= box.bottom,
+                centerGap: Math.abs((art.top + art.bottom - text.top - text.bottom) / 2),
+              }
+            }),
+          )
+          for (const geometry of cardContents)
+            assert.ok(
+              geometry.sideBySide &&
+                geometry.artworkFits &&
+                geometry.nameFits &&
+                geometry.centerGap <= 3,
+              'Technique art and wrapped names fit side by side: ' + JSON.stringify(geometry),
+            )
           const actionBefore = await fixedActions.boundingBox()
           await reader.evaluate((node) => (node.scrollTop = node.scrollHeight))
           const actionAfter = await fixedActions.boundingBox()
@@ -283,6 +299,17 @@ try {
           const equip = dialog.getByRole('button', { name: 'Equip technique', exact: true })
           await equip.click()
           await dialog.getByRole('button', { name: 'Remove from loadout', exact: true }).waitFor()
+          const equippedArt = primaryCard.locator('[data-technique-art]')
+          const badge = await equippedArt.locator('b').boundingBox()
+          const art = await equippedArt.boundingBox()
+          assert.ok(
+            badge &&
+              badge.x >= art.x &&
+              badge.y >= art.y &&
+              badge.x + badge.width <= art.x + art.width &&
+              badge.y + badge.height <= art.y + art.height,
+            'The equipped badge stays within its artwork frame',
+          )
           assert.equal(await page.evaluate(() => window.calls.length), 1)
           const rail = dialog.getByTestId('technique-preview')
           await reader.evaluate((n) => (n.scrollTop = n.scrollHeight))

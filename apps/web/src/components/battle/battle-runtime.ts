@@ -15,7 +15,7 @@ import { normalizeCombatEffectState } from '@aurevane/game-core/combat/combat-ef
 import { authoredAppearance } from '@/appearance/appearance-authored-catalog'
 import { compileAppearanceManifest } from '@/appearance/appearance-manifest'
 import { getStarterPortraitImageAssetId } from '@/media/character'
-import { summonPortraitArtwork } from '@/media/support-action-art'
+import { summonPortraitArtwork, VESPER_BATTLEFIELD_ATLAS } from '@/media/support-action-art'
 import type { ImageAssetId } from '@/media/registry'
 import type { PvpBattleMetadata } from '@/server/battle/pvp-lobby-service'
 import type { BattleSessionView } from '@/server/battle/battle-session-service'
@@ -109,6 +109,7 @@ export interface BattlePresentationParticipant {
   seatIndex: number
   profileImageUrl: string | null
   battlefieldImageUrl?: string
+  battlefieldMotionAtlasUrl?: string
   portraitAssetId: ImageAssetId | null
   local: boolean
 }
@@ -272,6 +273,10 @@ export function battlePresentationParticipantMap(
       profileImageUrl: summon.profile.media?.artwork
         ? contentMediaSource(summon.profile.media.artwork)
         : summonPortraitArtwork(summon.profile.portraitKey),
+      battlefieldMotionAtlasUrl:
+        summon.profile.id === 'summon.vesper' && !summon.profile.media?.artwork
+          ? VESPER_BATTLEFIELD_ATLAS
+          : undefined,
       portraitAssetId: null,
       local: false,
     })

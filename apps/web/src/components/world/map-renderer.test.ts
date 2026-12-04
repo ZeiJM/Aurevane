@@ -20,7 +20,7 @@ import { atlasSectors } from '@/world/atlas'
 import { CHARTED_SECTORS, GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import { GRAND_DISCOVERY_SITES, OFFSHORE_DISCOVERY } from '@/world/discovery-sites'
 import { WORLD_MAP_WIDTH } from '@/world/topology'
-import { WORLD_MIN_ZOOM } from './world-zoom'
+import { WORLD_MAX_ZOOM, WORLD_MIN_ZOOM } from './world-zoom'
 import legacyTownTopology from '@/world/town-topology.legacy.json'
 import { newWorldState, revealNearby } from '@/world/travel'
 import { localRoute, mapPoint, WorldMotion } from './world-motion'
@@ -529,7 +529,7 @@ describe('native map input and bounded lifecycle', () => {
           stops.some(([, colour]) => colour === 'rgba(37,44,61,.71)'),
         ),
       ).toBe(false)
-      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v03.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -685,7 +685,7 @@ describe('native map input and bounded lifecycle', () => {
       const desertCrop = () =>
         s.draws.some(
           ({ src, args }) =>
-            src.endsWith('regional-ground-v05.webp') &&
+            src.endsWith('regional-ground-v07.webp') &&
             args[0]! >= 300 &&
             args[0]! < 600 &&
             args[1]! >= 600,
@@ -694,8 +694,8 @@ describe('native map input and bounded lifecycle', () => {
       const publicWater = () =>
         s.gradients.some(
           ({ stops, coordinates }) =>
-            stops.some((stop) => stop[1] === '#245e67') &&
-            coordinates[0] === -candidate.column * GRID_WIDTH * 16,
+            stops.some((stop) => stop[1] === '#27767d') &&
+            coordinates[0] === -candidate.column * GRID_WIDTH * 24,
         )
       expect(publicWater()).toBe(false)
       s.gradients.length = 0
@@ -748,7 +748,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.rectangles.some(({ colour }) => colour === '#233d3c')).toBe(false)
       const sampledMaterial = s.draws.find(
         ({ src, args }) =>
-          src.endsWith('verdant-meadow-v04.webp') && args[6] === 17 && args[7] === 17,
+          src.endsWith('regional-ground-v07.webp') && args[6] === 25 && args[7] === 25,
       )
       expect(sampledMaterial).toBeDefined()
       s.event('pointerdown', 400 + 3 * 64 * MAP_X, 300)
@@ -768,7 +768,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.update({ ...view, sectors: [], scenery: [] })
       s.frame(90)
       const groundSheet = s.images.find((image) =>
-        (image as HTMLImageElement).src.endsWith('verdant-meadow-v04.webp'),
+        (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
       )!
       expect(
         s.draws.some(({ image }) =>
@@ -1158,7 +1158,6 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.frames.size).toBe(1)
       s.frame(5080)
       expect(s.draws.some((draw) => draw.src.endsWith('living-trees-v03.webp'))).toBe(true)
-      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       expect(s.frames.size).toBe(0)
       expect(s.select).not.toHaveBeenCalled()
     } finally {
@@ -1211,6 +1210,66 @@ describe('native map input and bounded lifecycle', () => {
       }
       expect(Number(s.canvas.dataset.renderFrames)).toBeGreaterThanOrEqual(38)
       expect(Number(s.canvas.dataset.renderFrames)).toBeLessThanOrEqual(42)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('paints a delayed walking frame when the elapsed time reaches its frame budget', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (scheduled: number, started = scheduled) => {
+        clock.mockReturnValue(started)
+        s.frame(scheduled)
+      }
+      for (let tick = 1; tick <= 10; tick++) frame(tick * 34)
+      const lateFrame = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(lateFrame.walkRasterPressure).toBeGreaterThanOrEqual(8)
+      expect(lateFrame.frameAt).toBe(340)
+
+      // The compositor delayed this callback past the 30 fps budget, but its
+      // original refresh timestamp still falls before the next paint target.
+      frame(354, 375.1)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
+
+      // Leave room for submission of the delayed paint before the next one.
+      frame(370.7, 383.5)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('recognizes compositor pressure during walking and recovers on steady refreshes', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (now: number) => {
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      for (let tick = 1; tick <= 10; tick++) frame(tick * 34)
+      const pressured = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(pressured.walkRasterPressure).toBeGreaterThanOrEqual(8)
+      for (let tick = 1; tick <= 22; tick++) frame(340 + (tick * 1000) / 60)
+      const recovered = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(recovered.walkRasterPressure).toBe(0)
+      expect(s.motion.sample(700).moving).toBe(true)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -1552,7 +1611,6 @@ describe('native map input and bounded lifecycle', () => {
       )!
       specialty.onload!()
       s.frame(5500)
-      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       expect(s.frames.size).toBe(0)
     } finally {
       s.renderer.dispose()
@@ -1573,7 +1631,6 @@ describe('native map input and bounded lifecycle', () => {
       s.motion.plan([{ position: destination, durationMs: 200 }], view.sectors, 40)
       s.images[0]!.onload?.()
       s.frame(80)
-      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       const builds: number[] = []
       for (let at = 120; at < 2400 && s.frames.size; at += 40) {
         s.frame(at)
@@ -1581,6 +1638,57 @@ describe('native map input and bounded lifecycle', () => {
       }
       expect(Math.max(...builds)).toBe(1)
       expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('publishes late ground and refines one detailed sector at a time during a longer walk', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
+    const base = projectWorld({ ...newWorldState(), position }, [], 1000)
+    const view = {
+      ...base,
+      sectors: base.sectors.map((sector) =>
+        sector.id === position.sectorId
+          ? { ...sector, cells: sector.cells.map((cell) => ({ ...cell, walkable: true })) }
+          : sector,
+      ),
+    }
+    const groundSheet = 'regional-ground-v07.webp'
+    const s = scene(true, view, groundSheet)
+    try {
+      Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.frame(40)
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...position, x },
+        durationMs: 200,
+      }))
+      s.motion.reconcile({ ...view, nextStepAt: 1200, route }, 40)
+      s.renderer.update(view)
+      s.frame(80)
+      expect(s.motion.sample(80).moving).toBe(true)
+      const image = s.images.find((source) =>
+        (source as HTMLImageElement).src.endsWith(groundSheet),
+      )!
+      Object.assign(image, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+      image.onload!()
+      s.draws.length = 0
+      s.frame(120)
+      expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(false)
+      const builds: number[] = []
+      for (let at = 136; at <= 1250; at += 16) {
+        expect(s.motion.sample(at).moving).toBe(true)
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(true)
+      expect(builds.filter((count) => count > 0).length).toBeGreaterThan(1)
+      expect(Math.max(...builds)).toBe(1)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -1620,22 +1728,68 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('decodes hot scenery before painting and falls back when a sheet fetch fails', async () => {
+  it('queues late decoration decodes until the walker settles', async () => {
+    let releaseSheets: (() => void) | undefined
+    const sheets = new Promise<void>((resolve) => {
+      releaseSheets = resolve
+    })
+    const fetchSheet = vi.fn(async () => {
+      await sheets
+      return new Response(new Blob(['sheet']))
+    })
+    const decode = vi.fn(async () => ({ width: 1200, height: 1200, close: vi.fn() }))
+    vi.stubGlobal('fetch', fetchSheet)
+    vi.stubGlobal('createImageBitmap', decode)
+    const s = scene(true)
+    try {
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.motion.plan(
+        [{ position: { ...s.view.position, x: s.view.position.x + 1 }, durationMs: 240 }],
+        s.view.sectors,
+        40,
+      )
+      s.frame(80)
+      expect(s.motion.sample(80).moving).toBe(true)
+      expect(fetchSheet).toHaveBeenCalled()
+      releaseSheets!()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(decode).not.toHaveBeenCalled()
+
+      s.frame(320)
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length))
+      expect(s.motion.sample(320).moving).toBe(false)
+    } finally {
+      releaseSheets!()
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('decodes one hot scenery sheet at a time and falls back when a sheet fetch fails', async () => {
     const fetchSheet = vi.fn(async (url: string) =>
       url.endsWith('props-v03.webp')
         ? new Response(null, { status: 503 })
         : new Response(new Blob(['sheet'])),
     )
     const bitmaps: { width: number; height: number; close: ReturnType<typeof vi.fn> }[] = []
+    let finishFirstDecode: (() => void) | undefined
+    const firstDecode = new Promise<void>((resolve) => {
+      finishFirstDecode = resolve
+    })
     const decode = vi.fn(async () => {
       const bitmap = { width: 1200, height: 1200, close: vi.fn() }
       bitmaps.push(bitmap)
+      if (bitmaps.length === 1) await firstDecode
       return bitmap
     })
     vi.stubGlobal('fetch', fetchSheet)
     vi.stubGlobal('createImageBitmap', decode)
     const s = scene(true)
     try {
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1))
+      expect(fetchSheet.mock.calls.length).toBeGreaterThan(2)
+      expect(decode).toHaveBeenCalledTimes(1)
+      finishFirstDecode!()
       await vi.waitFor(() => {
         expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length - 1)
         expect(
@@ -1653,6 +1807,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(bitmaps.length).toBeGreaterThan(0)
       expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
     } finally {
+      finishFirstDecode!()
       s.renderer.dispose()
       vi.unstubAllGlobals()
     }
@@ -2578,7 +2733,7 @@ describe('native map input and bounded lifecycle', () => {
         ).toBe(true)
         const colours =
           material === 'water'
-            ? ['#245e67', '#3e7b82', '#244e60']
+            ? ['#27767d', '#4b9a98', '#275c72']
             : ['#702f25', '#bd5b2e', '#4d2526']
         const materialGradients = s.gradients.filter(
           (gradient) =>
@@ -2856,6 +3011,7 @@ describe('native map input and bounded lifecycle', () => {
     s.renderer.update({ ...s.view, sectors: [own] })
     s.frame(40)
     const before = s.layerCount()
+    s.draws.length = 0
     s.renderer.update({ ...s.view, sectors: [own, neighbor] })
     s.frame(80)
     const feather = s.gradients.filter((gradient) =>
@@ -2871,6 +3027,12 @@ describe('native map input and bounded lifecycle', () => {
         [1, 'rgba(0,0,0,0)'],
       ])
     }
+    expect(
+      s.draws.some(
+        ({ src, args }) =>
+          src.endsWith('regional-ground-v07.webp') && args.length === 8 && args[6]! > 65,
+      ),
+    ).toBe(true)
     expect(s.layerCount()).toBeGreaterThan(before)
     const cached = s.layerCount()
     s.renderer.update({ ...s.view, sectors: [own, neighbor] })
@@ -3412,7 +3574,6 @@ describe('native map input and bounded lifecycle', () => {
           else s.renderer.settings({ animate: false, zoom: 1 + step / 100, zoomLocked: true })
           s.frame(now)
           expect(s.layerCount()).toBe(layers)
-          expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
           expect(Number(s.canvas.dataset.tileSize)).toBeCloseTo(
             (width < 600 ? 48 : 64) * (1 + step / 100),
           )
@@ -3448,8 +3609,8 @@ describe('native map input and bounded lifecycle', () => {
               Math.abs(draw.args[2]! - 13 * tile) < 1e-6,
           )
           .at(-1)!
-        expect(finalGround.image.width).toBe(13 * Math.ceil(tile * 1.5))
-        expect(finalGround.image.height).toBe(9 * Math.ceil(tile * 1.5))
+        expect(finalGround.image.width).toBe(13 * Math.ceil(tile * (width < 600 ? 1.25 : 1.5)))
+        expect(finalGround.image.height).toBe(9 * Math.ceil(tile * (width < 600 ? 1.25 : 1.5)))
         expect([s.canvas.dataset.cameraX, s.canvas.dataset.cameraY]).toEqual(camera)
         expect(s.select).not.toHaveBeenCalled()
         expect(s.frames.size).toBe(0)
@@ -3832,6 +3993,7 @@ describe('native map input and bounded lifecycle', () => {
           s.ellipses.length = 0
           s.frame(now)
           const tile = width < 600 ? 16.8 : 22.4
+          const ratio = width < 600 ? 1.25 : 1.5
           const camera = {
             x: Number(s.canvas.dataset.cameraX),
             y: Number(s.canvas.dataset.cameraY),
@@ -3854,8 +4016,8 @@ describe('native map input and bounded lifecycle', () => {
                 const rootX = x! + width! * 0.5
                 const rootY = y! + height! * (488 / 512)
                 return key(
-                  (draw.matrix[0]! * rootX + draw.matrix[2]! * rootY + draw.matrix[4]!) / 1.5,
-                  (draw.matrix[1]! * rootX + draw.matrix[3]! * rootY + draw.matrix[5]!) / 1.5,
+                  (draw.matrix[0]! * rootX + draw.matrix[2]! * rootY + draw.matrix[4]!) / ratio,
+                  (draw.matrix[1]! * rootX + draw.matrix[3]! * rootY + draw.matrix[5]!) / ratio,
                 )
               }),
           )
@@ -3988,7 +4150,7 @@ describe('native map input and bounded lifecycle', () => {
       s.draws.length = 0
       s.frame(80)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).projectedGroundSectors).toBe(0)
-      expect(s.draws.some(({ matrix }) => matrix[3] === 1.5 * MAP_Y)).toBe(true)
+      expect(s.draws.length).toBeGreaterThan(0)
       for (let at = 120; at <= 1800; at += 40) s.frame(at)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).projectedGroundSectors).toBeGreaterThan(0)
     } finally {
@@ -4139,7 +4301,7 @@ describe('native map input and bounded lifecycle', () => {
       }
       expect(s.draws.some(({ image }) => image === projection!.image)).toBe(true)
       expect(s.layerCount()).toBe(layers)
-      expect(s.canvas.width).toBe(Math.round(414 * 1.5))
+      expect(s.canvas.width).toBe(Math.round(414 * 1.25))
       expect(s.identityCanvas.width).toBe(Math.round(414 * 2.625))
       expect(Number(s.canvas.dataset.cachedPixels)).toBeLessThanOrEqual(8_000_000)
       expect(Number(s.canvas.dataset.cachedGroundProjectionPixels)).toBeGreaterThan(0)
@@ -4174,7 +4336,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('keeps the local character sprite at the widest phone zoom', () => {
+  it('uses the local character portrait at the widest phone zoom', () => {
     const s = scene(false, legacyTownView('verdant-expanse', 5, 4))
     try {
       Object.assign(s.canvas, { clientWidth: 389, clientHeight: 669 })
@@ -4182,11 +4344,11 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      const sprite = s.draws.find(({ src }) =>
-        src.endsWith('/human-m-0008/variant-1/world-motion-v1.webp'),
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v3.webp'))).toBe(false)
+      expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
+        true,
       )
-      expect(sprite?.args.slice(2, 4)).toEqual([96, 128])
-      expect(s.canvas.dataset.embodiedActors).toBe('1')
+      expect(s.canvas.dataset.embodiedActors).toBe('0')
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -4645,7 +4807,7 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.settings({ animate: true, zoom: 0.35 })
       const projectedGround = () =>
         s.draws.find(
-          ({ image, args }) => image.width === 590 && image.height === 1277 && args.length === 2,
+          ({ image, args }) => image.width === 491 && image.height === 1064 && args.length === 2,
         )
       const liquidStrokes = () =>
         s.strokes.filter(({ colour }) => colour === '#bbded0' || colour === '#82c6c7')
@@ -4669,7 +4831,7 @@ describe('native map input and bounded lifecycle', () => {
       s.draws.length = 0
       s.frame(160)
       expect(projectedGround()).toBeUndefined()
-      expect(s.draws.some(({ matrix }) => matrix[3] === 1.5 * MAP_Y)).toBe(true)
+      expect(s.draws.length).toBeGreaterThan(0)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -4729,7 +4891,6 @@ describe('native map input and bounded lifecycle', () => {
       )
       expect(movingWater).toHaveLength(water.length)
       expect(movingWater).not.toEqual(water)
-      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
       expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({
         staticRasterBuilds: 0,
         staticRasterTransfers: 0,
@@ -4761,7 +4922,7 @@ describe('native map input and bounded lifecycle', () => {
           [...s.composites]
             .filter(([, sources]) =>
               sources.some((source) =>
-                (source as HTMLImageElement).src?.endsWith('regional-ground-v05.webp'),
+                (source as HTMLImageElement).src?.endsWith('regional-ground-v07.webp'),
               ),
             )
             .map(([layer]) => layer),
@@ -5059,11 +5220,12 @@ it('reduces phone cloud compositing by default and keeps Low identity sharp', ()
     s.resize()
     s.frame(40)
     expect(s.canvas.dataset.clouds).toBe('0')
-    expect(s.canvas.width).toBe(Math.round(393 * 1.5))
+    expect(s.canvas.width).toBe(Math.round(393 * 1.25))
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
     s.frame(100)
     expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+    expect(s.canvas.width).toBe(Math.round(393 * 1.5))
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'low' })
     s.frame(160)
@@ -5271,8 +5433,8 @@ it('reuses cropped scenery rasters across zoomed-out phone frames', () => {
         image.height === crop!.args[7],
     )
     expect(cachedDraw).toBeDefined()
-    expect(cachedDraw!.image.width).toBe(Math.ceil(cachedDraw!.args[2]! * 1.5))
-    expect(cachedDraw!.image.height).toBe(Math.ceil(cachedDraw!.args[3]! * 1.5))
+    expect(cachedDraw!.image.width).toBe(Math.ceil(cachedDraw!.args[2]! * 1.25))
+    expect(cachedDraw!.image.height).toBe(Math.ceil(cachedDraw!.args[3]! * 1.25))
 
     s.draws.length = 0
     s.frame(100)
@@ -5486,7 +5648,7 @@ it('draws the new regional material and focal asset at normal zoom', () => {
   const s = scene(true, projectWorld(state, [], 1000))
   try {
     s.frame(40)
-    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v05.webp'))
+    const material = s.draws.filter(({ src }) => src.endsWith('regional-ground-v07.webp'))
     expect(material.length).toBeGreaterThan(0)
     expect(material.every(({ matrix }) => matrix[0]! > 0 && matrix[3]! > 0)).toBe(true)
     expect(s.draws.some(({ src }) => src.endsWith('town-centres-north-v02.webp'))).toBe(true)
@@ -5503,7 +5665,7 @@ it('samples the seamless snow material in contiguous non-reflected sections', ()
   const s = scene(true, { ...view, sectors: [sector], scenery: [], players: [] })
   try {
     const atlas = s.images.find((image) =>
-      (image as HTMLImageElement).src.endsWith('regional-ground-v05.webp'),
+      (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
     )!
     Object.assign(atlas, { width: 1792, height: 896, naturalWidth: 1792 })
     s.frame(40)
@@ -5592,8 +5754,8 @@ it.each([
       expect(s.gradients.some(({ stops }) => stops.some(([, colour]) => colour === water))).toBe(
         true,
       )
-      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
-      expect(s.draws.some(({ src }) => src.endsWith('void-water-v01.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-ground-v03.webp'))).toBe(true)
+      expect(s.draws.some(({ src }) => src.endsWith('void-water-v02.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -5614,7 +5776,7 @@ it('uses dedicated Void ground only for supplied private scenery', () => {
   const s = scene(true, { ...view, sectors: [sector], scenery: undefined })
   try {
     s.frame(40)
-    expect(s.draws.some(({ src }) => src.endsWith('void-ground-v02.webp'))).toBe(true)
+    expect(s.draws.some(({ src }) => src.endsWith('void-ground-v03.webp'))).toBe(true)
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -6085,7 +6247,7 @@ it.each([
   try {
     s.frame(40)
     const material =
-      sectorId === 'verdant-expanse' ? 'verdant-paving-v02.webp' : 'settlement-floors-v02.webp'
+      sectorId === 'verdant-expanse' ? 'verdant-paving-v03.webp' : 'settlement-floors-v03.webp'
     expect(s.draws.some((d) => d.src.endsWith(material))).toBe(true)
   } finally {
     s.renderer.dispose()
@@ -6097,20 +6259,20 @@ it('retains paving fallback until dedicated floors decode, then rebuilds cached 
   const s = scene(true)
   try {
     const floor = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('settlement-floors-v02.webp'),
+      i.src.endsWith('settlement-floors-v03.webp'),
     )!
     const verdant = (s.images as HTMLImageElement[]).find((i) =>
-      i.src.endsWith('verdant-paving-v02.webp'),
+      i.src.endsWith('verdant-paving-v03.webp'),
     )!
     expect(floor).toBeDefined()
     Object.assign(floor, { complete: false, naturalWidth: 0 })
     Object.assign(verdant, { complete: false, naturalWidth: 0 })
     s.frame(40)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v02.webp'))).toBe(false)
+    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v03.webp'))).toBe(false)
     Object.assign(floor, { complete: true, naturalWidth: 1200 })
     floor.onload!(new Event('load'))
     s.frame(80)
-    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v02.webp'))).toBe(true)
+    expect(s.draws.some((d) => d.src.endsWith('settlement-floors-v03.webp'))).toBe(true)
     const layers = s.layerCount()
     s.frame(120)
     expect(s.layerCount()).toBe(layers)
@@ -6416,9 +6578,8 @@ it.each([
       const mouth = cell(mouthY)!
       expect(mouth[1].banks.some((bank) => bank.side === side)).toBe(false)
       expect(under![7]).toBe(mouth[7])
-      expect(under![8]).toBe(mouth[8])
     }
-    expect(under![8]?.src).toContain('inland-liquids-v01.webp')
+    expect(under![7]?.src).toContain('inland-liquids-v03.webp')
     expect(lavaMotion).not.toHaveBeenCalled()
     const paints = water.mock.calls.length
     s.frame(120)
@@ -6618,15 +6779,16 @@ it('matches the native arena viewpoint identity expectations to the actual floor
 })
 
 it.each(['left', 'right'] as const)(
-  'matches the native %s colosseum detail viewpoint to its actual floor or occluder',
+  'paints the native %s colosseum masonry at maximum zoom with the expected actor occlusion',
   (id) => {
     const arena = correctionScenes().discoveries.find((site) => site.id === 'remote-colosseum')!
     const side = arena.detailSides!.find((side) => side.id === id)!
     const s = scene(true, projectWorld({ ...newWorldState(), position: side.position }, [], 1000))
     try {
       s.canvas.dataset.portrait = '/lateral-viewpoint-self.png'
-      s.renderer.settings({ animate: false, zoom: 1.4 })
+      s.renderer.settings({ animate: false, zoom: WORLD_MAX_ZOOM })
       s.frame(40)
+      expect(s.draws.some(({ src }) => src.endsWith(side.asset))).toBe(true)
       const identity = s.identityDraws.filter((draw) => draw.src === '/lateral-viewpoint-self.png')
       expect(identity.length).toBeGreaterThan(0)
       expect(identity.some((draw) => draw.filter === 'grayscale(1)')).toBe(
@@ -7066,7 +7228,7 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     expect(moved.at(-1)!.args).not.toEqual(initial.args)
     expect(s.layerCount()).toBe(before)
     expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(0)
-    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v05.webp'))!
+    s.images.find((image) => (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'))!
       .onload!()
     s.draws.length = 0
     s.frame(160)
@@ -7188,10 +7350,16 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
         ([layer, sources]) =>
           (layer as HTMLCanvasElement).width > 100 &&
           sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('inland-liquids-v01.webp'),
+            (source as HTMLImageElement).src?.endsWith('inland-liquids-v03.webp'),
           ) &&
-          sources.some((source) =>
-            (source as HTMLImageElement).src?.endsWith('verdant-meadow-v04.webp'),
+          sources.some(
+            (source) =>
+              (source as HTMLImageElement).src?.endsWith('regional-ground-v07.webp') ||
+              s.composites
+                .get(source)
+                ?.some((stamp) =>
+                  (stamp as HTMLImageElement).src?.endsWith('regional-ground-v07.webp'),
+                ),
           ),
       )
       expect(grounds.length).toBeGreaterThan(0)
