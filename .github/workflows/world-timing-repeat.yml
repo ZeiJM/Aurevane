@@ -17,6 +17,8 @@ on:
       - 'apps/web/src/components/world/map-coast.test.ts'
       - 'apps/web/src/components/world/map-water.ts'
       - 'apps/web/src/components/world/map-water.test.ts'
+      - 'apps/web/src/components/world/map-weather.ts'
+      - 'apps/web/src/components/world/map-weather-veil.test.ts'
       - 'apps/web/src/components/world/map-settlement-edge.test.ts'
       - 'apps/web/e2e/atlas-world.pw.ts'
       - 'apps/web/e2e/world-read-observation.ts'
@@ -94,8 +96,10 @@ jobs:
             --output=test-results/desktop-movement \
             --grep 'known neighbouring players follow the visible viewport|holding WASD walks repeatedly|rapid ground clicks settle at the last legal tile' \
             --reporter=list,github
+          # Retain the in-test native task and motion evidence without the
+          # extra Playwright screencast competing with the timed canvas.
           AUREVANE_WORLD_LONG_HOLD=1 pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts \
-            --project=desktop-chromium --workers=1 --repeat-each=2 --retries=0 \
+            --project=desktop-chromium --workers=1 --repeat-each=2 --retries=0 --trace=off \
             --output=test-results/desktop-long-hold \
             --grep 'one-minute .* key hold renders continuously across World sectors' \
             --reporter=list,github

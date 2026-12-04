@@ -53,7 +53,7 @@ function fixture(failContext = false, failTransfer = false) {
 }
 afterEach(() => vi.unstubAllGlobals())
 
-it('reuses one native-density immutable fog bank at the failed 903x752 route size', () => {
+it('reuses one bounded fog raster at the 903x752 route size', () => {
   const f = fixture(),
     cache = createWeatherVeilCache()
   paintWeatherVeil(f.context, 903, 752, 'fog', -100, 1, cache, 1)
@@ -63,7 +63,8 @@ it('reuses one native-density immutable fog bank at the failed 903x752 route siz
   expect(f.gradients.length).toBeGreaterThanOrEqual(4)
   expect(f.direct.createRadialGradient).not.toHaveBeenCalled()
   expect(first).toHaveLength(1)
-  expect(cache.pixels).toBeLessThanOrEqual(4_000_000)
+  expect(f.images[0]).toMatchObject({ width: 514, height: 376 })
+  expect(cache.pixels).toBeLessThan(200_000)
   for (let frame = 1; frame <= 80; frame++) {
     cache.beginFrame()
     paintWeatherVeil(f.context, 903, 752, 'fog', -100 + frame, 1, cache, 1)
@@ -93,8 +94,16 @@ it.each(['fog', 'overcast', 'storm'] as const)(
         paintWeatherVeil(f.context, 800, 600, weather, wind, quality, cache, 1.5)
         const count = Math.max(2, Math.min(5, Math.ceil((weather === 'fog' ? 4 : 3) * quality)))
         expect(f.direct.drawImage).toHaveBeenCalledOnce()
+        const ratio = 512 / (800 + 2 * 64)
         expect(f.direct.drawImage.mock.calls[0]!.slice(1)).toEqual([
-          97, 1, 1200, 900, 0, 0, 800, 600,
+          1 + 64 * ratio,
+          1,
+          800 * ratio,
+          600 * ratio,
+          0,
+          0,
+          800,
+          600,
         ])
         for (let i = 0; i < count; i++) {
           const radius = 800 * (0.34 + (i % 3) * 0.13),
@@ -121,43 +130,45 @@ it.each(['fog', 'overcast', 'storm'] as const)(
   },
 )
 
-it('invalidates immutable resources on weather, density and viewport changes', () => {
+it('invalidates immutable resources on weather, raster density and viewport changes', () => {
   const f = fixture(),
     cache = createWeatherVeilCache()
   for (const [width, weather, density] of [
-    [800, 'fog', 1],
-    [800, 'storm', 1],
-    [800, 'storm', 1.5],
-    [820, 'storm', 1.5],
+    [300, 'fog', 1],
+    [300, 'storm', 1],
+    [300, 'storm', 1.5],
+    [320, 'storm', 1.5],
   ] as const)
-    paintWeatherVeil(f.context, width, 600, weather, 0, 1, cache, density)
+    paintWeatherVeil(f.context, width, 300, weather, 0, 1, cache, density)
   expect(f.images).toHaveLength(4)
   expect(f.images.slice(0, -1).every((image) => image.close.mock.calls.length === 1)).toBe(true)
   cache.clear()
   expect(f.images.at(-1)!.close).toHaveBeenCalledOnce()
 })
 
-it.each(['oversize', 'tiny', 'context', 'transfer', 'unavailable'])(
+it('bounds large displays and reuses the same raster above its density cap', () => {
+  const f = fixture(),
+    cache = createWeatherVeilCache()
+  for (const density of [1, 1.5, 2])
+    paintWeatherVeil(f.context, 3_840, 2_160, 'fog', 0, 1, cache, density)
+  expect(f.images).toHaveLength(1)
+  expect(cache.pixels).toBeLessThanOrEqual(514 ** 2)
+  expect(f.direct.createRadialGradient).not.toHaveBeenCalled()
+  cache.clear()
+})
+
+it.each(['tiny', 'context', 'transfer', 'unavailable'])(
   'uses the original direct gradients without allocation churn for %s resources',
   (reason) => {
     const f = fixture(reason === 'context', reason === 'transfer'),
       cache = createWeatherVeilCache()
     if (reason === 'unavailable') vi.stubGlobal('OffscreenCanvas', undefined)
     for (let frame = 0; frame < 80; frame++)
-      paintWeatherVeil(
-        f.context,
-        reason === 'oversize' ? 8000 : reason === 'tiny' ? 20 : 800,
-        600,
-        'fog',
-        frame,
-        1,
-        cache,
-        1,
-      )
+      paintWeatherVeil(f.context, reason === 'tiny' ? 20 : 800, 600, 'fog', frame, 1, cache, 1)
     expect(f.direct.createRadialGradient).toHaveBeenCalledTimes(320)
     expect(f.direct.drawImage).not.toHaveBeenCalled()
     expect(f.layers.length).toBeLessThanOrEqual(
-      reason === 'oversize' || reason === 'tiny' || reason === 'unavailable' ? 0 : 1,
+      reason === 'tiny' || reason === 'unavailable' ? 0 : 1,
     )
     expect(cache.pixels).toBe(0)
   },

@@ -248,7 +248,7 @@ export function paintTerrainAtmosphere(
   return count
 }
 
-const WEATHER_VEIL_PIXEL_LIMIT = 4_000_000
+const WEATHER_VEIL_RASTER_EDGE = 512
 
 function weatherVeilGradient(
   context: Pick<CanvasRenderingContext2D, 'createRadialGradient'>,
@@ -301,7 +301,7 @@ function paintWeatherBanks(
 }
 
 /** Composite the moving banks once, then crop at their unchanged shared drift.
- * Native-density padding covers wrap edges; one owned bitmap stays under4M pixels. */
+ * Padding covers the wrap edges when the cached bitmap moves. */
 export function createWeatherVeilCache() {
   let key = ''
   let veil: { image: ImageBitmap; phase: number } | null = null
@@ -339,21 +339,20 @@ export function createWeatherVeilCache() {
       clear()
       // Remember unsupported/failed keys too: no per-frame allocation retry.
       key = nextKey
-      const nativeWidth = Math.ceil((width + 2 * WEATHER_VEIL_MARGIN) * pixelRatio) + 2
-      const nativeHeight = Math.ceil(height * pixelRatio) + 2
-      const allocatedPixels = nativeWidth * nativeHeight
+      const rasterWidth = Math.ceil((width + 2 * WEATHER_VEIL_MARGIN) * pixelRatio) + 2
+      const rasterHeight = Math.ceil(height * pixelRatio) + 2
+      const allocatedPixels = rasterWidth * rasterHeight
       if (
         !Number.isFinite(allocatedPixels) ||
         width < WEATHER_VEIL_MARGIN ||
         height <= 0 ||
         pixelRatio <= 0 ||
-        allocatedPixels > WEATHER_VEIL_PIXEL_LIMIT ||
         typeof OffscreenCanvas === 'undefined'
       )
         return null
       let layer: OffscreenCanvas | undefined
       try {
-        layer = new OffscreenCanvas(nativeWidth, nativeHeight)
+        layer = new OffscreenCanvas(rasterWidth, rasterHeight)
         const context = layer.getContext('2d')
         if (!context) return null
         context.setTransform(pixelRatio, 0, 0, pixelRatio, 1 + WEATHER_VEIL_MARGIN * pixelRatio, 1)
@@ -387,23 +386,33 @@ export function paintWeatherVeil(
   pixelRatio = 1,
 ) {
   if (weather !== 'fog' && weather !== 'overcast' && weather !== 'storm') return
+  // These gradients span hundreds of screen pixels. Limit the backing store
+  // while keeping each bank's shape, colour and wind offset in screen pixels.
+  const rasterRatio = Math.min(
+    pixelRatio,
+    WEATHER_VEIL_RASTER_EDGE / Math.max(width + 2 * WEATHER_VEIL_MARGIN, height),
+  )
   const veil =
     context.globalAlpha === 1 && context.globalCompositeOperation === 'source-over'
-      ? cache?.get(width, height, weather, windOffset, quality, pixelRatio)
+      ? cache?.get(width, height, weather, windOffset, quality, rasterRatio)
       : null
   if (veil) {
     const shift = windOffset * (weather === 'fog' ? 0.17 : 0.38) - veil.phase
+    context.save()
+    context.imageSmoothingEnabled = true
+    context.imageSmoothingQuality = 'low'
     context.drawImage(
       veil.image,
-      1 + (WEATHER_VEIL_MARGIN - shift) * pixelRatio,
+      1 + (WEATHER_VEIL_MARGIN - shift) * rasterRatio,
       1,
-      width * pixelRatio,
-      height * pixelRatio,
+      width * rasterRatio,
+      height * rasterRatio,
       0,
       0,
       width,
       height,
     )
+    context.restore()
   } else {
     context.save()
     paintWeatherBanks(context, width, height, weather, windOffset, quality)
