@@ -896,7 +896,7 @@ export function createMapRenderer(
     position: WorldPosition,
     direction?: MapDirection,
     previewDestination?: WorldPosition,
-    continuing?: boolean,
+    keyboard?: 'held' | 'release',
   ) => void,
   selectPlayer: (id: string) => void,
   onZoom: (zoom: number) => void = () => {},
@@ -1012,8 +1012,13 @@ export function createMapRenderer(
           motion.finishPaintedLanding(released, view.sectors, now)
         }
       }
-      if (!samePosition(released, destination)) {
-        select(released, direction)
+      if (
+        !samePosition(released, destination) ||
+        (!initialKeyStep &&
+          !samePosition(motion.approvedPosition(now), released) &&
+          !view.route.some(({ position }) => samePosition(position, released)))
+      ) {
+        select(released, direction, undefined, 'release')
         requestDraw()
       } else if (initialKeyStep) {
         // Keydown already requested this one-tile tap. Shorten only its
@@ -5997,7 +6002,7 @@ export function createMapRenderer(
       if (sendKeyWalk) {
         if (initial && !samePosition(first, position)) select(first, direction, position)
         else if (initial) select(position, direction)
-        else select(position, direction, undefined, true)
+        else select(position, direction, undefined, 'held')
         requestDraw()
       }
     } else if (heldDirection !== direction) {

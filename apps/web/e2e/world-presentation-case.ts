@@ -1745,6 +1745,67 @@ export function registerWorldInputCases({
     await capture(page, info, 'held-walk-key-release')
   })
 
+  test('releasing a held key at a painted landing keeps the tile through a slow approval', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-chromium', 'Exercise the World keyboard path once.')
+    await enter(page)
+    const initial = await world(page)
+    const sectorId = 'atlas:42:31'
+    place(initial.characterId, sectorId, 0, 4)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    const targetX = 42 * GRID_WIDTH + 6.5
+    await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX - 6))
+    await canvas.evaluate((element) => {
+      const workspace = element.closest('[data-world-workspace]')!
+      const traveller = element as HTMLElement
+      new MutationObserver(() => {
+        if (
+          workspace.textContent?.includes('World travel is temporarily unavailable. Reconnecting')
+        )
+          traveller.dataset.sawTravelReconnect = 'true'
+      }).observe(workspace, { subtree: true, childList: true, characterData: true })
+    })
+    await page.route('**/api/world', async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST' || request.postDataJSON()?.intent?.kind !== 'walk')
+        return route.continue()
+      const response = await route.fetch()
+      await new Promise((resolve) => setTimeout(resolve, 1800))
+      await route.fulfill({ response })
+    })
+    const landingReceipt = page.waitForResponse((response) => {
+      const request = response.request()
+      return (
+        new URL(response.url()).pathname === '/api/world' &&
+        request.method() === 'POST' &&
+        request.postDataJSON()?.intent?.finishLanding === true
+      )
+    })
+    await canvas.focus()
+    await page.keyboard.down('d')
+    try {
+      await page.waitForFunction(
+        (landing) =>
+          Number(
+            document.querySelector<HTMLElement>('canvas[data-world-stage]')?.dataset.travellerX,
+          ) >=
+          landing - 0.2,
+        targetX,
+        { timeout: 10000 },
+      )
+    } finally {
+      await page.keyboard.up('d')
+    }
+    expect((await landingReceipt).ok()).toBe(true)
+    await expect
+      .poll(async () => (await world(page)).position, { timeout: 10000 })
+      .toEqual({ sectorId, x: 6, y: 4 })
+    await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX))
+    await expect(canvas).not.toHaveAttribute('data-saw-travel-reconnect', 'true')
+  })
+
   for (const hold of [
     {
       name: 'east',

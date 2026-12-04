@@ -105,6 +105,36 @@ describe('world authority and spoiler projection', () => {
     expect(released.nextStepAt).toBeNull()
   })
 
+  it('finishes a delayed key release beyond the rolling window at its exact painted landing', () => {
+    const state = {
+      ...newWorldState(),
+      position: { sectorId: 'atlas:42:31', x: 0, y: 4 },
+    }
+    const press = resolveWorldIntent(
+      state,
+      {
+        kind: 'walk',
+        direction: 'east',
+        destination: { ...state.position, x: 1 },
+      },
+      1000,
+    )
+    const release = resolveWorldIntent(
+      press,
+      {
+        kind: 'walk',
+        direction: 'east',
+        finishLanding: true,
+        destination: { ...state.position, x: 6 },
+      },
+      2800,
+    )
+    expect(release.position).toEqual({ ...state.position, x: 1 })
+    expect(release.route.map((step) => step.position.x)).toEqual([2, 3, 4, 5, 6])
+    expect(release.route.every(({ durationMs }) => durationMs === STEP_MS)).toBe(true)
+    expect(release.nextStepAt).toBe(2800 + STEP_MS)
+  })
+
   it('preserves only the in-flight tile when turning from east to north between landings', () => {
     const state = newWorldState()
     const { position } = state

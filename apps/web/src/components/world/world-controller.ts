@@ -172,6 +172,7 @@ export class WorldController {
         !latest.interrupted &&
         keyboardWalk(latest.intent) &&
         latest.intent.direction === intent.direction &&
+        latest.intent.finishLanding === intent.finishLanding &&
         samePosition(latest.intent.destination, intent.destination)
       )
         return latest.promise
@@ -508,10 +509,11 @@ export class WorldController {
     // Keyboard goals expire quickly because the player may already be holding
     // a different heading. Explicit travel, bookings and other actions keep
     // their existing request budgets.
-    const directional = keyboardWalk(job.intent)
+    const { intent } = job
+    const directional = keyboardWalk(intent)
     const timeout = job.backgroundTick
       ? WORLD_BACKGROUND_TICK_TIMEOUT_MS
-      : directional && !job.keyboardContinuation
+      : directional && !job.keyboardContinuation && !intent.finishLanding
         ? WORLD_KEYBOARD_TIMEOUT_MS
         : movement(job.intent) || job.intent.kind === 'tick'
           ? WORLD_REQUEST_TIMEOUT_MS

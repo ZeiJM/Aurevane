@@ -40,7 +40,7 @@ export function WorldMap({
     position: WorldPosition,
     direction?: MapDirection,
     previewDestination?: WorldPosition,
-    continuing?: boolean,
+    keyboard?: 'held' | 'release',
   ) => void
   onHeldMovementChange?: (held: boolean) => void
   onStop: () => void

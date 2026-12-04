@@ -5,6 +5,7 @@ import { isWalkable, samePosition, validCell } from './travel'
 import type { TravelStep, WorldPosition, WorldSector, WorldSectorView } from './types'
 
 export const KEY_LOOKAHEAD_STEPS = 3
+export const KEY_LANDING_STEPS = KEY_LOOKAHEAD_STEPS * 2 + 1
 export const walkOffset = {
   north: { x: 0, y: -1 },
   east: { x: 1, y: 0 },
@@ -22,6 +23,7 @@ export function directionalWalk(
   sectorAt: (id: string) => Sector | null | undefined,
   known?: (position: WorldPosition) => boolean,
   underway?: TravelStep,
+  finishLanding = false,
 ): TravelStep[] {
   let sector = sectorAt(from.sectorId)
   const target = sectorAt(destination.sectorId)
@@ -54,7 +56,13 @@ export function directionalWalk(
   const forward =
     offset.x * (targetOrigin.x + destination.x - origin.x - from.x) +
     offset.y * (targetOrigin.y + destination.y - origin.y - from.y)
-  for (let step = 0; step < Math.min(forward, KEY_LOOKAHEAD_STEPS); step++) {
+  const crossAxis = offset.x ? 'y' : 'x'
+  const onLandingLane =
+    targetOrigin[crossAxis] + destination[crossAxis] === origin[crossAxis] + from[crossAxis]
+  // A delayed release can name the last painted landing beyond the rolling
+  // request window. Its fixed endpoint still needs the same legal timed edges.
+  const steps = finishLanding && onLandingLane ? KEY_LANDING_STEPS : KEY_LOOKAHEAD_STEPS
+  for (let step = 0; step < Math.min(forward, steps); step++) {
     let position = { ...from, x: from.x + offset.x, y: from.y + offset.y }
     let durationMs = sector.stepMs ?? STEP_MS
     let road: string | undefined

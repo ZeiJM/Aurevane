@@ -689,7 +689,7 @@ export function WorldWorkspace({
       destination: WorldPosition,
       direction?: MapDirection,
       previewDestination?: WorldPosition,
-      continuing?: boolean,
+      keyboard?: 'held' | 'release',
     ) => {
       const instance = controller.current
       if (
@@ -700,10 +700,17 @@ export function WorldWorkspace({
       )
         return
       send(
-        direction ? { kind: 'walk', destination, direction } : { kind: 'walk', destination },
+        direction
+          ? {
+              kind: 'walk',
+              destination,
+              direction,
+              ...(keyboard === 'release' ? { finishLanding: true } : {}),
+            }
+          : { kind: 'walk', destination },
         undefined,
         previewDestination,
-        continuing,
+        keyboard === 'held',
       )
     },
     [send],

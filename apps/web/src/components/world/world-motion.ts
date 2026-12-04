@@ -1,5 +1,10 @@
 import type { MapDirection } from '@/world/wild-ids'
-import { directionalWalk, KEY_LOOKAHEAD_STEPS, walkOffset } from '@/world/directional-walk'
+import {
+  directionalWalk,
+  KEY_LANDING_STEPS,
+  KEY_LOOKAHEAD_STEPS,
+  walkOffset,
+} from '@/world/directional-walk'
 import { GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import {
   findWorldRoute,
@@ -638,7 +643,7 @@ export class WorldMotion {
     // One extra visual edge can bridge a delayed receipt when the server
     // already supplied a route. A silent server still gets the original cap.
     const lead = continuing
-      ? KEY_LOOKAHEAD_STEPS * 2 + Number(this.approvedRoute.length > 0)
+      ? KEY_LANDING_STEPS - Number(this.approvedRoute.length === 0)
       : KEY_LOOKAHEAD_STEPS
     const beyondApproval = route.findIndex((step) => {
       const target = mapPoint(step.position, sectors, approved)

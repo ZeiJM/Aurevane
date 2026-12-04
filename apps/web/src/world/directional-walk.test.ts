@@ -46,6 +46,9 @@ it('stops at a river even when a click can find a path around it', () => {
   const destination = { ...origin, y: origin.y - 2 }
   expect(findWorldRoute(origin, destination, [sector])?.length).toBeGreaterThan(2)
   expect(directionalWalk(origin, destination, 'north', () => sector)).toEqual([])
+  expect(
+    directionalWalk(origin, destination, 'north', () => sector, undefined, undefined, true),
+  ).toEqual([])
 })
 it('uses only an aligned approved seam and stops at the first withheld cell', () => {
   const start = { ...origin, x: GRID_WIDTH - 1 }

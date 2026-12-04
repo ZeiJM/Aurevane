@@ -27,6 +27,17 @@ it('preserves a keyboard heading and rejects an unknown one', () => {
     expect(parseWorldCommand({ ...base, intent: { ...walk, direction } })).toBeNull()
   }
 })
+it('accepts a fixed keyboard landing only with a valid heading', () => {
+  const intent = {
+    kind: 'walk',
+    destination: { sectorId: 'verdant-expanse', x: 5, y: 4 },
+    finishLanding: true,
+  }
+  expect(parseWorldCommand({ ...base, intent })).toBeNull()
+  const landing = { ...intent, direction: 'east' }
+  expect(parseWorldCommand({ ...base, intent: landing })?.intent).toEqual(landing)
+  expect(parseWorldCommand({ ...base, intent: { ...landing, finishLanding: 'true' } })).toBeNull()
+})
 it('accepts bounded local interaction intent', () => {
   expect(
     parseWorldCommand({
