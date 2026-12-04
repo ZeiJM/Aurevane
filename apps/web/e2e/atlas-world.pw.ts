@@ -510,10 +510,21 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
     .first()
     .click()
   await expect(page.getByRole('button', { name: /Stop Auto-path/ })).toBeVisible()
-  await expect.poll(async () => (await world(page)).position.x).toBeGreaterThan(5)
+  const observeAutoPath = (ready: (view: WorldView) => boolean) =>
+    observeWorldRead(() => page.request.get('/api/world', { maxRetries: 1 }), ready)
+  await expect.poll(() => observeAutoPath((view) => view.position.x > 5)).toBe(true)
   await page.getByRole('button', { name: /Stop Auto-path/ }).click()
-  await expect.poll(async () => (await world(page)).route.length).toBe(0)
-  const stopped = await world(page)
+  let stopped: WorldView | undefined
+  await expect
+    .poll(() =>
+      observeAutoPath((view) => {
+        if (view.route.length !== 0) return false
+        stopped = view
+        return true
+      }),
+    )
+    .toBe(true)
+  if (!stopped) throw new Error('Stop Auto-path did not produce a settled World snapshot.')
   const command = {
     characterId: stopped.characterId,
     expectedVersion: stopped.version,

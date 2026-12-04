@@ -127,9 +127,9 @@ test('proves account keybinds, readable Duel Yard flow and authoritative Surrend
       name: new RegExp(`Tile ${position.x + 1}, ${position.y + 1};.*occupied by Recruit`),
     }),
   ).toBeVisible()
-  // Standard maps vary; inspect actual terrain instead of restoring historical fixed tiles.
-  const roughGround = page
-    .getByRole('button', { name: /^Tile \d+, \d+; rough-ground; elevation 0/ })
+  // Occupied tiles inspect the combatant. Keep the terrain check on a free tile.
+  const roughGround = battlefield
+    .getByRole('button', { name: /^Tile \d+, \d+; rough-ground; elevation 0$/ })
     .first()
   await expect(roughGround).toBeVisible()
   const raisedTiles = battlefield.locator('button[data-elevation]')
