@@ -8,7 +8,7 @@ import { createVerifiedAccountAndSignIn } from './pv1f-test-helpers'
 const creationLooks = {
   'desktop-chromium': { label: 'Basalt Citadel Vanguard', key: 'mountain-orc-f-0001' },
   'laptop-chromium': { label: 'Garden Lanternkeeper', key: 'fae-f-0001' },
-  'mobile-chromium': { label: 'Cedarwood Archer', key: 'elf-f-0001' },
+  'mobile-chromium': { label: 'Saffron Canopy Medic', key: 'myrrel-f-0001' },
 }
 
 test('Creation exposes all eight races per gender and preserves the complete authenticated three-step journey', async ({
