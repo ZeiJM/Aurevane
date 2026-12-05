@@ -31,6 +31,8 @@ on:
       - 'apps/web/e2e/world-presence-case.ts'
       - 'apps/web/e2e/world-browser-task-trace.ts'
       - 'apps/web/e2e/world-browser-task-trace.test.ts'
+      - 'apps/web/e2e/world-hold-proxy.ts'
+      - 'apps/web/e2e/world-hold-proxy.test.ts'
       - 'apps/web/e2e/world-movement-profile.ts'
       - 'apps/web/e2e/world-movement-profile.test.ts'
       - 'apps/web/e2e/world-presence-diagnostics.ts'
@@ -124,9 +126,31 @@ jobs:
               exit "$validation_status"
               ;;
             continuity)
-              # The PR gate retains in-page timing and native long-task summaries.
-              # Full Chromium tracing is opt-in on a separate manual invocation.
-              AUREVANE_WORLD_LONG_HOLD=1 pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts \
+              # Keep the Next server, delay proxy and disposable Supabase services
+              # off the CPUs reserved for the browser and its Playwright driver.
+              mapfile -t cpus < <(python3 -c 'import os; print(*sorted(os.sched_getaffinity(0)), sep="\n")')
+              if [ "${#cpus[@]}" -lt 4 ]; then
+                echo 'World continuity requires four available runner CPUs.'
+                exit 1
+              fi
+              server_cpu="${cpus[0]}"
+              browser_cpus="$(IFS=,; echo "${cpus[*]:1}")"
+              mapfile -t networks < <(
+                docker inspect "$db_container" --format '{{range $name, $settings := .NetworkSettings.Networks}}{{println $name}}{{end}}' | sed '/^$/d'
+              )
+              if [ "${#networks[@]}" -ne 1 ]; then
+                echo 'Could not identify the disposable World timing Supabase network.'
+                exit 1
+              fi
+              mapfile -t services < <(docker ps --filter "network=${networks[0]}" --format '{{.ID}}')
+              if [ "${#services[@]}" -eq 0 ]; then
+                echo 'The disposable World timing Supabase network has no running services.'
+                exit 1
+              fi
+              docker update --cpuset-cpus "$server_cpu" "${services[@]}" >/dev/null
+              echo "World timing server CPU: $server_cpu. Browser and driver CPUs: $browser_cpus."
+              AUREVANE_WORLD_CONTINUITY_SERVER_CPUS="$server_cpu" AUREVANE_WORLD_LONG_HOLD=1 \
+                taskset --cpu-list "$browser_cpus" pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts \
                 --project=desktop-chromium --workers=1 --repeat-each=2 --retries=0 --trace=off \
                 --output=test-results/desktop-long-hold \
                 --grep 'one-minute .* key hold renders continuously across World sectors' \

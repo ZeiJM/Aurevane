@@ -1,4 +1,19 @@
 import { defineConfig, devices } from '@playwright/test'
+import { WORLD_HOLD_PROXY_HEALTH } from './e2e/world-hold-proxy'
+
+const worldContinuity = process.env.AUREVANE_WORLD_LONG_HOLD === '1'
+const serverCpus = worldContinuity ? process.env.AUREVANE_WORLD_CONTINUITY_SERVER_CPUS : undefined
+if (serverCpus && !/^\d+(,\d+)*$/.test(serverCpus)) {
+  throw new Error('Invalid World continuity server CPU list.')
+}
+const serverPrefix = serverCpus ? `taskset --cpu-list ${serverCpus} ` : ''
+const appPort = worldContinuity ? 3101 : 3100
+const nextServer = {
+  command: `${serverPrefix}pnpm exec next start -H 127.0.0.1 -p ${appPort}`,
+  url: `http://127.0.0.1:${appPort}`,
+  reuseExistingServer: !process.env.CI,
+  timeout: 120_000,
+}
 
 export default defineConfig({
   testDir: './e2e',
@@ -37,10 +52,15 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'pnpm exec next start -H 127.0.0.1 -p 3100',
-    url: 'http://127.0.0.1:3100',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: worldContinuity
+    ? [
+        nextServer,
+        {
+          command: `${serverPrefix}node e2e/world-hold-proxy.ts --serve-world-hold-proxy`,
+          url: `http://127.0.0.1:3100${WORLD_HOLD_PROXY_HEALTH}`,
+          reuseExistingServer: false,
+          timeout: 10000,
+        },
+      ]
+    : nextServer,
 })

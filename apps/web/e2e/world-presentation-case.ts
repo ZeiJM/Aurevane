@@ -25,6 +25,7 @@ import {
 import { installWorldRenderTiming } from './world-render-diagnostics'
 import { observeWorldRead } from './world-read-observation'
 import { measureWorldContinuity } from './world-browser-task-trace'
+import { WORLD_WRITE_DELAY_HEADER, WORLD_WRITE_DELAY_MS } from './world-hold-proxy'
 import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { samePosition } from '../src/world/travel'
@@ -1878,16 +1879,22 @@ export function registerWorldInputCases({
       await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
 
       let delayedResponses = 0,
-        walkConflicts = 0
-      const delayWorldWrites = async (route: import('@playwright/test').Route) => {
-        if (route.request().method() !== 'POST') return route.continue()
-        const response = await route.fetch()
+        walkConflicts = 0,
+        undelayedWrites = 0
+      const observeWorldWrite = (response: Response) => {
+        if (
+          response.request().method() !== 'POST' ||
+          new URL(response.url()).pathname !== '/api/world'
+        )
+          return
+        if (response.headers()[WORLD_WRITE_DELAY_HEADER] !== String(WORLD_WRITE_DELAY_MS)) {
+          undelayedWrites++
+          return
+        }
         delayedResponses++
         if (response.status() === 409) walkConflicts++
-        await new Promise<void>((resolve) => setTimeout(resolve, 90))
-        await route.fulfill({ response })
       }
-      await page.route('**/api/world', delayWorldWrites)
+      page.on('response', observeWorldWrite)
       try {
         await canvas.evaluate((element, scenario) => {
           interface LongHoldState {
@@ -2134,6 +2141,7 @@ export function registerWorldInputCases({
                 settledPosition: settled,
                 delayedResponses,
                 walkConflicts,
+                undelayedWrites,
                 state,
                 final: (await world(page)).position,
               }
@@ -2160,6 +2168,7 @@ export function registerWorldInputCases({
             expect(postSettleDrift).toBeLessThan(0.001)
             expect(cameraPostSettleDrift).toBeLessThan(0.001)
             expect(delayedResponses).toBeGreaterThan(200)
+            expect(undelayedWrites).toBe(0)
             expect(walkConflicts).toBe(0)
           },
           nativeTrace
@@ -2180,7 +2189,7 @@ export function registerWorldInputCases({
             if (stage.__releaseLongHold) stage.__releaseLongHold.active = false
           })
           .catch(() => {})
-        await page.unroute('**/api/world', delayWorldWrites)
+        page.off('response', observeWorldWrite)
       }
     })
   }
