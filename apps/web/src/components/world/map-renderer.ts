@@ -907,7 +907,9 @@ export function createMapRenderer(
   selectFerryman?: () => void,
   onHeldMovementChange?: (held: boolean) => void,
 ) {
-  const context = canvas.getContext('2d', { alpha: false })
+  // The opaque stage paints a complete frame. Let browsers with a low-latency
+  // path submit it without queueing the moving terrain behind DOM composition.
+  const context = canvas.getContext('2d', { alpha: false, desynchronized: true })
   if (!context) return null
   const ctx = context
   const identityContext = identityCanvas?.getContext('2d')
@@ -3046,12 +3048,7 @@ export function createMapRenderer(
         if (!deferGroundRefinement || refineDuringWalk) {
           waiting.sort((a, b) => a.distance - b.distance)
           const { sector, key } = waiting[0]!
-          if (deferGroundRefinement) {
-            movingGround = { id: sector.id, key, raster: prepareGround(sector, key) }
-          } else {
-            pendingDetail.delete(sector.id)
-            groundRefinedThisFrame = true
-          }
+          movingGround = { id: sector.id, key, raster: prepareGround(sector, key) }
         }
       }
       if (
@@ -5829,6 +5826,21 @@ export function createMapRenderer(
     const groundBusy = deferGroundRefinement || remoteMoving
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
+    const balancedWalking = quality === 'balanced' && cameraMoving
+    if (quality === 'balanced' && groundBusy) {
+      // Canvas submission can run late even when draw() returned quickly. It
+      // can miss the refresh after a skipped paint or delay callback entry
+      // without changing the timestamp of the scheduled refresh.
+      const latePaint =
+        priorWalkRaf !== null && (callbackAt - rafAt >= 16 || rafAt - priorWalkRaf >= 25)
+      walkRasterPressure = latePaint
+        ? Math.min(18, walkRasterPressure + 14)
+        : Math.max(0, walkRasterPressure - 1)
+      priorWalkRaf = rafAt
+    } else {
+      priorWalkRaf = null
+      walkRasterPressure = 0
+    }
     if (
       pendingArtRefreshes.size &&
       (!groundBusy || ((sample.moving || remoteMoving) && movingGroundBuildReady(now)))
@@ -5841,22 +5853,6 @@ export function createMapRenderer(
       publish()
       nextMovingGroundBuildAt = now + 250
       dirty = true
-    }
-    const balancedWalking = quality === 'balanced' && cameraMoving
-    if (!balancedWalking) {
-      priorWalkRaf = null
-      walkRasterPressure = 0
-    } else {
-      // Canvas backing-store submission happens after draw() finishes. A
-      // missed refresh immediately after a paint counts as renderer pressure,
-      // even when JavaScript returned quickly.
-      const latePaint =
-        priorWalkRaf !== null && lastPaintRaf === priorWalkRaf && rafAt - priorWalkRaf >= 25
-      // Wait for several steady refreshes before raising the paint rate again.
-      walkRasterPressure = latePaint
-        ? Math.min(18, walkRasterPressure + 14)
-        : Math.max(0, walkRasterPressure - 1)
-      priorWalkRaf = rafAt
     }
     const constrainedWalk = paintCost > 13 || walkRasterPressure >= 8
     const // Fill the gaps in water motion only when the visible scene fits the budget.

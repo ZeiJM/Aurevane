@@ -1286,6 +1286,33 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('detects a missed refresh after a skipped walking paint', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (now: number) => {
+        clock.mockReturnValue(now)
+        s.frame(now)
+        return JSON.parse(s.canvas.dataset.renderTiming!)
+      }
+      frame(20)
+      expect(frame(36).frameAt).toBe(36)
+      expect(frame(52).frameAt).toBe(36)
+      const delayed = frame(86)
+      expect(delayed.frameAt).toBe(86)
+      expect(delayed.walkRasterPressure).toBeGreaterThanOrEqual(8)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('updates visible sea near 40 fps on a balanced 60 Hz display', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const source = projectWorld(newWorldState(), [], 1000)

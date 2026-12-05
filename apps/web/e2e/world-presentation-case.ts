@@ -1706,7 +1706,21 @@ export function registerWorldInputCases({
     await page.keyboard.down('d')
     await page.waitForTimeout(700)
     await page.keyboard.up('d')
-    await expect.poll(async () => (await world(page)).route.length, { timeout: 12000 }).toBe(0)
+    const landed = async (destination: () => WorldView['position'] | undefined) =>
+      await expect
+        .poll(
+          () =>
+            observeWorldRead(
+              () => page.request.get('/api/world'),
+              ({ position, route }) => {
+                const target = destination()
+                return route.length === 0 && target !== undefined && samePosition(position, target)
+              },
+            ),
+          { timeout: 12000 },
+        )
+        .toBe(true)
+    await landed(() => walkDestinations.at(-1))
     // A pre-release intent already queued behind authority may still finish.
     // Once that settles, key-up must create no further walking requests.
     const settledWalks = walks
@@ -1737,13 +1751,12 @@ export function registerWorldInputCases({
     })
     expect(settledWalks - walkConflicts - shortening.length).toBeGreaterThanOrEqual(2)
     expect(settledWalks - walkConflicts - shortening.length).toBeLessThanOrEqual(maximumWalks)
-    const arrived = (await world(page)).position
+    const arrived = walkDestinations.at(-1)!
     expect(arrived.sectorId).toBe('atlas:58:28')
     expect(arrived.x).toBeGreaterThanOrEqual(8)
-    expect(arrived).toEqual(walkDestinations.at(-1))
     await page.waitForTimeout(600)
+    await landed(() => arrived)
     expect(walks).toBe(settledWalks)
-    expect((await world(page)).position).toEqual(arrived)
     await Promise.all(timingReads)
     await info.attach('held-walk-approval-timings', {
       body: JSON.stringify(approvalTimings, null, 2),

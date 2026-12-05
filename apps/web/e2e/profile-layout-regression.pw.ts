@@ -397,41 +397,52 @@ test('a populated hybrid loadout keeps all four Techniques and management action
     if (metric.fit) expect(metric.fit).toBe('contain')
   }
 
-  const choices = techniques
-    .getByTestId('learned-skill-list')
-    .locator('input[type="checkbox"]:enabled')
-  expect(await choices.count()).toBeGreaterThanOrEqual(4)
   const coarseTechniquePointer = await page.evaluate(
     () => window.matchMedia('(hover: none), (pointer: coarse)').matches,
   )
-  for (let index = 0; index < 4; index += 1) {
-    const choice = choices.nth(index)
-    const category = await choice.evaluate((input) =>
-      input.closest('[data-technique-category]')?.getAttribute('data-technique-category'),
-    )
-    const tabName =
-      category === 'primary' ? 'Discipline 1' : category === 'secondary' ? 'Discipline 2' : null
-    if (tabName) {
-      const tab = techniques.getByRole('tab', { name: tabName, exact: true })
-      if (await tab.isVisible()) {
-        await tab.click()
-        await expect(tab).toHaveAttribute('aria-selected', 'true')
+  const equip = page.getByRole('button', { name: 'Equip technique', exact: true })
+  for (const [category, tabName, count] of [
+    ['primary', 'Discipline 1', 3],
+    ['secondary', 'Discipline 2', 1],
+  ] as const) {
+    const tab = techniques.getByRole('tab', { name: tabName, exact: true })
+    if (await tab.isVisible()) {
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+    }
+    const group = techniques.locator(`[data-technique-category="${category}"]`)
+    const choices = group.locator('input[type="checkbox"]')
+    for (let index = 0; index < count; index += 1) {
+      const choice = choices.nth(index)
+      if (await choice.isChecked()) continue
+      if (coarseTechniquePointer) {
+        await choice.locator('..').click()
+        await expect(equip).toBeEnabled()
       }
+      const [saved] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith('/api/character/build/skills') &&
+            response.request().method() === 'PUT',
+        ),
+        coarseTechniquePointer ? equip.click() : choice.check(),
+      ])
+      expect(saved.status()).toBe(200)
+      await expect(choice).toBeChecked()
     }
-    if (await choice.isChecked()) continue
-    const skillsSaved = page.waitForResponse(
-      (response) =>
-        response.url().endsWith('/api/character/build/skills') &&
-        response.request().method() === 'PUT',
-    )
-    if (coarseTechniquePointer) {
-      await choice.locator('..').click()
-      await page.getByRole('button', { name: 'Equip technique', exact: true }).click()
-    } else {
-      await choice.check()
+    if (coarseTechniquePointer && category === 'primary') {
+      const cappedCard = group.locator('[data-technique-card]').nth(count)
+      await cappedCard.locator('label').click()
+      await expect(cappedCard).toHaveAttribute('data-previewing', 'true')
+      await expect(equip).toBeDisabled()
+      await expect(
+        techniques.getByText('You already have the most techniques allowed from this discipline.', {
+          exact: true,
+        }),
+      ).toBeVisible()
     }
-    expect((await skillsSaved).status()).toBe(200)
   }
+  await expect(techniques.getByTestId('skill-capacity')).toHaveText(/4 \/ 4 selected/i)
   await expect(techniques.getByRole('button', { name: 'Commit Selected Techniques' })).toHaveCount(
     0,
   )
