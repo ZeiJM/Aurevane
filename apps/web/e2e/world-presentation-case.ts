@@ -1551,17 +1551,29 @@ export function registerWorldInputCases({
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
 
-    const waitUntilSettled = async (ready: (view: WorldView) => boolean = () => true) =>
+    const painted = () =>
+      canvas.evaluate((el) => ({
+        x: Number(el.dataset.travellerX),
+        y: Number(el.dataset.travellerY),
+      }))
+    const waitUntilSettled = async (ready: (view: WorldView) => boolean = () => true) => {
+      let settled: WorldView | undefined
       await expect
         .poll(
           () =>
             observeWorldRead(
               () => page.request.get('/api/world', { maxRetries: 1 }),
-              (view) => view.route.length === 0 && ready(view),
+              (view) => {
+                if (view.route.length !== 0 || !ready(view)) return false
+                settled = view
+                return true
+              },
             ),
           { timeout: 12000 },
         )
         .toBe(true)
+      return settled!
+    }
     for (const [key, dx, dy, facing] of [
       ['ArrowUp', 0, -1, 'north'],
       ['ArrowRight', 1, 0, 'east'],
@@ -1589,11 +1601,6 @@ export function registerWorldInputCases({
       await page.reload()
       await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
       await canvas.focus()
-      const painted = () =>
-        canvas.evaluate((el) => ({
-          x: Number(el.dataset.travellerX),
-          y: Number(el.dataset.travellerY),
-        }))
       const perpendicular = axis === 'x' ? 'y' : 'x'
       const before = await painted()
       await page.keyboard.down(key)
@@ -1606,34 +1613,33 @@ export function registerWorldInputCases({
       } finally {
         await page.keyboard.up(key)
       }
-      await waitUntilSettled()
-      const end = (await world(page)).position
-      expect(end.sectorId).toBe(sectorId)
-      expect(end[perpendicular]).toBe(perpendicular === 'x' ? 6 : 4)
+      const end = await waitUntilSettled()
+      // Driver latency can extend a held key across a legal sector boundary.
+      // Check the final authoritative lane in the same coordinates as the sprite.
+      const landing = mapPoint(end.position, end.sectors, before)
+      expect(landing[perpendicular]).toBeCloseTo(before[perpendicular], 7)
+      expect(sign * (landing[axis] - before[axis])).toBeGreaterThan(1)
     }
     place(initial.characterId, sectorId, 6, 4)
     await page.reload()
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
-    const startY = Number(await canvas.getAttribute('data-traveller-y'))
+    const turnStart = await painted()
     await page.keyboard.down('d')
     try {
       await expect(canvas).toHaveAttribute('data-traveller-facing', 'east')
       await page.keyboard.down('w')
       await page.keyboard.up('d')
       await expect(canvas).toHaveAttribute('data-traveller-facing', 'north')
-      await expect
-        .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
-        .toBeLessThan(startY - 1)
+      await expect.poll(async () => (await painted()).y).toBeLessThan(turnStart.y - 1)
     } finally {
       await page.keyboard.up('w')
       await page.keyboard.up('d')
     }
-    await waitUntilSettled()
-    const turned = (await world(page)).position
-    expect(turned.sectorId).toBe(sectorId)
-    expect(turned.x).toBeGreaterThan(6)
-    expect(turned.y).toBeLessThan(4)
+    const end = await waitUntilSettled()
+    const turned = mapPoint(end.position, end.sectors, turnStart)
+    expect(turned.x).toBeGreaterThan(turnStart.x)
+    expect(turned.y).toBeLessThan(turnStart.y)
     await capture(page, info, 'north-up-cardinal-travel')
   })
 
