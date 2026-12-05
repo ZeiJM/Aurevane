@@ -913,7 +913,6 @@ export function createMapRenderer(
   if (!context) return null
   const ctx = context
   const identityContext = identityCanvas?.getContext('2d')
-  const personContext = identityContext ?? ctx
   // Opt-in numeric profiling for native timing investigations; normal rendering
   // does not collect stage timings or publish diagnostic records.
   let timing: Record<string, number> | null = null
@@ -932,6 +931,7 @@ export function createMapRenderer(
   let paintedIdentity: (string | number | boolean | null)[] | null = null
   let paintedIdentityBounds: { left: number; top: number; right: number; bottom: number } | null =
     null
+  let identityOnStage = false
   let view: WorldRenderView = initial,
     width = 0,
     height = 0,
@@ -2855,6 +2855,7 @@ export function createMapRenderer(
     // Keep the capped follow step for a moving target.
     const followElapsed = sample.moving || !previousFrame ? delta : now - previousFrame
     const follow = 1 - Math.exp(-followElapsed / (sample.moving ? 90 : 60))
+    const cameraWasFollowing = sample.point.x !== camera.x || sample.point.y !== camera.y
     camera = {
       x: camera.x + (sample.point.x - camera.x) * follow,
       y: camera.y + (sample.point.y - camera.y) * follow,
@@ -2872,9 +2873,25 @@ export function createMapRenderer(
       camera = sample.point
     const cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
     const movementActive = cameraMoving || remoteMoving
-    // Keyboard intent stays active through the gap between approved steps.
-    // Keep cold ground work out of that gap, even if the camera has caught up.
-    const deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
+    // Hold cold work through keyboard receipt gaps and the final movement
+    // paint. A neighbour's movement needs the same budget as our camera.
+    const deferGroundRefinement =
+      movementActive ||
+      cameraWasFollowing ||
+      wasMoving ||
+      wasRemoteMoving ||
+      heldPreviewDestination !== null
+    // The moving stage already paints the whole viewport. Submit its identities
+    // with that frame instead of making Chromium flush a second full-size canvas.
+    const shareMovingSurface =
+      Boolean(identityContext) && ratio === 1 && identityRatio === 1 && deferGroundRefinement
+    const returningToIdentityLayer = identityOnStage && !shareMovingSurface
+    if (identityCanvas && identityOnStage !== shareMovingSurface) {
+      identityCanvas.style.visibility = shareMovingSurface ? 'hidden' : ''
+      identityOnStage = shareMovingSurface
+    }
+    const retainedIdentityContext = shareMovingSurface ? null : identityContext
+    const personContext = retainedIdentityContext ?? ctx
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
@@ -3056,8 +3073,8 @@ export function createMapRenderer(
           cancelMovingGround()
       }
       if (!movingGround && waiting.length) {
-        const refineDuringWalk = sample.moving && movingGroundBuildReady(now)
-        if (!deferGroundRefinement || refineDuringWalk) {
+        const refineDuringMotion = (sample.moving || remoteMoving) && movingGroundBuildReady(now)
+        if (!deferGroundRefinement || refineDuringMotion) {
           waiting.sort((a, b) => a.distance - b.distance)
           const { sector, key } = waiting[0]!
           movingGround = { id: sector.id, key, raster: prepareGround(sector, key) }
@@ -3065,7 +3082,7 @@ export function createMapRenderer(
       }
       if (
         movingGround &&
-        (!deferGroundRefinement || walkRasterPressure < 8) &&
+        (!deferGroundRefinement || ((sample.moving || remoteMoving) && walkRasterPressure < 8)) &&
         advanceGround(movingGround.raster, 4)
       ) {
         pendingDetail.delete(movingGround.id)
@@ -3226,8 +3243,12 @@ export function createMapRenderer(
     }
     const projection =
       cacheStationaryGround && !groundRefinedThisFrame && !pendingDetail.size
-        ? stationaryGroundLayer(visible, ambient, deferGroundRefinement || remoteMoving)
+        ? stationaryGroundLayer(visible, ambient, deferGroundRefinement)
         : null
+    // With ambient animation disabled, still give deferred stationary ground
+    // one idle paint after the camera snaps to the destination.
+    if (cameraWasFollowing && !cameraMoving && cacheStationaryGround && !projection)
+      pendingGroundRefinement = true
     if (timing) {
       timing.projectedGroundSectors = projection?.layer ? projection.end - projection.start : 0
       timing.projectedGroundPixels = projection?.layer
@@ -3497,7 +3518,7 @@ export function createMapRenderer(
                 GRID_HEIGHT * tile,
                 ratio,
                 projectionLimit,
-                !movementActive,
+                !deferGroundRefinement,
               )
             : null
           if (
@@ -5633,7 +5654,8 @@ export function createMapRenderer(
     canvas.dataset.frameNow = String(now)
     canvas.dataset.frameStarted = String(start)
     const repaintAllIdentities =
-      !identityContext ||
+      !retainedIdentityContext ||
+      returningToIdentityLayer ||
       !paintedIdentity ||
       identity.length !== paintedIdentity.length ||
       identity.some(
@@ -5653,8 +5675,8 @@ export function createMapRenderer(
       }
     if (repaintAllIdentities || poseBounds) {
       let paintClip: LabelBounds | undefined
-      if (identityContext) {
-        identityContext.setTransform(identityRatio, 0, 0, identityRatio, 0, 0)
+      if (retainedIdentityContext) {
+        retainedIdentityContext.setTransform(identityRatio, 0, 0, identityRatio, 0, 0)
         const clearBounds = poseBounds ?? paintedIdentityBounds
         if (clearBounds) {
           const left = Math.max(0, Math.floor(clearBounds.left * identityRatio) / identityRatio)
@@ -5669,18 +5691,21 @@ export function createMapRenderer(
           )
           const clearWidth = Math.max(0, right - left)
           const clearHeight = Math.max(0, bottom - top)
-          identityContext.clearRect(left, top, clearWidth, clearHeight)
+          retainedIdentityContext.clearRect(left, top, clearWidth, clearHeight)
           if (poseBounds) {
             paintClip = { left, top, right, bottom }
             identityBounds = paintedIdentityBounds ? { ...paintedIdentityBounds } : null
             // Keep the original depth and label ordering where the pose overlaps
             // other identities. Pixels elsewhere already contain the same scene.
-            identityContext.save()
-            identityContext.beginPath()
-            identityContext.rect(left, top, clearWidth, clearHeight)
-            identityContext.clip()
+            retainedIdentityContext.save()
+            retainedIdentityContext.beginPath()
+            retainedIdentityContext.rect(left, top, clearWidth, clearHeight)
+            retainedIdentityContext.clip()
           }
-        } else identityContext.clearRect(0, 0, width, height)
+        } else retainedIdentityContext.clearRect(0, 0, width, height)
+      } else {
+        ctx.save()
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       }
       for (const { stack, feet, ghost, actor, image, previous } of identities) {
         drawPerson(stack, feet, ghost && Boolean(actor), actor, image, previous, paintClip)
@@ -5732,9 +5757,11 @@ export function createMapRenderer(
           }
         }
       }
-      if (poseBounds) identityContext?.restore()
-      paintedIdentity = identity
-      paintedIdentityBounds = identityBounds
+      if (poseBounds) retainedIdentityContext?.restore()
+      if (retainedIdentityContext) {
+        paintedIdentity = identity
+        paintedIdentityBounds = identityBounds
+      } else ctx.restore()
     }
     const ended = performance.now()
     paintedProjections.push({
@@ -5837,10 +5864,9 @@ export function createMapRenderer(
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
-      deferGroundRefinement = cameraMoving || heldPreviewDestination !== null
+      groundBusy = cameraMoving || remoteMoving || heldPreviewDestination !== null
     // A step or a short walk can keep its existing rasters through the landing.
     // Longer motion earns a bounded refinement slot after its first few frames.
-    const groundBusy = deferGroundRefinement || remoteMoving
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
     const balancedWalking = quality === 'balanced' && cameraMoving
@@ -5858,8 +5884,10 @@ export function createMapRenderer(
       priorWalkRaf = null
       walkRasterPressure = 0
     }
+    const finishingMotion = !groundBusy && (wasMoving || wasRemoteMoving)
     if (
       pendingArtRefreshes.size &&
+      !finishingMotion &&
       (!groundBusy || ((sample.moving || remoteMoving) && movingGroundBuildReady(now)))
     ) {
       // Apply one cache-invalidating decode per frame, including immediately after key release.
@@ -5896,7 +5924,8 @@ export function createMapRenderer(
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       (dirty && !balancedWalking) ||
-      (pendingGroundRefinement && !deferGroundRefinement) ||
+      (pendingGroundRefinement && !groundBusy) ||
+      (identityOnStage && !groundBusy) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
       (balancedWalking
@@ -5928,6 +5957,7 @@ export function createMapRenderer(
         sample.point.y !== camera.y ||
         rasterZoomAt !== null ||
         pendingGroundRefinement ||
+        identityOnStage ||
         (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
         (animate && !reduced))
     )
@@ -6466,6 +6496,7 @@ export function createMapRenderer(
       paintedIdentity = null
       paintedIdentityBounds = null
       if (identityCanvas && identityContext) {
+        identityCanvas.style.visibility = ''
         identityCanvas.width = 0
         identityCanvas.height = 0
       }

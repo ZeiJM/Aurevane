@@ -4227,6 +4227,64 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('stages cold charted terrain while only a neighbouring player moves', () => {
+    const base = projectWorld(newWorldState(), [], 1000)
+    const current = base.sectors.find(({ id }) => id === base.position.sectorId)!
+    const view = {
+      ...base,
+      scenery: [],
+      sectors: [
+        {
+          ...current,
+          buildings: [],
+          landmarks: [],
+          cells: current.cells.map((cell) => ({ ...cell, terrain: '.' as const, walkable: true })),
+        },
+      ],
+    }
+    const s = scene(true, view)
+    try {
+      const clock = vi.mocked(performance.now)
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.frame(40)
+      const position = { ...view.position, x: view.position.x - 2 }
+      clock.mockReturnValue(70)
+      s.renderer.update({
+        ...view,
+        players: [
+          {
+            characterId: 'refinement-peer',
+            name: 'Refinement peer',
+            level: 1,
+            portraitRef: '',
+            imageUrl: '/refinement-peer.webp',
+            online: true,
+            attackable: false,
+            position,
+            movement: {
+              version: 1,
+              serverNow: 1000,
+              nextStepAt: 1200,
+              route: [{ position: { ...position, x: position.x + 1 }, durationMs: 200 }],
+            },
+          },
+        ],
+      })
+      s.images[0]!.onload?.()
+      s.frame(100)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 0 })
+      expect(JSON.parse(s.canvas.dataset.paintedGroundIds!)).toContain(current.id)
+      expect(s.texts.some(({ text }) => text === 'Refinement peer')).toBe(true)
+      clock.mockReturnValue(320)
+      s.frame(320)
+      clock.mockReturnValue(360)
+      s.frame(360)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 1 })
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
   it('retains padded scenery without building a ground raster clipped by the viewport', () => {
     const base = projectWorld(newWorldState(), [], 1000)
     const sector = base.sectors.find(({ id }) => id === base.position.sectorId)!
@@ -4770,9 +4828,52 @@ describe('native map input and bounded lifecycle', () => {
     s.renderer.dispose()
     vi.unstubAllGlobals()
   })
+  it.each([
+    { density: 1, left: 20, rectWidth: 800, shared: true },
+    { density: 2, left: 20, rectWidth: 800, shared: false },
+    { density: 1, left: 20.5, rectWidth: 799.75, shared: true },
+  ])('shares the moving canvas only when both surfaces use native 1× density %j', (layout) => {
+    const s = scene()
+    try {
+      window.devicePixelRatio = layout.density
+      Object.assign(s.canvas, {
+        getBoundingClientRect: () => ({
+          left: layout.left,
+          top: 10,
+          width: layout.rectWidth,
+          height: 600,
+        }),
+      })
+      s.resize()
+      s.canvas.dataset.portrait = '/shared-motion.webp'
+      s.frame(40)
+      expect(s.identityDraws.some(({ src }) => src === '/shared-motion.webp')).toBe(true)
+      s.draws.length = s.identityDraws.length = 0
+      s.identityClear.mockClear()
+      const destination = { ...s.view.position, x: s.view.position.x + 1 }
+      s.motion.plan([{ position: destination, durationMs: 200 }], s.view.sectors, 40)
+      s.frame(80)
+
+      expect(s.draws.some(({ src }) => src === '/shared-motion.webp')).toBe(true)
+      expect(s.identityDraws.some(({ src }) => src === '/shared-motion.webp')).toBe(!layout.shared)
+      expect(s.identityClear).toHaveBeenCalledTimes(layout.shared ? 0 : 1)
+      expect(s.identityCanvas.style.visibility === 'hidden').toBe(layout.shared)
+
+      s.identityDraws.length = 0
+      for (let at = 120; at <= 620; at += 20) s.frame(at)
+      expect(s.identityCanvas.style.visibility).not.toBe('hidden')
+      expect(s.identityDraws.some(({ src }) => src === '/shared-motion.webp')).toBe(true)
+      expect(Number(s.canvas.dataset.travellerX)).toBe(mapPoint(destination, s.view.sectors).x)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
   it('clears only the prior native identity footprint while travellers move', () => {
     const s = scene()
     try {
+      window.devicePixelRatio = 2
+      s.resize()
       s.canvas.dataset.portrait = '/moving-native.webp'
       s.frame(40)
       const portrait = s.identityDraws.find((entry) => entry.src === '/moving-native.webp')!

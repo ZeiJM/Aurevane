@@ -231,7 +231,7 @@ describe('native renderer timing capture', () => {
 })
 
 describe('native peer draw capture', () => {
-  it('reuses one patched identity context and observer when a later phase resets capture', () => {
+  it('reuses both patched contexts and one observer when a later phase resets capture', () => {
     let observers = 0
     vi.stubGlobal(
       'MutationObserver',
@@ -244,7 +244,8 @@ describe('native peer draw capture', () => {
     )
     const context = { fillText: vi.fn(), clearRect: vi.fn() }
     const identity = { getContext: () => context }
-    const canvas = { dataset: {} } as HTMLCanvasElement
+    const terrain = { fillText: vi.fn() }
+    const canvas = { dataset: {}, getContext: () => terrain } as unknown as HTMLCanvasElement
     vi.stubGlobal('document', { querySelector: () => identity })
     try {
       installWorldPeerDrawCapture(canvas, {
@@ -254,6 +255,7 @@ describe('native peer draw capture', () => {
       })
       const fillText = context.fillText
       const clearRect = context.clearRect
+      const terrainText = terrain.fillText
       installWorldPeerDrawCapture(canvas, {
         name: 'Second peer',
         sampleKey: 'testMovingObserverDraws',
@@ -262,14 +264,24 @@ describe('native peer draw capture', () => {
       expect(observers).toBe(1)
       expect(context.fillText).toBe(fillText)
       expect(context.clearRect).toBe(clearRect)
+      expect(terrain.fillText).toBe(terrainText)
     } finally {
       vi.unstubAllGlobals()
     }
   })
   it('samples a retained real nameplate as its moving camera advances, then drops cleared labels', async () => {
     const context = { fillText: vi.fn(), clearRect: vi.fn() }
-    const identity = { clientWidth: 800, clientHeight: 600, width: 800, getContext: () => context }
-    const canvas = { dataset: observedDataset() } as HTMLCanvasElement
+    const identity = {
+      clientWidth: 800,
+      clientHeight: 600,
+      width: 800,
+      style: { visibility: '' },
+      getContext: () => context,
+    }
+    const canvas = {
+      dataset: observedDataset(),
+      getContext: () => ({ fillText: vi.fn() }),
+    } as unknown as HTMLCanvasElement
     Object.assign(canvas.dataset, {
       tileSize: '64',
       mapScaleX: '0.96',
@@ -310,11 +322,75 @@ describe('native peer draw capture', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('reads both presentation surfaces and never carries a stage label into a new frame', async () => {
+    const terrain = { fillText: vi.fn() }
+    const context = { fillText: vi.fn(), clearRect: vi.fn() }
+    const identity = {
+      clientWidth: 800,
+      clientHeight: 600,
+      width: 1600,
+      style: { visibility: '' },
+      getContext: () => context,
+    }
+    const canvas = {
+      clientWidth: 800,
+      clientHeight: 600,
+      width: 800,
+      getContext: () => terrain,
+      dataset: observedDataset(),
+    } as unknown as HTMLCanvasElement
+    Object.assign(canvas.dataset, {
+      tileSize: '64',
+      mapScaleX: '0.96',
+      mapScaleY: '0.82',
+      frameNow: '100',
+      frameStarted: '100',
+      cameraX: '10',
+      cameraY: '20',
+    })
+    vi.stubGlobal('document', { querySelector: () => identity })
+    try {
+      installWorldPeerDrawCapture(canvas, { name: 'Peer', sampleKey: 'testRemoteDraws', limit: 20 })
+      context.fillText('Peer', 461.44, 300)
+      await Promise.resolve()
+      canvas.dataset.frameNow = '120'
+      identity.style.visibility = 'hidden'
+      await Promise.resolve()
+      canvas.dataset.frameNow = '140'
+      terrain.fillText('Peer', 461.44, 300)
+      await Promise.resolve()
+      canvas.dataset.frameNow = '160'
+      await Promise.resolve()
+      canvas.dataset.frameNow = '180'
+      identity.style.visibility = ''
+      context.fillText('Peer', 461.44, 300)
+      await Promise.resolve()
+      expect(
+        readWorldPeerDrawCapture(canvas).map(({ frameAt, identityRatio }) => [
+          frameAt,
+          identityRatio,
+        ]),
+      ).toEqual([
+        [100, 2],
+        [140, 1],
+        [180, 2],
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('removes camera settling from a stationary peer while retaining actual frame/paint clocks', () => {
     const draw = vi.fn()
     const context = { fillText: draw, clearRect: vi.fn() }
-    const identity = { clientWidth: 800, clientHeight: 600, width: 800, getContext: () => context }
+    const identity = {
+      clientWidth: 800,
+      clientHeight: 600,
+      width: 800,
+      style: { visibility: '' },
+      getContext: () => context,
+    }
     const canvas = {
+      getContext: () => ({ fillText: vi.fn() }),
       dataset: Object.assign(observedDataset(), {
         tileSize: '64',
         mapScaleX: '0.96',

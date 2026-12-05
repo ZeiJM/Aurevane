@@ -105,7 +105,7 @@ export function installWorldPeerDrawCapture(
     __worldPeerDrawCapture?: {
       options: typeof options
       samples: WorldPeerDrawSample[]
-      paintedLabel?: { x: number; y: number }
+      paintedLabel?: { x: number; y: number; surface: HTMLCanvasElement; frameAt: number }
       observer: MutationObserver
     }
   }
@@ -119,48 +119,56 @@ export function installWorldPeerDrawCapture(
     return
   }
   const identity = document.querySelector<HTMLCanvasElement>('canvas[data-world-identity]')!
-  const context = identity.getContext('2d')!
-  const original = context.fillText.bind(context)
-  const originalClear = context.clearRect.bind(context)
   const state = {
     options,
     samples: [] as WorldPeerDrawSample[],
-    paintedLabel: undefined as { x: number; y: number } | undefined,
+    paintedLabel: undefined as NonNullable<typeof canvas.__worldPeerDrawCapture>['paintedLabel'],
     observer: null as unknown as MutationObserver,
   }
   canvas.__worldPeerDrawCapture = state
   const sample = () => {
-    if (state.paintedLabel && state.samples.at(-1)?.frameAt !== Number(canvas.dataset.frameNow)) {
-      const { x, y } = state.paintedLabel
-      const tile = Number(canvas.dataset.tileSize)
-      const east = (x - identity.clientWidth / 2) / (tile * Number(canvas.dataset.mapScaleX))
-      const south = (y - identity.clientHeight / 2) / (tile * Number(canvas.dataset.mapScaleY))
-      // The nameplate offset is fixed; it cancels between same-projection draws.
-      state.samples.push({
-        at: performance.now(),
-        frameAt: Number(canvas.dataset.frameNow),
-        paintingMs: performance.now() - Number(canvas.dataset.frameStarted),
-        tileSize: tile,
-        identityRatio: identity.width / identity.clientWidth,
-        screenX: x,
-        screenY: y,
-        x: Number(canvas.dataset.cameraX) + east,
-        y: Number(canvas.dataset.cameraY) + south,
-      })
-      if (state.samples.length > state.options.limit) state.samples.shift()
-    }
+    const frameAt = Number(canvas.dataset.frameNow)
+    if (!state.paintedLabel || state.samples.at(-1)?.frameAt === frameAt) return
+    const { x, y, surface } = state.paintedLabel
+    if (surface === identity && identity.style.visibility === 'hidden') return
+    // A merged stage repaints its full background each frame. A nameplate on
+    // that surface is only visible when this exact frame actually drew it.
+    if (surface === canvas && state.paintedLabel.frameAt !== frameAt) return
+    const tile = Number(canvas.dataset.tileSize)
+    const east = (x - surface.clientWidth / 2) / (tile * Number(canvas.dataset.mapScaleX))
+    const south = (y - surface.clientHeight / 2) / (tile * Number(canvas.dataset.mapScaleY))
+    // The nameplate offset is fixed; it cancels between same-projection draws.
+    state.samples.push({
+      at: performance.now(),
+      frameAt,
+      paintingMs: performance.now() - Number(canvas.dataset.frameStarted),
+      tileSize: tile,
+      identityRatio: surface.width / surface.clientWidth,
+      screenX: x,
+      screenY: y,
+      x: Number(canvas.dataset.cameraX) + east,
+      y: Number(canvas.dataset.cameraY) + south,
+    })
+    if (state.samples.length > state.options.limit) state.samples.shift()
   }
-  context.fillText = (text, x, y, maxWidth) => {
-    if (text === state.options.name) {
-      state.paintedLabel = { x, y }
-      sample()
+  for (const surface of [identity, canvas]) {
+    const context = surface.getContext('2d')!
+    const draw = context.fillText.bind(context)
+    context.fillText = (text, x, y, maxWidth) => {
+      if (text === state.options.name) {
+        state.paintedLabel = { x, y, surface, frameAt: Number(canvas.dataset.frameNow) }
+        sample()
+      }
+      if (maxWidth === undefined) draw(text, x, y)
+      else draw(text, x, y, maxWidth)
     }
-    if (maxWidth === undefined) original(text, x, y)
-    else original(text, x, y, maxWidth)
-  }
-  context.clearRect = (x, y, width, height) => {
-    state.paintedLabel = undefined
-    originalClear(x, y, width, height)
+    if (surface === identity) {
+      const clear = context.clearRect.bind(context)
+      context.clearRect = (x, y, width, height) => {
+        if (state.paintedLabel?.surface === identity) state.paintedLabel = undefined
+        clear(x, y, width, height)
+      }
+    }
   }
   // A retained screen-space label still changes world position with its camera.
   // Observe completed renderer frames, reusing only coordinates actually painted;
