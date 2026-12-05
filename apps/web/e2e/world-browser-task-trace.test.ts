@@ -1,7 +1,72 @@
 import { EventEmitter } from 'node:events'
 import type { CDPSession } from '@playwright/test'
-import { expect, it } from 'vitest'
-import { traceWorldBrowserTasks } from './world-browser-task-trace'
+import { expect, it, vi } from 'vitest'
+import { measureWorldContinuity, traceWorldBrowserTasks } from './world-browser-task-trace'
+
+it('runs a qualifying measurement once and propagates the original timing failure', async () => {
+  const failure = new Error('frame interval exceeded')
+  const measure = vi.fn(async () => {
+    throw failure
+  })
+
+  await expect(measureWorldContinuity(measure)).rejects.toBe(failure)
+  expect(measure).toHaveBeenCalledOnce()
+})
+
+it('opens a native recording only when diagnostics are supplied', async () => {
+  const session = new EventEmitter()
+  const commands: string[] = []
+  const schedulerStall = {
+    ph: 'X',
+    name: 'ThreadControllerImpl::RunTask',
+    cat: 'toplevel',
+    ts: 1300000,
+    dur: 115000,
+    tdur: 3000,
+  }
+  const detach = vi.fn(async () => {})
+  Object.assign(session, {
+    async send(method: string, options?: { categories?: string }) {
+      commands.push(method)
+      if (method === 'Performance.getMetrics')
+        return { metrics: [{ name: 'NavigationStart', value: 1.25 }] }
+      if (method === 'Tracing.start') expect(options?.categories?.split(',')).toContain('toplevel')
+      if (method === 'Tracing.end') {
+        session.emit('Tracing.dataCollected', {
+          value: [schedulerStall, { ...schedulerStall, dur: 1000 }],
+        })
+        session.emit('Tracing.tracingComplete', {})
+      }
+      return {}
+    },
+    detach,
+  })
+  const measure = vi.fn(async () => {
+    commands.push('measure')
+  })
+  const save = vi.fn(async () => {})
+
+  await measureWorldContinuity(measure)
+  expect(commands).toEqual(['measure'])
+  commands.length = 0
+
+  await measureWorldContinuity(measure, {
+    openSession: async () => session as unknown as CDPSession,
+    save,
+  })
+  expect(commands).toEqual([
+    'Performance.enable',
+    'Performance.getMetrics',
+    'Tracing.start',
+    'measure',
+    'Tracing.end',
+  ])
+  expect(save).toHaveBeenCalledWith({
+    navigationStart: 1.25,
+    trace: { traceEvents: [schedulerStall], droppedEvents: 0, excludedEvents: 1 },
+  })
+  expect(detach).toHaveBeenCalledOnce()
+})
 
 it.each([false, true])(
   'retains native task timings and excludes sensitive arguments on failure=%s',

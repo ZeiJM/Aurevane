@@ -24,7 +24,7 @@ import {
 } from './world-ground-coverage'
 import { installWorldRenderTiming } from './world-render-diagnostics'
 import { observeWorldRead } from './world-read-observation'
-import { traceWorldBrowserTasks } from './world-browser-task-trace'
+import { measureWorldContinuity } from './world-browser-task-trace'
 import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { samePosition } from '../src/world/travel'
@@ -2053,18 +2053,8 @@ export function registerWorldInputCases({
           }
         }, hold)
         await canvas.focus()
-        const timingSession = await page.context().newCDPSession(page)
-        await timingSession.send('Performance.enable')
-        const { metrics } = await timingSession.send('Performance.getMetrics')
-        const navigationStart = metrics.find(({ name }) => name === 'NavigationStart')?.value
-        await traceWorldBrowserTasks(
-          timingSession,
-          async (trace) => {
-            await writeFile(
-              info.outputPath('world-browser-tasks.json'),
-              JSON.stringify({ navigationStart, trace }),
-            )
-          },
+        const nativeTrace = process.env.AUREVANE_WORLD_NATIVE_TRACE === '1'
+        await measureWorldContinuity(
           async () => {
             await page.keyboard.down(hold.key)
             await page.waitForTimeout(60100)
@@ -2126,6 +2116,8 @@ export function registerWorldInputCases({
               ),
               evidence = {
                 scenario: hold.name,
+                browserVersion: page.context().browser()?.version(),
+                nativeTrace,
                 heldMs: released.heldMs,
                 forwardProgress,
                 releaseSettling,
@@ -2164,8 +2156,13 @@ export function registerWorldInputCases({
             expect(delayedResponses).toBeGreaterThan(200)
             expect(walkConflicts).toBe(0)
           },
-          // Chromium delivers a full minute of browser tasks after Tracing.end.
-          30000,
+          nativeTrace
+            ? {
+                openSession: () => page.context().newCDPSession(page),
+                save: (result) =>
+                  writeFile(info.outputPath('world-browser-tasks.json'), JSON.stringify(result)),
+              }
+            : undefined,
         )
       } finally {
         await page.keyboard.up(hold.key).catch(() => {})
