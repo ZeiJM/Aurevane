@@ -1734,7 +1734,14 @@ export function createMapRenderer(
     // portrait and label layer continues to use the device's native density.
     const maxSceneRatio =
       selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
-    return Math.min(window.devicePixelRatio || 1, maxSceneRatio)
+    // A large desktop viewport can exceed the scenery budget even at 1×.
+    // Bound the display raster independently of the CSS viewport and input.
+    const pixels = selectedQuality === 'high' ? 6_000_000 : 4_000_000
+    return Math.min(
+      window.devicePixelRatio || 1,
+      maxSceneRatio,
+      Math.sqrt(pixels / Math.max(1, width * height)),
+    )
   }
   const resize = () => {
     weatherVeil.clear()
@@ -2884,8 +2891,13 @@ export function createMapRenderer(
     const rainTarget = surfaceRainTarget(weather, regionId)
     surfaceRain = advanceSurfaceRain(surfaceRain ?? rainTarget, rainTarget, windElapsed)
     const surfaceWeather = { rain: surfaceRain, windSpeed: wind.speed }
-    const budget = mapQualityBudgets[quality]
-    const richAtmosphere = budget.clouds && (width >= 600 || quality === 'high')
+    // Relieve native compositor pressure as well as JavaScript raster work.
+    // The graphically expensive overlay passes can fall back while scenery,
+    // shadows that anchor major features and the traveller keep their geometry.
+    const leanEffects = movementActive && walkRasterPressure >= 8
+    const qualityBudget = mapQualityBudgets[quality]
+    const budget = leanEffects ? mapQualityBudgets.low : qualityBudget
+    const richAtmosphere = qualityBudget.clouds && (width >= 600 || quality === 'high')
     const colosseum = grandDiscoveries.find((site) => site.id === 'remote-colosseum')
     if (colosseum) {
       const item = {
@@ -4794,7 +4806,7 @@ export function createMapRenderer(
     }
     // The camera changes depth order as the avatar walks. Give wind its own
     // stable pass so crossing the shadow budget never snaps a canopy upright.
-    const foliage = ambient ? budget.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
+    const foliage = ambient ? qualityBudget.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
     let detailedScenery = 0
     let glimmerCount = 0
     let townLightCount = 0
@@ -5305,7 +5317,7 @@ export function createMapRenderer(
     canvas.dataset.mapQuality = quality
     canvas.dataset.precipitationParticles = '0'
     canvas.dataset.terrainMotes = '0'
-    if (ambient && richAtmosphere && !ferryFrame) {
+    if (ambient && richAtmosphere && !ferryFrame && !leanEffects) {
       // Keep integer lattice identities separate from floating-point drift.
       // Subtracting drift back out of a centre and flooring can round down to
       // the previous identity, flickering between silhouettes on successive frames.
@@ -5383,7 +5395,12 @@ export function createMapRenderer(
         ctx.fill()
         ctx.restore()
       }
-      if (richAtmosphere && temperate && (weather === 'wind' || weather === 'clear' || petals)) {
+      if (
+        !leanEffects &&
+        richAtmosphere &&
+        temperate &&
+        (weather === 'wind' || weather === 'clear' || petals)
+      ) {
         ctx.strokeStyle = 'rgba(232,238,215,.22)'
         ctx.lineWidth = 1
         for (let i = 0; i < 3; i++) {

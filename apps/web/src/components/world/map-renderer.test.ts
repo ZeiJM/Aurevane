@@ -1265,10 +1265,12 @@ describe('native map input and bounded lifecycle', () => {
         s.frame(now)
       }
       frame(20)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
       frame(54)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).walkRasterPressure).toBeGreaterThanOrEqual(
         8,
       )
+      expect(s.canvas.dataset.clouds).toBe('0')
       // One steady refresh is not enough to clear the compositor backlog.
       frame(70)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(54)
@@ -1279,6 +1281,7 @@ describe('native map input and bounded lifecycle', () => {
       for (let tick = 1; tick <= 22; tick++) frame(87 + (tick * 1000) / 60)
       const recovered = JSON.parse(s.canvas.dataset.renderTiming!)
       expect(recovered.walkRasterPressure).toBe(0)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
       expect(s.motion.sample(700).moving).toBe(true)
     } finally {
       s.renderer.dispose()
@@ -4058,7 +4061,8 @@ describe('native map input and bounded lifecycle', () => {
           s.ellipses.length = 0
           s.frame(now)
           const tile = width < 600 ? 16.8 : 22.4
-          const ratio = width < 600 ? 1.25 : 1.5
+          const ratio = Math.min(width < 600 ? 1.25 : 1.5, Math.sqrt(4_000_000 / (width * height)))
+          expect(s.canvas.width * s.canvas.height).toBeLessThan(4_005_000)
           const camera = {
             x: Number(s.canvas.dataset.cameraX),
             y: Number(s.canvas.dataset.cameraY),
@@ -7558,9 +7562,9 @@ it('retains whole-cell backing pixels when visible terrain lowers cached density
     return layer
   })
   try {
-    Object.assign(s.canvas, { clientWidth: 5000, clientHeight: 3000 })
+    Object.assign(s.canvas, { clientWidth: 2800, clientHeight: 1600 })
     s.resize()
-    s.renderer.settings({ animate: false, zoom: 0.75 })
+    s.renderer.settings({ animate: false, zoom: 0.75, quality: 'high' })
     s.frame(40)
     s.renderer.update({ ...initial, sectors })
     s.frame(80)

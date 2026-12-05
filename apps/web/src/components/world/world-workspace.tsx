@@ -1526,7 +1526,7 @@ export function WorldWorkspace({
               motion={motion}
               portrait={character.portrait}
               characterName={character.name}
-              animate={animate}
+              animate={animate && !settings}
               showLocationLabels={showLocationLabels}
               quality={mapQuality}
               paused={false}
