@@ -16,6 +16,13 @@ const authoredValidator = readFileSync(
   ),
   'utf8',
 )
+const expandedRaces = readFileSync(
+  new URL(
+    '../../../supabase/migrations/20261204170000_expand_authored_appearance_races.sql',
+    import.meta.url,
+  ),
+  'utf8',
+)
 
 async function createDatabase() {
   const db = new PGlite()
@@ -135,6 +142,44 @@ it('assigns distinct matching looks while preserving queued changes, tokens, and
         appearance_image_url: '/api/media/appearance/7/human-m-0001.v1/neutral.svg',
       },
     ])
+  } finally {
+    await db.close()
+  }
+})
+
+it('accepts the new race variants through the existing private appearance validator', async () => {
+  const db = await createDatabase()
+  try {
+    await db.exec(expandedRaces)
+    const { rows } = await db.query<{ url: string; allowed: boolean }>(`
+      select url, app_private.valid_painted_player_look_url_v1(url) as allowed
+      from (values
+        ('/api/media/appearance/7/human-f-0012.v2/neutral.svg'),
+        ('/api/media/appearance/7/vesperkin-f-0001.v1/neutral.svg'),
+        ('/api/media/appearance/7/pelagari-m-0004.v2/neutral.svg'),
+        ('/api/media/appearance/7/myrrel-f-0002.v2/neutral.svg'),
+        ('/api/media/appearance/7/kithren-m-0003.v1/neutral.svg'),
+        ('/api/media/appearance/7/kithren-f-0005.v1/neutral.svg'),
+        ('/api/media/appearance/7/myrrel-f-0001.v3/neutral.svg'),
+        ('/api/media/appearance/7/vesperkin-f-0001.v1/happy.svg')
+      ) as candidate(url)
+    `)
+    expect(rows.map(({ allowed }) => allowed)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ])
+    const grants = await db.query<{ allowed: boolean }>(`
+      select has_function_privilege(
+        'authenticated', 'app_private.valid_authored_player_appearance_url_v1(text)', 'execute'
+      ) as allowed
+    `)
+    expect(grants.rows[0]?.allowed).toBe(false)
   } finally {
     await db.close()
   }

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
-  createGroundRasterLayer,
+  createStaticRasterLayer,
   releaseStaticRaster,
   snapshotStaticRaster,
 } from './map-static-raster'
@@ -29,7 +29,7 @@ it('paints and transfers a full-density ground layer on a single backing', () =>
     },
   )
 
-  const layer = createGroundRasterLayer(image.width, image.height)
+  const layer = createStaticRasterLayer(image.width, image.height)
   layer.context.fillRect(0, 0, layer.canvas.width, layer.canvas.height)
   const raster = snapshotStaticRaster(layer.canvas)
 

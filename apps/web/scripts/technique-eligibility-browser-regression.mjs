@@ -117,6 +117,10 @@ try {
     const primary = dialog.getByRole('tab', { name: 'Discipline 1', exact: true })
     assert.equal(await primary.getAttribute('aria-selected'), 'true')
     assert.equal(await preview.locator('img').count(), 0)
+    const firstCard = cards.first()
+    assert.match(await firstCard.locator('[data-technique-meta]').innerText(), /Attack/i)
+    assert.match(await firstCard.locator('[data-technique-mobile-facts]').innerText(), /\d+ AP/)
+    assert.equal(await firstCard.getAttribute('data-previewing'), 'true')
     const measured = []
     for (const card of await cards.all()) {
       assert.equal(
@@ -188,6 +192,8 @@ try {
       await card.tap()
       assert.equal(await primary.getAttribute('aria-selected'), 'true')
       await preview.getByText(await card.locator('strong').innerText(), { exact: true }).waitFor()
+      assert.equal(await card.getAttribute('data-previewing'), 'true')
+      assert.equal(await cards.and(dialog.locator('[data-previewing="true"]')).count(), 1)
     }
     await choose(0)
     assert.equal(
@@ -223,6 +229,7 @@ try {
     assert.match(await dialog.getByTestId('skill-capacity').innerText(), /4 \/ 4 selected/i)
     await choose(4)
     assert.equal(await equip.isDisabled(), true, 'Four Skill capacity still prevents a fifth equip')
+    assert.equal(await cards.nth(4).getByRole('checkbox').isEnabled(), true)
     assert.equal(await page.evaluate(() => window.calls.length), 4)
     await choose(0)
     await page.evaluate(() => {
@@ -267,6 +274,7 @@ try {
   assert.equal(await dialog.getByRole('combobox').count(), 0)
   const cards = dialog.locator('[data-technique-category="primary"] article[data-technique-card]')
   assert.equal(await cards.count(), 8)
+  assert.equal(await cards.first().locator('[data-technique-mobile-facts]').isVisible(), false)
   for (const index of [0, 1, 2, 3]) {
     await cards.nth(index).getByRole('checkbox').check()
     await page.waitForFunction((expected) => window.calls.length === expected, index + 1)

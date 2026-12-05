@@ -92,6 +92,8 @@ export function parseWorldCommand(value: unknown): WorldCommand | null {
         input.direction !== 'east' &&
         input.direction !== 'south' &&
         input.direction !== 'west') ||
+      (input.finishLanding !== undefined &&
+        (input.finishLanding !== true || input.direction === undefined)) ||
       typeof p.sectorId !== 'string' ||
       p.sectorId.length > 64 ||
       typeof p.x !== 'number' ||
@@ -103,6 +105,7 @@ export function parseWorldCommand(value: unknown): WorldCommand | null {
       kind: 'walk',
       destination: { sectorId: p.sectorId, x: p.x, y: p.y },
       ...(input.direction === undefined ? {} : { direction: input.direction }),
+      ...(input.finishLanding === true ? { finishLanding: true } : {}),
     }
   } else if (
     input.kind === 'interact' &&

@@ -256,9 +256,6 @@ export function WorldWorkspace({
     [globeZoom, setGlobeZoom] = useState(0.94)
   const [motion] = useState(() => new WorldMotion(initialView, performance.now()))
   const [approvedPosition, setApprovedPosition] = useState(initialView.position)
-  const [interactionPosition, setInteractionPosition] = useState<WorldPosition | null>(
-    initialView.position,
-  )
   const [npcInteractionPosition, setNpcInteractionPosition] = useState(initialView.position)
   const updateLanding = useRef<(() => void) | null>(null)
   const zoomLocked = useSyncExternalStore(subscribeZoomLock, readZoomLock, () => false)
@@ -269,7 +266,8 @@ export function WorldWorkspace({
   const controller = useRef<WorldController | null>(null),
     livePresence = useRef<WorldLivePresence | null>(null),
     acceptedAt = useRef(0),
-    localViewActive = useRef(true)
+    localViewActive = useRef(true),
+    keyboardHeld = useRef(false)
   const sceneCovered = useCallback(
     (current: WorldView) => {
       if (!localViewActive.current) return true
@@ -343,10 +341,6 @@ export function WorldWorkspace({
       const position = motion.approvedPosition(now)
       setApprovedPosition((previous) => (samePosition(previous, position) ? previous : position))
       const painted = motion.sample(now).position
-      const landing = motion.interactionPosition(now, painted)
-      setInteractionPosition((previous) =>
-        previous && landing && samePosition(previous, landing) ? previous : landing,
-      )
       setNpcInteractionPosition((previous) =>
         samePosition(previous, painted) ? previous : painted,
       )
@@ -461,7 +455,12 @@ export function WorldWorkspace({
         if (mounted) setConnectionDegraded(degraded)
       },
       busy: (intent) => {
-        if (mounted) setActive(intent?.kind === 'tick' ? null : intent)
+        if (!mounted) return
+        setActive(
+          intent && intent.kind !== 'tick' && intent.kind !== 'walk' && intent.kind !== 'autopath'
+            ? intent
+            : null,
+        )
       },
     })
     controller.current = instance
@@ -555,9 +554,13 @@ export function WorldWorkspace({
           : syncDelay
       timer = window.setTimeout(
         async () => {
-          if (document.visibilityState === 'visible' && !instance.pending) {
+          if (
+            document.visibilityState === 'visible' &&
+            !instance.pending &&
+            !keyboardHeld.current
+          ) {
             if (instance.view.route.length && !instance.view.movementBlocked) {
-              await instance.send({ kind: 'tick' })
+              await instance.send({ kind: 'tick' }, { backgroundTick: true })
               void instance.hydrate({ movement: true })
             } else await instance.refresh(false, { quietTimeout: true })
           }
@@ -670,7 +673,7 @@ export function WorldWorkspace({
           motion.plan(route, current.sectors, now, previewRoute ? 'bounded' : 'destination')
       }
       if (walking || intent.kind === 'stop' || intent.kind === 'attack') updateLanding.current?.()
-      void instance.send(intent).then((receipt) => {
+      void instance.send(intent, { keyboardContinuation: continuing }).then((receipt) => {
         if (receipt.applied && receipt.view && turn && controller.current === instance) {
           motion.confirmDirectional(receipt.view, turn, performance.now())
           updateLanding.current?.()
@@ -686,7 +689,7 @@ export function WorldWorkspace({
       destination: WorldPosition,
       direction?: MapDirection,
       previewDestination?: WorldPosition,
-      continuing?: boolean,
+      keyboard?: 'held' | 'release',
     ) => {
       const instance = controller.current
       if (
@@ -697,10 +700,17 @@ export function WorldWorkspace({
       )
         return
       send(
-        direction ? { kind: 'walk', destination, direction } : { kind: 'walk', destination },
+        direction
+          ? {
+              kind: 'walk',
+              destination,
+              direction,
+              ...(keyboard === 'release' ? { finishLanding: true } : {}),
+            }
+          : { kind: 'walk', destination },
         undefined,
         previewDestination,
-        continuing,
+        keyboard === 'held',
       )
     },
     [send],
@@ -710,7 +720,12 @@ export function WorldWorkspace({
     const instance = controller.current
     const player = instance?.view.players.find(({ characterId }) => characterId === targetId)
     if (!instance || !player) return
-    const position = await waitForInteractionLanding(motion, player.position)
+    let position = await waitForInteractionLanding(motion, player.position)
+    if (!position) {
+      const pending = instance.pendingMovementReceipt()
+      if (!pending || !(await pending).applied) return
+      position = await waitForInteractionLanding(motion, player.position)
+    }
     if (!position) return
     const current = instance.view
     const latest = current.players.find(({ characterId }) => characterId === targetId)
@@ -731,7 +746,12 @@ export function WorldWorkspace({
     const instance = controller.current
     const target = instance?.view.players.find((player) => player.characterId === characterId)
     if (!instance || !target || target.entityKind === 'ai') return
-    const position = await waitForInteractionLanding(motion, target.position)
+    let position = await waitForInteractionLanding(motion, target.position)
+    if (!position) {
+      const pending = instance.pendingMovementReceipt()
+      if (!pending || !(await pending).applied) return
+      position = await waitForInteractionLanding(motion, target.position)
+    }
     const latest = instance.view.players.find((player) => player.characterId === characterId)
     if (
       !position ||
@@ -753,13 +773,18 @@ export function WorldWorkspace({
       const ferryman = speakerId === FERRY_CONVERSATION_ID
       const starting = instance.view
       const speakerAtClick = (
-        ferryman ? worldViewWithFerryman(starting, interactionPosition?.sectorId) : starting
+        ferryman
+          ? worldViewWithFerryman(starting, motion.sample(performance.now()).position.sectorId)
+          : starting
       ).npcs?.find(({ id }) => id === speakerId)
       const target = speakerAtClick?.position
-      if (!ferryman && target) {
+      if (target) {
         const paintedLanding = motion.sample(performance.now()).position
         if (!worldInteractionRange(paintedLanding, target)) return
-        const movementReceipt = instance.pendingMovementReceipt()
+        const ownedLanding = motion.approvedPosition(performance.now())
+        const movementReceipt = worldInteractionRange(ownedLanding, target)
+          ? undefined
+          : instance.pendingMovementReceipt()
         if (movementReceipt && !(await movementReceipt).applied) return
         if (controller.current !== instance) return
         const approvedLanding = movementReceipt && motion.interactionPosition(performance.now())
@@ -783,7 +808,11 @@ export function WorldWorkspace({
           : current.interactions.find((entry) =>
               topicId ? entry.id === topicId : dialogueSpeakerId(entry) === speakerId,
             )
-      if (instance.view.route.length && !instance.movementPending) {
+      if (
+        instance.view.route.length &&
+        !instance.movementPending &&
+        (!target || !worldInteractionRange(instance.view.position, target))
+      ) {
         const settled = await instance.settleArrival()
         if (!settled.applied) return
         if (
@@ -863,17 +892,13 @@ export function WorldWorkspace({
     return parseNpcDialoguePage(body)
   }
   const mapView = useMemo(
-    () => worldViewWithFerryman(view, interactionPosition?.sectorId ?? approvedPosition.sectorId),
-    [view, interactionPosition?.sectorId, approvedPosition.sectorId],
+    () => worldViewWithFerryman(view, npcInteractionPosition.sectorId),
+    [view, npcInteractionPosition.sectorId],
   )
-  const inReach = (target: WorldPosition) =>
-    interactionPosition !== null && worldInteractionRange(interactionPosition, target)
-  // Preview the Talk affordance at the painted tile. Opening a conversation
-  // still waits for owned movement and the server's one-tile range check.
-  const inTalkReach = (npc: NonNullable<WorldView['npcs']>[number]) =>
-    npc.id === FERRY_CONVERSATION_ID
-      ? inReach(npc.position)
-      : worldInteractionRange(npcInteractionPosition, npc.position)
+  const inReach = (target: WorldPosition) => worldInteractionRange(npcInteractionPosition, target)
+  // Advertise available actions as the actor arrives. Each handler still
+  // waits for the approved landing before opening or committing an action.
+  const inTalkReach = (npc: NonNullable<WorldView['npcs']>[number]) => inReach(npc.position)
   const ferry = view.ferry
   const ferryman = ferrymanTopic(ferry, view.serverNow)
   const ferrymanInReach = mapView.npcs?.some(
@@ -919,11 +944,11 @@ export function WorldWorkspace({
       .map(({ player }) => player)
   }, [approvedPosition, view.players, view.sectors, visiblePlayerIds])
   const nearbyNpcs = mapView.npcs ?? []
-  const interactionCell = interactionPosition
-    ? sectorsById
-        .get(interactionPosition.sectorId)
-        ?.cells.find((cell) => cell.x === interactionPosition.x && cell.y === interactionPosition.y)
-    : undefined
+  const interactionCell = sectorsById
+    .get(npcInteractionPosition.sectorId)
+    ?.cells.find(
+      (cell) => cell.x === npcInteractionPosition.x && cell.y === npcInteractionPosition.y,
+    )
   const quickTalk = nearbyNpcs.filter(inTalkReach)
   const quickAttack = nearby.filter(
     (player) =>
@@ -1092,6 +1117,21 @@ export function WorldWorkspace({
       : weatherLabel.toLowerCase() === 'clear'
         ? 'day'
         : 'weather'
+  const mapDisplayActions = (
+    <div className={styles.panelFootActions}>
+      <button
+        type="button"
+        className={styles.locationLabels}
+        aria-label="Map location labels"
+        aria-pressed={showLocationLabels}
+        title={showLocationLabels ? 'Hide map location labels' : 'Show map location labels'}
+        onClick={() => setShowLocationLabels(!showLocationLabels)}
+      >
+        <InterfaceIcon name="label" /> Labels
+      </button>
+      <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
+    </div>
+  )
   const currentPositionFacts = (
     <p
       className={styles.currentCoordinates}
@@ -1181,87 +1221,54 @@ export function WorldWorkspace({
         data-world-details-expanded={detailsExpanded || undefined}
       >
         <div className={styles.detailsRail}>
-          <div
-            className={styles.tabs}
-            role={mode === 'local' ? 'tablist' : 'group'}
-            aria-label="World details"
-            data-world-map-actions
-          >
-            {mode === 'local' ? (
-              <>
-                <button
-                  id="nearby-tab"
-                  role="tab"
-                  aria-selected={tab === 'nearby' && (!drawerLayout || drawer === 'details')}
-                  aria-controls="nearby-content"
-                  onClick={() => selectDetails('nearby')}
-                >
-                  <span className={styles.tabIcon}>
-                    <InterfaceIcon name="nearby" />
-                  </span>
-                  <span>Nearby</span>
-                  <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
-                </button>
-                <button
-                  id="places-tab"
-                  role="tab"
-                  aria-selected={tab === 'places' && (!drawerLayout || drawer === 'details')}
-                  aria-controls="places-content"
-                  onClick={() => selectDetails('places')}
-                >
-                  <span className={styles.tabIcon}>
-                    <InterfaceIcon name="places" />
-                  </span>
-                  <span>Places</span>
-                </button>
-                <button
-                  id="missions-tab"
-                  className={styles.missionTab}
-                  role="tab"
-                  aria-selected={tab === 'missions' && (!drawerLayout || drawer === 'details')}
-                  aria-controls="missions-content"
-                  onClick={() => selectDetails('missions')}
-                >
-                  <span className={styles.tabIcon}>
-                    <InterfaceIcon name="missions" />
-                  </span>
-                  <span>Missions</span>
-                  {view.objectives.filter((o) => !o.completed).length ? (
-                    <i>{view.objectives.filter((o) => !o.completed).length}</i>
-                  ) : null}
-                </button>
-              </>
-            ) : (
-              <>
-                <div role="tablist" aria-label="Atlas details" className={styles.atlasLocations}>
-                  <button
-                    id="atlas-tab"
-                    role="tab"
-                    aria-selected={!drawerLayout || drawer === 'details'}
-                    aria-controls="world-panel"
-                    onClick={() =>
-                      drawerLayout &&
-                      setDrawer((current) => (current === 'details' ? null : 'details'))
-                    }
-                  >
-                    <span className={styles.tabIcon}>
-                      <InterfaceIcon name="atlas" />
-                    </span>
-                    <span>Locations</span>
-                  </button>
-                </div>
-                <WorldAtlasTravelActions
-                  destination={destination}
-                  disabled={!canTravel}
-                  reviewing={reviewingTravel}
-                  replacesRoute={view.route.length > 0}
-                  onReview={() => setConfirmDestinationId(destination?.id ?? null)}
-                  onConfirm={confirmTravel}
-                  onCancel={() => setConfirmDestinationId(null)}
-                />
-              </>
-            )}
-            {mode === 'local' ? (
+          {mode === 'local' ? (
+            <div
+              className={styles.tabs}
+              role="tablist"
+              aria-label="World details"
+              data-world-map-actions
+            >
+              <button
+                id="nearby-tab"
+                role="tab"
+                aria-selected={tab === 'nearby' && (!drawerLayout || drawer === 'details')}
+                aria-controls="nearby-content"
+                onClick={() => selectDetails('nearby')}
+              >
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="nearby" />
+                </span>
+                <span>Nearby</span>
+                <i aria-label={`${nearbyCount} visible characters`}>{nearbyCount}</i>
+              </button>
+              <button
+                id="places-tab"
+                role="tab"
+                aria-selected={tab === 'places' && (!drawerLayout || drawer === 'details')}
+                aria-controls="places-content"
+                onClick={() => selectDetails('places')}
+              >
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="places" />
+                </span>
+                <span>Places</span>
+              </button>
+              <button
+                id="missions-tab"
+                className={styles.missionTab}
+                role="tab"
+                aria-selected={tab === 'missions' && (!drawerLayout || drawer === 'details')}
+                aria-controls="missions-content"
+                onClick={() => selectDetails('missions')}
+              >
+                <span className={styles.tabIcon}>
+                  <InterfaceIcon name="missions" />
+                </span>
+                <span>Missions</span>
+                {view.objectives.filter((o) => !o.completed).length ? (
+                  <i>{view.objectives.filter((o) => !o.completed).length}</i>
+                ) : null}
+              </button>
               <button
                 id="chat-tab"
                 role="tab"
@@ -1284,8 +1291,8 @@ export function WorldWorkspace({
                   </i>
                 ) : null}
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
           <aside
             id="world-panel"
             className={`${styles.sidebar} ${drawer === 'details' ? styles.open : ''} ${conversation ? dialogueStyles.mapObstruction : ''}`}
@@ -1485,7 +1492,7 @@ export function WorldWorkspace({
                                     sectorsById.get(player.position.sectorId),
                                   ),
                                 }}
-                                ownerPosition={interactionPosition}
+                                ownerPosition={npcInteractionPosition}
                                 disabled={disabled}
                                 attacking={
                                   active?.kind === 'attack' &&
@@ -1504,24 +1511,12 @@ export function WorldWorkspace({
                 </div>
               )}
             </div>
-            <div className={styles.panelFoot} data-world-panel-foot>
-              {mode === 'local' ? currentPositionFacts : null}
-              <div className={styles.panelFootActions}>
-                <button
-                  type="button"
-                  className={styles.locationLabels}
-                  aria-label="Map location labels"
-                  aria-pressed={showLocationLabels}
-                  title={
-                    showLocationLabels ? 'Hide map location labels' : 'Show map location labels'
-                  }
-                  onClick={() => setShowLocationLabels(!showLocationLabels)}
-                >
-                  <InterfaceIcon name="label" /> Labels
-                </button>
-                <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
+            {mode === 'local' ? (
+              <div className={styles.panelFoot} data-world-panel-foot>
+                {currentPositionFacts}
+                {mapDisplayActions}
               </div>
-            </div>
+            ) : null}
           </aside>
         </div>
         <div className={styles.stageArea}>
@@ -1531,7 +1526,7 @@ export function WorldWorkspace({
               motion={motion}
               portrait={character.portrait}
               characterName={character.name}
-              animate={animate}
+              animate={animate && !settings}
               showLocationLabels={showLocationLabels}
               quality={mapQuality}
               paused={false}
@@ -1540,6 +1535,9 @@ export function WorldWorkspace({
               onZoom={setZoom}
               onVisiblePlayers={setVisiblePlayerIds}
               onWalk={walk}
+              onHeldMovementChange={(held) => {
+                keyboardHeld.current = held
+              }}
               onStop={stopMoving}
               onFerryman={(opener) => {
                 if (ferrymanInReach) void openConversation(FERRY_CONVERSATION_ID, opener)
@@ -1577,6 +1575,45 @@ export function WorldWorkspace({
                 if (ferryman) void openConversation(FERRY_CONVERSATION_ID, event.currentTarget)
               }}
             />
+          ) : null}
+          {mode === 'global' ? (
+            <div
+              className={styles.atlasDock}
+              role="group"
+              aria-label="World map controls"
+              data-world-map-actions
+              data-world-panel-foot
+            >
+              <div className={styles.atlasTravelRow}>
+                <div role="tablist" aria-label="Atlas details" className={styles.atlasLocations}>
+                  <button
+                    id="atlas-tab"
+                    role="tab"
+                    aria-selected={!drawerLayout || drawer === 'details'}
+                    aria-controls="world-panel"
+                    onClick={() =>
+                      drawerLayout &&
+                      setDrawer((current) => (current === 'details' ? null : 'details'))
+                    }
+                  >
+                    <span className={styles.tabIcon}>
+                      <InterfaceIcon name="atlas" />
+                    </span>
+                    <span>Locations</span>
+                  </button>
+                </div>
+                <WorldAtlasTravelActions
+                  destination={destination}
+                  disabled={!canTravel}
+                  reviewing={reviewingTravel}
+                  replacesRoute={view.route.length > 0}
+                  onReview={() => setConfirmDestinationId(destination?.id ?? null)}
+                  onConfirm={confirmTravel}
+                  onCancel={() => setConfirmDestinationId(null)}
+                />
+              </div>
+              {mapDisplayActions}
+            </div>
           ) : null}
           <div className={styles.stageNotices} data-world-map-actions>
             {currentMessage ? (

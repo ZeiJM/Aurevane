@@ -129,3 +129,24 @@ it('blends mixed sea corners with neighboring fully dry Isola sectors', () => {
   expect(dry(GRID_WIDTH, 2.5)).toBe(wet(0, 2.5))
   expect(wet(0, 1.5)).toBeLessThan(wet(0, 2.5))
 })
+
+it('keeps a long Isola coast varied and continuous across adjacent chunks', () => {
+  const mask = Array.from({ length: GRID_HEIGHT }, (_, y) =>
+    (y < 4 ? '~' : '.').repeat(GRID_WIDTH),
+  ).join('')
+  const west = { ...island(30), regionId: 'hollow-coast', oceanTiles: mask }
+  const east = { ...west, id: 'atlas:31:10', column: 31 }
+  const lookup = (column: number, row: number) =>
+    [west, east].find((sector) => sector.column === column && sector.row === row)
+  const left = asterwakeShore(west.column, west.row, lookup, true)!
+  const right = asterwakeShore(east.column, east.row, lookup, true)!
+  const waterline = Array.from({ length: 2 * GRID_WIDTH }, (_, x) =>
+    x < GRID_WIDTH ? left(x + 0.5, 4) : right(x - GRID_WIDTH + 0.5, 4),
+  )
+  expect(Math.max(...waterline) - Math.min(...waterline)).toBeGreaterThan(0.34)
+  for (const y of [3.5, 3.8, 4, 4.25, 4.5]) {
+    expect(left(GRID_WIDTH, y)).toBeCloseTo(right(0, y), 10)
+  }
+  expect(right(4.5, 3.5)).toBe(0)
+  expect(right(4.5, 4.5)).toBe(1)
+})

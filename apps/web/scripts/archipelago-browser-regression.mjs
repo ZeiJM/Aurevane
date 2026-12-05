@@ -59,13 +59,29 @@ try {
       moontide: 'moontide-crossing-v01.webp',
       river: 'inland-liquids-v03.webp',
       lava: 'inland-liquids-v03.webp',
+      coast: 'regional-ground-v07.webp',
     })) {
-      const page = await browser.newPage(options)
+      const page = await browser.newPage(
+        scene === 'coast' ? { ...options, reducedMotion: 'reduce' } : options,
+      )
       const errors = []
       page.on('pageerror', (error) => errors.push(error.message))
+      if (scene === 'coast') {
+        // Reveal the offshore join under the tree canopies.
+        await page.route(
+          /(?:living-trees-v03|painterly-landmarks|rounded-outcrops|regional-outcrops|painterly-wildlife)[^/]*\.webp$/,
+          (route) => route.abort(),
+        )
+      }
       const loaded = page.waitForResponse(
         (response) => response.url().endsWith(`/${asset}`) && response.ok(),
       )
+      const ocean =
+        scene === 'coast'
+          ? page.waitForResponse(
+              (response) => response.url().endsWith('/ocean-swell-v02.webp') && response.ok(),
+            )
+          : null
       const vessel = ['harbor', 'bridge', 'moontide'].includes(scene)
         ? page.waitForResponse(
             (response) => /ferry-travel-hull-v0[567]\.webp$/.test(response.url()) && response.ok(),
@@ -75,6 +91,7 @@ try {
       await page.waitForSelector('body[data-ready="true"]')
       await loaded
       await vessel
+      await ocean
       await page.waitForLoadState('networkidle')
       await page.waitForFunction(() => {
         const canvas = document.querySelector('canvas')
@@ -103,6 +120,32 @@ try {
           motion.animated,
           `${frame} water did not animate across ${motion.samples} samples`,
         )
+      }
+      if (scene === 'coast') {
+        const hardEdge = await page.locator('canvas').evaluate(async (canvas) => {
+          for (let frame = 0; frame < 5; frame++)
+            await new Promise((done) => requestAnimationFrame(done))
+          const { width, height } = canvas
+          const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data
+          let largest = 0
+          // The northern sector border is just above the centered avatar.
+          // Count adjacent pixels that jump from blue ocean to warm ground.
+          for (let y = Math.floor(height / 2 - 56); y < height / 2 - 15; y++) {
+            let edges = 0
+            let samples = 0
+            for (let x = 5; x < width - 5; x++) {
+              if (Math.abs(x - width / 2) < 40) continue
+              const above = (y * width + x) * 4
+              const below = above + width * 4
+              const delta = pixels[below] - pixels[below + 2] - pixels[above] + pixels[above + 2]
+              if (delta > 64) edges++
+              samples++
+            }
+            largest = Math.max(largest, edges / samples)
+          }
+          return largest
+        })
+        assert.ok(hardEdge < 0.36, `${frame} coast has a hard line across ${hardEdge} of a row`)
       }
       await page.screenshot({ path: resolve(evidence, `${frame}-${scene}.png`) })
       assert.deepEqual(errors, [], `${frame} ${scene}`)

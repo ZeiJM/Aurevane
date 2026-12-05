@@ -15,7 +15,9 @@ VARIANTS = ("variant-1", "variant-2")
 SPRITE_POSES = ("field", "idle", "walk", "attack", "cast", "hit", "down")
 SPRITE_FACINGS = ("south", "east", "north", "west")
 SPRITE_ATLAS_SIZE = (3072, 768)
-ART_ROOT = Path(__file__).resolve().parents[2] / "apps/web/public/media/art/character-catalogue"
+REPO = Path(__file__).resolve().parents[2]
+ART_ROOT = REPO / "apps/web/public/media/art/character-catalogue"
+EXPANSION_BRIEFS = REPO / "content/art-requests/sources/authored-races-20261204.json"
 ART_DIRECTION = (
     "Original Aurevane supernatural fantasy anime illustration. Confident tapered ink lines, "
     "angular facial planes, crisp two or three-tone cel shadows, strong directional rim light, "
@@ -114,12 +116,16 @@ FEATURED_ALTERNATES = {
 
 def catalogue():
     """The key identifies one new individual across all five expressions."""
+    expansion = json.loads(EXPANSION_BRIEFS.read_text(encoding="utf-8"))["characters"]
+    expansion_keys = {character["key"] for character in expansion}
     for index, (skin, hair, facial_structure, mark) in enumerate(
         product(range(5), HAIR, FACE, range(3)), start=1
     ):
         for presentation, letter in (("masculine", "m"), ("feminine", "f")):
             for race, (form, complexions, marks) in RACES.items():
                 key = f"{race}-{letter}-{index:04d}"
+                if key in expansion_keys:
+                    continue
                 role, clothes, setting = OCCUPATIONS[(index + skin + mark) % len(OCCUPATIONS)]
                 subject = FEATURED_SUBJECTS.get(
                     key,
@@ -159,6 +165,29 @@ def catalogue():
                     "sprite_atlas": f"{key}/<variant>/sprites.webp",
                     "delivery": f"{key}/<variant>/<expression>.webp",
                 }
+    for record in expansion:
+        key = record["key"]
+        yield {
+            "key": key,
+            "race": record["race"],
+            "presentation": record["presentation"],
+            "subject": record["appearance"],
+            "art_direction": ART_DIRECTION,
+            "expressions": EXPRESSION_NAMES,
+            "variants": [
+                {
+                    "key": variant["key"],
+                    "label": f"Variant {index}",
+                    "portrait_pose": variant["portraitPose"],
+                    "design": variant["outfit"],
+                }
+                for index, variant in enumerate(record["variants"], start=1)
+            ],
+            "sprite_poses": SPRITE_POSES,
+            "sprite_facings": SPRITE_FACINGS,
+            "sprite_atlas": f"{key}/<variant>/sprites.webp",
+            "delivery": f"{key}/<variant>/<expression>.webp",
+        }
 
 
 def verify_art(characters, root):

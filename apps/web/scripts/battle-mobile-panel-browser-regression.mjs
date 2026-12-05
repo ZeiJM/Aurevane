@@ -423,8 +423,27 @@ try {
           const activeLayers = await layers()
           assert.match(activeLayers[0].name, /battlefieldSkyDrift/)
           assert.match(activeLayers[0].art, /sky-wisps-v01/)
-          assert.match(activeLayers[1].name, /battlefieldGroundMist/)
-          assert.match(activeLayers[1].art, /ground-mist-v01/)
+          assert.notEqual(activeLayers[1].name, 'none')
+          const field = page.locator('#battlefield')
+          const scenery = await field.getAttribute('data-battlefield-scenery')
+          for (const [key, animation] of [
+            ['hollow-coast', 'battlefieldWaterLight'],
+            ['frostmere-shelf', 'battlefieldSnowFlurries'],
+            ['emberreach-shelf', 'battlefieldEmberLift'],
+            ['glasswind-flats', 'battlefieldDuneGust'],
+            ['umbral-march', 'battlefieldPassingShade'],
+            ['spellwater-flats', 'battlefieldGroundMist'],
+          ]) {
+            await field.evaluate(
+              (node, key) => node.setAttribute('data-battlefield-scenery', key),
+              key,
+            )
+            assert.match((await layers())[1].name, new RegExp(animation))
+          }
+          await field.evaluate(
+            (node, scenery) => node.setAttribute('data-battlefield-scenery', scenery),
+            scenery,
+          )
           const bounds = await backdrop.boundingBox()
           assert.ok(bounds && bounds.height > 40)
           const skyClip = {

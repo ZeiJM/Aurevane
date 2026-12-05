@@ -73,6 +73,15 @@ export function battleRangePreviewIntents(
   })
 }
 
+/** The selected forecast also serves as the range result for the same intent. */
+export function splitBattleRangePreviews(intents: ActionIntent[], selectedKey: string | null) {
+  const remaining =
+    selectedKey === null
+      ? intents
+      : intents.filter((intent) => JSON.stringify(intent) !== selectedKey)
+  return { intents: remaining, usesSelected: remaining.length !== intents.length }
+}
+
 export async function requestBattleRangePreviews({
   battleSessionId,
   battleVersion,

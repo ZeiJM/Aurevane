@@ -1,0 +1,773 @@
+{
+  "project": "Aurevane",
+  "date": "2026-12-04",
+  "races": {
+    "human": "Human",
+    "vesperkin": "Vesperkin",
+    "pelagari": "Pelagari",
+    "myrrel": "Myrrel",
+    "kithren": "Kithren"
+  },
+  "characters": [
+    {
+      "key": "vesperkin-f-0001",
+      "label": "Onyx Court Marshal",
+      "race": "vesperkin",
+      "presentation": "feminine",
+      "appearance": "Pride. Beautiful dark-brown Black adult woman with sculpted high coiled hair, two short polished swept horns, pronounced cheekbones, amber irises set in dark sclera and an angular black temple mark; tall precise stance.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Obsidian-lacquer high collar and champagne-gold articulated court armor, merlot half mantle, engraved brooch. Candlelit basalt tribunal.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Ivory and black mirror-enamel guard armor with violet hip cloak and platinum fasteners; chin raised slightly.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-f-0002",
+      "label": "Verdigris Mirrorwright",
+      "race": "vesperkin",
+      "presentation": "feminine",
+      "appearance": "Envy. Beautiful cool fair-olive adult woman with East Asian-inspired features, narrow jade eyes with black sclera, an acute narrow jaw, short white asymmetrical hair and distinctive black glass-like anatomical plates fanning behind her eyes and across her cheekbones. Completely hornless.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Dark verdigris tailored shinobi scout outfit, wrapped crossover collar, matte charcoal sleeve guards, oxidized-copper mirror facets and split-toe boots, face visible. Green looking-glass workshop.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Pale black-and-emerald night-scout shozoku inspired travel jacket, pearl stitch across the wrapped collar, dark emerald mirrored wrist guards and flat divided boots.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-f-0003",
+      "label": "Velvet Masquerade Envoy",
+      "race": "vesperkin",
+      "presentation": "feminine",
+      "appearance": "Desire expressed through magnetism. Hornless attractive warm-tan adult woman, sculpted cheekbones, deep auburn shoulder-length waves, gold ringed irises on black sclera, an obsidian-cornered smile, black chitin cheek and lip ridges and a clear jet-black sigil under the throat. No horns, antlers, cranial protrusions or horn-shaped accessories.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Coquelicot tailored velvet expeditionary courtwear with black gloves, orchid embroidery and smoky mother-of-pearl front chain accents. Crimson theatre balcony.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Night-violet fitted swallowtail formal coat, wine-red scarf, silver cloud embroidery, tapered charcoal trousers and polished boots.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-f-0004",
+      "label": "Dusk Hour Keeper",
+      "race": "vesperkin",
+      "presentation": "feminine",
+      "appearance": "Sloth expressed as eerie patient stillness. Fair warm-ivory adult woman with East Asian-inspired features, rounded composed face, straight ash-lilac short hair, black sclera and half-lidded soft twilight ringed irises, two sharply structured black ridges beneath her eyes and charcoal ink-dark veins at the throat. Completely hornless.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Layered dusty mauve dreamwatch trousers and separate draped dusk-gray hooded silk coat, pale leather eel-skin boots and lunar clasps. Timeless lamplit glass observatory.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dove-blue quilted coat, cream hood folded behind the horn ridges, bronze clock-spring closures and a purple shoulder scarf.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-m-0001",
+      "label": "Giltmark Broker",
+      "race": "vesperkin",
+      "presentation": "masculine",
+      "appearance": "Greed. Handsome adult man with South Asian-inspired features, golden-brown skin, swept black wavy hair and a sharp goatee. Deep black sclera around muted molten golden ring pupils, angular black skin plates around both temples and branching dark vein marks behind ears. Completely hornless.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Layered black brass-brocade ledger coat with corded black sleeves, emerald gemstone clasps and smoked-gold riding boots. Amber-lit coin exchange.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Ink-blue embossed doublet, pale gold thread and deep garnet embroidery, emerald high-collared mantle and dark pewter cuffs.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-m-0002",
+      "label": "Cinder Vow Warden",
+      "race": "vesperkin",
+      "presentation": "masculine",
+      "appearance": "Wrath. Handsome mature fair freckled and rosily flushed adult man with wide squared jaw, close-shorn dark textured hair, two modest swept chipped ridged horns, ember-red pupils in black sclera, black branching sigil following the right temple and collar. Athletic expression of restrained intensity.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Scorched black plate over oxblood brigandine, double belt, ember-lined indigo mantle. A wind-scoured fortress gate at late dusk.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Pale ash quilted coat beneath smoky red shoulder scales, blackened crimson cloth, wider ox-blood waistband, no visible weapon.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-m-0003",
+      "label": "Black Fig Host",
+      "race": "vesperkin",
+      "presentation": "masculine",
+      "appearance": "Appetite for intense experience. Hornless big-built deep umber adult man with amethyst ring irises in black sclera, tapered obsidian cheek plates, trimmed beard, dark natural waves and a band of distinctive charcoal freckles trailing from the brows through both temples. Charismatic full-bodied grin. No horns, antlers, cranial protrusions or horn-shaped accessories.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Indigo and black fitted feast-master coat with glazed amethyst cuffs, brocade figs and berry-purple half cape. Luminous copper kitchen at night.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Aubergine quilted doublet, pale flour-gray embroidered sash, blue leather chest harness with silver fig-clasp, berry-tan fabric boots.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        }
+      ]
+    },
+    {
+      "key": "vesperkin-m-0004",
+      "label": "Ash Oath Witness",
+      "race": "vesperkin",
+      "presentation": "masculine",
+      "appearance": "A mature handsome adult man with Southeast Asian-inspired features, white-streaked black hair, fair warm-olive skin and black sclera with cupric silver-ringed irises. Veins of charcoal pattern one cheek and neck, serrated dark cartilage traces his lower jaw, iridescent dark scars along the temples. Completely hornless.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Original samurai-inspired black linen expedition livery, smoked silver articulated shoulder plates, ash-white braiding, generous graphite divided trousers and charcoal boots. Basalt wayside chapel at dawn.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Slate-blue ceremonial fencing coat with fine white embroidery, lacquered bronze and black lamella on shoulders, deep red belt and tight black boots.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-f-0001",
+      "label": "Pearlshell Remembrancer",
+      "race": "pelagari",
+      "presentation": "feminine",
+      "appearance": "Beautiful pale porcelain-pearl adult with a graceful expressive humanoid gaze, pale iridescent mint scale patches forming a deliberate contour on cheek and throat, large almond violet eyes with visible whites, a smoothly shaped nose and mouth, translucent tapered fin ears gracefully framing swept silver hair and three subtle, readable indigo gill lines. Aquatic anatomy is elegant and clean, slender nacre ridge rises a little above the hair. Slim adult.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Pearl plate armor over a deep indigo wrap and a cobalt short oceancloth coat with gilt spiral hinges. A drowned archive with blue shafts of light.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dusky coral and champagne lamellar collar over a slate-green coat, ribbed copper belt closures and violet gloves.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-f-0002",
+      "label": "Glassray Courier",
+      "race": "pelagari",
+      "presentation": "feminine",
+      "appearance": "Attractive pale steel-blue East Asian-inspired adult woman with pale blue-white face fading to marine blue along the jaw, shape of a normal smooth nose and smiling mouth, normal warm dark eyes with visible white, two petal-like dark sea-blue fin membranes sweeping outside a short black haircut, lit silver-blue scales fanning across temples, and delicate gill slashes at neck. Fine webbing at fingers.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Asymmetrical white and wine sport-tailored canal coat, navy oceancloth trousers and translucent ray-scale hems. Sun glints on a submerged canal.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Sea-glass coat with dark mulberry underlayer, taupe shell plates over the shins and muted bronze winglet clasps.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-f-0003",
+      "label": "Brinecliff Salvager",
+      "race": "pelagari",
+      "presentation": "feminine",
+      "appearance": "Captivating tanned peach-coral adult woman with warm violet eyes, russet red hair swept off copper fin ears, subtle rust-toned scales on temples and defined gills at throat, an approachable vivid grin and athletic shape. Delicately tapered profile with handsome normal humanoid face. A former wreck salvager turned corsair.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Weathered indigo corsair coat, copper salvage harness, red sash, subtle sea-ivory embroidery and tall privateer boots. Amber-lit shipwreck hold.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Elegant lavender and coral captain's brigandine with browned-silver shoulder scales, a dark navy scarf and tough dark-blue boots.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-f-0004",
+      "label": "Cuttlelight Lanternwright",
+      "race": "pelagari",
+      "presentation": "feminine",
+      "appearance": "Beautiful cool plum adult woman with violet-navy skin fading to mauve at temples, expressive gold eyes in warm white sclera, smooth humanoid facial features, narrow graceful translucent head fins, a stippling of subtle gold and violet nacre scales, delicate ink-purple gill lines. Dark shoulder-length glossy hair. High-fashion lantern artisan.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Plum hooded short artisan jacket with lemon-glass clasps, layered ash mesh, waterproof gray trousers, black boots. Dim underwater lantern workshop.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dark ochre and soot gray workcoat, tall flared collar framing the mantle, crimson scarf and glaze-black boots.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-m-0001",
+      "label": "Reefgate Pilot",
+      "race": "pelagari",
+      "presentation": "masculine",
+      "appearance": "Handsome aquamarine-toned adult man with Southeast Asian-inspired facial structure, expressive sea-green almond eyes with normal whites, clear clean nose and lips, slate hair in neat knot, swept blue finely ribbed fin ears, lightly mirrored jade scales by cheeks and three elegant gill marks at throat. Tall broad athletic stance.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Dark teal waxed pilot jacket, silver diver clasp and short ochre cape, charcoal leggings and sea-tan boots. Storm-blue harbor with rope rigging.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Pale saffron waterproof pilot coat over dark blue diver mesh, coral buttons, short ochre scarf and purple-gray rubbered boots.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-m-0002",
+      "label": "Abyssal Oathguard",
+      "race": "pelagari",
+      "presentation": "masculine",
+      "appearance": "Striking dark slate-lilac adult man with a proud square humanoid jaw, attractive deep-set warm gray eyes, rich blue-black hair, neat fins angled upward from darker scale ridges at the sides of the head. Just a few tiny pearl studs, faint midnight-purple scales and luminous aubergine gill stripes on neck. Noble, dark fantastical dignified silhouette.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Dull purple half plate and black harbor leathers with amber glazed ribbing, step-cut black mantle. Deep dark trench fortress.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Oxide-red ceramic scale armor over petrol-black waxed cloth, tiny opal lure clasp, sand-colored belt and purple cloth boots.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-m-0003",
+      "label": "Tidechart Reef-Scribe",
+      "race": "pelagari",
+      "presentation": "masculine",
+      "appearance": "Fair-skinned pearl-mint East Asian-inspired adult man with sculptural cheekbones, silvery black jaw-length swept hair, pale peaceful hazel eyes, ivory-teal swept translucent fin ears, thin scales where hair meets temple, subtle lovely teal gill lines under jaw. Humanlike refined face shared with the same elegant aquatic silhouette. Wiry charming scholar.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Coral and bronze bottle-green survey coat with broad knee ties and silk-blue sash. Octagonal archive of tide records.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Slate and orange wrapped survey jacket with jade glazed closures, dark gray high trousers and cream mesh cuffs.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        }
+      ]
+    },
+    {
+      "key": "pelagari-m-0004",
+      "label": "Kelpglass Breaker",
+      "race": "pelagari",
+      "presentation": "masculine",
+      "appearance": "Attractive deep ultramarine-brown adult man with relaxed warm almond eyes, black hair in plaited topknot, teal blue fin ears and sea-glass scale flashes on the nose bridge and throat, small dark gill stripes, broad bruiser anatomy and charismatic smile. No monster anatomy, smooth clean humanoid facial appeal.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Heavy sea-green ribbed bracing and surf-white double-breasted deck jacket with charcoal netting and copper old-world studs. Steep black surf lanes.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dark slate coat with crimson net-stitch yoke, pale nickel finshell reinforced greaves, green clasp cords and no armor spikes.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-f-0001",
+      "label": "Saffron Canopy Medic",
+      "race": "myrrel",
+      "presentation": "feminine",
+      "appearance": "A regal adult living fungal being built around an arched crimson coral fan that splits up from the crown into two interleaved scarlet cartilage vanes. Her head is a sculpted nonhuman tapered ivory-orange seed-shape, with composed luminous amber almond eyes embedded in gill grooves. The face is smooth and compressed with small expressive mouth facets, no human nose, hair, or external ears. Deep terracotta bark-flesh, elegant root-fingered hands, a narrow torso and long wrapped legs. Striking firelit appeal rather than a human in a hat.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Saffron-scaled fitted and layered elven-style field captain mail with swept maroon laminated root plates, slate shoulder drape and contrasting dark indigo base layers. Warm woodland field shrine after dusk.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Jade and smoke-gold traveling guard mail, indigo wrap, cream osteomorphic wrist plates and tight dark red lamellar waist panels.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-f-0002",
+      "label": "Inkcap Duelist",
+      "race": "myrrel",
+      "presentation": "feminine",
+      "appearance": "A decisive adult living fungal duelist. Streamlined tapered violet-black skull goes backward into an integrated split crown like a dark, dramatically swept flower gill, fluid angular cheek wings and a sleek porphyry-colored neck, long slender fingers with ridged knuckles. Clear luminous lavender oval eyes under jet ink stalk lines, pensive face with shallow subtle mouth but no humanoid nose bridge or hair. Piercing aristocratic silhouette and grace.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Black violet tailored fencing half-coat in smooth mushroom leather with a pearled neck band, indigo cuffs and ornate copper-carved flank plates. Black-violet garden behind a place of quiet dueling.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Silver-gray fencing half-coat with cold ink-blue banding, deep crimson knotted sash, onyx cross-seam and bright amethyst ankle armor.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-f-0003",
+      "label": "Redcord Loomkeeper",
+      "race": "myrrel",
+      "presentation": "feminine",
+      "appearance": "A formidable mature fungal forgeweaver with a sculptural crown rooted in her neck and cheeks, with layered vermilion coral fronds skipping behind nonhuman gill cheekbones like a streamlined crown of fire. Broad flat amber gill face, open pale jade eyes framed by leaflike metal-colored facets, no human mouth shape or any hair, two angled breathing vents and long articulated textured cork fingers. Sturdy and strong, stylish, warm.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Sculptural dark burnished bronze brigandine over a fitted warm cinnamon corset-jacket and waxed woodland green skirt-wrap. Downdraft forge room with golden firelight on her fringe.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dark night-red coat with plates resembling hammered blackened silver, luminous ochre loom codes woven into cloth, copper arm mesh and ivory boot tabs.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-f-0004",
+      "label": "Ivory Spore Cantor",
+      "race": "myrrel",
+      "presentation": "feminine",
+      "appearance": "A very tall elegant nonhuman adult fungal conductor with an alabaster grown crown that curves like a split vaulted fan fused into her skull instead of a mushroom hat. The planar head peels in rib lines behind the ears, with slightly oversized glass-lilac eyes and an austere narrow gill mouth. White-silver fungal marrow torso, rootlike wrists and articulated pale arms; beautiful air of calm and judgment.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Indigo armor shaped like the echo of a choir shell, ice-milk white chest plate with deep lilac recesses and translucent blue sashes, articulated green bronze boots. Crystal fungus concert court at cool midnight.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Obsidian and pewter broad gill shoulder armor, pale plum jacket body and narrow contrasting gold foil fibers, tinted white wrist plates and violet gloves.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-m-0001",
+      "label": "Bronzebole Pathfinder",
+      "race": "myrrel",
+      "presentation": "masculine",
+      "appearance": "A lean and handsome adult nonhuman wood-fan ranger. Skull is two stacked, split cowl-like bolete arches growing directly out of charcoal barkflesh, with elegant copper eyes set deep in amber display slits, a flattened tilted mask-like lower jaw formed from folded mushroom flesh. Lank root-veined arms and heavy polished bark at forearms, long walking knees. No hair nor ordinary human nose. Strong composed silhouette.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Warm buckskin and rust gear paired with black leather, a dramatic hoodless golden olive short cloak and dark bronze practical barkfibre leg plates. Winding ravine of lantern fungi.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dark ocean-clay scout coat with weathered brown bronze wrist plating, narrow saffron straps and deep forest-colored fitted trousers.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-m-0002",
+      "label": "White Shelf Magistrate",
+      "race": "myrrel",
+      "presentation": "masculine",
+      "appearance": "A muscular, regal adult fungal architect. Armor-like white shelf structure is a continuous anatomical material growing into an architectural skull with geometric receding seams, plumed perforated ridges and a tiny neat copper vent jaw. Wide symmetric honey-gold eyes and topaz pores in a flat porcelain faceguard-shaped face. No hat, ordinary nose, hair, or human neck; branchlike connective neck and subtle shell ridges on hands. Warm, dignified and powerful.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Charcoal judicial longcoat over copper moss-scale mantle, white porcelain cuff and stern white-cork chestplate inset with red wood weave. Vaulted hall of architect's instruments.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "An ochre-white pavilion longcoat with emerald lining, honed bronze collar, regimented pale shell plates and an ink-black broad sash.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-m-0003",
+      "label": "Sulfur Spire Kilnwarden",
+      "race": "myrrel",
+      "presentation": "masculine",
+      "appearance": "A proud adult nonhuman kiln guardian with upward saffron shell shelves forming an integrated flattened segmented head like a fiery crown with gills ringing the base. Bright narrow orange eyes in patchy crimson rock-bark skin, ridged neck rooted into torso, jaw in two layered hard foliage planes and no protruding human nose. Broad shoulders and black-bronze filament arms. Bold, rugged living artwork rather than a caricature.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Graphite plate over orange shell torso plates, glossy ceramic moss leg plates, indigo hard felt mantle with bronze knots. Radiant kiln and dusk light.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Warm garnet and beige ironshell leg armor, plum wrapped workcoat and charcoal shirt, dark-gold ember sash with ceramic clasps.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        }
+      ]
+    },
+    {
+      "key": "myrrel-m-0004",
+      "label": "Moonthread Surveyor",
+      "race": "myrrel",
+      "presentation": "masculine",
+      "appearance": "A beautiful adult nonhuman spore-veiled surveyor, upright slim fungal mannequin with his long jade-gray skull enveloped by a partially transparent cyan veil of living fronds with delicately folded gill striations. Two pale glistening irises in deep black almond eyes peeking out of a broad delicate gill plane, small dark breathing marks, no ordinary nose, no external ears and no human hair. Gracefully spiraled nerve stems at forearms and ankles. Gentle cool sophistication.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Sapphire wrapped duster with nacre underplate, iron-gray tailored canvas trousers and silver-blue mycelial tie threads. Midnight fungal forest with clean mist beams.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Pale ivory and petrol expedition duster with smoked bronze hip plates and deep cool red wrap, turquoise gold survey clasp and ash-blue sleeve seams.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        }
+      ]
+    },
+    {
+      "key": "kithren-f-0001",
+      "label": "Dewstep Letterrunner",
+      "race": "kithren",
+      "presentation": "feminine",
+      "appearance": "Feminine adult Kithren with creamy sand fur, short cinnamon eyebrows, jade-green almond eyes, dusty rose ears, broad cream cheek bands, a pale cinnamon tip on her curled plume tail. Petite athletic adult with a self-possessed smile.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Airy turquoise waxed letterrunner's jacket with tawny brass snaps, cropped coral cloak and desert-ivory trousers. Pebbled night bazaar behind warm paper lanterns.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Lavender and lemon short bomber coat, violet leggings and pale sand boots, lean laced wind scarf, ears and tail free.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        }
+      ]
+    },
+    {
+      "key": "kithren-f-0002",
+      "label": "Briarburrow Cupsmith",
+      "race": "kithren",
+      "presentation": "feminine",
+      "appearance": "Feminine adult Kithren with plush dove-gray fur, pale silver muzzle, darker gray ear rims and cheek tufts, spring-green eyes, gray tail with a small white tip. Softly rounded broad adult craftswoman.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Rosewood red fitted tailoring with a clay-beige pottery apron, embroidered green cuffs and plush umber fitted boots. Woodland pottery studio lit through stained glass.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Spruce-green brocade apron harness over pale peach linen, slate cuff bindings and slate-brown boots, simple pink neck scarf.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        }
+      ]
+    },
+    {
+      "key": "kithren-f-0003",
+      "label": "Hazelbridge Ropewright",
+      "race": "kithren",
+      "presentation": "feminine",
+      "appearance": "Feminine adult Kithren with deep espresso plush fur, a pale creamy jawline and neck ruff, russet brow strokes, bright brown eyes and deep copper ear undersides. Narrow athletic grown-up with capable warmth.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Slate blue nautical lace-up coat with copper rings, cantaloupe-colored inner vest and russet rope sash, precise ankle boots. River bridge workshop with fog on the water.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Pine teal outer jacket with copper rope hooks, gray clay work vest and golden cuff strips over fitted dark trousers.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        }
+      ]
+    },
+    {
+      "key": "kithren-f-0004",
+      "label": "Pinecone Observatory Keeper",
+      "race": "kithren",
+      "presentation": "feminine",
+      "appearance": "Feminine adult Kithren with fine warm orange-cinnamon cheek fur, cream cheekbones, deep chocolate forehead and body fur, near-black expressive almond eyes and a dark ring near her tail tip. Rounded cozy adult winter silhouette.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Plum quilted winter jacket with apricot moon-embroidered scarf, neat little copper star-clasps and pine-green pants. Painted star observatory at dusk.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Midnight blue cashmere coat embroidered with cream celestial geometry, rose-umber knitted cuff trims, sage under layer and brown fur-edged boots.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        }
+      ]
+    },
+    {
+      "key": "kithren-m-0001",
+      "label": "Copperleaf Innkeeper",
+      "race": "kithren",
+      "presentation": "masculine",
+      "appearance": "Masculine adult Kithren with warm russet fur, deep burgundy outer ears, pale cheek stripe, thick cream neck ruff, hazel eyes, cream-and-charcoal curled tail and a self-assured broad grin. Taller, mellow adult frame.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Midnight plum dark doublet over verdigris shirt, lapel pin shaped like a berry and pale tarnished silver piping. Rainlit lantern inn.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Lake blue formal inn coat with wine-red trim, pale gray vest and brushed copper buttons, subtle checked scarf with tips tucked tightly.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        }
+      ]
+    },
+    {
+      "key": "kithren-m-0002",
+      "label": "Snowcap Bellfounder",
+      "race": "kithren",
+      "presentation": "masculine",
+      "appearance": "Masculine adult Kithren with smoke-gray dense coat, low striking three dark cheek bars, pale brow patches and warm gold almond eyes, charcoal ear edges and mottled charcoal tail rings. Adult and sturdily built.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Gold-brown bellfounder brigandine apron over bottle-green wool with silver buckles and herringbone leggings. Snowlit foundry with copper molds.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Royal denim coat with chalk and charcoal lapels, layered warm silvery cloth apron and red braided knot closures.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        }
+      ]
+    },
+    {
+      "key": "kithren-m-0003",
+      "label": "Fulmar Fen Ferrier",
+      "race": "kithren",
+      "presentation": "masculine",
+      "appearance": "Masculine adult Kithren with tawny sable fur, a defined dark caramel eye mask, cream muzzle bib, clever dark glass-shaped eyes and a sable tail tip. Witty lean mature adult.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Azure-gray waxed ferrier jacket with yellow oilcloth short cape, cream lapel seals, blush-brown canvas trousers and web-marked clasps. Ferry dock at foggy sunrise.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Crimson-brown waxed workcoat, slate and pale gold scarf plus greener toned trousers, softly oversized brown leather gloves.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        }
+      ]
+    },
+    {
+      "key": "kithren-m-0004",
+      "label": "Walnut Lantern Scout",
+      "race": "kithren",
+      "presentation": "masculine",
+      "appearance": "Masculine adult Kithren with deep reddish-brown fur, short cocoa cheek markings, a bronze muzzle, almond sienna eyes, tan ear tips and a broad orange curled tail. Wiry light-footed adult.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Black fir green cropped trail jacket with acorn-brown leather undertunic, wine red woven crossbelt and slate gaiters. Oak canopy at golden hour.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Cranberry moss scouting coat with pale bronze braid, charcoal under tunic, sage trousers and rust red scarf with carved pine clasp.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        }
+      ]
+    },
+    {
+      "key": "human-f-0011",
+      "label": "Silverpine Swordwright",
+      "race": "human",
+      "presentation": "feminine",
+      "appearance": "Fair parchment-skinned adult East Asian-inspired beautiful human woman, elegant angular cheekbones, black hair coiled into a high secure braid, warm brown expressive eyes, slight freckles near the nose and a confident mature gaze. Athletic realistic silhouette with ordinary human ears and features.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Original samurai-inspired lacquered graphite skirted tailoring over a sage wrap, caramel silk undercollar, warm ivory arms and charcoal split riding boots. Snowy swordsmith studio.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Jade and cream lamella sleeves over a black divided garment, deep vermilion brocaded sash with muted copper ties and dark indigo gloves.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        }
+      ]
+    },
+    {
+      "key": "human-f-0012",
+      "label": "Winterwake Corsair",
+      "race": "human",
+      "presentation": "feminine",
+      "appearance": "Fair freckled porcelain-rosy adult human woman with copper wind-swept ringlets in a practical braid, pale blue eyes, broad confident grin and strong tall shoulders. Sea-weathered and attractive in a heroic believable style.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Cobalt privateer coat with russet cuffs, dark pewter side fasteners, burnt orange scarf and black high leather boots. Winter blue sail deck at dawn.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Burgundy corsair overcoat with pearl-white tatted lapels, navy moleskin vest, small gold toggles and caramel-rimmed boots.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        }
+      ]
+    },
+    {
+      "key": "human-m-0011",
+      "label": "Pale Reed Night Scout",
+      "race": "human",
+      "presentation": "masculine",
+      "appearance": "Fair golden-ivory skin, handsome adult East Asian-inspired human man with straight ink-black jaw length hair, composed dark almond eyes, narrow wiry athletic proportions and a fine pale scar beside his mouth.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Shinobi-inspired ink-gray layered fitted folio jacket, pinstriped midnight wraps, thin jade shoulder knot and supple slate split boots, face visible. Misty reed village at blue hour.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Moonlight gray and deep indigo dual wrap-coat with black jacquard cuffs, narrow burgundy calf wraps and tawny light leather armor.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        }
+      ]
+    },
+    {
+      "key": "human-m-0012",
+      "label": "Frostglass Glassworker",
+      "race": "human",
+      "presentation": "masculine",
+      "appearance": "Fair-skinned white human adult man with pink freckles, pale blond wavy hair pushed back, ice-blue eyes, defined nose and warm amber-gray eyebrows, lean strong worker build with an approachable smile.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Storm-gray insulated tailored glassworker shirt with teal split apron, pale brown outer leather armor panels and short soft charcoal boots. Cold-lit sandglass furnace.",
+          "portraitPose": "Front-facing relaxed shoulders and direct confident gaze."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Structured oxford blue working coat with brown leather apron and silver-black buckles, burnt amber scarf, first garment layers light stone color.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        }
+      ]
+    },
+    {
+      "key": "human-f-0013",
+      "label": "Pearlstep Sunwarden",
+      "race": "human",
+      "presentation": "feminine",
+      "appearance": "Fair golden-olive adult human woman with visible East Asian-inspired facial features, long glossy black hair bound half-up, dark intelligent almond eyes, soft freckles at her nose, compact and strong stance, a refined approachable expression.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Ivory and copper lacquer plates, golden woven mantle and forest-green short wrap trousers, small glowing copper braid pins. Morning courtyard at a port shrine.",
+          "portraitPose": "Slight low angle with lifted chin, sleeves and shoulder panel in frame."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Saffron silk and deep ocean-blue woven layers, narrow charcoal leather vambraces and cool silver clasps with deep burgundy hip drape.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        }
+      ]
+    },
+    {
+      "key": "human-f-0014",
+      "label": "Granitehall Falconer",
+      "race": "human",
+      "presentation": "feminine",
+      "appearance": "Fair cream-pink adult human woman with light auburn hair and copper eyebrows, broad face, delicate freckles, cool green eyes and an asymmetric raised collar. Strong grounded adult with a sharp confident smile.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Chestnut and green falconer's jerkin, tall cream collar, sage shoulder cape and charcoal riding leathers. Windy stone overlook and mountain eyries.",
+          "portraitPose": "Body turned almost away, head looking back with an alert expression."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Ink-night blue wool traveler coat with muted lilac embroidery, ivory lining and pale tan woven boot bindings.",
+          "portraitPose": "Torso at a three-quarter turn, gaze over raised near shoulder."
+        }
+      ]
+    },
+    {
+      "key": "human-m-0013",
+      "label": "Lantern Gate Adjudicator",
+      "race": "human",
+      "presentation": "masculine",
+      "appearance": "Fair warm-olive handsome adult human man with South Asian-inspired features, aquiline nose, swept black hair, short dark beard, long articulate hands and amber eyes, upright rangy body and thoughtful smile.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Night-green structured court coat with pale gold ceremonial braid, creamy side panel and cord-wrapped fitted boots. Lantern-lit courtyard with palatial arch.",
+          "portraitPose": "High three-quarter angle toward the warm light, comfortably lowered chin."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Dark burgundy embroidered sash coats across taupe trousers and a soft sea-green short mantle, brushed brass clasps and mauve linen collar.",
+          "portraitPose": "Head slightly turned to catch raking window light, chin slightly lowered."
+        }
+      ]
+    },
+    {
+      "key": "human-m-0014",
+      "label": "Stormwake Privateer",
+      "race": "human",
+      "presentation": "masculine",
+      "appearance": "Fair ivory adult human man with rust-red hair swept short, vivid gray-green eyes, freckles and a broken brow scar. Stocky athletic frame with rugged and handsome warmth.",
+      "variants": [
+        {
+          "key": "variant-1",
+          "outfit": "Stormy violet sea captain's longcoat, copper buttons, crimson narrow waistcoat, storm-gray vest and dark leather heeled boots. Painted harbor under leaden clouds.",
+          "portraitPose": "Tilted head and uneven shoulder line, looking off frame with quiet resolve."
+        },
+        {
+          "key": "variant-2",
+          "outfit": "Slate-green privateer frock with bronze detailing and ruby-lined short cloak, off-white collar and traditional blue-gray dock trousers.",
+          "portraitPose": "Near-profile with gaze past the camera, visible outline of the far eye."
+        }
+      ]
+    }
+  ]
+}

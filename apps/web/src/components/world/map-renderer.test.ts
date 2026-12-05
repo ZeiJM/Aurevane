@@ -1241,6 +1241,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
 
       // Leave room for submission of the delayed paint before the next one.
+      s.renderer.update(s.view)
       frame(370.7, 383.5)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(375.1)
     } finally {
@@ -1263,13 +1264,52 @@ describe('native map input and bounded lifecycle', () => {
         clock.mockReturnValue(now)
         s.frame(now)
       }
-      for (let tick = 1; tick <= 10; tick++) frame(tick * 34)
+      frame(20)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      frame(54)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).walkRasterPressure).toBeGreaterThanOrEqual(
+        8,
+      )
+      expect(s.canvas.dataset.clouds).toBe('0')
+      // One steady refresh is not enough to clear the compositor backlog.
+      frame(70)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).frameAt).toBe(54)
+      frame(87)
       const pressured = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(pressured.frameAt).toBe(87)
       expect(pressured.walkRasterPressure).toBeGreaterThanOrEqual(8)
-      for (let tick = 1; tick <= 22; tick++) frame(340 + (tick * 1000) / 60)
+      for (let tick = 1; tick <= 22; tick++) frame(87 + (tick * 1000) / 60)
       const recovered = JSON.parse(s.canvas.dataset.renderTiming!)
       expect(recovered.walkRasterPressure).toBe(0)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
       expect(s.motion.sample(700).moving).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('detects a missed refresh after a skipped walking paint', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (now: number) => {
+        clock.mockReturnValue(now)
+        s.frame(now)
+        return JSON.parse(s.canvas.dataset.renderTiming!)
+      }
+      frame(20)
+      expect(frame(36).frameAt).toBe(36)
+      expect(frame(52).frameAt).toBe(36)
+      const delayed = frame(86)
+      expect(delayed.frameAt).toBe(86)
+      expect(delayed.walkRasterPressure).toBeGreaterThanOrEqual(8)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -1644,7 +1684,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('publishes late ground and refines one detailed sector at a time during a longer walk', () => {
+  it.each([0, 2])('bounds late ground work while walking (%sms clock step)', (clockStep) => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
     const base = projectWorld({ ...newWorldState(), position }, [], 1000)
@@ -1666,9 +1706,9 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(40)
       const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
         position: { ...position, x },
-        durationMs: 200,
+        durationMs: clockStep ? 550 : 200,
       }))
-      s.motion.reconcile({ ...view, nextStepAt: 1200, route }, 40)
+      s.motion.reconcile({ ...view, nextStepAt: clockStep ? 1550 : 1200, route }, 40)
       s.renderer.update(view)
       s.frame(80)
       expect(s.motion.sample(80).moving).toBe(true)
@@ -1681,14 +1721,24 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(120)
       expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(false)
       const builds: number[] = []
-      for (let at = 136; at <= 1250; at += 16) {
+      let frameWithIncompleteRaster = false
+      for (let at = 136; at <= (clockStep ? 3500 : 1250); at += 16) {
         expect(s.motion.sample(at).moving).toBe(true)
+        if (clockStep) {
+          let time = at
+          clock.mockImplementation(() => (time += clockStep))
+        }
         s.frame(at)
-        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+        const { frameAt, groundBuilds, groundBuildMs } = JSON.parse(s.canvas.dataset.renderTiming!)
+        if (frameAt >= at) {
+          builds.push(groundBuilds)
+          frameWithIncompleteRaster ||= groundBuildMs > 0 && groundBuilds === 0
+        }
       }
       expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(true)
       expect(builds.filter((count) => count > 0).length).toBeGreaterThan(1)
       expect(Math.max(...builds)).toBe(1)
+      if (clockStep) expect(frameWithIncompleteRaster).toBe(true)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -1728,7 +1778,7 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('queues late decoration decodes until the walker settles', async () => {
+  it('decodes core terrain during walking and queues decorations until the walker settles', async () => {
     let releaseSheets: (() => void) | undefined
     const sheets = new Promise<void>((resolve) => {
       releaseSheets = resolve
@@ -1752,12 +1802,22 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.motion.sample(80).moving).toBe(true)
       expect(fetchSheet).toHaveBeenCalled()
       releaseSheets!()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(decode).not.toHaveBeenCalled()
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1))
+      expect(fetchSheet).toHaveBeenCalledWith(
+        expect.stringMatching(/regional-ground-v07\.webp$/),
+        expect.objectContaining({ priority: 'high' }),
+      )
+      expect(
+        s.images.some((image) =>
+          (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+        ),
+      ).toBe(false)
 
       s.frame(320)
       await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(fetchSheet.mock.calls.length))
       expect(s.motion.sample(320).moving).toBe(false)
+      for (let at = 360; at <= 880 && s.frames.size; at += 40) s.frame(at)
+      expect(s.draws.map(({ image }) => image)).toContain(await decode.mock.results[0]!.value)
     } finally {
       releaseSheets!()
       s.renderer.dispose()
@@ -2146,14 +2206,14 @@ describe('native map input and bounded lifecycle', () => {
       error: (message) => failures.push(message),
       busy: () => {},
     })
-    s.select.mockImplementation((destination, direction, previewDestination, continuing) => {
+    s.select.mockImplementation((destination, direction, previewDestination, keyboard) => {
       const turn = s.motion.planDirectional(
         previewDestination ?? destination,
         direction,
         controller.view.sectors,
         performance.now(),
         controller.movementPending,
-        continuing,
+        keyboard === 'held',
       )
       void controller.send({ kind: 'walk', destination, direction }).then(({ applied, view }) => {
         if (applied && view && turn) s.motion.confirmDirectional(view, turn, performance.now())
@@ -2206,35 +2266,43 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('finishes the painted step when key-up arrives just after an unpainted tile crossing', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    const s = scene()
-    const origin = s.view.position
-    s.select.mockImplementation((destination, _direction, preview = destination) => {
-      const now = performance.now()
-      const route = localRoute(s.view, s.motion.sample(now).position, preview)
-      if (route) s.motion.plan(route, s.view.sectors, now)
-    })
-    try {
-      s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
-      vi.advanceTimersByTime(595)
-      s.frame(595)
-      const start = mapPoint(origin, s.view.sectors)
-      expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 2.975)
-      vi.advanceTimersByTime(20)
-      expect(s.motion.nextLanding(615)).toEqual({ ...origin, x: origin.x + 4 })
-      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
-      expect(s.select).toHaveBeenLastCalledWith({ ...origin, x: origin.x + 3 }, 'east')
-      // A paint before the release receipt must not show the unpainted
-      // fraction of the next tile, then backtrack to the selected landing.
-      s.frame(615)
-      expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 3, 8)
-    } finally {
-      s.renderer.dispose()
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-    }
-  })
+  it.each([595, 600])(
+    'finishes the painted landing at %i ms before an unpainted advance',
+    (paintedAt) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      const s = scene()
+      const origin = s.view.position
+      s.select.mockImplementation((destination, _direction, preview = destination) => {
+        const now = performance.now()
+        const route = localRoute(s.view, s.motion.sample(now).position, preview)
+        if (route) s.motion.plan(route, s.view.sectors, now)
+      })
+      try {
+        s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
+        vi.advanceTimersByTime(paintedAt)
+        s.frame(paintedAt)
+        const start = mapPoint(origin, s.view.sectors)
+        expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + paintedAt / 200)
+        vi.advanceTimersByTime(615 - paintedAt)
+        expect(s.motion.nextLanding(615)).toEqual({ ...origin, x: origin.x + 4 })
+        s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
+        expect(s.select).toHaveBeenLastCalledWith(
+          { ...origin, x: origin.x + 3 },
+          'east',
+          undefined,
+          'release',
+        )
+        // A paint before the release receipt must not show the unpainted
+        // fraction of the next tile, then backtrack to the selected landing.
+        s.frame(615)
+        expect(Number(s.canvas.dataset.travellerX)).toBeCloseTo(start.x + 3, 8)
+      } finally {
+        s.renderer.dispose()
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it.each([200, 400].flatMap((stepMs) => [8, 20].map((cost) => ({ stepMs, cost }))))(
     'keeps held-key deadlines at $stepMs ms despite $cost ms selection work',
     ({ stepMs, cost }) => {
@@ -3993,7 +4061,8 @@ describe('native map input and bounded lifecycle', () => {
           s.ellipses.length = 0
           s.frame(now)
           const tile = width < 600 ? 16.8 : 22.4
-          const ratio = width < 600 ? 1.25 : 1.5
+          const ratio = Math.min(width < 600 ? 1.25 : 1.5, Math.sqrt(4_000_000 / (width * height)))
+          expect(s.canvas.width * s.canvas.height).toBeLessThan(4_005_000)
           const camera = {
             x: Number(s.canvas.dataset.cameraX),
             y: Number(s.canvas.dataset.cameraY),
@@ -4353,6 +4422,54 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.dispose()
       vi.unstubAllGlobals()
     }
+  })
+  it('draws the local walk animation from decoded art and frees superseded atlases', async () => {
+    const first = { width: 3072, height: 256, close: vi.fn() }
+    const second = { width: 3072, height: 256, close: vi.fn() }
+    let finishFirst: (() => void) | undefined
+    const firstDecode = new Promise<void>((resolve) => {
+      finishFirst = resolve
+    })
+    const decoder = vi
+      .fn(async () => second)
+      .mockImplementationOnce(async () => {
+        await firstDecode
+        return first
+      })
+    const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
+      url.endsWith('/world-motion-v3.webp')
+        ? new Response(new Blob(['motion']))
+        : new Response(null, { status: 503 }),
+    )
+    vi.stubGlobal('fetch', fetchArt)
+    vi.stubGlobal('createImageBitmap', decoder)
+    const s = scene(true, legacyTownView('verdant-expanse', 5, 4))
+    try {
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
+      s.frame(40)
+      await vi.waitFor(() => expect(decoder).toHaveBeenCalledTimes(1))
+      expect(s.canvas.dataset.embodiedActors).toBe('0')
+
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0009.v1/neutral.svg'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(80)
+      const previous = fetchArt.mock.calls.find(([url]) => url.includes('human-m-0008'))
+      expect(previous?.[1].signal?.aborted).toBe(true)
+      finishFirst!()
+      await vi.waitFor(() => expect(decoder).toHaveBeenCalledTimes(2))
+      s.frame(120)
+      expect(first.close).toHaveBeenCalledTimes(1)
+      expect(s.canvas.dataset.embodiedActors).toBe('1')
+      expect(s.draws.map(({ image }) => image)).toContain(second)
+      expect(
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v3.webp')),
+      ).toBe(false)
+    } finally {
+      finishFirst!()
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+    expect(second.close).toHaveBeenCalledTimes(1)
   })
   it('repaints only the watch officer footprint when its idle pose advances', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
@@ -5876,6 +5993,7 @@ it('uses the decoded snowy hamlet sheet only in Frostmere and falls back while i
 })
 
 it('draws the moving camera past The Fallen Arch from its pre-scaled art after the first frame', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const initial = projectWorld(newWorldState(), [], 1000)
   const own = initial.sectors.find((s) => s.id === initial.position.sectorId)!
   const view = {
@@ -5911,6 +6029,7 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
       40,
     )
     for (const now of [80, 120]) {
+      clock.mockReturnValue(now)
       s.draws.length = 0
       s.frame(now)
       expect(s.draws.some((draw) => draw.src.endsWith('props-v03.webp'))).toBe(false)
@@ -5918,11 +6037,13 @@ it('draws the moving camera past The Fallen Arch from its pre-scaled art after t
     }
   } finally {
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })
 
 it('reuses authored canopy geometry while walking in wind and refreshes it when the assets load', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const initial = projectWorld(newWorldState(), [], 1000)
   const own = initial.sectors.find((sector) => sector.id === initial.position.sectorId)!
   const view = {
@@ -5944,25 +6065,31 @@ it('reuses authored canopy geometry while walking in wind and refreshes it when 
   }
   const growth = vi.spyOn(vegetation, 'vegetationPose')
   const s = scene(false, view)
+  const frame = (now: number) => {
+    clock.mockReturnValue(now)
+    s.frame(now)
+  }
   try {
-    s.frame(40)
+    frame(40)
     expect(growth).toHaveBeenCalledTimes(own.cells.length)
     growth.mockClear()
     const next = { ...view.position, x: view.position.x + 1 }
-    s.motion.plan([{ position: next, durationMs: 200 }], view.sectors, 40)
+    s.motion.plan([{ position: next, durationMs: 450 }], view.sectors, 40)
     s.renderer.update({ ...view, players: [] })
-    s.frame(80)
-    s.frame(120)
+    for (let at = 56; at <= 120; at += 16) frame(at)
     expect(growth).not.toHaveBeenCalled()
     const sheet = s.images.find((image) =>
       (image as HTMLImageElement).src.endsWith('living-trees-v03.webp'),
     )!
     sheet.onload!()
-    s.frame(160)
+    frame(136)
+    expect(growth).not.toHaveBeenCalled()
+    for (let at = 152; at <= 424 && !growth.mock.calls.length; at += 16) frame(at)
     expect(growth).toHaveBeenCalledTimes(own.cells.length)
   } finally {
     growth.mockRestore()
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })
@@ -7435,9 +7562,9 @@ it('retains whole-cell backing pixels when visible terrain lowers cached density
     return layer
   })
   try {
-    Object.assign(s.canvas, { clientWidth: 5000, clientHeight: 3000 })
+    Object.assign(s.canvas, { clientWidth: 2800, clientHeight: 1600 })
     s.resize()
-    s.renderer.settings({ animate: false, zoom: 0.75 })
+    s.renderer.settings({ animate: false, zoom: 0.75, quality: 'high' })
     s.frame(40)
     s.renderer.update({ ...initial, sectors })
     s.frame(80)

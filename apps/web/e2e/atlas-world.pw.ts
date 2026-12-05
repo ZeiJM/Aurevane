@@ -2162,8 +2162,9 @@ test('alphabetical Key locations select a destination dot without submitting tra
   })
   if (!mobile) {
     const toolbar = (await travelControls.boundingBox())!
-    const header = (await page.locator('[data-world-workspace] > header').boundingBox())!
-    expect(Math.abs(toolbar.y - header.y)).toBeLessThanOrEqual(1)
+    const board = (await page.getByRole('group', { name: /World globe/ }).boundingBox())!
+    expect(toolbar.y).toBeGreaterThan(board.y + board.height / 2)
+    expect(toolbar.x).toBeGreaterThan(board.x + board.width / 2)
     const panel = page.locator('#world-panel')
     const compact = (await panel.boundingBox())!
     const chat = page.locator('[data-world-chat]')
@@ -2186,8 +2187,16 @@ test('alphabetical Key locations select a destination dot without submitting tra
   if (!mobile) {
     await expect(page.getByRole('group', { name: 'Confirm world travel' })).toBeVisible()
     const confirmBox = (await confirm.boundingBox())!
-    const footer = (await page.locator('[data-world-panel-foot]').boundingBox())!
-    expect(confirmBox.y + confirmBox.height).toBeLessThanOrEqual(footer.y + 1)
+    const labels = (await travelControls
+      .getByRole('button', { name: 'Map location labels' })
+      .boundingBox())!
+    expect(confirmBox.y + confirmBox.height).toBeLessThanOrEqual(labels.y + 1)
+    await page.mouse.move(0, 0)
+    await expect(confirm).toHaveCSS('background-color', 'rgb(40, 99, 74)')
+    await expect(travelControls.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS(
+      'background-color',
+      'rgb(138, 60, 55)',
+    )
   }
   await expect(page.getByRole('dialog', { name: 'Confirm world travel' })).toHaveCount(0)
   await travelControls.getByRole('button', { name: 'Cancel', exact: true }).click()

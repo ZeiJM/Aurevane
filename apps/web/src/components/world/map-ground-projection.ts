@@ -1,5 +1,6 @@
 import { MAP_X, MAP_Y } from './map-projection'
 import {
+  createStaticRasterLayer,
   releaseStaticRaster,
   snapshotStaticRaster,
   type StaticMapRaster,
@@ -94,10 +95,7 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
         if (entries.get(oldest)!.frame === frame) return null
         remove(oldest)
       }
-      const canvas = document.createElement('canvas')
-      canvas.width = right - left
-      canvas.height = bottom - top
-      const context = canvas.getContext('2d')
+      const { canvas, context } = createStaticRasterLayer(right - left, bottom - top)
       if (!context) return null
       context.save()
       context.imageSmoothingEnabled = true

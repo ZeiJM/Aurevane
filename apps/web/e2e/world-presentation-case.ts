@@ -93,10 +93,14 @@ function captureLocalIdentity(el: HTMLElement | SVGElement, frame: typeof LOCAL_
     const [left, top, width, height] = args.slice(-4)
     const ratio = context.getTransform().a
     const cached = args.length === 4
+    const isAtlas =
+      image instanceof HTMLImageElement
+        ? image.naturalWidth > 0
+        : image instanceof ImageBitmap && image.width > 0
     if (
       width &&
       height &&
-      ((args.length === 8 && image instanceof HTMLImageElement && image.naturalWidth > 0) ||
+      ((args.length === 8 && isAtlas) ||
         (cached && (image instanceof ImageBitmap || image instanceof HTMLCanvasElement)))
     ) {
       // The actor's marker is at the feet, above the padded raster's bottom edge.
@@ -307,10 +311,13 @@ export async function verifyWorldPresentation(
     await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
-  const labelsToggle = panel.getByRole('button', { name: 'Map location labels', exact: true })
+  const labelsToggle = workspace.getByRole('button', {
+    name: 'Map location labels',
+    exact: true,
+  })
   const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
   const ensureDetails = async () => {
-    if (await labelsToggle.isVisible()) return
+    if (await panel.isVisible()) return
     if (await atlasTab.isVisible()) await atlasTab.click()
     else await openWorldTab(page, /^Nearby/)
   }
@@ -1699,7 +1706,21 @@ export function registerWorldInputCases({
     await page.keyboard.down('d')
     await page.waitForTimeout(700)
     await page.keyboard.up('d')
-    await expect.poll(async () => (await world(page)).route.length, { timeout: 12000 }).toBe(0)
+    const landed = async (destination: () => WorldView['position'] | undefined) =>
+      await expect
+        .poll(
+          () =>
+            observeWorldRead(
+              () => page.request.get('/api/world'),
+              ({ position, route }) => {
+                const target = destination()
+                return route.length === 0 && target !== undefined && samePosition(position, target)
+              },
+            ),
+          { timeout: 12000 },
+        )
+        .toBe(true)
+    await landed(() => walkDestinations.at(-1))
     // A pre-release intent already queued behind authority may still finish.
     // Once that settles, key-up must create no further walking requests.
     const settledWalks = walks
@@ -1730,19 +1751,86 @@ export function registerWorldInputCases({
     })
     expect(settledWalks - walkConflicts - shortening.length).toBeGreaterThanOrEqual(2)
     expect(settledWalks - walkConflicts - shortening.length).toBeLessThanOrEqual(maximumWalks)
-    const arrived = (await world(page)).position
+    const arrived = walkDestinations.at(-1)!
     expect(arrived.sectorId).toBe('atlas:58:28')
     expect(arrived.x).toBeGreaterThanOrEqual(8)
-    expect(arrived).toEqual(walkDestinations.at(-1))
     await page.waitForTimeout(600)
+    await landed(() => arrived)
     expect(walks).toBe(settledWalks)
-    expect((await world(page)).position).toEqual(arrived)
     await Promise.all(timingReads)
     await info.attach('held-walk-approval-timings', {
       body: JSON.stringify(approvalTimings, null, 2),
       contentType: 'application/json',
     })
     await capture(page, info, 'held-walk-key-release')
+  })
+
+  test('releasing a held key at a painted landing keeps the tile through a slow approval', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-chromium', 'Exercise the World keyboard path once.')
+    await enter(page)
+    const initial = await world(page)
+    const sectorId = 'atlas:42:31'
+    place(initial.characterId, sectorId, 0, 4)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    const targetX = 42 * GRID_WIDTH + 6.5
+    await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX - 6))
+    await canvas.evaluate((element, landingX) => {
+      const workspace = element.closest('[data-world-workspace]')!
+      const traveller = element as HTMLElement
+      new MutationObserver(() => {
+        if (
+          workspace.textContent?.includes('World travel is temporarily unavailable. Reconnecting')
+        )
+          traveller.dataset.sawTravelReconnect = 'true'
+      }).observe(workspace, { subtree: true, childList: true, characterData: true })
+      // Deliver the release on the intended painted edge. A round trip from a
+      // Playwright wait to a separate key-up can run after a newer frame.
+      const release = new MutationObserver(() => {
+        const paintedX = Number(traveller.dataset.travellerX)
+        if (paintedX <= landingX - 1) return
+        release.disconnect()
+        traveller.dataset.testKeyReleaseX = String(paintedX)
+        traveller.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', bubbles: true }))
+      })
+      release.observe(traveller, { attributes: true, attributeFilter: ['data-traveller-x'] })
+    }, targetX)
+    await page.route('**/api/world', async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST' || request.postDataJSON()?.intent?.kind !== 'walk')
+        return route.continue()
+      const response = await route.fetch()
+      await new Promise((resolve) => setTimeout(resolve, 1800))
+      await route.fulfill({ response })
+    })
+    const landingReceipt = page.waitForResponse((response) => {
+      const request = response.request()
+      return (
+        new URL(response.url()).pathname === '/api/world' &&
+        request.method() === 'POST' &&
+        request.postDataJSON()?.intent?.finishLanding === true
+      )
+    })
+    await canvas.focus()
+    await page.keyboard.down('d')
+    try {
+      await expect(canvas).toHaveAttribute('data-test-key-release-x', /\d/, { timeout: 10000 })
+    } finally {
+      await page.keyboard.up('d')
+    }
+    const released = Number(await canvas.getAttribute('data-test-key-release-x'))
+    expect(released).toBeGreaterThan(targetX - 1)
+    expect(released).toBeLessThanOrEqual(targetX)
+    const receipt = await landingReceipt
+    expect(receipt.ok()).toBe(true)
+    expect(receipt.request().postDataJSON().intent.destination).toEqual({ sectorId, x: 6, y: 4 })
+    await expect
+      .poll(async () => (await world(page)).position, { timeout: 10000 })
+      .toEqual({ sectorId, x: 6, y: 4 })
+    await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX))
+    await expect(canvas).not.toHaveAttribute('data-saw-travel-reconnect', 'true')
   })
 
   for (const hold of [

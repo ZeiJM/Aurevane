@@ -1,8 +1,11 @@
 type StaticMapCanvas = HTMLCanvasElement | OffscreenCanvas
 export type StaticMapRaster = StaticMapCanvas | ImageBitmap
 
-/** Paint a ground layer directly on the backing that will become its snapshot. */
-export function createGroundRasterLayer(width: number, height: number) {
+/** Paint a static layer directly on the backing that will become its snapshot. */
+export function createStaticRasterLayer(
+  width: number,
+  height: number,
+): { canvas: StaticMapCanvas; context: CanvasRenderingContext2D } {
   if (
     typeof OffscreenCanvas !== 'undefined' &&
     typeof OffscreenCanvasRenderingContext2D !== 'undefined'
@@ -11,7 +14,7 @@ export function createGroundRasterLayer(width: number, height: number) {
       const canvas = new OffscreenCanvas(width, height)
       const context = canvas.getContext('2d')
       if (context) {
-        // Ground painters use only the common 2D drawing API.
+        // The painters use only the common 2D drawing API.
         return { canvas, context: context as unknown as CanvasRenderingContext2D }
       }
     } catch {

@@ -19,6 +19,7 @@ export function WorldMap({
   zoomLocked,
   onZoom,
   onWalk,
+  onHeldMovementChange,
   onStop,
   onPlayer,
   onFerryman,
@@ -39,8 +40,9 @@ export function WorldMap({
     position: WorldPosition,
     direction?: MapDirection,
     previewDestination?: WorldPosition,
-    continuing?: boolean,
+    keyboard?: 'held' | 'release',
   ) => void
+  onHeldMovementChange?: (held: boolean) => void
   onStop: () => void
   onPlayer: (id: string) => void
   onFerryman?: (opener: HTMLElement) => void
@@ -50,10 +52,26 @@ export function WorldMap({
     identityCanvas = useRef<HTMLCanvasElement>(null),
     renderer = useRef<ReturnType<typeof createMapRenderer>>(null)
   const initial = useRef(view)
-  const callbacks = useRef({ onWalk, onStop, onPlayer, onFerryman, onZoom, onVisiblePlayers })
+  const callbacks = useRef({
+    onWalk,
+    onHeldMovementChange,
+    onStop,
+    onPlayer,
+    onFerryman,
+    onZoom,
+    onVisiblePlayers,
+  })
   useEffect(() => {
-    callbacks.current = { onWalk, onStop, onPlayer, onFerryman, onZoom, onVisiblePlayers }
-  }, [onWalk, onStop, onPlayer, onFerryman, onZoom, onVisiblePlayers])
+    callbacks.current = {
+      onWalk,
+      onHeldMovementChange,
+      onStop,
+      onPlayer,
+      onFerryman,
+      onZoom,
+      onVisiblePlayers,
+    }
+  }, [onWalk, onHeldMovementChange, onStop, onPlayer, onFerryman, onZoom, onVisiblePlayers])
   useEffect(() => {
     if (!canvas.current) return
     renderer.current = createMapRenderer(
@@ -69,6 +87,7 @@ export function WorldMap({
       () => {
         if (canvas.current) callbacks.current.onFerryman?.(canvas.current)
       },
+      (held) => callbacks.current.onHeldMovementChange?.(held),
     )
     return () => renderer.current?.dispose()
   }, [motion]) // Initial snapshot is replaced below without recreating the renderer.

@@ -430,6 +430,10 @@
   overflow-wrap: anywhere;
 }
 
+.mobileSkillFacts {
+  display: none;
+}
+
 .lockedSkill {
   place-items: center;
   align-content: center;
@@ -1607,12 +1611,6 @@
     height: 1.6rem;
   }
 }
-@media (max-width: 820px), (max-width: 980px) and (max-height: 500px) and (pointer: coarse) {
-  .equipHint[data-technique-capacity-note] {
-    display: none;
-  }
-}
-
 /* Use the actual cockpit scale, retaining each card's available-width limit. */
 @media (min-width: 981px),
   (min-width: 821px) and (min-height: 501px),
@@ -1667,8 +1665,9 @@
   }
   .skillGrid .skill > label {
     grid-template-columns: min(42%, var(--av-gameplay-art-size)) minmax(0, 1fr);
-    grid-template-rows: 1fr auto 1fr;
-    gap: 0 0.45rem;
+    grid-template-rows: auto auto auto;
+    gap: 0.16rem 0.45rem;
+    align-content: center;
   }
   .skillGrid .skillArt {
     grid-column: 1;
@@ -1679,13 +1678,57 @@
   }
   .skillGrid .skill > label > strong {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1;
+    font-size: 0.875rem;
+    font-weight: 650;
     text-align: start;
   }
   .skillGrid .skillMeta {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    color: var(--av-mist-muted);
+    font: 600 0.6875rem/1.2 var(--av-font-body);
+    text-align: start;
+  }
+  .mobileSkillFacts {
     grid-column: 2;
     grid-row: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-self: stretch;
+    gap: 0.12rem 0.38rem;
+    color: var(--av-iris);
+    font: 700 0.6875rem/1.2 var(--av-font-body);
     text-align: start;
+  }
+  .skillGrid .skill[data-previewing='true'],
+  .skillGrid .skill:focus-within {
+    outline: 2px solid var(--av-iris);
+    outline-offset: -2px;
+  }
+  .equipHint {
+    font-size: 0.6875rem;
+    line-height: 1.15;
+  }
+}
+
+@media (max-width: 340px) {
+  .skillGrid,
+  .supportGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 980px) and (max-height: 500px) and (pointer: coarse) {
+  .workspace {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .workspace > .detailRail {
+    grid-column: 2;
+    grid-row: 1;
   }
 }
 

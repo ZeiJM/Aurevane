@@ -3,6 +3,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
+import { APPEARANCE_RACES } from '@/appearance/appearance-authored-catalog'
+
 import { CharacterCreationExperience } from './character-creation-experience'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
@@ -13,7 +15,9 @@ describe('Character Creation layout ownership', () => {
       createElement(CharacterCreationExperience, { slotIndex: 0 }),
     )
     expect(markup).toContain('whisper-coast-v01.webp')
-    expect(markup.match(/name="portrait"/gu)).toHaveLength(4)
+    const raceNames = Object.values(APPEARANCE_RACES)
+    expect(markup.match(/name="portrait"/gu)).toHaveLength(raceNames.length)
+    for (const name of raceNames) expect(markup).toContain(`<span>${name}</span>`)
   })
 
   it('offers the manual builder without a separate starter outfit picker', () => {
