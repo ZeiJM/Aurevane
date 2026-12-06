@@ -86,7 +86,12 @@ function legacyTownView(sectorId: string, x = 6, y = 4): WorldView {
   return { ...base, sectors: [sector], scenery: [], players: [] }
 }
 
-function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
+function scene(
+  reduced = false,
+  initial?: WorldView,
+  deferredSheet?: string,
+  viewport = { width: 800, height: 600 },
+) {
   const images: { onload: (() => void) | null }[] = []
   const fills: {
     colour: string
@@ -277,7 +282,11 @@ function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
     listeners = new Map<string, EventListener>()
   vi.stubGlobal('window', {
     devicePixelRatio: 3,
-    matchMedia: () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }),
+    matchMedia: (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)' && reduced,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
     addEventListener: (name: string, callback: EventListener) =>
       listeners.set('window:' + name, callback),
     removeEventListener: (name: string) => listeners.delete('window:' + name),
@@ -362,13 +371,14 @@ function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
       return Reflect.set(target, key, value)
     },
   })
+  const requestStageContext = vi.fn(() => stageContext)
   const canvas = {
-    clientWidth: 800,
-    clientHeight: 600,
+    clientWidth: viewport.width,
+    clientHeight: viewport.height,
     width: 0,
     height: 0,
     dataset: { characterName: 'Wayfarer' },
-    getContext: () => stageContext,
+    getContext: requestStageContext,
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
     setPointerCapture() {},
     addEventListener: (name: string, callback: EventListener) => listeners.set(name, callback),
@@ -456,6 +466,7 @@ function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
     view,
     canvas,
     stageSampling,
+    requestStageContext,
     identityCanvas,
     identityDraws,
     identityClear,
@@ -1300,6 +1311,37 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('gives a wide buffered stage time to submit after repeated late refreshes', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene(false, undefined, undefined, { width: 1440, height: 900 })
+    try {
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (now: number) => {
+        clock.mockReturnValue(now)
+        s.frame(now)
+        return JSON.parse(s.canvas.dataset.renderTiming!)
+      }
+      expect(frame(20).frameAt).toBe(20)
+      expect(frame(54).frameAt).toBe(54)
+      const delayed = frame(88)
+      expect(delayed.frameAt).toBe(88)
+      expect(delayed.walkRasterPressure).toBeGreaterThanOrEqual(16)
+      expect(frame(104.7).frameAt).toBe(88)
+      expect(frame(121.4).frameAt).toBe(121.4)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      for (let tick = 1; tick <= 24; tick++) frame(121.4 + (tick * 1000) / 60)
+      expect(frame(538.1).frameAt).toBe(538.1)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('detects a missed refresh after a skipped walking paint', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, { ...legacyTownView('verdant-expanse', 5, 4), atlas: undefined })
@@ -1719,6 +1761,42 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(80)
       const builds: number[] = []
       for (let at = 120; at < 2400 && s.frames.size; at += 40) {
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(Math.max(...builds)).toBe(1)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('budgets replacement of a single usable charted raster after artwork loads', () => {
+    const base = projectWorld(newWorldState(), [], 1000)
+    const home = base.sectors.find((sector) => sector.id === base.position.sectorId)!
+    const view = { ...base, sectors: [home], scenery: [] }
+    const s = scene(true, view, 'regional-ground-v07.webp')
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    try {
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(1)
+      const art = s.images.find((image) =>
+        (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+      ) as HTMLImageElement
+      Object.assign(art, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+      art.onload?.(new Event('load'))
+      let now = 80
+      clock.mockImplementation(() => (now += 5))
+      s.frame(80)
+      const first = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(first.groundBuilds).toBe(0)
+      expect(JSON.parse(s.canvas.dataset.paintedGroundIds!)).toContain(view.position.sectorId)
+      const builds: number[] = []
+      for (let at = 120; at < 3000 && s.frames.size; at += 40) {
+        now = at
         s.frame(at)
         builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
       }
@@ -4553,7 +4631,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v4.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v5.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4577,7 +4655,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v4.webp')
+      url.endsWith('/world-motion-v5.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4602,7 +4680,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v4.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v5.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()
@@ -5231,6 +5309,7 @@ describe('native map input and bounded lifecycle', () => {
         immutableStaticImages: expect.any(Number),
       })
       const resized = [...snapshots]
+      Object.assign(s.canvas, { clientWidth: 640 })
       s.resize()
       expect(resized.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
       s.frame(160)
@@ -5302,6 +5381,76 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it.each([
+    { layout: 'phone', width: 390, ratio: 1.25 },
+    { layout: 'desktop', width: 1440, ratio: 1.5 },
+  ])(
+    'keeps $layout terrain through a height change and recovers a lost stage in fog',
+    ({ width, ratio }) => {
+      const s = scene(false, undefined, undefined, { width, height: 800 })
+      try {
+        s.canvas.dataset.renderDiagnostics = 'timing'
+        s.renderer.update({
+          ...s.view,
+          environment: { ...s.view.environment, weather: 'fog' },
+        })
+        s.frame(40)
+        const metrics = () => JSON.parse(s.canvas.dataset.renderTiming!)
+        expect(s.requestStageContext).toHaveBeenCalledWith('2d', {
+          alpha: false,
+          desynchronized: false,
+        })
+        expect(metrics().groundBuilds).toBeGreaterThan(0)
+        const setHeight = vi.fn()
+        const originalHeight = s.canvas.height
+        Object.defineProperty(s.canvas, 'height', {
+          configurable: true,
+          get: () => originalHeight,
+          set: setHeight,
+        })
+        s.resize()
+        expect(setHeight).not.toHaveBeenCalled()
+        Object.defineProperty(s.canvas, 'height', {
+          configurable: true,
+          writable: true,
+          value: originalHeight,
+        })
+        Object.assign(s.canvas, { clientHeight: 745 })
+        s.resize()
+        s.frame(80)
+        expect(s.canvas.height).toBe(Math.round(745 * ratio))
+        expect(metrics().groundBuilds).toBe(0)
+
+        const position = { ...s.view.position, x: s.view.position.x + 1 }
+        s.motion.plan([{ position, durationMs: 200 }], s.view.sectors, 80)
+        s.listeners.get('contextlost')!(new Event('contextlost'))
+        expect(s.frames.size).toBe(0)
+        s.renderer.update(s.view)
+        s.frame(160)
+        expect(metrics().frameAt).toBe(80)
+        Object.assign(s.canvas, { clientHeight: 0 })
+        s.listeners.get('contextrestored')!(new Event('contextrestored'))
+        expect(s.frames.size).toBe(0)
+        Object.assign(s.canvas, { clientHeight: 745 })
+        s.resize()
+        s.frame(400)
+        expect(metrics().frameAt).toBe(400)
+        expect(s.canvas.dataset.travellerX).toBe(String(mapPoint(position, s.view.sectors).x))
+        expect(s.select).not.toHaveBeenCalled()
+        const renders = [metrics()]
+        for (const now of [800, 840, 880, 920]) {
+          s.frame(now)
+          renders.push(metrics())
+        }
+        expect(renders.some(({ groundBuilds }) => groundBuilds > 0)).toBe(true)
+      } finally {
+        s.renderer.dispose()
+        expect(s.listeners.has('contextlost')).toBe(false)
+        expect(s.listeners.has('contextrestored')).toBe(false)
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('reuses immutable fog pixels on moving Night redraws without changing paused painting', () => {
     const s = scene()
     // The shared recorder retains transforms only. This compositing regression
@@ -5628,6 +5777,7 @@ it('transfers reusable native canopy crops and closes them when density changes'
     s.frame(80)
     expect(s.draws.some(({ src }) => src === 'immutable-biome-canopy')).toBe(true)
 
+    Object.assign(window, { devicePixelRatio: 1 })
     s.resize()
     expect(canopies.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
   } finally {

@@ -169,6 +169,43 @@ async function readLocalNameplate(
   return metrics
 }
 
+async function verifyWorldTerrainRecovery(canvas: ReturnType<Page['locator']>) {
+  const before = await canvas.evaluate((element) => {
+    const stage = element as HTMLCanvasElement
+    const context = stage.getContext('2d')!
+    const { desynchronized } = context.getContextAttributes()
+    const { frameNow, travellerX, travellerY } = stage.dataset
+    // Clear the backing store and simulate the browser lifecycle on the
+    // mounted canvas. The real browser still has to paint the restored frame.
+    stage.width = stage.width
+    stage.dispatchEvent(new Event('contextlost', { cancelable: true }))
+    return { desynchronized, frameNow, travellerX, travellerY }
+  })
+  expect(before.desynchronized).toBe(false)
+  await canvas.evaluate(async (element) => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    element.dispatchEvent(new Event('contextrestored'))
+  })
+  await expect.poll(() => canvas.getAttribute('data-frame-now')).not.toBe(before.frameNow)
+  const colors = await canvas.evaluate((element) => {
+    // Sample a copy once so the live canvas stays on its regular compositor.
+    const stage = element as HTMLCanvasElement
+    const copy = document.createElement('canvas')
+    copy.width = 16
+    copy.height = 16
+    const context = copy.getContext('2d')!
+    context.drawImage(stage, 0, 0, copy.width, copy.height)
+    const pixels = context.getImageData(0, 0, copy.width, copy.height).data
+    const colors = new Set<number>()
+    for (let i = 0; i < pixels.length; i += 4)
+      colors.add(pixels[i]! * 65536 + pixels[i + 1]! * 256 + pixels[i + 2]!)
+    return colors.size
+  })
+  expect(colors).toBeGreaterThan(16)
+  await expect(canvas).toHaveAttribute('data-traveller-x', before.travellerX!)
+  await expect(canvas).toHaveAttribute('data-traveller-y', before.travellerY!)
+}
+
 export async function verifyWorldPresentation(
   page: Page,
   info: TestInfo,
@@ -240,7 +277,7 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v4\.webp$/.test(response.url()))
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v5\.webp$/.test(response.url()))
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -300,6 +337,7 @@ export async function verifyWorldPresentation(
   expect(ratios).toHaveLength(3)
   expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
+  await verifyWorldTerrainRecovery(canvas)
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')
   await expect(coordinates).toHaveCount(1)

@@ -907,10 +907,11 @@ export function createMapRenderer(
   selectFerryman?: () => void,
   onHeldMovementChange?: (held: boolean) => void,
 ) {
-  // The opaque stage paints a complete frame. Let browsers with a low-latency
-  // path submit it without queueing the moving terrain behind DOM composition.
-  const context = canvas.getContext('2d', { alpha: false, desynchronized: true })
+  // Compose the stage with the separate identity canvas. Front-buffered
+  // drawing can show a partially drawn frame while ground layers are submitted.
+  const context = canvas.getContext('2d', { alpha: false, desynchronized: false })
   if (!context) return null
+  const compactStage = canvas.clientWidth < 600 || window.matchMedia('(pointer: coarse)').matches
   const ctx = context
   const identityContext = identityCanvas?.getContext('2d')
   // Opt-in numeric profiling for native timing investigations; normal rendering
@@ -932,6 +933,7 @@ export function createMapRenderer(
   let paintedIdentityBounds: { left: number; top: number; right: number; bottom: number } | null =
     null
   let identityOnStage = false
+  let terrainContext: 'ready' | 'lost' | 'restoring' = 'ready'
   let view: WorldRenderView = initial,
     width = 0,
     height = 0,
@@ -1132,7 +1134,7 @@ export function createMapRenderer(
     { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean }
   >()
   const chartMaterials = new Map<string, StaticMapRaster>()
-  const groundProjections = createGroundProjectionCache()
+  const groundProjections = createGroundProjectionCache(compactStage ? 4_000_000 : 8_000_000)
   const snapshot = (source: HTMLCanvasElement | OffscreenCanvas) => {
     const image = snapshotStaticRaster(source)
     if (timing) {
@@ -1739,26 +1741,40 @@ export function createMapRenderer(
     )
   }
   const resize = () => {
-    weatherVeil.clear()
-    lighting.clear()
+    if (terrainContext === 'lost' || !canvas.clientWidth || !canvas.clientHeight) return
+    const restored = terrainContext === 'restoring'
+    terrainContext = 'ready'
+    const previousWidth = width
+    const previousHeight = height
+    const previousRatio = ratio
+    const previousIdentityRatio = identityRatio
     width = canvas.clientWidth
     height = canvas.clientHeight
     ratio = sceneBackingRatio(quality)
-    canvas.width = Math.round(width * ratio)
-    canvas.height = Math.round(height * ratio)
-    // The canvas clears smoothing flags on backing-store resize. Restore the
-    // best interpolation for painted architecture, rare sites and HD mountains;
-    // keep Low's lighter sampling path and unchanged raster/frame budgets.
+    identityRatio = identityContext ? window.devicePixelRatio || 1 : ratio
+    const resized =
+      previousWidth !== width ||
+      previousHeight !== height ||
+      previousRatio !== ratio ||
+      previousIdentityRatio !== identityRatio
+    if (!resized && !restored) return
+    weatherVeil.clear()
+    lighting.clear()
+    const backingWidth = Math.round(width * ratio)
+    const backingHeight = Math.round(height * ratio)
+    if (canvas.width !== backingWidth) canvas.width = backingWidth
+    if (canvas.height !== backingHeight) canvas.height = backingHeight
+    // Backing-store resize and context restoration reset the drawing state.
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = quality === 'low' ? 'medium' : 'high'
-    // Interface detail keeps native display density without multiplying scenery cost.
-    identityRatio = identityContext ? window.devicePixelRatio || 1 : ratio
     if (identityCanvas && identityContext) {
-      identityCanvas.width = Math.round(width * identityRatio)
-      identityCanvas.height = Math.round(height * identityRatio)
+      const identityWidth = Math.round(width * identityRatio)
+      const identityHeight = Math.round(height * identityRatio)
+      if (identityCanvas.width !== identityWidth) identityCanvas.width = identityWidth
+      if (identityCanvas.height !== identityHeight) identityCanvas.height = identityHeight
       // A fractional grid track must not rescale or offset the native bitmap between pixels.
-      identityCanvas.style.width = `${identityCanvas.width / identityRatio}px`
-      identityCanvas.style.height = `${identityCanvas.height / identityRatio}px`
+      identityCanvas.style.width = `${identityWidth / identityRatio}px`
+      identityCanvas.style.height = `${identityHeight / identityRatio}px`
       const bounds = canvas.getBoundingClientRect()
       const offsetX = Math.round(bounds.left * identityRatio) / identityRatio - bounds.left
       const offsetY = Math.round(bounds.top * identityRatio) / identityRatio - bounds.top
@@ -1766,13 +1782,39 @@ export function createMapRenderer(
       paintedIdentity = null
       paintedIdentityBounds = null
     }
-    tile = tileSize()
-    rasterTile = tile
-    rasterZoomAt = null
-    clearCache()
-    clearBiomeRasters()
+    const nextTile = tileSize()
+    const tileChanged = nextTile !== tile
+    if (tileChanged || restored) {
+      tile = nextTile
+      rasterTile = tile
+      rasterZoomAt = null
+      clearCache()
+    } else {
+      // Mobile browser chrome changes the height during a session. Viewport
+      // layers need repainting, but a same-scale sector raster stays usable.
+      clearStationaryGround()
+      clearStationaryScenery()
+      if (previousRatio !== ratio) groundProjections.clear()
+    }
+    if (previousRatio !== ratio || tileChanged || restored) clearBiomeRasters()
     requestDraw()
   }
+  const loseTerrainContext = () => {
+    terrainContext = 'lost'
+    cancelAnimationFrame(frame)
+    frame = 0
+    paintedProjections.length = 0
+    clearCache()
+    clearBiomeRasters()
+    weatherVeil.clear()
+    lighting.clear()
+  }
+  const restoreTerrainContext = () => {
+    terrainContext = 'restoring'
+    resize()
+  }
+  canvas.addEventListener('contextlost', loseTerrainContext)
+  canvas.addEventListener('contextrestored', restoreTerrainContext)
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   resize()
@@ -1952,7 +1994,7 @@ export function createMapRenderer(
         )
       else if (ocean && !/[^~w]/.test(ocean)) c.clearRect(0, 0, canvas.width, canvas.height)
       if (saved) releaseStaticRaster(saved.ground)
-      else if (chartBackdrops.size >= 64) {
+      else if (chartBackdrops.size >= (compactStage ? 16 : 64)) {
         const first = chartBackdrops.keys().next().value!
         releaseStaticRaster(chartBackdrops.get(first)!.ground)
         chartBackdrops.delete(first)
@@ -2505,7 +2547,8 @@ export function createMapRenderer(
     const pixelWidth = Math.ceil((item.width * ratio) / bucket) * bucket
     const pixelHeight = Math.ceil((item.height * ratio) / bucket) * bucket
     const pixels = pixelWidth * pixelHeight
-    if (pixels > BIOME_RASTER_PIXEL_LIMIT) return null
+    const biomeRasterPixelLimit = compactStage ? 2_000_000 : BIOME_RASTER_PIXEL_LIMIT
+    if (pixels > biomeRasterPixelLimit) return null
     const crop = item.source?.join(',') ?? `${item.index}/${item.columns}/${item.rows}`
     const key = `${item.image.src}:${crop}:${pixelWidth}:${pixelHeight}`
     const cached = biomeRasters.get(key)
@@ -2537,7 +2580,7 @@ export function createMapRenderer(
     while (
       biomeRasters.size &&
       (biomeRasters.size >= (desktopOverview ? 192 : 64) ||
-        biomeRasterPixels + pixels > BIOME_RASTER_PIXEL_LIMIT)
+        biomeRasterPixels + pixels > biomeRasterPixelLimit)
     ) {
       const oldest = biomeRasters.keys().next().value!
       const evicted = biomeRasters.get(oldest)!
@@ -3065,10 +3108,15 @@ export function createMapRenderer(
         waiting.push({ sector, key, distance: dx * dx + dy * dy })
         pendingDetail.set(sector.id, chart)
       }
+      // Replacing a usable raster after artwork arrives can wait for slices.
+      // First paint, new geometry and the final zoom still need their base layer.
+      const replacingUsableGround = waiting.some(
+        ({ sector, key }) => cache.get(sector.id)?.key === key,
+      )
       if (
         !deferGroundRefinement &&
         !pendingGroundRefinement &&
-        (waiting.length < 2 || (!drawn && (width < 600 || tile >= 32)))
+        ((waiting.length < 2 && !replacingUsableGround) || (!drawn && (width < 600 || tile >= 32)))
       ) {
         waiting.length = 0
         pendingDetail.clear()
@@ -5853,7 +5901,8 @@ export function createMapRenderer(
   }
   function loop(rafAt: number) {
     frame = 0
-    if (disposed || paused || document.visibilityState !== 'visible') return
+    if (disposed || paused || terrainContext !== 'ready' || document.visibilityState !== 'visible')
+      return
     // A delayed RAF stamp can predate a receipt already applied on performance.now().
     // Sample every visual at callback entry on that same monotonic clock, retaining
     // the scheduled stamp separately for diagnostics. Never sample before a receipt.
@@ -5904,10 +5953,10 @@ export function createMapRenderer(
       nextMovingGroundBuildAt = now + 250
       dirty = true
     }
-    // A late browser callback already costs a visible frame. Keep painting
-    // the walk at its normal cadence while pressure pauses raster preparation.
-    // Pace it only when the scene's own sustained draw cost needs headroom.
-    const constrainedWalk = paintCost > 13
+    // The compositor can take longer than draw() to submit a frame. When
+    // late refreshes accumulate, give the queued frame room to finish.
+    // Motion and ambient effects still sample the same monotonic clock.
+    const constrainedWalk = paintCost > 13 || walkRasterPressure >= 16
     const balancedWalkFps = constrainedWalk ? 40 : 60
     const // Fill the gaps in water motion only when the visible scene fits the budget.
       smoothSea =
@@ -5973,7 +6022,13 @@ export function createMapRenderer(
   }
   function requestDraw() {
     dirty = true
-    if (!disposed && !paused && !frame && document.visibilityState === 'visible')
+    if (
+      !disposed &&
+      !paused &&
+      terrainContext === 'ready' &&
+      !frame &&
+      document.visibilityState === 'visible'
+    )
       frame = requestAnimationFrame(loop)
   }
   const visibility = () => {
@@ -5983,7 +6038,12 @@ export function createMapRenderer(
     } else motion.resume(performance.now())
     if (frame) cancelAnimationFrame(frame)
     frame = 0
-    if (!disposed && !paused && document.visibilityState === 'visible') {
+    if (
+      !disposed &&
+      !paused &&
+      terrainContext === 'ready' &&
+      document.visibilityState === 'visible'
+    ) {
       last = 0
       lastPaintRaf = -Infinity
       nextBalancedWalkPaint = -Infinity
@@ -6486,6 +6546,8 @@ export function createMapRenderer(
         image.onerror = null
       }
       media.removeEventListener('change', onReduced)
+      canvas.removeEventListener('contextlost', loseTerrainContext)
+      canvas.removeEventListener('contextrestored', restoreTerrainContext)
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', up)

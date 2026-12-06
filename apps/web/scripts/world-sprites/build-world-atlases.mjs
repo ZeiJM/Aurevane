@@ -1,4 +1,4 @@
-import { readdir, rename, stat } from 'node:fs/promises'
+import { readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -6,14 +6,13 @@ import sharp from 'sharp'
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
 )
-const filename = 'world-motion-v4.webp'
+const filename = 'world-motion-v5.webp'
 const width = 96
 const height = 128
 const facings = 4
 const frames = 8
 const columns = facings * frames
 const stride = columns * width
-const tau = Math.PI * 2
 const channelTint = [1.025, 1.012, 1.013]
 
 function frameFrom(source, column, row) {
@@ -64,8 +63,7 @@ function paintPixel(source, output, index, x, y, light, detail, opacity = 1) {
         neighbours.reduce((sum, pixel) => sum + source[pixel + channel], 0) / 4)
     )
   }
-  // Composite the near boot over the far boot in profile. Sample in
-  // premultiplied alpha so thin outlines retain their painted colour.
+  // Composite the nearer painted pixels over the shaded boot behind them.
   const coverage = alpha * opacity
   const background = output[index + 3] * (1 - coverage / 255)
   const combined = coverage + background
@@ -108,103 +106,59 @@ function bootCentre(source) {
   return right < left ? width / 2 : (left + right) / 2
 }
 
-// Use one registered painting for the cycle. The original sheet may repeat
-// the same lead foot in both halves, or contain almost stationary walk poses.
-// Here each boot has its own support and swing while the original painting
-// supplies the face, clothes, and boot pixels in every pose.
+// Keep the portrait, shoulders and torso registered across the whole cycle.
+// The profile's far boot is restricted to the shin and foot. The coat and
+// upper leg remain a single painting. In the other views the two ankles
+// trade lift in their respective halves of the registered painting.
 function paintFrame(source, facing, frame, centre) {
   const output = Buffer.alloc(width * height * 4)
   const time = frame === null ? 0 : frame / frames + 0.22
-  const phase = time * tau
   const near = footAt(time)
   const far = footAt(time + 0.5)
   const side = facing % 2 === 1
   const direction = facing === 3 ? -1 : 1
-  const swaying = frame !== null
-  const shift = swaying ? Math.sin(phase) : 0
-  const sleeve = swaying ? Math.sin(phase - 0.27) : 0
-  const cloth = swaying ? Math.sin(phase - 0.86) : 0
-  const bob = swaying ? 1.65 * Math.sin(phase) ** 2 : 0
   for (let y = 1; y < height - 1; y++) {
-    const shin = swaying ? ease((y - 74) / 34) : 0
-    const ankle = swaying ? ease((y - 84) / 22) : 0
-    const torso = ease((106 - y) / 34)
-    const shoulder = ease((y - 37) / 16) * ease((91 - y) / 19)
-    const hem = ease((y - 61) / 22) * ease((103 - y) / 20)
-    // Hold the head registered to the painting with a whole-pixel rise. The
-    // fractional motion is in the body, avoiding softening of facial features.
-    const head = 1 - ease((y - 31) / 17)
-    const rise = bob * torso * (1 - head) + Math.round(bob) * head
+    const shin = frame === null ? 0 : ease((y - 77) / 35)
+    const ankle = frame === null ? 0 : ease((y - 93) / 19)
+    const farBoot = side && frame !== null ? 0.85 * ease((y - 96) / 10) : 0
     const face = facing === 2 ? 0 : Math.max(0, 1 - Math.abs(y - 27) / 17)
     for (let x = 1; x < width - 1; x++) {
       const index = (y * width + x) * 4
       const light = 1.025 + (1 - x / width) * 0.045 + (1 - y / height) * 0.035 + face * 0.06
-      const across = Math.tanh((x - centre) / 4)
-      const fabric = cloth * hem * across * 1.8
-      const shoulders = shift * shoulder * (side ? direction * 0.8 : 1.25)
-      if (side && swaying) {
-        const bodyX = x - shoulders - fabric - sleeve * direction * shoulder * 3.2
-        const footScale = direction * 17 * shin
-        const farX = bodyX - far.reach * footScale + 2.5 * direction * shin
-        const farOpacity = ease((y - 80) / 13) * ease((17 - Math.abs(farX - centre)) / 9)
-        if (farOpacity > 0)
+      const otherLeg = ease((x - centre + 4) / 8)
+      const reach = near.reach + (far.reach - near.reach) * otherLeg
+      const lift = near.lift + (far.lift - near.lift) * otherLeg
+      if (farBoot > 0) {
+        const farX = x - direction * 9 * far.reach * shin
+        const opacity = farBoot * ease((13 - Math.abs(farX - centre)) / 5)
+        if (opacity > 0)
           paintPixel(
             source,
             output,
             index,
             farX,
-            y + rise + (far.lift * 10 + 1.8) * ankle,
-            light * 0.73,
+            y + 4 * far.lift * ankle,
+            light * 0.76,
             0,
-            farOpacity,
+            opacity,
           )
-        paintPixel(
-          source,
-          output,
-          index,
-          bodyX - near.reach * footScale,
-          y + rise + near.lift * 10 * ankle,
-          light,
-          face * 0.46,
-        )
-      } else {
-        // Blend through the waist into the leg on each side so robes keep
-        // their centre seam when the two boots have different heights.
-        const otherLeg = ease((x - centre + 2) / 4)
-        const reach = near.reach + (far.reach - near.reach) * otherLeg
-        const lift = near.lift + (far.lift - near.lift) * otherLeg
-        const depth = (facing === 0 ? 3.8 : -3.8) * reach * shin
-        const spread = reach * shin * across * 1.6
-        paintPixel(
-          source,
-          output,
-          index,
-          x - shoulders - fabric - sleeve * shoulder * across * 2.8 - spread,
-          y + rise + lift * 8 * ankle - depth,
-          light,
-          face * 0.46,
-        )
       }
+      const dx = side ? direction * 9 * near.reach * shin : 1.5 * reach * shin * (2 * otherLeg - 1)
+      const dy = (side ? 4 * near.lift : 3.5 * lift) * ankle
+      paintPixel(source, output, index, x - dx, y + dy, light, face * 0.46)
     }
   }
   return output
 }
 
-async function bake(folder) {
-  const input = join(folder, 'sprites.webp')
-  const output = join(folder, filename)
-  const generated = await stat(output).catch((error) => {
-    if (error.code !== 'ENOENT') throw error
-  })
-  const [source, script] = await Promise.all([stat(input), stat(fileURLToPath(import.meta.url))])
-  if (generated && generated.mtimeMs > Math.max(source.mtimeMs, script.mtimeMs)) return
+export async function renderWorldMotionAtlas(input) {
   const { data, info } = await sharp(input)
     .extract({ left: 0, top: 0, width: stride, height })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })
   if (info.width !== stride || info.height !== height || info.channels !== 4)
-    throw new Error(`Invalid World atlas source in ${folder}`)
+    throw new Error(`Invalid World atlas source ${input}`)
   const sheet = Buffer.alloc(data.length * 2)
   for (let facing = 0; facing < facings; facing++) {
     const start = facing * frames
@@ -216,17 +170,30 @@ async function bake(folder) {
       copyFrame(sheet, paintFrame(registered, facing, frame, centre), start + frame, 1)
     }
   }
-  const temp = `${output}.${process.pid}.tmp`
-  await sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })
+  return sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })
     .webp({ quality: 94, effort: 4 })
-    .toFile(temp)
+    .toBuffer()
+}
+
+async function bake(folder) {
+  const input = join(folder, 'sprites.webp')
+  const output = join(folder, filename)
+  const generated = await stat(output).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  const [source, script] = await Promise.all([stat(input), stat(fileURLToPath(import.meta.url))])
+  if (generated && generated.mtimeMs > Math.max(source.mtimeMs, script.mtimeMs)) return
+  const temp = `${output}.${process.pid}.tmp`
+  await writeFile(temp, await renderWorldMotionAtlas(input))
   await rename(temp, output)
 }
 
-const folders = (await readdir(catalogue, { withFileTypes: true }))
-  .filter((entry) => entry.isDirectory() && /-\d{4}$/.test(entry.name))
-  .sort((a, b) => a.name.localeCompare(b.name))
-  .flatMap(({ name }) => [1, 2].map((variant) => join(catalogue, name, `variant-${variant}`)))
-if (!folders.length) throw new Error('The authored appearance source catalogue is missing')
-for (const folder of folders) await bake(folder)
-console.log(`Prepared ${folders.length} authored World motion atlases`)
+if (import.meta.main) {
+  const folders = (await readdir(catalogue, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && /-\d{4}$/.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap(({ name }) => [1, 2].map((variant) => join(catalogue, name, `variant-${variant}`)))
+  if (!folders.length) throw new Error('The authored appearance source catalogue is missing')
+  for (const folder of folders) await bake(folder)
+  console.log(`Prepared ${folders.length} authored World motion atlases`)
+}
