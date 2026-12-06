@@ -2,7 +2,11 @@ import { worldDressingArtVersion } from './map-art-source'
 import { townArchitectureArt } from './map-town-architecture'
 import { ferryVesselVersion } from './map-ferry-deck'
 import { resolveWorldEnvironment, DEFAULT_WORLD_ENVIRONMENT_SETTINGS } from '@/world/environment'
-import { APPEARANCE_PRESETS, compileAppearanceManifest } from '@/appearance/appearance-manifest'
+import {
+  APPEARANCE_MOTION_FRAME,
+  APPEARANCE_PRESETS,
+  compileAppearanceManifest,
+} from '@/appearance/appearance-manifest'
 import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1193,23 +1197,24 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('keeps the balanced walking paint cadence near 40 fps on a 60 Hz display', () => {
+  it('paints balanced walking on every refresh when the browser keeps pace', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const s = scene()
+    const s = scene(false, { ...legacyTownView('verdant-expanse', 5, 4), atlas: undefined })
     try {
       const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
         position: { ...s.view.position, x },
         durationMs: 200,
       }))
       s.canvas.dataset.renderDiagnostics = 'frames'
+      s.frame(0)
+      const initialFrames = Number(s.canvas.dataset.renderFrames)
       s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
       for (let frame = 1; frame <= 60; frame++) {
         const now = (frame * 1000) / 60
         clock.mockReturnValue(now)
         s.frame(now)
       }
-      expect(Number(s.canvas.dataset.renderFrames)).toBeGreaterThanOrEqual(38)
-      expect(Number(s.canvas.dataset.renderFrames)).toBeLessThanOrEqual(42)
+      expect(Number(s.canvas.dataset.renderFrames) - initialFrames).toBe(60)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -1265,7 +1270,8 @@ describe('native map input and bounded lifecycle', () => {
         s.frame(now)
       }
       frame(20)
-      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      // Movement uses the lighter effects budget even before a missed refresh.
+      expect(s.canvas.dataset.clouds).toBe('0')
       frame(54)
       expect(JSON.parse(s.canvas.dataset.renderTiming!).walkRasterPressure).toBeGreaterThanOrEqual(
         8,
@@ -1281,8 +1287,10 @@ describe('native map input and bounded lifecycle', () => {
       for (let tick = 1; tick <= 22; tick++) frame(87 + (tick * 1000) / 60)
       const recovered = JSON.parse(s.canvas.dataset.renderTiming!)
       expect(recovered.walkRasterPressure).toBe(0)
-      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      expect(s.canvas.dataset.clouds).toBe('0')
       expect(s.motion.sample(700).moving).toBe(true)
+      for (let at = 1300; at <= 2000; at += 40) frame(at)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -1291,7 +1299,7 @@ describe('native map input and bounded lifecycle', () => {
   })
   it('detects a missed refresh after a skipped walking paint', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const s = scene()
+    const s = scene(false, { ...legacyTownView('verdant-expanse', 5, 4), atlas: undefined })
     try {
       const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
         position: { ...s.view.position, x },
@@ -1306,7 +1314,7 @@ describe('native map input and bounded lifecycle', () => {
       }
       frame(20)
       expect(frame(36).frameAt).toBe(36)
-      expect(frame(52).frameAt).toBe(36)
+      expect(frame(44).frameAt).toBe(36)
       const delayed = frame(86)
       expect(delayed.frameAt).toBe(86)
       expect(delayed.walkRasterPressure).toBeGreaterThanOrEqual(8)
@@ -1684,67 +1692,72 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it.each([0, 2])('bounds late ground work while walking (%sms clock step)', (clockStep) => {
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
-    const base = projectWorld({ ...newWorldState(), position }, [], 1000)
-    const view = {
-      ...base,
-      sectors: base.sectors.map((sector) =>
-        sector.id === position.sectorId
-          ? { ...sector, cells: sector.cells.map((cell) => ({ ...cell, walkable: true })) }
-          : sector,
-      ),
-    }
-    const groundSheet = 'regional-ground-v07.webp'
-    const s = scene(true, view, groundSheet)
-    try {
-      Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
-      s.resize()
-      s.renderer.settings({ animate: false, zoom: 1 })
-      s.canvas.dataset.renderDiagnostics = 'timing'
-      s.frame(40)
-      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
-        position: { ...position, x },
-        durationMs: clockStep ? 550 : 200,
-      }))
-      s.motion.reconcile({ ...view, nextStepAt: clockStep ? 1550 : 1200, route }, 40)
-      s.renderer.update(view)
-      s.frame(80)
-      expect(s.motion.sample(80).moving).toBe(true)
-      const image = s.images.find((source) =>
-        (source as HTMLImageElement).src.endsWith(groundSheet),
-      )!
-      Object.assign(image, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
-      image.onload!()
-      s.draws.length = 0
-      s.frame(120)
-      expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(false)
-      const builds: number[] = []
-      let frameWithIncompleteRaster = false
-      for (let at = 136; at <= (clockStep ? 3500 : 1250); at += 16) {
-        expect(s.motion.sample(at).moving).toBe(true)
-        if (clockStep) {
-          let time = at
-          clock.mockImplementation(() => (time += clockStep))
-        }
-        s.frame(at)
-        const { frameAt, groundBuilds, groundBuildMs } = JSON.parse(s.canvas.dataset.renderTiming!)
-        if (frameAt >= at) {
-          builds.push(groundBuilds)
-          frameWithIncompleteRaster ||= groundBuildMs > 0 && groundBuilds === 0
-        }
+  it.each([0, 2])(
+    'bounds High-quality ground work while walking (%sms clock step)',
+    (clockStep) => {
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+      const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
+      const base = projectWorld({ ...newWorldState(), position }, [], 1000)
+      const view = {
+        ...base,
+        sectors: base.sectors.map((sector) =>
+          sector.id === position.sectorId
+            ? { ...sector, cells: sector.cells.map((cell) => ({ ...cell, walkable: true })) }
+            : sector,
+        ),
       }
-      expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(true)
-      expect(builds.filter((count) => count > 0).length).toBeGreaterThan(1)
-      expect(Math.max(...builds)).toBe(1)
-      if (clockStep) expect(frameWithIncompleteRaster).toBe(true)
-    } finally {
-      s.renderer.dispose()
-      clock.mockRestore()
-      vi.unstubAllGlobals()
-    }
-  })
+      const groundSheet = 'regional-ground-v07.webp'
+      const s = scene(true, view, groundSheet)
+      try {
+        Object.assign(s.canvas, { clientWidth: 1296, clientHeight: 944 })
+        s.resize()
+        s.renderer.settings({ animate: false, zoom: 1, quality: 'high' })
+        s.canvas.dataset.renderDiagnostics = 'timing'
+        s.frame(40)
+        const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+          position: { ...position, x },
+          durationMs: clockStep ? 550 : 200,
+        }))
+        s.motion.reconcile({ ...view, nextStepAt: clockStep ? 1550 : 1200, route }, 40)
+        s.renderer.update(view)
+        s.frame(80)
+        expect(s.motion.sample(80).moving).toBe(true)
+        const image = s.images.find((source) =>
+          (source as HTMLImageElement).src.endsWith(groundSheet),
+        )!
+        Object.assign(image, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+        image.onload!()
+        s.draws.length = 0
+        s.frame(120)
+        expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(false)
+        const builds: number[] = []
+        let frameWithIncompleteRaster = false
+        for (let at = 136; at <= (clockStep ? 3500 : 1250); at += 16) {
+          expect(s.motion.sample(at).moving).toBe(true)
+          if (clockStep) {
+            let time = at
+            clock.mockImplementation(() => (time += clockStep))
+          }
+          s.frame(at)
+          const { frameAt, groundBuilds, groundBuildMs } = JSON.parse(
+            s.canvas.dataset.renderTiming!,
+          )
+          if (frameAt >= at) {
+            builds.push(groundBuilds)
+            frameWithIncompleteRaster ||= groundBuildMs > 0 && groundBuilds === 0
+          }
+        }
+        expect(s.draws.some(({ src }) => src.endsWith(groundSheet))).toBe(true)
+        expect(builds.filter((count) => count > 0).length).toBeGreaterThan(1)
+        expect(Math.max(...builds)).toBe(1)
+        if (clockStep) expect(frameWithIncompleteRaster).toBe(true)
+      } finally {
+        s.renderer.dispose()
+        clock.mockRestore()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('keeps cold public ground on the chart while a held walk is waiting for its receipt', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
@@ -4227,64 +4240,91 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('stages cold charted terrain while only a neighbouring player moves', () => {
-    const base = projectWorld(newWorldState(), [], 1000)
-    const current = base.sectors.find(({ id }) => id === base.position.sectorId)!
-    const view = {
-      ...base,
-      scenery: [],
-      sectors: [
-        {
-          ...current,
-          buildings: [],
-          landmarks: [],
-          cells: current.cells.map((cell) => ({ ...cell, terrain: '.' as const, walkable: true })),
-        },
-      ],
-    }
-    const s = scene(true, view)
-    try {
-      const clock = vi.mocked(performance.now)
-      s.canvas.dataset.renderDiagnostics = 'timing'
-      s.frame(40)
-      const position = { ...view.position, x: view.position.x - 2 }
-      clock.mockReturnValue(70)
-      s.renderer.update({
-        ...view,
-        players: [
+  it.each(['local', 'remote'] as const)(
+    'stages cold charted terrain during %s movement',
+    (mover) => {
+      const base = projectWorld(newWorldState(), [], 1000)
+      const current = base.sectors.find(({ id }) => id === base.position.sectorId)!
+      const view = {
+        ...base,
+        scenery: [],
+        sectors: [
           {
-            characterId: 'refinement-peer',
-            name: 'Refinement peer',
-            level: 1,
-            portraitRef: '',
-            imageUrl: '/refinement-peer.webp',
-            online: true,
-            attackable: false,
-            position,
-            movement: {
-              version: 1,
-              serverNow: 1000,
-              nextStepAt: 1200,
-              route: [{ position: { ...position, x: position.x + 1 }, durationMs: 200 }],
-            },
+            ...current,
+            buildings: [],
+            landmarks: [],
+            cells: current.cells.map((cell) => ({
+              ...cell,
+              terrain: '.' as const,
+              walkable: true,
+            })),
           },
         ],
-      })
-      s.images[0]!.onload?.()
-      s.frame(100)
-      expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 0 })
-      expect(JSON.parse(s.canvas.dataset.paintedGroundIds!)).toContain(current.id)
-      expect(s.texts.some(({ text }) => text === 'Refinement peer')).toBe(true)
-      clock.mockReturnValue(320)
-      s.frame(320)
-      clock.mockReturnValue(360)
-      s.frame(360)
-      expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 1 })
-    } finally {
-      s.renderer.dispose()
-      vi.unstubAllGlobals()
-    }
-  })
+      }
+      const s = scene(true, view)
+      try {
+        const clock = vi.mocked(performance.now)
+        s.canvas.dataset.renderDiagnostics = 'timing'
+        s.frame(40)
+        const position = { ...view.position, x: view.position.x - 2 }
+        clock.mockReturnValue(70)
+        if (mover === 'local') {
+          s.motion.plan(
+            [{ position: { ...view.position, x: view.position.x + 1 }, durationMs: 600 }],
+            view.sectors,
+            70,
+          )
+        }
+        s.renderer.update({
+          ...view,
+          players:
+            mover === 'local'
+              ? []
+              : [
+                  {
+                    characterId: 'refinement-peer',
+                    name: 'Refinement peer',
+                    level: 1,
+                    portraitRef: '',
+                    imageUrl: '/refinement-peer.webp',
+                    online: true,
+                    attackable: false,
+                    position,
+                    movement: {
+                      version: 1,
+                      serverNow: 1000,
+                      nextStepAt: 1200,
+                      route: [{ position: { ...position, x: position.x + 1 }, durationMs: 200 }],
+                    },
+                  },
+                ],
+        })
+        s.images[0]!.onload?.()
+        s.frame(100)
+        expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 0 })
+        expect(JSON.parse(s.canvas.dataset.paintedGroundIds!)).toContain(current.id)
+        if (mover === 'local') {
+          for (let at = 116; at < 1000; at += 16) {
+            clock.mockReturnValue(at)
+            s.frame(at)
+            if (at < 670)
+              expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 0 })
+            if (JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds) return
+          }
+          throw new Error('The deferred terrain did not finish after arriving.')
+        }
+        expect(s.texts.some(({ text }) => text === 'Refinement peer')).toBe(true)
+        clock.mockReturnValue(320)
+        s.frame(320)
+        clock.mockReturnValue(360)
+        s.frame(360)
+        expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({ groundBuilds: 1 })
+      } finally {
+        s.renderer.dispose()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('retains padded scenery without building a ground raster clipped by the viewport', () => {
     const base = projectWorld(newWorldState(), [], 1000)
     const sector = base.sectors.find(({ id }) => id === base.position.sectorId)!
@@ -4529,6 +4569,35 @@ describe('native map input and bounded lifecycle', () => {
     }
     expect(second.close).toHaveBeenCalledTimes(1)
   })
+  it.each([false, true])(
+    'keeps the walk stride independent of ambient effects (reduced motion %s)',
+    (reduced) => {
+      const s = scene(reduced, legacyTownView('verdant-expanse', 5, 4))
+      const look = compileAppearanceManifest(APPEARANCE_PRESETS[0]!.blueprint)
+      try {
+        s.canvas.dataset.portrait = look.portraits.neutral
+        s.renderer.settings({ animate: false, zoom: 1 })
+        s.frame(40)
+        s.draws.length = 0
+        s.motion.plan(
+          [{ position: { ...s.view.position, x: 6 }, durationMs: 200 }],
+          s.view.sectors,
+          40,
+        )
+        s.renderer.update(s.view)
+        for (let at = 60; at <= 220; at += 20) s.frame(at)
+        const poses = s.draws.filter(({ src }) => src === look.worldMotionAtlas)
+        expect(poses.length).toBeGreaterThan(0)
+        expect(new Set(poses.map(({ args }) => args[1]))).toEqual(
+          new Set([reduced ? 0 : APPEARANCE_MOTION_FRAME.height]),
+        )
+        if (!reduced) expect(new Set(poses.map(({ args }) => args[0])).size).toBeGreaterThan(2)
+      } finally {
+        s.renderer.dispose()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('repaints only the watch officer footprint when its idle pose advances', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = legacyTownView('verdant-expanse', 5, 4)

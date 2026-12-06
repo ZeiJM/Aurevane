@@ -2854,7 +2854,7 @@ export function createMapRenderer(
     // A delayed frame must not prolong easing after the traveller has stopped.
     // Keep the capped follow step for a moving target.
     const followElapsed = sample.moving || !previousFrame ? delta : now - previousFrame
-    const follow = 1 - Math.exp(-followElapsed / (sample.moving ? 90 : 60))
+    const follow = 1 - Math.exp(-followElapsed / (sample.moving ? 90 : 54))
     const cameraWasFollowing = sample.point.x !== camera.x || sample.point.y !== camera.y
     camera = {
       x: camera.x + (sample.point.x - camera.x) * follow,
@@ -2875,12 +2875,9 @@ export function createMapRenderer(
     const movementActive = cameraMoving || remoteMoving
     // Hold cold work through keyboard receipt gaps and the final movement
     // paint. A neighbour's movement needs the same budget as our camera.
-    const deferGroundRefinement =
-      movementActive ||
-      cameraWasFollowing ||
-      wasMoving ||
-      wasRemoteMoving ||
-      heldPreviewDestination !== null
+    const localMotion =
+      cameraMoving || cameraWasFollowing || wasMoving || heldPreviewDestination !== null
+    const deferGroundRefinement = localMotion || remoteMoving || wasRemoteMoving
     // The moving stage already paints the whole viewport. Submit its identities
     // with that frame instead of making Chromium flush a second full-size canvas.
     const shareMovingSurface =
@@ -2908,10 +2905,11 @@ export function createMapRenderer(
     const rainTarget = surfaceRainTarget(weather, regionId)
     surfaceRain = advanceSurfaceRain(surfaceRain ?? rainTarget, rainTarget, windElapsed)
     const surfaceWeather = { rain: surfaceRain, windSpeed: wind.speed }
-    // Relieve native compositor pressure as well as JavaScript raster work.
-    // The graphically expensive overlay passes can fall back while scenery,
-    // shadows that anchor major features and the traveller keep their geometry.
-    const leanEffects = movementActive && walkRasterPressure >= 8
+    // Budget for movement from its first frame. Keep the map and actors while
+    // spending less on ambient effects that would compete with their cadence.
+    const leanEffects =
+      quality === 'balanced' && (localMotion || (remoteMoving && walkRasterPressure >= 8))
+    const deferLocalGroundDetail = quality === 'balanced' && localMotion
     const qualityBudget = mapQualityBudgets[quality]
     const budget = leanEffects ? mapQualityBudgets.low : qualityBudget
     const richAtmosphere = qualityBudget.clouds && (width >= 600 || quality === 'high')
@@ -3073,7 +3071,10 @@ export function createMapRenderer(
           cancelMovingGround()
       }
       if (!movingGround && waiting.length) {
-        const refineDuringMotion = (sample.moving || remoteMoving) && movingGroundBuildReady(now)
+        // The charted backdrop is already drawable. A new detailed raster can
+        // synchronously flush its canvas at publication, even after sliced painting.
+        const refineDuringMotion =
+          !deferLocalGroundDetail && (sample.moving || remoteMoving) && movingGroundBuildReady(now)
         if (!deferGroundRefinement || refineDuringMotion) {
           waiting.sort((a, b) => a.distance - b.distance)
           const { sector, key } = waiting[0]!
@@ -3082,7 +3083,8 @@ export function createMapRenderer(
       }
       if (
         movingGround &&
-        (!deferGroundRefinement || ((sample.moving || remoteMoving) && walkRasterPressure < 8)) &&
+        (!deferGroundRefinement ||
+          (!deferLocalGroundDetail && (sample.moving || remoteMoving) && walkRasterPressure < 8)) &&
         advanceGround(movingGround.raster, 4)
       ) {
         pendingDetail.delete(movingGround.id)
@@ -3410,6 +3412,7 @@ export function createMapRenderer(
     // Warm at most one missing projection and leave busy frames to paint.
     let prepareWalkingProjection =
       movementActive &&
+      !deferLocalGroundDetail &&
       tile >= 32 &&
       !movingGround &&
       !groundRefinedThisFrame &&
@@ -4494,9 +4497,7 @@ export function createMapRenderer(
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
       const walking = self ? sample.moving : moving
       const walkPhase =
-        !reduced && animate && walking
-          ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale())
-          : null
+        !reduced && walking ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale()) : null
       actorPositions.set(id, { point, facing, walkPhase })
       if (self) canvas.dataset.travellerFacing = facing
       if (!atlas) return null
@@ -4827,7 +4828,7 @@ export function createMapRenderer(
     }
     // The camera changes depth order as the avatar walks. Give wind its own
     // stable pass so crossing the shadow budget never snaps a canopy upright.
-    const foliage = ambient ? qualityBudget.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
+    const foliage = ambient ? budget.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
     let detailedScenery = 0
     let glimmerCount = 0
     let townLightCount = 0
@@ -5900,6 +5901,9 @@ export function createMapRenderer(
       dirty = true
     }
     const constrainedWalk = paintCost > 13 || walkRasterPressure >= 8
+    // Spend the remaining frame budget on the camera and stride once the
+    // visible terrain is ready. Keep more headroom while the view streams in.
+    const balancedWalkFps = constrainedWalk ? 30 : pendingGroundRefinement ? 40 : 60
     const // Fill the gaps in water motion only when the visible scene fits the budget.
       smoothSea =
         openSeaVisible &&
@@ -5911,7 +5915,7 @@ export function createMapRenderer(
         paintCost < 12,
       interval =
         cameraMoving || remoteMoving
-          ? 1000 / (balancedWalking ? (constrainedWalk ? 30 : 40) : 60)
+          ? 1000 / (balancedWalking ? balancedWalkFps : 60)
           : animate && !reduced
             ? 1000 /
               (smoothSea ? (quality === 'high' ? 45 : 40) : mapQualityBudgets[quality].idleFps)
@@ -5935,9 +5939,7 @@ export function createMapRenderer(
           : rafAt - lastPaintRaf >= interval - 1)
     ) {
       draw(now, rafAt, remoteMoving)
-      // Carry the fractional interval through a 60 Hz refresh cycle. Using
-      // the last actual paint as the new deadline rounds 40 fps down to 30.
-      // A stalled frame never causes a burst of catch-up paints.
+      // Carry the fractional interval without queueing catch-up paints.
       nextBalancedWalkPaint = balancedWalking
         ? Math.max(nextBalancedWalkPaint + interval, rafAt + Math.min(interval, 1000 / 60))
         : -Infinity
