@@ -116,3 +116,22 @@ export function worldMapArtSource(sheet: string) {
   if (archipelago.has(sheet)) return `/media/art/world/archipelago/${sheet}`
   return `${base}${anime.has(sheet) ? 'anime/' : ''}${sheet}`
 }
+
+export type DecodedWorldImage = ReturnType<typeof decodedWorldImage>
+export type WorldMapImage = HTMLImageElement | DecodedWorldImage
+
+export function decodedWorldImage(src: string, bitmap: ImageBitmap) {
+  return {
+    bitmap,
+    src,
+    complete: true as const,
+    width: bitmap.width,
+    height: bitmap.height,
+    naturalWidth: bitmap.width,
+    naturalHeight: bitmap.height,
+  }
+}
+
+export function worldCanvasImage(image: WorldMapImage) {
+  return 'bitmap' in image ? image.bitmap : image
+}

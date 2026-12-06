@@ -6,7 +6,11 @@ import {
 
 import { MAP_X, MAP_Y } from './map-projection'
 
-/** Measure the stride on the projected ground plane, including the compressed ferry deck. */
+/**
+ * Track each left/right cycle over three projected map units. At the usual
+ * 200 ms tile cadence this takes 0.63–0.73 s, and changes in speed or
+ * compressed ferry-deck rows slow the gait with the ground underneath.
+ */
 export function worldWalkPhase(
   previous: number | null | undefined,
   dx: number,
@@ -14,12 +18,10 @@ export function worldWalkPhase(
   rowScale = 1,
 ) {
   if (previous == null || Math.hypot(dx, dy) > 1.5) return 0
-  const along = Math.abs(dx * MAP_X)
-  const depth = Math.abs(dy * MAP_Y * rowScale)
-  const stride = along >= depth ? 1.04 : 0.74
+  const distance = Math.hypot(dx * MAP_X, dy * MAP_Y * rowScale)
+  const cycleDistance = 3
   return (
-    (previous + (Math.hypot(along, depth) / stride) * APPEARANCE_WALK_CYCLE_MS) %
-    APPEARANCE_WALK_CYCLE_MS
+    (previous + (distance / cycleDistance) * APPEARANCE_WALK_CYCLE_MS) % APPEARANCE_WALK_CYCLE_MS
   )
 }
 

@@ -663,6 +663,9 @@ export function registerWorldArtReviewCases({
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
         .toBeCloseTo((sector.atlasRow ?? 0) * GRID_HEIGHT + to.y + 0.5, 2)
+      // The traveller can reach the goal before the camera finishes easing.
+      // Check the retained native layer once the movement frame has settled.
+      await expect(identity).toBeVisible()
       const after = await sample()
       expect(after.visible).toBe(true)
       expect(after.opacity).toBe(1)

@@ -92,7 +92,7 @@ test('Technique selection auto-saves and favorite controls are removed', async (
   await expect(preview).not.toContainText('Effects, in order')
   await expect(preview.getByText('Skill details', { exact: true })).toHaveCount(0)
   await expect(forceful).toContainText('Attack')
-  await expect(forceful).not.toContainText('AP')
+  await expect(forceful).not.toContainText('AP', { useInnerText: true })
 
   await dialog.getByRole('button', { name: 'Close' }).click()
   await page.reload()
@@ -118,6 +118,8 @@ test('mobile Techniques select and save on the first tap', async ({ page }, test
   const checkbox = forceful.getByRole('checkbox')
   const label = forceful.locator('label:has(input[type="checkbox"])')
   const before = await checkbox.isChecked()
+  await expect(forceful.locator('[data-technique-meta]')).toBeVisible()
+  await expect(forceful.locator('[data-technique-mobile-facts]')).toContainText(/\d+ AP/)
 
   const saved = page.waitForResponse(
     (response) =>
@@ -126,6 +128,7 @@ test('mobile Techniques select and save on the first tap', async ({ page }, test
   )
   // A tap previews the technique; equipping is an explicit second action.
   await label.tap()
+  await expect(forceful).toHaveAttribute('data-previewing', 'true')
   await dialog.getByRole('button', { name: /^(Equip technique|Remove from loadout)$/ }).tap()
 
   expect((await saved).status()).toBe(200)

@@ -106,10 +106,10 @@ export function asterwakeShore(
       const sw = bilinear(x - 1.35, y + 1.35)
       const se = bilinear(x + 1.35, y + 1.35)
       const bend = Math.min(1, Math.abs(nw + se - ne - sw))
-      // Keep the authored straight sandbars and ferry approaches. At a
-      // convex or concave join, soften only the visible waterline.
       const curved = (nw + ne + sw + se) * 0.25
-      coverage = center + (curved - center) * bend * 2.8 * center * (1 - center)
+      // Blend both headlands and inlets across the seam. Full dry and wet
+      // cell centers remain intact, including the established ferry approaches.
+      coverage = center + (curved - center) * bend * 4.1 * center * (1 - center)
     }
     if (coverage <= 0 || coverage >= 1) return coverage
     // Several world-space wavelengths soften tile corners and break straight
@@ -118,7 +118,13 @@ export function asterwakeShore(
       Math.sin(longitude * 379 + wy * 0.52) * 0.145 +
       Math.sin(longitude * 881 - wy * 1.15) * 0.075 +
       Math.sin(longitude * 2633 + wy * 2.93) * 0.03
-    return coverage + contour * (broadBank ? 1.7 : 4) * coverage * (1 - coverage)
+    const inlet = archipelago
+      ? Math.sin(longitude * 219 + wy * 0.38) * 0.17 + Math.sin(longitude * 517 - wy * 0.71) * 0.07
+      : 0
+    return Math.max(
+      0,
+      Math.min(1, coverage + (contour + inlet) * (broadBank ? 1.7 : 4) * coverage * (1 - coverage)),
+    )
   }
   return sample
 }
@@ -271,7 +277,7 @@ export function paintAsterwakeShore(
       const coverage = sample(localX, localY)
       if (coverage <= 0) continue
       const index = (y * layer.width + x) * 4
-      mask.data[index + 3] = 255 * shoreBlend(0.43, 0.72, coverage)
+      mask.data[index + 3] = 255 * shoreBlend(0.44, 0.61, coverage)
       if (coverage >= 0.91) continue
       const sediment = shoreBlend(0.35, 0.67, coverage)
       const wx = originX + localX
@@ -284,8 +290,10 @@ export function paintAsterwakeShore(
       shore.data[index] = 47 + sediment * 146 + foam * 129
       shore.data[index + 1] = 118 + sediment * 40 + foam * 84
       shore.data[index + 2] = 111 - sediment * 25 + foam * 92
-      shore.data[index + 3] =
-        237 * shoreBlend(0.02, 0.44, coverage) * (1 - shoreBlend(0.49, 0.91, coverage))
+      // Translucent shallows leave the open-water brushwork legible.
+      const wetSand = shoreBlend(0.39, 0.5, coverage) * (1 - shoreBlend(0.55, 0.72, coverage))
+      const shallows = shoreBlend(0.02, 0.32, coverage) * (1 - shoreBlend(0.41, 0.63, coverage))
+      shore.data[index + 3] = 96 * shallows + (118 + 30 * flecks) * wetSand + 35 * foam
     }
   }
   const width = GRID_WIDTH * tile,

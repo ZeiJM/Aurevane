@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createMapActorFrames } from './map-actor-frames'
+import { decodedWorldImage } from './map-art-source'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -52,6 +53,20 @@ it('samples an entire native-resolution authored pose at its correct atlas colum
   const atlas = { ...actor.atlas, naturalWidth: 3072, naturalHeight: 768 } as HTMLImageElement
   frames.draw(ctx, { ...actor, atlas, frameScale: 2 }, 10, 20, 1.5, 2, false)
   expect(draws).toHaveBeenCalledExactlyOnceWith(atlas, 768, 128, 96, 128, 4, 4, 144, 192)
+  frames.clear()
+})
+
+it('draws a cold pose from the decoded atlas without allocating a cache surface when busy', () => {
+  const { draws, surfaces, actor, ctx, frames } = actorScene()
+  const bitmap = { width: 1536, height: 448 } as ImageBitmap
+  const decodedActor = { ...actor, atlas: decodedWorldImage(actor.atlas.src, bitmap) }
+  frames.draw(ctx, decodedActor, 10, 20, 1, 2, false, false)
+  expect(ctx.drawImage).toHaveBeenCalledExactlyOnceWith(bitmap, 384, 64, 48, 64, 10, 20, 48, 64)
+  expect(surfaces).toHaveLength(0)
+  frames.draw(ctx, decodedActor, 10, 20, 1, 2, false)
+  frames.draw(ctx, decodedActor, 10, 20, 1, 2, false, false)
+  expect(draws).toHaveBeenCalledTimes(1)
+  expect(ctx.drawImage).toHaveBeenLastCalledWith(surfaces[0], 8, 18, 52, 68)
   frames.clear()
 })
 

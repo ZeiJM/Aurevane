@@ -330,7 +330,7 @@ export interface WorldView {
 }
 export type WorldIntent =
   | FerryIntent
-  | { kind: 'walk'; destination: WorldPosition; direction?: MapDirection }
+  | { kind: 'walk'; destination: WorldPosition; direction?: MapDirection; finishLanding?: true }
   | { kind: 'autopath'; objectiveId: string }
   | { kind: 'stop' }
   | { kind: 'tick' }

@@ -323,6 +323,7 @@ export function resolveWorldIntent(
             resolveSector,
             (p) => isLocalVoidWalk(walking.position.sectorId, p.sectorId) || isKnown(walking, p),
             underway,
+            intent.finishLanding,
           )
         : routeTo(walking, destination, intent.kind === 'walk')
     if (!route) invalid('There is no known walkable route to that location.')

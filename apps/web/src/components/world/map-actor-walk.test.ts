@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { appearanceWalkFrame } from '@/appearance/appearance-manifest'
+import { APPEARANCE_WALK_CYCLE_MS } from '@/appearance/appearance-manifest'
+import { STEP_MS } from '@/world/catalog'
 import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 
 describe('World actor walk phase', () => {
@@ -10,12 +11,22 @@ describe('World actor walk phase', () => {
       0,
     )
     expect(eastInSteps).toBeCloseTo(east)
-    expect(appearanceWalkFrame(east)).toBeGreaterThanOrEqual(6)
   })
 
-  it('uses shorter forward steps and slows the visual gait on the compressed ferry deck', () => {
+  it('completes a full two-step cycle at walking cadence on both axes', () => {
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, -1],
+    ] as const) {
+      const phasePerTile = worldWalkPhase(0, dx, dy)
+      const timePerCycle = (STEP_MS * APPEARANCE_WALK_CYCLE_MS) / phasePerTile
+      expect(timePerCycle).toBeGreaterThan(600)
+      expect(timePerCycle).toBeLessThan(750)
+    }
+  })
+
+  it('accounts for the compressed ferry deck and holds the pose without displacement', () => {
     const north = worldWalkPhase(0, 0, -0.5)
-    expect(north).toBeGreaterThan(worldWalkPhase(0, 0.5, 0))
     expect(worldWalkPhase(0, 0, -0.5, 0.42)).toBeCloseTo(north * 0.42)
     expect(worldWalkPhase(north, 0, 0)).toBe(north)
   })
@@ -23,7 +34,7 @@ describe('World actor walk phase', () => {
   it('resets after starting from idle or correcting a position across tiles', () => {
     expect(worldWalkPhase(null, 0.25, 0)).toBe(0)
     expect(worldWalkPhase(400, 3, -4)).toBe(0)
-    expect(worldWalkPhase(600, 0.5, 0)).toBeCloseTo((600 + (0.48 / 1.04) * 640) % 640)
+    expect(worldWalkPhase(600, 0.5, 0)).toBeCloseTo(worldWalkPhase(0, 0.5, 0) - 40)
   })
 
   it('centers the contact pose on distance and wraps cleanly into the passing pose', () => {

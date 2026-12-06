@@ -24,7 +24,8 @@ import {
 } from './world-ground-coverage'
 import { installWorldRenderTiming } from './world-render-diagnostics'
 import { observeWorldRead } from './world-read-observation'
-import { traceWorldBrowserTasks } from './world-browser-task-trace'
+import { measureWorldContinuity } from './world-browser-task-trace'
+import { WORLD_WRITE_DELAY_HEADER, WORLD_WRITE_DELAY_MS } from './world-hold-proxy'
 import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { samePosition } from '../src/world/travel'
@@ -93,10 +94,14 @@ function captureLocalIdentity(el: HTMLElement | SVGElement, frame: typeof LOCAL_
     const [left, top, width, height] = args.slice(-4)
     const ratio = context.getTransform().a
     const cached = args.length === 4
+    const isAtlas =
+      image instanceof HTMLImageElement
+        ? image.naturalWidth > 0
+        : image instanceof ImageBitmap && image.width > 0
     if (
       width &&
       height &&
-      ((args.length === 8 && image instanceof HTMLImageElement && image.naturalWidth > 0) ||
+      ((args.length === 8 && isAtlas) ||
         (cached && (image instanceof ImageBitmap || image instanceof HTMLCanvasElement)))
     ) {
       // The actor's marker is at the feet, above the padded raster's bottom edge.
@@ -235,7 +240,7 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v3\.webp$/.test(response.url()))
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v4\.webp$/.test(response.url()))
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -307,10 +312,13 @@ export async function verifyWorldPresentation(
     await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
-  const labelsToggle = panel.getByRole('button', { name: 'Map location labels', exact: true })
+  const labelsToggle = workspace.getByRole('button', {
+    name: 'Map location labels',
+    exact: true,
+  })
   const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
   const ensureDetails = async () => {
-    if (await labelsToggle.isVisible()) return
+    if (await panel.isVisible()) return
     if (await atlasTab.isVisible()) await atlasTab.click()
     else await openWorldTab(page, /^Nearby/)
   }
@@ -1544,17 +1552,29 @@ export function registerWorldInputCases({
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
 
-    const waitUntilSettled = async (ready: (view: WorldView) => boolean = () => true) =>
+    const painted = () =>
+      canvas.evaluate((el) => ({
+        x: Number(el.dataset.travellerX),
+        y: Number(el.dataset.travellerY),
+      }))
+    const waitUntilSettled = async (ready: (view: WorldView) => boolean = () => true) => {
+      let settled: WorldView | undefined
       await expect
         .poll(
           () =>
             observeWorldRead(
               () => page.request.get('/api/world', { maxRetries: 1 }),
-              (view) => view.route.length === 0 && ready(view),
+              (view) => {
+                if (view.route.length !== 0 || !ready(view)) return false
+                settled = view
+                return true
+              },
             ),
           { timeout: 12000 },
         )
         .toBe(true)
+      return settled!
+    }
     for (const [key, dx, dy, facing] of [
       ['ArrowUp', 0, -1, 'north'],
       ['ArrowRight', 1, 0, 'east'],
@@ -1582,11 +1602,6 @@ export function registerWorldInputCases({
       await page.reload()
       await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
       await canvas.focus()
-      const painted = () =>
-        canvas.evaluate((el) => ({
-          x: Number(el.dataset.travellerX),
-          y: Number(el.dataset.travellerY),
-        }))
       const perpendicular = axis === 'x' ? 'y' : 'x'
       const before = await painted()
       await page.keyboard.down(key)
@@ -1599,34 +1614,33 @@ export function registerWorldInputCases({
       } finally {
         await page.keyboard.up(key)
       }
-      await waitUntilSettled()
-      const end = (await world(page)).position
-      expect(end.sectorId).toBe(sectorId)
-      expect(end[perpendicular]).toBe(perpendicular === 'x' ? 6 : 4)
+      const end = await waitUntilSettled()
+      // Driver latency can extend a held key across a legal sector boundary.
+      // Check the final authoritative lane in the same coordinates as the sprite.
+      const landing = mapPoint(end.position, end.sectors, before)
+      expect(landing[perpendicular]).toBeCloseTo(before[perpendicular], 7)
+      expect(sign * (landing[axis] - before[axis])).toBeGreaterThan(1)
     }
     place(initial.characterId, sectorId, 6, 4)
     await page.reload()
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
-    const startY = Number(await canvas.getAttribute('data-traveller-y'))
+    const turnStart = await painted()
     await page.keyboard.down('d')
     try {
       await expect(canvas).toHaveAttribute('data-traveller-facing', 'east')
       await page.keyboard.down('w')
       await page.keyboard.up('d')
       await expect(canvas).toHaveAttribute('data-traveller-facing', 'north')
-      await expect
-        .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
-        .toBeLessThan(startY - 1)
+      await expect.poll(async () => (await painted()).y).toBeLessThan(turnStart.y - 1)
     } finally {
       await page.keyboard.up('w')
       await page.keyboard.up('d')
     }
-    await waitUntilSettled()
-    const turned = (await world(page)).position
-    expect(turned.sectorId).toBe(sectorId)
-    expect(turned.x).toBeGreaterThan(6)
-    expect(turned.y).toBeLessThan(4)
+    const end = await waitUntilSettled()
+    const turned = mapPoint(end.position, end.sectors, turnStart)
+    expect(turned.x).toBeGreaterThan(turnStart.x)
+    expect(turned.y).toBeLessThan(turnStart.y)
     await capture(page, info, 'north-up-cardinal-travel')
   })
 
@@ -1699,7 +1713,21 @@ export function registerWorldInputCases({
     await page.keyboard.down('d')
     await page.waitForTimeout(700)
     await page.keyboard.up('d')
-    await expect.poll(async () => (await world(page)).route.length, { timeout: 12000 }).toBe(0)
+    const landed = async (destination: () => WorldView['position'] | undefined) =>
+      await expect
+        .poll(
+          () =>
+            observeWorldRead(
+              () => page.request.get('/api/world'),
+              ({ position, route }) => {
+                const target = destination()
+                return route.length === 0 && target !== undefined && samePosition(position, target)
+              },
+            ),
+          { timeout: 12000 },
+        )
+        .toBe(true)
+    await landed(() => walkDestinations.at(-1))
     // A pre-release intent already queued behind authority may still finish.
     // Once that settles, key-up must create no further walking requests.
     const settledWalks = walks
@@ -1730,19 +1758,86 @@ export function registerWorldInputCases({
     })
     expect(settledWalks - walkConflicts - shortening.length).toBeGreaterThanOrEqual(2)
     expect(settledWalks - walkConflicts - shortening.length).toBeLessThanOrEqual(maximumWalks)
-    const arrived = (await world(page)).position
+    const arrived = walkDestinations.at(-1)!
     expect(arrived.sectorId).toBe('atlas:58:28')
     expect(arrived.x).toBeGreaterThanOrEqual(8)
-    expect(arrived).toEqual(walkDestinations.at(-1))
     await page.waitForTimeout(600)
+    await landed(() => arrived)
     expect(walks).toBe(settledWalks)
-    expect((await world(page)).position).toEqual(arrived)
     await Promise.all(timingReads)
     await info.attach('held-walk-approval-timings', {
       body: JSON.stringify(approvalTimings, null, 2),
       contentType: 'application/json',
     })
     await capture(page, info, 'held-walk-key-release')
+  })
+
+  test('releasing a held key at a painted landing keeps the tile through a slow approval', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-chromium', 'Exercise the World keyboard path once.')
+    await enter(page)
+    const initial = await world(page)
+    const sectorId = 'atlas:42:31'
+    place(initial.characterId, sectorId, 0, 4)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    const targetX = 42 * GRID_WIDTH + 6.5
+    await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX - 6))
+    await canvas.evaluate((element, landingX) => {
+      const workspace = element.closest('[data-world-workspace]')!
+      const traveller = element as HTMLElement
+      new MutationObserver(() => {
+        if (
+          workspace.textContent?.includes('World travel is temporarily unavailable. Reconnecting')
+        )
+          traveller.dataset.sawTravelReconnect = 'true'
+      }).observe(workspace, { subtree: true, childList: true, characterData: true })
+      // Deliver the release on the intended painted edge. A round trip from a
+      // Playwright wait to a separate key-up can run after a newer frame.
+      const release = new MutationObserver(() => {
+        const paintedX = Number(traveller.dataset.travellerX)
+        if (paintedX <= landingX - 1) return
+        release.disconnect()
+        traveller.dataset.testKeyReleaseX = String(paintedX)
+        traveller.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', bubbles: true }))
+      })
+      release.observe(traveller, { attributes: true, attributeFilter: ['data-traveller-x'] })
+    }, targetX)
+    await page.route('**/api/world', async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST' || request.postDataJSON()?.intent?.kind !== 'walk')
+        return route.continue()
+      const response = await route.fetch()
+      await new Promise((resolve) => setTimeout(resolve, 1800))
+      await route.fulfill({ response })
+    })
+    const landingReceipt = page.waitForResponse((response) => {
+      const request = response.request()
+      return (
+        new URL(response.url()).pathname === '/api/world' &&
+        request.method() === 'POST' &&
+        request.postDataJSON()?.intent?.finishLanding === true
+      )
+    })
+    await canvas.focus()
+    await page.keyboard.down('d')
+    try {
+      await expect(canvas).toHaveAttribute('data-test-key-release-x', /\d/, { timeout: 10000 })
+    } finally {
+      await page.keyboard.up('d')
+    }
+    const released = Number(await canvas.getAttribute('data-test-key-release-x'))
+    expect(released).toBeGreaterThan(targetX - 1)
+    expect(released).toBeLessThanOrEqual(targetX)
+    const receipt = await landingReceipt
+    expect(receipt.ok()).toBe(true)
+    expect(receipt.request().postDataJSON().intent.destination).toEqual({ sectorId, x: 6, y: 4 })
+    await expect
+      .poll(async () => (await world(page)).position, { timeout: 10000 })
+      .toEqual({ sectorId, x: 6, y: 4 })
+    await expect(canvas).toHaveAttribute('data-traveller-x', String(targetX))
+    await expect(canvas).not.toHaveAttribute('data-saw-travel-reconnect', 'true')
   })
 
   for (const hold of [
@@ -1784,16 +1879,22 @@ export function registerWorldInputCases({
       await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
 
       let delayedResponses = 0,
-        walkConflicts = 0
-      const delayWorldWrites = async (route: import('@playwright/test').Route) => {
-        if (route.request().method() !== 'POST') return route.continue()
-        const response = await route.fetch()
+        walkConflicts = 0,
+        undelayedWrites = 0
+      const observeWorldWrite = (response: Response) => {
+        if (
+          response.request().method() !== 'POST' ||
+          new URL(response.url()).pathname !== '/api/world'
+        )
+          return
+        if (response.headers()[WORLD_WRITE_DELAY_HEADER] !== String(WORLD_WRITE_DELAY_MS)) {
+          undelayedWrites++
+          return
+        }
         delayedResponses++
         if (response.status() === 409) walkConflicts++
-        await new Promise<void>((resolve) => setTimeout(resolve, 90))
-        await route.fulfill({ response })
       }
-      await page.route('**/api/world', delayWorldWrites)
+      page.on('response', observeWorldWrite)
       try {
         await canvas.evaluate((element, scenario) => {
           interface LongHoldState {
@@ -1965,18 +2066,8 @@ export function registerWorldInputCases({
           }
         }, hold)
         await canvas.focus()
-        const timingSession = await page.context().newCDPSession(page)
-        await timingSession.send('Performance.enable')
-        const { metrics } = await timingSession.send('Performance.getMetrics')
-        const navigationStart = metrics.find(({ name }) => name === 'NavigationStart')?.value
-        await traceWorldBrowserTasks(
-          timingSession,
-          async (trace) => {
-            await writeFile(
-              info.outputPath('world-browser-tasks.json'),
-              JSON.stringify({ navigationStart, trace }),
-            )
-          },
+        const nativeTrace = process.env.AUREVANE_WORLD_NATIVE_TRACE === '1'
+        await measureWorldContinuity(
           async () => {
             await page.keyboard.down(hold.key)
             await page.waitForTimeout(60100)
@@ -2038,6 +2129,8 @@ export function registerWorldInputCases({
               ),
               evidence = {
                 scenario: hold.name,
+                browserVersion: page.context().browser()?.version(),
+                nativeTrace,
                 heldMs: released.heldMs,
                 forwardProgress,
                 releaseSettling,
@@ -2048,6 +2141,7 @@ export function registerWorldInputCases({
                 settledPosition: settled,
                 delayedResponses,
                 walkConflicts,
+                undelayedWrites,
                 state,
                 final: (await world(page)).position,
               }
@@ -2074,10 +2168,16 @@ export function registerWorldInputCases({
             expect(postSettleDrift).toBeLessThan(0.001)
             expect(cameraPostSettleDrift).toBeLessThan(0.001)
             expect(delayedResponses).toBeGreaterThan(200)
+            expect(undelayedWrites).toBe(0)
             expect(walkConflicts).toBe(0)
           },
-          // Chromium delivers a full minute of browser tasks after Tracing.end.
-          30000,
+          nativeTrace
+            ? {
+                openSession: () => page.context().newCDPSession(page),
+                save: (result) =>
+                  writeFile(info.outputPath('world-browser-tasks.json'), JSON.stringify(result)),
+              }
+            : undefined,
         )
       } finally {
         await page.keyboard.up(hold.key).catch(() => {})
@@ -2089,7 +2189,7 @@ export function registerWorldInputCases({
             if (stage.__releaseLongHold) stage.__releaseLongHold.active = false
           })
           .catch(() => {})
-        await page.unroute('**/api/world', delayWorldWrites)
+        page.off('response', observeWorldWrite)
       }
     })
   }

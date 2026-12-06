@@ -248,10 +248,15 @@ try {
             'Mobile Technique art uses a larger square within the existing cell',
           )
           assert.ok(
-            before.preview.height >= (landscapePhone ? 88 : height * 0.42),
-            'frozen preview needs more room: ' + JSON.stringify(before),
+            before.preview.height >= (landscapePhone ? height * 0.6 : height * 0.42),
+            'The details rail leaves room to read: ' + JSON.stringify(before),
           )
-          assert.ok(before.list.bottom <= before.preview.y + 1, 'chooser must not overlap preview')
+          assert.ok(
+            landscapePhone
+              ? before.list.right <= before.preview.x + 1
+              : before.list.bottom <= before.preview.y + 1,
+            'The chooser and details rail fit without overlapping',
+          )
           const previewPane = dialog.getByTestId('technique-preview')
           const reader = previewPane.locator('[data-technique-preview-details]')
           const fixedActions = previewPane.locator('[data-technique-preview-actions]')
@@ -266,26 +271,29 @@ try {
               const box = card.getBoundingClientRect(),
                 art = card.querySelector('img').getBoundingClientRect(),
                 name = card.querySelector('strong'),
-                range = document.createRange()
+                range = document.createRange(),
+                facts = card.querySelector('[data-technique-mobile-facts]')
               range.selectNodeContents(name)
               const text = range.getBoundingClientRect()
+              const factsBox = facts.getBoundingClientRect()
               return {
                 name: name.textContent,
                 sideBySide: text.left >= art.right + 4,
                 artworkFits: art.left >= box.left && art.top >= box.top && art.bottom <= box.bottom,
-                nameFits:
-                  text.top >= box.top && text.right <= box.right && text.bottom <= box.bottom,
-                centerGap: Math.abs((art.top + art.bottom - text.top - text.bottom) / 2),
+                copyFits:
+                  text.top >= box.top &&
+                  text.right <= box.right &&
+                  text.bottom <= factsBox.top &&
+                  factsBox.right <= box.right &&
+                  factsBox.bottom <= box.bottom,
               }
             }),
           )
           for (const geometry of cardContents)
             assert.ok(
-              geometry.sideBySide &&
-                geometry.artworkFits &&
-                geometry.nameFits &&
-                geometry.centerGap <= 3,
-              'Technique art and wrapped names fit side by side: ' + JSON.stringify(geometry),
+              geometry.sideBySide && geometry.artworkFits && geometry.copyFits,
+              'Technique art, wrapped names and quick facts fit their card: ' +
+                JSON.stringify(geometry),
             )
           const actionBefore = await fixedActions.boundingBox()
           await reader.evaluate((node) => (node.scrollTop = node.scrollHeight))
@@ -382,7 +390,7 @@ try {
       await dialog
         .getByText('Your technique slots are full. Remove one first.', { exact: true })
         .isVisible(),
-      false,
+      true,
     )
     assert.match(await dialog.getByTestId('skill-capacity').innerText(), /4 \/ 4 selected/i)
     assert.equal(

@@ -1,11 +1,39 @@
 import type { CDPSession } from '@playwright/test'
 
+export async function measureWorldContinuity(
+  measure: () => Promise<void>,
+  diagnostics?: {
+    openSession: () => Promise<CDPSession>
+    save: (result: { navigationStart?: number; trace: unknown }) => Promise<void>
+  },
+) {
+  if (!diagnostics) return measure()
+
+  const session = await diagnostics.openSession()
+  let navigationStart: number | undefined
+  try {
+    await session.send('Performance.enable')
+    const { metrics } = await session.send('Performance.getMetrics')
+    navigationStart = metrics.find(({ name }) => name === 'NavigationStart')?.value
+  } catch (error) {
+    await session.detach().catch(() => {})
+    throw error
+  }
+  // Chromium delivers a full minute of browser tasks after Tracing.end.
+  await traceWorldBrowserTasks(
+    session,
+    (trace) => diagnostics.save({ navigationStart, trace }),
+    measure,
+    { completionTimeoutMs: 30000, includeSchedulerTasks: true },
+  )
+}
+
 /** Native rendering work is absent from V8 CPU stacks. Retain timings, never event arguments. */
 export async function traceWorldBrowserTasks(
   session: CDPSession,
   save: (trace: unknown) => Promise<void>,
   movement: () => Promise<void>,
-  completionTimeoutMs = 5000,
+  { completionTimeoutMs = 5000, includeSchedulerTasks = false } = {},
 ) {
   const events: Record<string, string | number>[] = []
   let droppedEvents = 0
@@ -34,9 +62,20 @@ export async function traceWorldBrowserTasks(
     'MajorGC',
     'MinorGC',
   ])
+  const schedulerTasks = new Set([
+    'ThreadControllerImpl::RunTask',
+    'ThreadPool_RunTask',
+    'EpollEvent',
+  ])
   const collect = ({ value }: { value: Record<string, unknown>[] }) => {
     for (const event of value) {
-      if (event.ph !== 'X' || !relevant.has(String(event.name))) {
+      const name = String(event.name)
+      const longSchedulerTask =
+        includeSchedulerTasks &&
+        schedulerTasks.has(name) &&
+        typeof event.dur === 'number' &&
+        event.dur >= 20000
+      if (event.ph !== 'X' || (!relevant.has(name) && !longSchedulerTask)) {
         excludedEvents++
         continue
       }
@@ -60,7 +99,9 @@ export async function traceWorldBrowserTasks(
   try {
     try {
       await session.send('Tracing.start', {
-        categories: 'devtools.timeline,blink,cc',
+        categories: includeSchedulerTasks
+          ? 'devtools.timeline,blink,cc,toplevel,v8'
+          : 'devtools.timeline,blink,cc',
         options: 'record-continuously',
         transferMode: 'ReportEvents',
       })

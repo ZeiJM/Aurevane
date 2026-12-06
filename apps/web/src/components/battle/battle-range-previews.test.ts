@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BattleActionPreview } from '@/server/battle/battle-preview-service'
 import { createPv1fBasicAttackDefinition } from '@aurevane/game-core/combat/pv1f-action-economy'
-import { battleRangePreviewIntents, requestBattleRangePreviews } from './battle-range-previews'
+import {
+  battleRangePreviewIntents,
+  requestBattleRangePreviews,
+  splitBattleRangePreviews,
+} from './battle-range-previews'
+import { selectInitialBattleSkillPreviewIntent } from './battle-preview-selection'
 
 const skill = {
   id: 'basic.attack.unarmed.basic',
@@ -42,6 +47,29 @@ const projection = (id: string): BattleActionPreview => ({
 })
 
 describe('automatic canonical range forecasts', () => {
+  it('uses the selected forecast for its exact request and still fetches other targets', () => {
+    const candidates = battleRangePreviewIntents(skill, 'actor', combatants)
+    const selected = selectInitialBattleSkillPreviewIntent(skill, {
+      actorId: 'actor',
+      selectedCombatantId: 'north',
+      selectedTile: null,
+      combatants,
+    })
+    expect(selected).toEqual(candidates[0])
+    expect(splitBattleRangePreviews(candidates, JSON.stringify(selected))).toEqual({
+      intents: [candidates[1]],
+      usesSelected: true,
+    })
+    expect(
+      splitBattleRangePreviews(
+        candidates,
+        JSON.stringify({
+          ...selected,
+          manualModifiers: [{ sourceInstanceId: 'a', behaviorId: 'b' }],
+        }),
+      ),
+    ).toEqual({ intents: candidates, usesSelected: false })
+  })
   it.each([{ kind: 'line', length: 3 }, { kind: 'circle', radius: 3 }, { kind: 'all' }] as const)(
     'keeps exact normalized attachments in direct $kind factories and changes request identity with the set',
     (shape) => {
