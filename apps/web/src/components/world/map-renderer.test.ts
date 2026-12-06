@@ -5314,70 +5314,76 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('keeps warm phone terrain through a browser chrome resize and recovers a lost stage in fog', () => {
-    const s = scene(false, undefined, undefined, { width: 390, height: 800 })
-    try {
-      s.canvas.dataset.renderDiagnostics = 'timing'
-      s.renderer.update({
-        ...s.view,
-        environment: { ...s.view.environment, weather: 'fog' },
-      })
-      s.frame(40)
-      const metrics = () => JSON.parse(s.canvas.dataset.renderTiming!)
-      expect(s.requestStageContext).toHaveBeenCalledWith('2d', {
-        alpha: false,
-        desynchronized: false,
-      })
-      expect(metrics().groundBuilds).toBeGreaterThan(0)
-      const setHeight = vi.fn()
-      const originalHeight = s.canvas.height
-      Object.defineProperty(s.canvas, 'height', {
-        configurable: true,
-        get: () => originalHeight,
-        set: setHeight,
-      })
-      s.resize()
-      expect(setHeight).not.toHaveBeenCalled()
-      Object.defineProperty(s.canvas, 'height', {
-        configurable: true,
-        writable: true,
-        value: originalHeight,
-      })
-      Object.assign(s.canvas, { clientHeight: 745 })
-      s.resize()
-      s.frame(80)
-      expect(s.canvas.height).toBe(Math.round(745 * 1.25))
-      expect(metrics().groundBuilds).toBe(0)
+  it.each([
+    { layout: 'phone', width: 390, ratio: 1.25 },
+    { layout: 'desktop', width: 1440, ratio: 1.5 },
+  ])(
+    'keeps $layout terrain through a height change and recovers a lost stage in fog',
+    ({ width, ratio }) => {
+      const s = scene(false, undefined, undefined, { width, height: 800 })
+      try {
+        s.canvas.dataset.renderDiagnostics = 'timing'
+        s.renderer.update({
+          ...s.view,
+          environment: { ...s.view.environment, weather: 'fog' },
+        })
+        s.frame(40)
+        const metrics = () => JSON.parse(s.canvas.dataset.renderTiming!)
+        expect(s.requestStageContext).toHaveBeenCalledWith('2d', {
+          alpha: false,
+          desynchronized: false,
+        })
+        expect(metrics().groundBuilds).toBeGreaterThan(0)
+        const setHeight = vi.fn()
+        const originalHeight = s.canvas.height
+        Object.defineProperty(s.canvas, 'height', {
+          configurable: true,
+          get: () => originalHeight,
+          set: setHeight,
+        })
+        s.resize()
+        expect(setHeight).not.toHaveBeenCalled()
+        Object.defineProperty(s.canvas, 'height', {
+          configurable: true,
+          writable: true,
+          value: originalHeight,
+        })
+        Object.assign(s.canvas, { clientHeight: 745 })
+        s.resize()
+        s.frame(80)
+        expect(s.canvas.height).toBe(Math.round(745 * ratio))
+        expect(metrics().groundBuilds).toBe(0)
 
-      const position = { ...s.view.position, x: s.view.position.x + 1 }
-      s.motion.plan([{ position, durationMs: 200 }], s.view.sectors, 80)
-      s.listeners.get('contextlost')!(new Event('contextlost'))
-      expect(s.frames.size).toBe(0)
-      s.renderer.update(s.view)
-      s.frame(160)
-      expect(metrics().frameAt).toBe(80)
-      Object.assign(s.canvas, { clientHeight: 0 })
-      s.listeners.get('contextrestored')!(new Event('contextrestored'))
-      expect(s.frames.size).toBe(0)
-      Object.assign(s.canvas, { clientHeight: 745 })
-      s.resize()
-      s.frame(400)
-      expect(metrics().frameAt).toBe(400)
-      expect(s.canvas.dataset.travellerX).toBe(String(mapPoint(position, s.view.sectors).x))
-      expect(s.select).not.toHaveBeenCalled()
-      const renders = [metrics()]
-      for (const now of [800, 840, 880, 920]) {
-        s.frame(now)
-        renders.push(metrics())
+        const position = { ...s.view.position, x: s.view.position.x + 1 }
+        s.motion.plan([{ position, durationMs: 200 }], s.view.sectors, 80)
+        s.listeners.get('contextlost')!(new Event('contextlost'))
+        expect(s.frames.size).toBe(0)
+        s.renderer.update(s.view)
+        s.frame(160)
+        expect(metrics().frameAt).toBe(80)
+        Object.assign(s.canvas, { clientHeight: 0 })
+        s.listeners.get('contextrestored')!(new Event('contextrestored'))
+        expect(s.frames.size).toBe(0)
+        Object.assign(s.canvas, { clientHeight: 745 })
+        s.resize()
+        s.frame(400)
+        expect(metrics().frameAt).toBe(400)
+        expect(s.canvas.dataset.travellerX).toBe(String(mapPoint(position, s.view.sectors).x))
+        expect(s.select).not.toHaveBeenCalled()
+        const renders = [metrics()]
+        for (const now of [800, 840, 880, 920]) {
+          s.frame(now)
+          renders.push(metrics())
+        }
+        expect(renders.some(({ groundBuilds }) => groundBuilds > 0)).toBe(true)
+      } finally {
+        s.renderer.dispose()
+        expect(s.listeners.has('contextlost')).toBe(false)
+        expect(s.listeners.has('contextrestored')).toBe(false)
+        vi.unstubAllGlobals()
       }
-      expect(renders.some(({ groundBuilds }) => groundBuilds > 0)).toBe(true)
-    } finally {
-      s.renderer.dispose()
-      expect(s.listeners.has('contextlost')).toBe(false)
-      expect(s.listeners.has('contextrestored')).toBe(false)
-      vi.unstubAllGlobals()
-    }
-  })
+    },
+  )
   it('reuses immutable fog pixels on moving Night redraws without changing paused painting', () => {
     const s = scene()
     // The shared recorder retains transforms only. This compositing regression

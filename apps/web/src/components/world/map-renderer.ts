@@ -907,11 +907,11 @@ export function createMapRenderer(
   selectFerryman?: () => void,
   onHeldMovementChange?: (held: boolean) => void,
 ) {
-  // Mobile presents a composed frame with the separate identity canvas. The
-  // low-latency path can expose the stage while ground is only partially drawn.
-  const compactStage = canvas.clientWidth < 600 || window.matchMedia('(pointer: coarse)').matches
-  const context = canvas.getContext('2d', { alpha: false, desynchronized: !compactStage })
+  // Compose the stage with the separate identity canvas. Front-buffered
+  // drawing can show a partially drawn frame while ground layers are submitted.
+  const context = canvas.getContext('2d', { alpha: false, desynchronized: false })
   if (!context) return null
+  const compactStage = canvas.clientWidth < 600 || window.matchMedia('(pointer: coarse)').matches
   const ctx = context
   const identityContext = identityCanvas?.getContext('2d')
   // Opt-in numeric profiling for native timing investigations; normal rendering

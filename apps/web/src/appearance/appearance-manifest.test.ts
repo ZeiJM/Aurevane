@@ -4,6 +4,7 @@ import sharp from 'sharp'
 
 import { describe, expect, it } from 'vitest'
 
+import { renderWorldMotionAtlas } from '../../scripts/world-sprites/build-world-atlases.mjs'
 import * as appearance from './appearance-manifest'
 import { AUTHORED_CHARACTERS, authoredAppearance } from './appearance-authored-catalog'
 import {
@@ -67,11 +68,11 @@ it.each(['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as
   async (character) => {
     const blueprint = authoredAppearance(character, 1)!
     const manifest = appearance.compileAppearanceManifest(blueprint)
-    const file = fileURLToPath(new URL(`../../public${manifest.worldMotionAtlas}`, import.meta.url))
+    const file = fileURLToPath(new URL(`../../public${manifest.motionAtlas}`, import.meta.url))
     const { width, height, frames } = appearance.APPEARANCE_MOTION_FRAME
     const frameWidth = width * 2
     const frameHeight = height * 2
-    const { data, info } = await sharp(file)
+    const { data, info } = await sharp(await renderWorldMotionAtlas(file))
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })

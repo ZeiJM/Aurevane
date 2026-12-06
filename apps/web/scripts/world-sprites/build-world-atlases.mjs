@@ -1,4 +1,4 @@
-import { readdir, rename, stat } from 'node:fs/promises'
+import { readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -151,21 +151,14 @@ function paintFrame(source, facing, frame, centre) {
   return output
 }
 
-async function bake(folder) {
-  const input = join(folder, 'sprites.webp')
-  const output = join(folder, filename)
-  const generated = await stat(output).catch((error) => {
-    if (error.code !== 'ENOENT') throw error
-  })
-  const [source, script] = await Promise.all([stat(input), stat(fileURLToPath(import.meta.url))])
-  if (generated && generated.mtimeMs > Math.max(source.mtimeMs, script.mtimeMs)) return
+export async function renderWorldMotionAtlas(input) {
   const { data, info } = await sharp(input)
     .extract({ left: 0, top: 0, width: stride, height })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })
   if (info.width !== stride || info.height !== height || info.channels !== 4)
-    throw new Error(`Invalid World atlas source in ${folder}`)
+    throw new Error(`Invalid World atlas source ${input}`)
   const sheet = Buffer.alloc(data.length * 2)
   for (let facing = 0; facing < facings; facing++) {
     const start = facing * frames
@@ -177,17 +170,30 @@ async function bake(folder) {
       copyFrame(sheet, paintFrame(registered, facing, frame, centre), start + frame, 1)
     }
   }
-  const temp = `${output}.${process.pid}.tmp`
-  await sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })
+  return sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })
     .webp({ quality: 94, effort: 4 })
-    .toFile(temp)
+    .toBuffer()
+}
+
+async function bake(folder) {
+  const input = join(folder, 'sprites.webp')
+  const output = join(folder, filename)
+  const generated = await stat(output).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  const [source, script] = await Promise.all([stat(input), stat(fileURLToPath(import.meta.url))])
+  if (generated && generated.mtimeMs > Math.max(source.mtimeMs, script.mtimeMs)) return
+  const temp = `${output}.${process.pid}.tmp`
+  await writeFile(temp, await renderWorldMotionAtlas(input))
   await rename(temp, output)
 }
 
-const folders = (await readdir(catalogue, { withFileTypes: true }))
-  .filter((entry) => entry.isDirectory() && /-\d{4}$/.test(entry.name))
-  .sort((a, b) => a.name.localeCompare(b.name))
-  .flatMap(({ name }) => [1, 2].map((variant) => join(catalogue, name, `variant-${variant}`)))
-if (!folders.length) throw new Error('The authored appearance source catalogue is missing')
-for (const folder of folders) await bake(folder)
-console.log(`Prepared ${folders.length} authored World motion atlases`)
+if (import.meta.main) {
+  const folders = (await readdir(catalogue, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && /-\d{4}$/.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap(({ name }) => [1, 2].map((variant) => join(catalogue, name, `variant-${variant}`)))
+  if (!folders.length) throw new Error('The authored appearance source catalogue is missing')
+  for (const folder of folders) await bake(folder)
+  console.log(`Prepared ${folders.length} authored World motion atlases`)
+}
