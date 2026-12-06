@@ -86,7 +86,12 @@ function legacyTownView(sectorId: string, x = 6, y = 4): WorldView {
   return { ...base, sectors: [sector], scenery: [], players: [] }
 }
 
-function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
+function scene(
+  reduced = false,
+  initial?: WorldView,
+  deferredSheet?: string,
+  viewport = { width: 800, height: 600 },
+) {
   const images: { onload: (() => void) | null }[] = []
   const fills: {
     colour: string
@@ -277,7 +282,11 @@ function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
     listeners = new Map<string, EventListener>()
   vi.stubGlobal('window', {
     devicePixelRatio: 3,
-    matchMedia: () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} }),
+    matchMedia: (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)' && reduced,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
     addEventListener: (name: string, callback: EventListener) =>
       listeners.set('window:' + name, callback),
     removeEventListener: (name: string) => listeners.delete('window:' + name),
@@ -362,13 +371,14 @@ function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
       return Reflect.set(target, key, value)
     },
   })
+  const requestStageContext = vi.fn(() => stageContext)
   const canvas = {
-    clientWidth: 800,
-    clientHeight: 600,
+    clientWidth: viewport.width,
+    clientHeight: viewport.height,
     width: 0,
     height: 0,
     dataset: { characterName: 'Wayfarer' },
-    getContext: () => stageContext,
+    getContext: requestStageContext,
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
     setPointerCapture() {},
     addEventListener: (name: string, callback: EventListener) => listeners.set(name, callback),
@@ -456,6 +466,7 @@ function scene(reduced = false, initial?: WorldView, deferredSheet?: string) {
     view,
     canvas,
     stageSampling,
+    requestStageContext,
     identityCanvas,
     identityDraws,
     identityClear,
@@ -4553,7 +4564,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v4.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v5.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4577,7 +4588,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v4.webp')
+      url.endsWith('/world-motion-v5.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4602,7 +4613,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v4.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v5.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()
@@ -5231,6 +5242,7 @@ describe('native map input and bounded lifecycle', () => {
         immutableStaticImages: expect.any(Number),
       })
       const resized = [...snapshots]
+      Object.assign(s.canvas, { clientWidth: 640 })
       s.resize()
       expect(resized.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
       s.frame(160)
@@ -5299,6 +5311,70 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.spriteDraws.some(({ src }) => src.endsWith('living-trees-v03.webp'))).toBe(true)
     } finally {
       s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('keeps warm phone terrain through a browser chrome resize and recovers a lost stage in fog', () => {
+    const s = scene(false, undefined, undefined, { width: 390, height: 800 })
+    try {
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.renderer.update({
+        ...s.view,
+        environment: { ...s.view.environment, weather: 'fog' },
+      })
+      s.frame(40)
+      const metrics = () => JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(s.requestStageContext).toHaveBeenCalledWith('2d', {
+        alpha: false,
+        desynchronized: false,
+      })
+      expect(metrics().groundBuilds).toBeGreaterThan(0)
+      const setHeight = vi.fn()
+      const originalHeight = s.canvas.height
+      Object.defineProperty(s.canvas, 'height', {
+        configurable: true,
+        get: () => originalHeight,
+        set: setHeight,
+      })
+      s.resize()
+      expect(setHeight).not.toHaveBeenCalled()
+      Object.defineProperty(s.canvas, 'height', {
+        configurable: true,
+        writable: true,
+        value: originalHeight,
+      })
+      Object.assign(s.canvas, { clientHeight: 745 })
+      s.resize()
+      s.frame(80)
+      expect(s.canvas.height).toBe(Math.round(745 * 1.25))
+      expect(metrics().groundBuilds).toBe(0)
+
+      const position = { ...s.view.position, x: s.view.position.x + 1 }
+      s.motion.plan([{ position, durationMs: 200 }], s.view.sectors, 80)
+      s.listeners.get('contextlost')!(new Event('contextlost'))
+      expect(s.frames.size).toBe(0)
+      s.renderer.update(s.view)
+      s.frame(160)
+      expect(metrics().frameAt).toBe(80)
+      Object.assign(s.canvas, { clientHeight: 0 })
+      s.listeners.get('contextrestored')!(new Event('contextrestored'))
+      expect(s.frames.size).toBe(0)
+      Object.assign(s.canvas, { clientHeight: 745 })
+      s.resize()
+      s.frame(400)
+      expect(metrics().frameAt).toBe(400)
+      expect(s.canvas.dataset.travellerX).toBe(String(mapPoint(position, s.view.sectors).x))
+      expect(s.select).not.toHaveBeenCalled()
+      const renders = [metrics()]
+      for (const now of [800, 840, 880, 920]) {
+        s.frame(now)
+        renders.push(metrics())
+      }
+      expect(renders.some(({ groundBuilds }) => groundBuilds > 0)).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      expect(s.listeners.has('contextlost')).toBe(false)
+      expect(s.listeners.has('contextrestored')).toBe(false)
       vi.unstubAllGlobals()
     }
   })
@@ -5628,6 +5704,7 @@ it('transfers reusable native canopy crops and closes them when density changes'
     s.frame(80)
     expect(s.draws.some(({ src }) => src === 'immutable-biome-canopy')).toBe(true)
 
+    Object.assign(window, { devicePixelRatio: 1 })
     s.resize()
     expect(canopies.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
   } finally {
