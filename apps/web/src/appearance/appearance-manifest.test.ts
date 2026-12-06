@@ -35,7 +35,7 @@ it('round trips both authored variants and serves their own expression and sprit
       expect(appearance.appearanceManifestFromImageUrl(manifest.neutralUrl)).toEqual(manifest)
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
-      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v5.webp`)
+      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v6.webp`)
       const motionFile = fileURLToPath(
         new URL(`../../public${manifest.motionAtlas}`, import.meta.url),
       )
@@ -80,28 +80,42 @@ it.each(['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as
       data[((row * frameHeight + y) * info.width + column * frameWidth + x) * 4 + 3]
     for (let facing = 0; facing < 4; facing++) {
       const idle = facing * frames
+      const silhouettes = new Set<string>()
       for (let frame = 0; frame < frames; frame++) {
         const walking = idle + frame
+        const lowerSilhouette: number[] = []
         let upperDifferences = 0
         let lowerDifferences = 0
         let idleArea = 0
         let walkArea = 0
+        let upperIdleArea = 0
+        let idleContact = 0
+        let walkContact = 0
         for (let y = 0; y < frameHeight; y++) {
           for (let x = 0; x < frameWidth; x++) {
             const still = alpha(idle, 0, x, y)! >= 128
             const moving = alpha(walking, 1, x, y)! >= 128
             idleArea += Number(still)
             walkArea += Number(moving)
+            if (y <= 77) upperIdleArea += Number(still)
+            if (still) idleContact = y
+            if (moving) {
+              walkContact = y
+              if (y > 88) lowerSilhouette.push(y * frameWidth + x)
+            }
             if (still !== moving) {
               if (y <= 77) upperDifferences++
               else lowerDifferences++
             }
           }
         }
-        expect(upperDifferences).toBe(0)
-        expect(Math.abs(walkArea - idleArea) / idleArea).toBeLessThan(0.06)
+        expect(upperDifferences / upperIdleArea).toBeLessThan(0.09)
+        expect(Math.abs(walkArea - idleArea) / idleArea).toBeLessThan(0.1)
+        expect(Math.abs(walkContact - idleContact)).toBeLessThanOrEqual(5)
         if (frame === 0) expect(lowerDifferences).toBeGreaterThan(0)
+        silhouettes.add(lowerSilhouette.join(','))
       }
+      expect(silhouettes.size).toBeGreaterThanOrEqual(6)
     }
   },
 )

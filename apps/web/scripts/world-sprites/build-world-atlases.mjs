@@ -6,7 +6,7 @@ import sharp from 'sharp'
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
 )
-const filename = 'world-motion-v5.webp'
+const filename = 'world-motion-v6.webp'
 const width = 96
 const height = 128
 const facings = 4
@@ -106,46 +106,99 @@ function bootCentre(source) {
   return right < left ? width / 2 : (left + right) / 2
 }
 
-// Keep the portrait, shoulders and torso registered across the whole cycle.
-// The profile's far boot is restricted to the shin and foot. The coat and
-// upper leg remain a single painting. In the other views the two ankles
-// trade lift in their respective halves of the registered painting.
-function paintFrame(source, facing, frame, centre) {
+// The authored profile stride contains separate, painted boots. Find their
+// contact positions independently of the cape, then animate them back toward
+// the hips. The front and back views use their own standing left/right legs.
+function profileFeet(stride, centre) {
+  const extents = [[], []]
+  for (let y = 105; y <= 113; y++)
+    for (let x = 1; x < width - 1; x++)
+      if (stride[(y * width + x) * 4 + 3] >= 128) extents[Number(x > centre)].push(x)
+  if (extents.some((pixels) => pixels.length < 8)) return null
+  const anchors = extents.map((pixels) => pixels.reduce((sum, x) => sum + x, 0) / pixels.length)
+  return anchors[1] - anchors[0] >= 9 ? anchors : null
+}
+
+function paintFrame(source, stride, facing, frame, centre, anchors) {
   const output = Buffer.alloc(width * height * 4)
-  const time = frame === null ? 0 : frame / frames + 0.22
-  const near = footAt(time)
-  const far = footAt(time + 0.5)
-  const side = facing % 2 === 1
-  const direction = facing === 3 ? -1 : 1
+  const walking = frame !== null
+  const time = walking ? frame / frames + 0.11 : 0
+  const first = footAt(time)
+  const second = footAt(time + 0.5)
+  const profile = facing % 2 === 1
+  const forward = facing === 3 ? -1 : 1
+  const weight = walking ? Math.cos(time * Math.PI * 2) : 0
+  // The torso rises through the passing pose while planted feet stay fixed.
+  const rise = walking ? 1.1 * Math.sin(time * Math.PI * 2) ** 2 : 0
+  const profileLayers = [
+    { pose: second, sign: -forward, stride: 7, lift: 5, shade: 0.82 },
+    { pose: first, sign: forward, stride: 9, lift: 6, shade: 1 },
+  ]
   for (let y = 1; y < height - 1; y++) {
-    const shin = frame === null ? 0 : ease((y - 77) / 35)
-    const ankle = frame === null ? 0 : ease((y - 93) / 19)
-    const farBoot = side && frame !== null ? 0.85 * ease((y - 96) / 10) : 0
+    const leg = walking ? ease((y - 76) / 33) : 0
+    const lift = walking ? ease((y - 90) / 18) : 0
+    const shin = walking ? ease((y - 85) / 17) : 0
+    const torsoY = y + rise * (1 - ease((y - 69) / 28))
+    const arm = walking ? ease((y - 43) / 17) * (1 - ease((y - 67) / 14)) : 0
+    const hem = walking ? ease((y - 66) / 20) * (1 - shin) * weight : 0
     const face = facing === 2 ? 0 : Math.max(0, 1 - Math.abs(y - 27) / 17)
     for (let x = 1; x < width - 1; x++) {
       const index = (y * width + x) * 4
       const light = 1.025 + (1 - x / width) * 0.045 + (1 - y / height) * 0.035 + face * 0.06
-      const otherLeg = ease((x - centre + 4) / 8)
-      const reach = near.reach + (far.reach - near.reach) * otherLeg
-      const lift = near.lift + (far.lift - near.lift) * otherLeg
-      if (farBoot > 0) {
-        const farX = x - direction * 9 * far.reach * shin
-        const opacity = farBoot * ease((13 - Math.abs(farX - centre)) / 5)
-        if (opacity > 0)
-          paintPixel(
-            source,
-            output,
-            index,
-            farX,
-            y + 4 * far.lift * ankle,
-            light * 0.76,
-            0,
-            opacity,
-          )
+      const sleeve = profile ? 1 - ease((Math.abs(x - centre) - 8) / 11) : 0
+      if (profile && anchors && shin > 0) {
+        // Paint far then near using each boot's own ink. A planted foot
+        // remains on the ground while the other clears it and passes it.
+        paintPixel(source, output, index, x - hem, torsoY, light, 0, 1 - shin)
+        for (const layer of profileLayers) {
+          const anchor = anchors[Number(layer.sign > 0)]
+          const sampleX =
+            x - forward * layer.stride * layer.pose.reach * leg + (anchor - centre) * leg
+          const opacity = shin * ease((layer.sign * (sampleX - centre) + 2) / 4)
+          if (opacity > 0)
+            paintPixel(
+              stride,
+              output,
+              index,
+              sampleX,
+              y + layer.lift * layer.pose.lift * lift,
+              light * layer.shade,
+              0,
+              opacity,
+            )
+        }
+      } else if (profile && walking) {
+        // Swing the sleeve against the stride. If the source has no separable
+        // boot ink, move the whole shin under its original garment.
+        paintPixel(
+          source,
+          output,
+          index,
+          x -
+            forward *
+              ((anchors ? 0 : 6 * first.reach * leg) + hem - 3.2 * first.reach * sleeve * arm),
+          torsoY + (anchors ? 0 : 4 * first.lift * lift),
+          light,
+          0,
+        )
+      } else {
+        // Keep the shoulders, head and costume proportions fixed. In the
+        // axial views opposing knees and ankles pass with a small weight shift.
+        const right = ease((x - centre + 3) / 6)
+        const reach = first.reach + (second.reach - first.reach) * right
+        const stepLift = first.lift + (second.lift - first.lift) * right
+        const dx = (right * 2 - 1) * reach * 1.8 * leg + hem * 1.25
+        const armSwing = (2 * right - 1) * weight * arm * ease((Math.abs(x - centre) - 8) / 9)
+        paintPixel(
+          source,
+          output,
+          index,
+          x - dx,
+          torsoY + stepLift * 5.5 * lift + armSwing * 2,
+          light,
+          face * 0.46,
+        )
       }
-      const dx = side ? direction * 9 * near.reach * shin : 1.5 * reach * shin * (2 * otherLeg - 1)
-      const dy = (side ? 4 * near.lift : 3.5 * lift) * ankle
-      paintPixel(source, output, index, x - dx, y + dy, light, face * 0.46)
     }
   }
   return output
@@ -153,21 +206,28 @@ function paintFrame(source, facing, frame, centre) {
 
 export async function renderWorldMotionAtlas(input) {
   const { data, info } = await sharp(input)
-    .extract({ left: 0, top: 0, width: stride, height })
+    .extract({ left: 0, top: 0, width: stride, height: 2 * height })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })
-  if (info.width !== stride || info.height !== height || info.channels !== 4)
+  if (info.width !== stride || info.height !== 2 * height || info.channels !== 4)
     throw new Error(`Invalid World atlas source ${input}`)
-  const sheet = Buffer.alloc(data.length * 2)
+  const sheet = Buffer.alloc(data.length)
   for (let facing = 0; facing < facings; facing++) {
     const start = facing * frames
     const registered = frameFrom(data, start, 0)
     const centre = bootCentre(registered)
-    const idle = paintFrame(registered, facing, null, centre)
+    const stridePose = frameFrom(data, start + 1, 1)
+    const anchors = facing % 2 === 1 ? profileFeet(stridePose, centre) : null
+    const idle = paintFrame(registered, stridePose, facing, null, centre, anchors)
     for (let frame = 0; frame < frames; frame++) {
       copyFrame(sheet, idle, start + frame, 0)
-      copyFrame(sheet, paintFrame(registered, facing, frame, centre), start + frame, 1)
+      copyFrame(
+        sheet,
+        paintFrame(registered, stridePose, facing, frame, centre, anchors),
+        start + frame,
+        1,
+      )
     }
   }
   return sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })

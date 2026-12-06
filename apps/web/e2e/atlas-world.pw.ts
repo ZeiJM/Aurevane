@@ -2391,6 +2391,14 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
   await expect(quickAction).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(quickAction).toHaveAccessibleName('Talk to Krane (Ferryman)')
+  const pad = page.getByRole('group', { name: 'World movement pad' })
+  if (info.project.name === 'mobile-chromium') {
+    await expect(pad.locator('[data-world-quick-action]')).toHaveAccessibleName(
+      'Talk to Krane (Ferryman)',
+    )
+  } else {
+    await expect(pad).toHaveCount(0)
+  }
 })
 
 test('settles an arrived ferry at the active Uncharted coast and lets the passenger explore and return to the terminal', async ({
