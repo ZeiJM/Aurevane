@@ -109,6 +109,9 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
       pixels += area
       return entry
     },
+    forget(source: StaticMapRaster) {
+      if (entries.has(source)) remove(source)
+    },
     clear() {
       for (const entry of entries.values()) releaseStaticRaster(entry.canvas)
       entries.clear()
