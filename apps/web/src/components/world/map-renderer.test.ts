@@ -1311,6 +1311,37 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('gives a wide buffered stage time to submit after repeated late refreshes', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene(false, undefined, undefined, { width: 1440, height: 900 })
+    try {
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      const route = [6, 7, 8, 9, 10, 11, 12].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 1200 }, 0)
+      const frame = (now: number) => {
+        clock.mockReturnValue(now)
+        s.frame(now)
+        return JSON.parse(s.canvas.dataset.renderTiming!)
+      }
+      expect(frame(20).frameAt).toBe(20)
+      expect(frame(54).frameAt).toBe(54)
+      const delayed = frame(88)
+      expect(delayed.frameAt).toBe(88)
+      expect(delayed.walkRasterPressure).toBeGreaterThanOrEqual(16)
+      expect(frame(104.7).frameAt).toBe(88)
+      expect(frame(121.4).frameAt).toBe(121.4)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      for (let tick = 1; tick <= 24; tick++) frame(121.4 + (tick * 1000) / 60)
+      expect(frame(538.1).frameAt).toBe(538.1)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('detects a missed refresh after a skipped walking paint', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, { ...legacyTownView('verdant-expanse', 5, 4), atlas: undefined })
@@ -1730,6 +1761,42 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(80)
       const builds: number[] = []
       for (let at = 120; at < 2400 && s.frames.size; at += 40) {
+        s.frame(at)
+        builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
+      }
+      expect(Math.max(...builds)).toBe(1)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('budgets replacement of a single usable charted raster after artwork loads', () => {
+    const base = projectWorld(newWorldState(), [], 1000)
+    const home = base.sectors.find((sector) => sector.id === base.position.sectorId)!
+    const view = { ...base, sectors: [home], scenery: [] }
+    const s = scene(true, view, 'regional-ground-v07.webp')
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    try {
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(1)
+      const art = s.images.find((image) =>
+        (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+      ) as HTMLImageElement
+      Object.assign(art, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+      art.onload?.(new Event('load'))
+      let now = 80
+      clock.mockImplementation(() => (now += 5))
+      s.frame(80)
+      const first = JSON.parse(s.canvas.dataset.renderTiming!)
+      expect(first.groundBuilds).toBe(0)
+      expect(JSON.parse(s.canvas.dataset.paintedGroundIds!)).toContain(view.position.sectorId)
+      const builds: number[] = []
+      for (let at = 120; at < 3000 && s.frames.size; at += 40) {
+        now = at
         s.frame(at)
         builds.push(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds)
       }

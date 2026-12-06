@@ -3108,10 +3108,15 @@ export function createMapRenderer(
         waiting.push({ sector, key, distance: dx * dx + dy * dy })
         pendingDetail.set(sector.id, chart)
       }
+      // Replacing a usable raster after artwork arrives can wait for slices.
+      // First paint, new geometry and the final zoom still need their base layer.
+      const replacingUsableGround = waiting.some(
+        ({ sector, key }) => cache.get(sector.id)?.key === key,
+      )
       if (
         !deferGroundRefinement &&
         !pendingGroundRefinement &&
-        (waiting.length < 2 || (!drawn && (width < 600 || tile >= 32)))
+        ((waiting.length < 2 && !replacingUsableGround) || (!drawn && (width < 600 || tile >= 32)))
       ) {
         waiting.length = 0
         pendingDetail.clear()
@@ -5948,10 +5953,10 @@ export function createMapRenderer(
       nextMovingGroundBuildAt = now + 250
       dirty = true
     }
-    // A late browser callback already costs a visible frame. Keep painting
-    // the walk at its normal cadence while pressure pauses raster preparation.
-    // Pace it only when the scene's own sustained draw cost needs headroom.
-    const constrainedWalk = paintCost > 13
+    // The compositor can take longer than draw() to submit a frame. When
+    // late refreshes accumulate, give the queued frame room to finish.
+    // Motion and ambient effects still sample the same monotonic clock.
+    const constrainedWalk = paintCost > 13 || walkRasterPressure >= 16
     const balancedWalkFps = constrainedWalk ? 40 : 60
     const // Fill the gaps in water motion only when the visible scene fits the budget.
       smoothSea =
