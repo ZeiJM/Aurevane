@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { BasicSkillDefinition } from '@aurevane/game-core/combat/combat-basic-actions'
 
@@ -533,12 +534,12 @@ test('Master combat authoring publishes and pins versioned content, rejects reti
     throw new Error('Master Panel authoring E2E requires disposable local Supabase.')
   }
 
-  const suffix =
-    Date.now()
-      .toString(36)
-      .replace(/[^a-z]/gi, '')
-      .slice(-7) || 'author'
-  const email = `master-content-${Date.now()}@example.com`
+  const identity = randomUUID()
+  const suffix = identity
+    .replaceAll('-', '')
+    .slice(0, 16)
+    .replace(/[0-9a-f]/g, (digit) => 'abcdefghijklmnop'.charAt(Number.parseInt(digit, 16)))
+  const email = `master-content-${identity}@example.com`
 
   await provisionAccountAndEnterCharacter({
     page,
