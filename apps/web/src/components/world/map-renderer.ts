@@ -1148,9 +1148,10 @@ export function createMapRenderer(
   // Small presentation-only rasters for charted ground beyond the streamed scene.
   const chartBackdrops = new Map<
     string,
-    { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean }
+    { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean; stale: boolean }
   >()
   const chartMaterials = new Map<string, StaticMapRaster>()
+  let chartRefreshBudget = 0
   let paintedChart = new Set<string>()
   let groundBlend: {
     id: string
@@ -1413,10 +1414,9 @@ export function createMapRenderer(
       chartMaterials.clear()
     }
     if (name === 'regional-ground' || name === 'inland-liquids') {
-      for (const [id, backdrop] of chartBackdrops) {
+      for (const backdrop of chartBackdrops.values()) {
         if (name === 'inland-liquids' && !backdrop.pendingInlandArt) continue
-        releaseStaticRaster(backdrop.ground)
-        chartBackdrops.delete(id)
+        backdrop.stale = true
       }
       clearStationaryGround()
     }
@@ -2003,7 +2003,19 @@ export function createMapRenderer(
       return
     }
     let saved = chartBackdrops.get(sector.id)
-    if (!saved || !sameSurface(saved.metadata)) {
+    const sameBackdrop = saved && sameSurface(saved.metadata)
+    // Decoded artwork can arrive during either traveller's walk. The cached
+    // chart still has the right coast and liquids, so keep painting it until
+    // there is a refinement slot. New or changed geometry must paint now.
+    if (sameBackdrop && saved?.stale) {
+      if (chartRefreshBudget > 0) chartRefreshBudget--
+      else {
+        pendingGroundRefinement = true
+        drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+        return
+      }
+    }
+    if (!sameBackdrop || saved?.stale) {
       const { canvas, context: c } = createStaticRasterLayer(
         GRID_WIDTH * chartCellSize,
         GRID_HEIGHT * chartCellSize,
@@ -2069,10 +2081,10 @@ export function createMapRenderer(
         releaseStaticRaster(chartBackdrops.get(first)!.ground)
         chartBackdrops.delete(first)
       }
-      saved = { metadata: sector, ground: snapshot(canvas), pendingInlandArt }
+      saved = { metadata: sector, ground: snapshot(canvas), pendingInlandArt, stale: false }
       chartBackdrops.set(sector.id, saved)
     }
-    drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+    if (saved) drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
   }
   const groundKey = (sector: WorldSectorView) =>
     terrainKeys.get(sector.id) +
@@ -3255,6 +3267,7 @@ export function createMapRenderer(
       !groundBlend &&
       fitCachedGround()
     pendingGroundRefinement = pendingDetail.size > 0 || groundReadyThisFrame || refittedGround
+    chartRefreshBudget = deferGroundRefinement || pendingGroundRefinement ? 0 : 1
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
     if (ferryFrame && current) {

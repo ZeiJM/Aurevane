@@ -748,6 +748,58 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps compatible chart water cached when new artwork arrives during a walk', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = legacyTownView('verdant-expanse')
+    const home = view.sectors.find((sector) => sector.id === view.position.sectorId)!
+    const chart = {
+      id: 'next-charted',
+      name: 'Next charted ground',
+      coordinate: 'S03-02',
+      regionId: 'glasswind-desert',
+      column: home.atlasColumn! + 1,
+      row: home.atlasRow!,
+      charted: true,
+      waterTiles: '~'.repeat(GRID_WIDTH * GRID_HEIGHT),
+    }
+    const s = scene(true, { ...view, atlas: [chart], sectors: [home], scenery: [] })
+    const chartWaterDrawn = () =>
+      s.gradients.some(
+        ({ stops, coordinates }) =>
+          stops.some((stop) => stop[1] === '#27767d') &&
+          coordinates[0] === -chart.column * GRID_WIDTH * 24,
+      )
+    const frame = (now: number) => {
+      clock.mockReturnValue(now)
+      s.frame(now)
+    }
+    try {
+      s.renderer.settings({ animate: false, zoom: 0.35 })
+      frame(40)
+      frame(240)
+      expect(chartWaterDrawn()).toBe(true)
+      s.motion.plan(
+        [{ position: { ...view.position, x: view.position.x + 1 }, durationMs: 600 }],
+        [home],
+        240,
+      )
+      frame(280)
+      const sheet = s.images.find((image) =>
+        (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+      )!
+      sheet.onload?.()
+      s.gradients.length = 0
+      for (let now = 296; now < 840; now += 16) frame(now)
+      expect(chartWaterDrawn()).toBe(false)
+      for (let now = 840; now < 2400 && s.frames.size; now += 40) frame(now)
+      expect(chartWaterDrawn()).toBe(true)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('submits charted ground clicks through a partial public navigation scene', () => {
     const view = legacyTownView('verdant-expanse', 5, 4)
     const current = view.sectors[0]!
