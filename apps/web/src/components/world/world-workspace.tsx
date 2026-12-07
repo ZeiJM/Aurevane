@@ -67,6 +67,7 @@ import {
 } from './world-motion'
 import { UNCHARTED_FERRY_CHART_ID } from './globe-ferry'
 import { WorldMap } from './world-map'
+import { WorldShifter } from './world-shifter'
 import { GLOBE_FOCUS_EVENT, warmWorldGlobeArtwork, WorldGlobe } from './world-globe'
 import { worldKeyLocations, worldReachableTravelDestination } from './world-travel-points'
 import { WorldNearbyNpc } from './world-nearby-npc'
@@ -193,6 +194,14 @@ const subscribeWorldDrawerLayout = (changed: () => void) => {
   return () => query.removeEventListener('change', changed)
 }
 
+const WORLD_SHIFTER_QUERY = '(pointer: coarse)'
+const readWorldShifterLayout = () => window.matchMedia(WORLD_SHIFTER_QUERY).matches
+const subscribeWorldShifterLayout = (changed: () => void) => {
+  const query = window.matchMedia(WORLD_SHIFTER_QUERY)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
 export function WorldWorkspace({
   initialView,
   character,
@@ -215,6 +224,13 @@ export function WorldWorkspace({
     readWorldDrawerLayout,
     () => true,
   )
+  const shifterLayout = useSyncExternalStore(
+    subscribeWorldShifterLayout,
+    readWorldShifterLayout,
+    () => false,
+  )
+  const shifterRef = useRef<((direction: MapDirection | null) => void) | null>(null)
+  const shift = useCallback((direction: MapDirection | null) => shifterRef.current?.(direction), [])
   const [chatInbox, setChatInbox] = useState<ChatInbox | null>(null)
   const inboxSequence = useRef(0)
   const refreshChatInbox = useCallback(async () => {
@@ -977,11 +993,40 @@ export function WorldWorkspace({
       name: player.name,
     })),
   ]
+  const mobileApproachTargets =
+    shifterLayout && !quickChoices.length
+      ? [
+          ...nearbyNpcs.map((npc) => ({ ...npc, entity: 'npc' as const })),
+          ...nearby.map((player) => ({
+            ...player,
+            id: player.characterId,
+            entity: 'player' as const,
+          })),
+        ]
+      : []
+  // Only offer an automatic approach to a nearby, locally known target.
+  const approachTarget = mobileApproachTargets
+    .filter(({ position }) => position.sectorId === npcInteractionPosition.sectorId)
+    .map((target) => ({
+      target,
+      distance:
+        Math.abs(target.position.x - npcInteractionPosition.x) +
+        Math.abs(target.position.y - npcInteractionPosition.y),
+    }))
+    .sort((a, b) => a.distance - b.distance)
+    .find(({ distance }) => distance <= 6)?.target
   const quickIndex = Math.max(
     0,
     quickChoices.findIndex((choice) => choice.key === quickChoiceId),
   )
-  const quickChoice = quickChoices[quickIndex]
+  const quickChoice =
+    quickChoices.at(quickIndex) ??
+    (approachTarget && {
+      key: `approach:${approachTarget.entity}:${approachTarget.id}`,
+      kind: 'approach' as const,
+      id: approachTarget.id,
+      name: approachTarget.name,
+    })
   const cycleQuickChoice = (step: -1 | 1) => {
     const next = quickChoices[(quickIndex + step + quickChoices.length) % quickChoices.length]
     if (next) setQuickChoiceId(next.key)
@@ -1108,6 +1153,102 @@ export function WorldWorkspace({
     },
     [motion, send],
   )
+  const quickLabel =
+    quickChoice?.kind === 'attack'
+      ? 'Attack'
+      : quickChoice?.kind === 'approach'
+        ? 'Approach'
+        : 'Talk'
+  const quickAction =
+    !disabled && quickChoice ? (
+      <button
+        type="button"
+        data-world-quick-action="true"
+        aria-label={`${quickLabel === 'Talk' ? 'Talk to' : quickLabel} ${quickChoice.name}`}
+        aria-description={
+          quickChoices.length > 1 ? 'Swipe or use the arrow keys to change target.' : undefined
+        }
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return
+          pressedQuickChoice.current = quickChoice.key
+          quickGesture.current = {
+            pointerId: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+          }
+          if (quickChoices.length > 1) event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerCancel={() => {
+          quickGesture.current = null
+          pressedQuickChoice.current = null
+        }}
+        onPointerUp={(event) => {
+          const start = quickGesture.current
+          quickGesture.current = null
+          if (start?.pointerId !== event.pointerId || quickChoices.length < 2) return
+          const dx = event.clientX - start.x
+          const dy = event.clientY - start.y
+          if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy)) return
+          pressedQuickChoice.current = null
+          cycleQuickChoice(dx < 0 ? 1 : -1)
+        }}
+        onKeyDown={(event) => {
+          if (quickChoices.length < 2 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'))
+            return
+          event.preventDefault()
+          event.stopPropagation()
+          cycleQuickChoice(event.key === 'ArrowRight' ? 1 : -1)
+        }}
+        onClick={(event) => {
+          if (event.detail && pressedQuickChoice.current !== quickChoice.key) return
+          pressedQuickChoice.current = null
+          if (quickChoice.kind === 'talk')
+            void openConversation(quickChoice.id, event.currentTarget)
+          else if (quickChoice.kind === 'whisper') void startWhisper(quickChoice.id)
+          else if (quickChoice.kind === 'attack') void attackNearby(quickChoice.id)
+          else if (approachTarget) {
+            const latest = controller.current?.view
+            if (!latest) return
+            const position =
+              approachTarget.entity === 'npc'
+                ? worldViewWithFerryman(latest, latest.position.sectorId).npcs?.find(
+                    ({ id }) => id === approachTarget.id,
+                  )?.position
+                : latest.players.find(({ characterId }) => characterId === approachTarget.id)
+                    ?.position
+            if (position) approach(position)
+          }
+        }}
+      >
+        <InterfaceIcon
+          name={
+            quickChoice.kind === 'attack'
+              ? 'nearby'
+              : quickChoice.kind === 'approach'
+                ? 'atlas'
+                : 'tavern'
+          }
+        />
+        <span>
+          <strong>{quickLabel}</strong>
+          <small>{quickChoice.name}</small>
+        </span>
+      </button>
+    ) : null
+  const quickCycle =
+    !disabled && quickChoices.length > 1 ? (
+      <button
+        type="button"
+        className={styles.quickCycle}
+        aria-label="Next nearby interaction"
+        onClick={() => cycleQuickChoice(1)}
+      >
+        <span aria-hidden="true">›</span>
+        <small>
+          {quickIndex + 1}/{quickChoices.length}
+        </small>
+      </button>
+    ) : null
   const time = worldTimeLabel(view.environment.minuteOfDay)
   const dayPhase = worldDayPhase(view.environment.minuteOfDay)
   const weatherLabel = regionalWeatherLabel(view.environment.weather, local.regionId)
@@ -1535,6 +1676,7 @@ export function WorldWorkspace({
               onZoom={setZoom}
               onVisiblePlayers={setVisiblePlayerIds}
               onWalk={walk}
+              shifterRef={shifterRef}
               onHeldMovementChange={(held) => {
                 keyboardHeld.current = held
               }}
@@ -1626,86 +1768,21 @@ export function WorldWorkspace({
                 ) : null}
               </div>
             ) : null}
-            {mode === 'local' &&
-            !drawer &&
-            !conversation &&
-            !settings &&
-            !disabled &&
-            quickChoice ? (
-              <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
-                <button
-                  type="button"
-                  data-world-quick-action="true"
-                  aria-label={`${quickChoice.kind === 'attack' ? 'Attack' : 'Talk to'} ${quickChoice.name}`}
-                  aria-description={
-                    quickChoices.length > 1
-                      ? 'Swipe or use the arrow keys to change target.'
-                      : undefined
-                  }
-                  onPointerDown={(event) => {
-                    if (!event.isPrimary || event.button !== 0) return
-                    pressedQuickChoice.current = quickChoice.key
-                    quickGesture.current = {
-                      pointerId: event.pointerId,
-                      x: event.clientX,
-                      y: event.clientY,
-                    }
-                    if (quickChoices.length > 1)
-                      event.currentTarget.setPointerCapture(event.pointerId)
-                  }}
-                  onPointerCancel={() => {
-                    quickGesture.current = null
-                    pressedQuickChoice.current = null
-                  }}
-                  onPointerUp={(event) => {
-                    const start = quickGesture.current
-                    quickGesture.current = null
-                    if (start?.pointerId !== event.pointerId || quickChoices.length < 2) return
-                    const dx = event.clientX - start.x
-                    const dy = event.clientY - start.y
-                    if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy)) return
-                    pressedQuickChoice.current = null
-                    cycleQuickChoice(dx < 0 ? 1 : -1)
-                  }}
-                  onKeyDown={(event) => {
-                    if (
-                      quickChoices.length < 2 ||
-                      (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
-                    )
-                      return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    cycleQuickChoice(event.key === 'ArrowRight' ? 1 : -1)
-                  }}
-                  onClick={(event) => {
-                    if (event.detail && pressedQuickChoice.current !== quickChoice.key) return
-                    pressedQuickChoice.current = null
-                    if (quickChoice.kind === 'talk')
-                      void openConversation(quickChoice.id, event.currentTarget)
-                    else if (quickChoice.kind === 'whisper') void startWhisper(quickChoice.id)
-                    else void attackNearby(quickChoice.id)
-                  }}
-                >
-                  <InterfaceIcon name={quickChoice.kind === 'attack' ? 'nearby' : 'tavern'} />
-                  <span>
-                    <strong>{quickChoice.kind === 'attack' ? 'Attack' : 'Talk'}</strong>
-                    <small>{quickChoice.name}</small>
-                  </span>
-                </button>
-                {quickChoices.length > 1 ? (
-                  <button
-                    type="button"
-                    className={styles.quickCycle}
-                    aria-label="Next nearby interaction"
-                    onClick={() => cycleQuickChoice(1)}
-                  >
-                    <span aria-hidden="true">›</span>
-                    <small>
-                      {quickIndex + 1}/{quickChoices.length}
-                    </small>
-                  </button>
-                ) : null}
-              </div>
+            {mode === 'local' && !drawer && !conversation && !settings ? (
+              shifterLayout ? (
+                <WorldShifter
+                  key={disabled ? 'blocked' : 'available'}
+                  disabled={disabled}
+                  onDirection={shift}
+                  action={quickAction}
+                  cycle={quickCycle}
+                />
+              ) : quickAction ? (
+                <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
+                  {quickAction}
+                  {quickCycle}
+                </div>
+              ) : null
             ) : null}
           </div>
         </div>

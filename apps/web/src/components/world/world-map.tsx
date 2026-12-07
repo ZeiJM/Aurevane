@@ -1,6 +1,6 @@
 'use client'
 import type { MapDirection } from '@/world/wild-ids'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import type { WorldPosition, WorldView } from '@/world/types'
 import { createMapRenderer } from './map-renderer'
 import { WorldMotion } from './world-motion'
@@ -20,6 +20,7 @@ export function WorldMap({
   onZoom,
   onWalk,
   onHeldMovementChange,
+  shifterRef,
   onStop,
   onPlayer,
   onFerryman,
@@ -43,6 +44,7 @@ export function WorldMap({
     keyboard?: 'held' | 'release',
   ) => void
   onHeldMovementChange?: (held: boolean) => void
+  shifterRef?: RefObject<((direction: MapDirection | null) => void) | null>
   onStop: () => void
   onPlayer: (id: string) => void
   onFerryman?: (opener: HTMLElement) => void
@@ -74,7 +76,7 @@ export function WorldMap({
   }, [onWalk, onHeldMovementChange, onStop, onPlayer, onFerryman, onZoom, onVisiblePlayers])
   useEffect(() => {
     if (!canvas.current) return
-    renderer.current = createMapRenderer(
+    const map = createMapRenderer(
       canvas.current,
       motion,
       initial.current,
@@ -89,8 +91,14 @@ export function WorldMap({
       },
       (held) => callbacks.current.onHeldMovementChange?.(held),
     )
-    return () => renderer.current?.dispose()
-  }, [motion]) // Initial snapshot is replaced below without recreating the renderer.
+    if (!map) return
+    renderer.current = map
+    if (shifterRef) shifterRef.current = map.setShifterDirection
+    return () => {
+      if (shifterRef) shifterRef.current = null
+      map.dispose()
+    }
+  }, [motion, shifterRef]) // Initial snapshot is replaced below without recreating the renderer.
   useEffect(() => {
     renderer.current?.update(view)
   }, [view])

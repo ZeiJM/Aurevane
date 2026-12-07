@@ -1808,6 +1808,59 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it.each([false, true])(
+    'stages a usable dry terrain replacement and respects reduced motion (%s)',
+    (reduced) => {
+      const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+      const base = projectWorld({ ...newWorldState(), position }, [], 1000)
+      const home = base.sectors.find((sector) => sector.id === base.position.sectorId)!
+      const dryHome = {
+        ...home,
+        cells: home.cells.map((cell) => ({ ...cell, terrain: '.' as const })),
+      }
+      const view = { ...base, sectors: [dryHome], scenery: [] }
+      const s = scene(reduced, view, 'regional-ground-v07.webp')
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+      try {
+        s.canvas.dataset.renderDiagnostics = 'timing'
+        s.renderer.settings({ animate: false, zoom: 1 })
+        s.frame(40)
+        expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBuilds).toBe(1)
+        const art = s.images.find((image) =>
+          (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+        ) as HTMLImageElement
+        Object.assign(art, { complete: true, naturalWidth: 1200, naturalHeight: 1200 })
+        art.onload?.(new Event('load'))
+        let now = 80
+        clock.mockImplementation(() => now)
+        s.frame(80)
+        const first = JSON.parse(s.canvas.dataset.renderTiming!)
+        expect(first.groundBuilds).toBe(1)
+        expect(JSON.parse(s.canvas.dataset.paintedGroundIds!)).toContain(view.position.sectorId)
+        const builds: number[] = [first.groundBuilds]
+        const blend: number[] = first.groundBlendAlpha === undefined ? [] : [first.groundBlendAlpha]
+        for (let at = 120; at < 3000 && s.frames.size; at += 40) {
+          now = at
+          s.frame(at)
+          const frame = JSON.parse(s.canvas.dataset.renderTiming!)
+          builds.push(frame.groundBuilds)
+          if (frame.groundBlendAlpha !== undefined) blend.push(frame.groundBlendAlpha)
+        }
+        expect(Math.max(...builds)).toBe(1)
+        if (reduced) expect(blend).toEqual([])
+        else {
+          expect(blend[0]).toBe(0)
+          expect(blend.some((alpha) => alpha > 0 && alpha < 1)).toBe(true)
+          expect(JSON.parse(s.canvas.dataset.renderTiming!).groundBlendAlpha).toBeUndefined()
+        }
+        expect(s.frames.size).toBe(0)
+      } finally {
+        s.renderer.dispose()
+        clock.mockRestore()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it.each([0, 2])(
     'bounds High-quality ground work while walking (%sms clock step)',
     (clockStep) => {
@@ -3475,6 +3528,28 @@ describe('native map input and bounded lifecycle', () => {
       }
     }
   })
+  it('starts, turns and releases the mobile shifter on the same legal held-movement clock', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const s = scene()
+    try {
+      s.renderer.setShifterDirection('east')
+      s.renderer.setShifterDirection('east')
+      expect(s.select).toHaveBeenCalledTimes(1)
+      expect(s.select.mock.calls[0]?.[1]).toBe('east')
+      vi.advanceTimersByTime(STEP_MS)
+      expect(s.select.mock.calls.at(-1)?.[3]).toBe('held')
+      s.renderer.setShifterDirection('north')
+      expect(s.select.mock.calls.at(-1)?.[1]).toBe('north')
+      s.renderer.setShifterDirection(null)
+      const calls = s.select.mock.calls.length
+      vi.advanceTimersByTime(STEP_MS * 8)
+      expect(s.select).toHaveBeenCalledTimes(calls)
+    } finally {
+      s.renderer.dispose()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
   it('keeps the held heading when an equivalent movement key is pressed and released', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const s = scene()
@@ -4631,7 +4706,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v5.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v6.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4655,7 +4730,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v5.webp')
+      url.endsWith('/world-motion-v6.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4680,7 +4755,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v5.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v6.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()

@@ -963,7 +963,8 @@ export function createMapRenderer(
     nextMovingGroundBuildAt = 0,
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
-  const heldKeys = new Map<string, MapDirection>()
+  const heldKeys = new Map<string | symbol, MapDirection>()
+  const shifterInput = Symbol('World shifter')
   const pendingArtRefreshes = new Map<string, () => void>()
   let movingGround: {
     id: string
@@ -1134,6 +1135,18 @@ export function createMapRenderer(
     { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean }
   >()
   const chartMaterials = new Map<string, StaticMapRaster>()
+  let paintedChart = new Set<string>()
+  let groundBlend: {
+    id: string
+    key: string
+    from: WorldAtlasCell | StaticMapRaster
+    at: number
+  } | null = null
+  const finishGroundBlend = () => {
+    if (groundBlend && !('charted' in groundBlend.from)) releaseStaticRaster(groundBlend.from)
+    groundBlend = null
+  }
+  const groundBlendMs = 160
   const groundProjections = createGroundProjectionCache(compactStage ? 4_000_000 : 8_000_000)
   const snapshot = (source: HTMLCanvasElement | OffscreenCanvas) => {
     const image = snapshotStaticRaster(source)
@@ -1345,6 +1358,8 @@ export function createMapRenderer(
   }
   indexTerrain()
   const clearCache = () => {
+    finishGroundBlend()
+    paintedChart.clear()
     cancelMovingGround()
     groundProjections.clear()
     for (const { ground } of chartBackdrops.values()) releaseStaticRaster(ground)
@@ -1906,7 +1921,11 @@ export function createMapRenderer(
       y += height
     }
   }
-  function paintChartGround(target: CanvasRenderingContext2D, sector: WorldAtlasCell) {
+  function paintChartGround(
+    target: CanvasRenderingContext2D,
+    sector: WorldAtlasCell,
+    preferDetail = true,
+  ) {
     const isIsola = view.geography === 'isola-archipelago-v1'
     const sameSurface = (previous: WorldAtlasCell) =>
       previous.id === sector.id &&
@@ -1918,7 +1937,7 @@ export function createMapRenderer(
       previous.waterTiles === sector.waterTiles &&
       previous.oceanTiles === sector.oceanTiles
     const full = cache.get(sector.id)
-    if (full?.publicSurface && sameSurface(full.publicSurface)) {
+    if (preferDetail && full?.publicSurface && sameSurface(full.publicSurface)) {
       drawGroundSurface(target, full.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
       return
     }
@@ -2020,7 +2039,7 @@ export function createMapRenderer(
     featureKeys.get(sector.id) +
     ':' +
     rasterTile
-  function prepareGround(sector: WorldSectorView, key: string) {
+  function prepareGround(sector: WorldSectorView, key: string, staged = false) {
     const began = timing ? performance.now() : 0
     const tile = rasterTile
     const scale = groundScale
@@ -2032,7 +2051,7 @@ export function createMapRenderer(
     if (timing) timing.groundBuildMs! += performance.now() - began
     return {
       canvas,
-      steps: paintGround(sector, key, { canvas, context, tile, scale, pixelsPerTile }),
+      steps: paintGround(sector, key, { canvas, context, tile, scale, pixelsPerTile }, staged),
     }
   }
   function* paintGround(
@@ -2049,6 +2068,7 @@ export function createMapRenderer(
       scale: number
       pixelsPerTile: number
     },
+    staged: boolean,
   ): Generator<void, StaticMapRaster> {
     // Make a tile an integer number of source pixels before projecting it.
     // Otherwise clips can expose the previous layer between liquid cells.
@@ -2462,10 +2482,32 @@ export function createMapRenderer(
       })
     }
     const stale = cache.get(sector.id)
+    const chart = chartedTerrain.get(`${sector.atlasColumn}:${sector.atlasRow}`)
+    // Blend only one opaque, compatible surface at a time. Coast and liquid
+    // masks must switch atomically with their current geometry.
+    const canBlend =
+      staged &&
+      !reduced &&
+      !groundBlend &&
+      paintCost < 11 &&
+      walkRasterPressure < 8 &&
+      chart?.id === sector.id &&
+      sector.regionId !== ASTERWAKE_REGION_ID &&
+      !coastField.get(sector.id)?.length &&
+      !sector.cells.some(({ terrain }) => isWaterTerrain(terrain) || terrain === 'l')
+    if (canBlend) {
+      const previous =
+        stale?.key === key && stale.pixels <= 1_100_000
+          ? stale.ground
+          : !stale && paintedChart.has(sector.id)
+            ? chart
+            : undefined
+      if (previous) groundBlend = { id: sector.id, key, from: previous, at: last }
+    }
     if (stale) {
       cachedPixels -= stale.pixels
       groundProjections.forget(stale.ground)
-      releaseStaticRaster(stale.ground)
+      if (groundBlend?.from !== stale.ground) releaseStaticRaster(stale.ground)
       for (const surface of stale.surfaces.values()) releaseStaticRaster(surface.canvas)
       cache.delete(sector.id)
     }
@@ -2946,6 +2988,15 @@ export function createMapRenderer(
       view.atlas?.some((sector) => sector.charted && sector.id === view.position.sectorId)
     const regionId = current?.regionId ?? 'verdant-expanse'
     const weather = view.environment.weather
+    if (
+      groundBlend &&
+      (reduced ||
+        now - groundBlend.at >= groundBlendMs ||
+        cache.get(groundBlend.id)?.key !== groundBlend.key ||
+        !renderSectors.some(({ id }) => id === groundBlend?.id))
+    )
+      finishGroundBlend()
+    const chartThisFrame = new Set<string>()
     if (animate) visualMinuteOfDay = view.environment.minuteOfDay
     const windTarget = worldWindTarget(weather, regionId)
     const ambient = animate && !reduced
@@ -3134,7 +3185,7 @@ export function createMapRenderer(
         if (!movingGround) {
           waiting.sort((a, b) => a.distance - b.distance)
           const { sector, key } = waiting[0]!
-          movingGround = { id: sector.id, key, raster: prepareGround(sector, key) }
+          movingGround = { id: sector.id, key, raster: prepareGround(sector, key, true) }
         }
         if (advanceGround(movingGround.raster, 4)) {
           pendingDetail.delete(movingGround.id)
@@ -3149,6 +3200,7 @@ export function createMapRenderer(
       !deferGroundRefinement &&
       pendingDetail.size === 0 &&
       !groundReadyThisFrame &&
+      !groundBlend &&
       fitCachedGround()
     pendingGroundRefinement = pendingDetail.size > 0 || groundReadyThisFrame || refittedGround
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -3287,6 +3339,7 @@ export function createMapRenderer(
               0,
               address,
             )
+          if (!cache.get(sector.id)?.publicSurface) chartThisFrame.add(sector.id)
           paintChartGround(ctx, sector)
           ctx.restore()
           paintShoreSurf(sector.column, sector.row, p)
@@ -3301,7 +3354,11 @@ export function createMapRenderer(
       ctx.imageSmoothingQuality = movementActive || quality === 'low' ? 'medium' : 'high'
     }
     const projection =
-      cacheStationaryGround && !groundReadyThisFrame && !refittedGround && !pendingDetail.size
+      cacheStationaryGround &&
+      !groundBlend &&
+      !groundReadyThisFrame &&
+      !refittedGround &&
+      !pendingDetail.size
         ? stationaryGroundLayer(visible, ambient, deferGroundRefinement)
         : null
     // With ambient animation disabled, still give deferred stationary ground
@@ -3567,14 +3624,24 @@ export function createMapRenderer(
         // An art-only refresh can still use the exact same device-aligned
         // terrain. Geometry changes use the trusted current chart instead.
         const retained = cached && cached.key === groundKey(sector) ? cached.ground : undefined
-        if (chart && !retained) paintChartGround(ctx, chart)
-        else if (groundInView(p)) {
+        if (chart && !retained) {
+          chartThisFrame.add(sector.id)
+          paintChartGround(ctx, chart)
+        } else if (groundInView(p)) {
           const surface = retained ?? ground(sector)
           // Cache at settled scale, including the phone overview. While moving or zooming
           // draw existing surfaces directly until the new raster size is ready.
           const desktopOverview = tile < 32 && width >= 600
           const projectionLimit = desktopOverview ? 96 : 16
-          const canProject = rasterZoomAt === null && (tile >= 32 || desktopOverview || ratio > 1)
+          const blend = groundBlend?.id === sector.id ? groundBlend : null
+          if (blend) {
+            if ('charted' in blend.from) paintChartGround(ctx, blend.from, false)
+            else drawGroundSurface(ctx, blend.from, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+            ctx.globalAlpha = Math.min(1, Math.max(0, (now - blend.at) / groundBlendMs))
+            if (timing) timing.groundBlendAlpha = ctx.globalAlpha
+          }
+          const canProject =
+            !blend && rasterZoomAt === null && (tile >= 32 || desktopOverview || ratio > 1)
           let projected = canProject
             ? groundProjections.get(
                 surface,
@@ -5850,6 +5917,7 @@ export function createMapRenderer(
       timing.biomeRasterPixels = biomeRasterPixels
       canvas.dataset.renderTiming = JSON.stringify(timing)
     }
+    paintedChart = chartThisFrame
     // Coverage and timing are collected together by the native replacement
     // check. Keep coverage opt-in independent from the single timing mode so
     // enabling one diagnostic cannot silently disable the other.
@@ -5982,7 +6050,7 @@ export function createMapRenderer(
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       (dirty && !balancedWalking) ||
-      (pendingGroundRefinement && !groundBusy) ||
+      ((pendingGroundRefinement || (groundBlend && now - last >= 16)) && !groundBusy) ||
       (identityOnStage && !groundBusy) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
@@ -6014,6 +6082,7 @@ export function createMapRenderer(
         sample.point.y !== camera.y ||
         rasterZoomAt !== null ||
         pendingGroundRefinement ||
+        groundBlend ||
         identityOnStage ||
         (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
         (animate && !reduced))
@@ -6319,19 +6388,31 @@ export function createMapRenderer(
       direction = keyDirections[name]
     if (!Object.hasOwn(keyDirections, name) || !direction) return
     event.preventDefault()
-    if (navigator.onLine === false || event.repeat || heldKeys.has(name)) return
+    if (!event.repeat && !heldKeys.has(name)) holdDirection(name, direction)
+  }
+  function holdDirection(input: string | symbol, direction: MapDirection) {
+    if (
+      disposed ||
+      paused ||
+      document.visibilityState !== 'visible' ||
+      navigator.onLine === false ||
+      view.movementBlocked ||
+      view.battleSessionId ||
+      heldKeys.get(input) === direction
+    )
+      return
     const previous = [...heldKeys.values()].at(-1)
-    heldKeys.set(name, direction)
+    heldKeys.delete(input)
+    heldKeys.set(input, direction)
     if (!previous) onHeldMovementChange?.(true)
     if (previous === direction) return
     paintedHeldStep = null
     if (keyTimer !== null) clearTimeout(keyTimer)
     walkHeldKey(true)
   }
-  const keyUp = (event: KeyboardEvent) => {
-    const key = event.key.toLowerCase()
+  function releaseDirection(input: string | symbol) {
     const previous = [...heldKeys.values()].at(-1)
-    if (!heldKeys.delete(key)) return
+    if (!heldKeys.delete(input)) return
     const direction = [...heldKeys.values()].at(-1)
     if (!direction) releaseHeldKeys()
     else if (direction !== previous) {
@@ -6340,6 +6421,7 @@ export function createMapRenderer(
       walkHeldKey(true)
     }
   }
+  const keyUp = (event: KeyboardEvent) => releaseDirection(event.key.toLowerCase())
   const blur = (event: FocusEvent) => {
     // A deliberate Approach/Attack replaces movement itself. Do not start an
     // extra release write immediately before its high-priority action click.
@@ -6404,6 +6486,10 @@ export function createMapRenderer(
     }
   media.addEventListener('change', onReduced)
   return {
+    setShifterDirection(direction: MapDirection | null) {
+      if (direction) holdDirection(shifterInput, direction)
+      else releaseDirection(shifterInput)
+    },
     update(next: WorldView) {
       const profiling = timingEnabled()
       const started = profiling ? performance.now() : 0

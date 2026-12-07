@@ -277,7 +277,7 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v5\.webp$/.test(response.url()))
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v6\.webp$/.test(response.url()))
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -1589,6 +1589,7 @@ export function registerWorldInputCases({
     const canvas = page.locator('canvas[data-world-stage]')
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
+    await expect(page.getByRole('group', { name: 'World movement pad' })).toHaveCount(0)
 
     const painted = () =>
       canvas.evaluate((el) => ({
@@ -1680,6 +1681,55 @@ export function registerWorldInputCases({
     expect(turned.x).toBeGreaterThan(turnStart.x)
     expect(turned.y).toBeLessThan(turnStart.y)
     await capture(page, info, 'north-up-cardinal-travel')
+  })
+
+  test('the mobile shifter repeats a held touch and stops on release', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile-chromium', 'Exercise native touch input on a phone.')
+    await enter(page)
+    const initial = await world(page)
+    const sectorId = 'atlas:58:28'
+    place(initial.characterId, sectorId, 6, 4)
+    await page.reload()
+
+    const pad = page.getByRole('group', { name: 'World movement pad' })
+    await expect(pad).toBeVisible()
+    const east = pad.getByRole('button', { name: 'Walk east' })
+    await east.scrollIntoViewIfNeeded()
+    const hit = (await east.boundingBox())!
+    const client = await page.context().newCDPSession(page)
+    const canvas = page.locator('canvas[data-world-stage]')
+    await expect(canvas).toHaveAttribute('data-traveller-x', /\d/)
+    const start = await canvas.evaluate((el) => ({
+      x: Number(el.dataset.travellerX),
+      y: Number(el.dataset.travellerY),
+    }))
+    const startX = start.x
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: hit.x + hit.width / 2, y: hit.y + hit.height / 2 }],
+    })
+    try {
+      await expect(east).toHaveAttribute('data-held', '')
+      await expect
+        .poll(async () => Number(await canvas.getAttribute('data-traveller-x')))
+        .toBeGreaterThan(startX + 1)
+    } finally {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await client.detach()
+    }
+    await expect(east).not.toHaveAttribute('data-held', '')
+    await expect
+      .poll(async () => {
+        const settled = await world(page)
+        return (
+          settled.route.length === 0 &&
+          mapPoint(settled.position, settled.sectors, start).x > startX + 1
+        )
+      })
+      .toBe(true)
+    const settled = await world(page)
+    expect(mapPoint(settled.position, settled.sectors, start).y).toBeCloseTo(start.y, 7)
+    await expect(pad).toBeVisible()
   })
 
   test('holding WASD walks repeatedly from a focused World sidebar tab until release', async ({
