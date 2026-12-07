@@ -1,0 +1,54 @@
+name: PR 1076 World movement production migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Verify the production baseline or apply the one reviewed migration
+        type: choice
+        required: true
+        options:
+          - plan
+          - apply
+      expected_source:
+        description: Exact tested merged main commit
+        type: string
+        required: true
+      staged_deployment:
+        description: Verified staged Production deployment of that commit (required for apply)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurevane-production-world-appearance-migrations
+  cancel-in-progress: false
+
+jobs:
+  guarded-migration:
+    if: ${{ github.repository == 'ZeiJM/Aurevane' && github.ref == 'refs/heads/main' }}
+    environment: Production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the requested source is current main
+        env:
+          EXPECTED_SOURCE: ${{ inputs.expected_source }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$EXPECTED_SOURCE"
+          test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)" = "$EXPECTED_SOURCE"
+          git rev-parse HEAD 'HEAD^{tree}'
+      - name: Run the guarded production migration operation
+        env:
+          AUREVANE_PRODUCTION_DB_URL: ${{ secrets.AUREVANE_PRODUCTION_DB_URL }}
+          EXPECTED_SOURCE: ${{ inputs.expected_source }}
+          OPERATION: ${{ inputs.operation }}
+          STAGED_DEPLOYMENT: ${{ inputs.staged_deployment }}
+        run: python3 .github/scripts/apply-pr1076-production-migration.py
