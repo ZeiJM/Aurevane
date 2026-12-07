@@ -339,12 +339,21 @@ export function resolveWorldIntent(
       const onward = routeTo({ ...walking, position: underway.position }, destination, true)
       if (onward) route = [underway, ...onward]
     }
-    // Replanning never accelerates movement: a step already under way keeps its schedule,
-    // otherwise the first new step waits a full interval.
+    const scheduled = walking.route[0]
+    const nextEdge = route![0]
+    const isDiagonal = (step: TravelStep | undefined) =>
+      step?.position.sectorId === walking.position.sectorId &&
+      Math.abs(step.position.x - walking.position.x) === 1 &&
+      Math.abs(step.position.y - walking.position.y) === 1
+    // Keep the old cadence for cardinal replans. An unrelated edge cannot
+    // inherit the remainder of a diagonal's clock, or vice versa.
     const hasScheduledStep =
-      walking.route.length > 0 && walking.nextStepAt !== null && walking.nextStepAt > now
-    // A step under way keeps its deadline. Every new authoritative step costs its full
-    // interval; the immediate client preview does not grant an instant server step.
+      scheduled &&
+      walking.nextStepAt !== null &&
+      walking.nextStepAt > now &&
+      nextEdge &&
+      (samePosition(scheduled.position, nextEdge.position) ||
+        (!isDiagonal(scheduled) && !isDiagonal(nextEdge)))
     next = {
       ...walking,
       route: route!.slice(0, MAX_PERSISTED_ROUTE_STEPS),

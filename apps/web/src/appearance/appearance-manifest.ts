@@ -1,3 +1,7 @@
+import {
+  AUTHORED_WORLD_MOTION,
+  WORLD_DIAGONAL_MOTION_FILENAME,
+} from './appearance-world-motion-layout'
 import { paintedLookStance } from './appearance-active-catalog'
 import {
   authoredAppearance,
@@ -406,7 +410,8 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
       icon: `${base}/icon.svg`,
       atlas: motionAtlas,
       motionAtlas,
-      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/world-motion-v6.webp`,
+      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/${AUTHORED_WORLD_MOTION.filename}`,
+      worldDiagonalMotionAtlas: `${authoredAppearanceSource(blueprint)}/${WORLD_DIAGONAL_MOTION_FILENAME}`,
       frame: APPEARANCE_MOTION_FRAME,
     })
   }
@@ -440,6 +445,7 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
     atlas: `${base}/${assetPrefix}atlas.svg`,
     motionAtlas: `${base}/${assetPrefix}${blueprint.v === 6 ? 'motion-v3' : 'motion-v2'}.svg`,
     worldMotionAtlas: `${base}/world-motion-v1.webp`,
+    worldDiagonalMotionAtlas: null,
     frame: APPEARANCE_FRAME,
   })
 }

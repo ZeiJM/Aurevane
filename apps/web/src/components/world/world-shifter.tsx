@@ -1,15 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import type { MapDirection } from '@/world/wild-ids'
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { isWorldWalkDirection, type WorldWalkDirection } from '@/world/directional-walk'
+import { worldShifterDirection, worldShifterDirections } from './world-shifter-direction'
 import styles from './workspace.module.css'
-
-const directions = [
-  ['north', '↑'],
-  ['west', '←'],
-  ['east', '→'],
-  ['south', '↓'],
-] as const
 
 export function WorldShifter({
   disabled,
@@ -18,19 +12,23 @@ export function WorldShifter({
   cycle,
 }: {
   disabled: boolean
-  onDirection: (value: MapDirection | null) => void
+  onDirection: (value: WorldWalkDirection | null) => void
   action?: ReactNode
   cycle?: ReactNode
 }) {
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null)
-  const [active, setActive] = useState<MapDirection | null>(null)
+  const drag = useRef<{
+    id: number
+    x: number
+    y: number
+    direction: WorldWalkDirection | null
+  } | null>(null)
   useEffect(() => {
     const cancel = () => {
       if (!drag.current) return
       drag.current = null
-      setActive(null)
       onDirection(null)
     }
+    if (disabled) cancel()
     const visibility = () => {
       if (document.visibilityState !== 'visible') cancel()
     }
@@ -41,18 +39,14 @@ export function WorldShifter({
       window.removeEventListener('blur', cancel)
       window.removeEventListener('offline', cancel)
       document.removeEventListener('visibilitychange', visibility)
-      if (drag.current) onDirection(null)
+      cancel()
     }
-  }, [onDirection])
+  }, [disabled, onDirection])
 
-  const change = (direction: MapDirection | null) => {
-    setActive(direction)
-    onDirection(direction)
-  }
   const end = ({ pointerId }: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== pointerId) return
     drag.current = null
-    change(null)
+    onDirection(null)
   }
 
   return (
@@ -60,42 +54,52 @@ export function WorldShifter({
       className={styles.worldShifter}
       role="group"
       aria-label="World movement pad"
+      onPointerDown={(event) => {
+        if (disabled || event.button !== 0 || drag.current || !(event.target instanceof Element))
+          return
+        const target = event.target.closest('button')
+        const heading = target?.dataset.direction
+        // Quick actions and the cycle button keep their own touch gestures.
+        if (target && !isWorldWalkDirection(heading)) return
+        const pad = event.currentTarget
+        const bounds = pad.getBoundingClientRect()
+        const x = bounds.left + bounds.width / 2
+        const y = bounds.top + bounds.height / 2
+        const direction = isWorldWalkDirection(heading)
+          ? heading
+          : worldShifterDirection(event.clientX - x, event.clientY - y, null)
+        event.preventDefault()
+        drag.current = { id: event.pointerId, x, y, direction }
+        pad.setPointerCapture(event.pointerId)
+        if (direction) onDirection(direction)
+      }}
       onPointerMove={(event) => {
         const gesture = drag.current
         if (gesture?.id !== event.pointerId) return
-        const x = event.clientX - gesture.x
-        const y = event.clientY - gesture.y
-        if (disabled || Math.hypot(x, y) < 16) change(null)
-        else if (Math.abs(x) > Math.abs(y)) change(x < 0 ? 'west' : 'east')
-        else change(y < 0 ? 'north' : 'south')
+        const direction = disabled
+          ? null
+          : worldShifterDirection(
+              event.clientX - gesture.x,
+              event.clientY - gesture.y,
+              gesture.direction,
+            )
+        if (direction === gesture.direction) return
+        gesture.direction = direction
+        onDirection(direction)
       }}
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={end}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {directions.map(([direction, arrow]) => (
+      {worldShifterDirections.map((direction) => (
         <button
           key={direction}
           className={styles.shifterDirection}
           data-direction={direction}
-          data-held={active === direction && !disabled ? '' : undefined}
           type="button"
           aria-label={`Walk ${direction}`}
           disabled={disabled}
-          onPointerDown={(event) => {
-            if (event.button !== 0 || drag.current) return
-            event.preventDefault()
-            const pad = event.currentTarget.parentElement!
-            const bounds = pad.getBoundingClientRect()
-            drag.current = {
-              id: event.pointerId,
-              x: bounds.left + bounds.width / 2,
-              y: bounds.top + bounds.height / 2,
-            }
-            pad.setPointerCapture(event.pointerId)
-            change(direction)
-          }}
           onClick={(event) => {
             // Keyboard and assistive technology activation take one legal step.
             if (event.detail !== 0) return
@@ -103,7 +107,7 @@ export function WorldShifter({
             onDirection(null)
           }}
         >
-          <span aria-hidden="true">{arrow}</span>
+          <span aria-hidden="true" />
         </button>
       ))}
       <div className={styles.shifterCenter}>{action ?? <span aria-hidden="true">◆</span>}</div>

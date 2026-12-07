@@ -19,11 +19,20 @@ it('accepts intent but never accepts client state', () => {
 })
 it('preserves a keyboard heading and rejects an unknown one', () => {
   const walk = { kind: 'walk', destination: { sectorId: 'verdant-expanse', x: 5, y: 4 } }
-  for (const direction of ['north', 'east', 'south', 'west']) {
+  for (const direction of [
+    'north',
+    'northeast',
+    'east',
+    'southeast',
+    'south',
+    'southwest',
+    'west',
+    'northwest',
+  ]) {
     const intent = { ...walk, direction }
     expect(parseWorldCommand({ ...base, intent })?.intent).toEqual(intent)
   }
-  for (const direction of ['northwest', null, {}, 1]) {
+  for (const direction of ['north-northwest', 'constructor', null, {}, 1]) {
     expect(parseWorldCommand({ ...base, intent: { ...walk, direction } })).toBeNull()
   }
 })

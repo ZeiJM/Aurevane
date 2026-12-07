@@ -2,23 +2,26 @@ import { readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import {
+  AUTHORED_WORLD_MOTION,
+  WORLD_DIAGONAL_FACINGS,
+  WORLD_DIAGONAL_MOTION_FILENAME,
+} from '../../src/appearance/appearance-world-motion-layout.ts'
+import { turnPaintedSprite } from './world-diagonal-art.mjs'
 
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
 )
-const filename = 'world-motion-v6.webp'
-const width = 96
-const height = 128
-const facings = 4
-const frames = 8
-const columns = facings * frames
-const stride = columns * width
+const { filename, width, height, frames, facings } = AUTHORED_WORLD_MOTION
+const sourceFrames = 8
+const sourceStride = facings * sourceFrames * width
+const stride = (frames + 1) * width
 const channelTint = [1.025, 1.012, 1.013]
 
 function frameFrom(source, column, row) {
   const frame = Buffer.alloc(width * height * 4)
   for (let y = 0; y < height; y++) {
-    const start = ((row * height + y) * stride + column * width) * 4
+    const start = ((row * height + y) * sourceStride + column * width) * 4
     source.copy(frame, y * width * 4, start, start + width * 4)
   }
   return frame
@@ -119,17 +122,17 @@ function profileFeet(stride, centre) {
   return anchors[1] - anchors[0] >= 9 ? anchors : null
 }
 
-function paintFrame(source, stride, facing, frame, centre, anchors) {
+function paintFrame(source, stride, facing, frame, centre, anchors, turn = 0) {
   const output = Buffer.alloc(width * height * 4)
   const walking = frame !== null
   const time = walking ? frame / frames + 0.11 : 0
   const first = footAt(time)
   const second = footAt(time + 0.5)
-  const profile = facing % 2 === 1
+  const profile = !turn && facing % 2 === 1
   const forward = facing === 3 ? -1 : 1
   const weight = walking ? Math.cos(time * Math.PI * 2) : 0
   // The torso rises through the passing pose while planted feet stay fixed.
-  const rise = walking ? 1.1 * Math.sin(time * Math.PI * 2) ** 2 : 0
+  const rise = walking ? 0.65 * Math.sin(time * Math.PI * 2) ** 2 : 0
   const profileLayers = [
     { pose: second, sign: -forward, stride: 7, lift: 5, shade: 0.82 },
     { pose: first, sign: forward, stride: 9, lift: 6, shade: 1 },
@@ -140,7 +143,7 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
     const shin = walking ? ease((y - 85) / 17) : 0
     const torsoY = y + rise * (1 - ease((y - 69) / 28))
     const arm = walking ? ease((y - 43) / 17) * (1 - ease((y - 67) / 14)) : 0
-    const hem = walking ? ease((y - 66) / 20) * (1 - shin) * weight : 0
+    const hem = walking ? ease((y - 71) / 18) * (1 - shin) * weight : 0
     const face = facing === 2 ? 0 : Math.max(0, 1 - Math.abs(y - 27) / 17)
     for (let x = 1; x < width - 1; x++) {
       const index = (y * width + x) * 4
@@ -187,14 +190,15 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
         const right = ease((x - centre + 3) / 6)
         const reach = first.reach + (second.reach - first.reach) * right
         const stepLift = first.lift + (second.lift - first.lift) * right
-        const dx = (right * 2 - 1) * reach * 1.8 * leg + hem * 1.25
+        const dx = ((right * 2 - 1) * 1.45 + turn * 3.5) * reach * leg + hem
         const armSwing = (2 * right - 1) * weight * arm * ease((Math.abs(x - centre) - 8) / 9)
+        const armAcross = turn * armSwing * 1.35
         paintPixel(
           source,
           output,
           index,
-          x - dx,
-          torsoY + stepLift * 5.5 * lift + armSwing * 2,
+          x - dx + armAcross,
+          torsoY + stepLift * 5.5 * lift + armSwing * 1.6,
           light,
           face * 0.46,
         )
@@ -204,48 +208,87 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
   return output
 }
 
-export async function renderWorldMotionAtlas(input) {
+async function readMotionSource(input) {
   const { data, info } = await sharp(input)
-    .extract({ left: 0, top: 0, width: stride, height: 2 * height })
+    .extract({ left: 0, top: 0, width: sourceStride, height: 2 * height })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })
-  if (info.width !== stride || info.height !== 2 * height || info.channels !== 4)
+  if (info.width !== sourceStride || info.height !== 2 * height || info.channels !== 4)
     throw new Error(`Invalid World atlas source ${input}`)
-  const sheet = Buffer.alloc(data.length)
-  for (let facing = 0; facing < facings; facing++) {
-    const start = facing * frames
-    const registered = frameFrom(data, start, 0)
+  return data
+}
+
+function renderMotionSheet(data, diagonal) {
+  const count = diagonal ? WORLD_DIAGONAL_FACINGS.length : facings
+  const sheet = Buffer.alloc(stride * height * count * 4)
+  for (let row = 0; row < count; row++) {
+    const heading = WORLD_DIAGONAL_FACINGS[row]
+    const facing = diagonal ? (heading.startsWith('north') ? 2 : 0) : row
+    const start = facing * sourceFrames
+    const axial = frameFrom(data, start, 0)
+    const profile = diagonal
+      ? frameFrom(data, (heading.endsWith('east') ? 1 : 3) * sourceFrames, 0)
+      : null
+    const turn = diagonal ? (heading.endsWith('east') ? 1 : -1) : 0
+    const registered = profile
+      ? turnPaintedSprite(
+          axial,
+          profile,
+          width,
+          height,
+          turn,
+          bootCentre(axial),
+          bootCentre(profile),
+        )
+      : axial
     const centre = bootCentre(registered)
     const stridePose = frameFrom(data, start + 1, 1)
     const anchors = facing % 2 === 1 ? profileFeet(stridePose, centre) : null
-    const idle = paintFrame(registered, stridePose, facing, null, centre, anchors)
+    const idle = paintFrame(registered, stridePose, facing, null, centre, anchors, turn)
+    copyFrame(sheet, idle, 0, row)
     for (let frame = 0; frame < frames; frame++) {
-      copyFrame(sheet, idle, start + frame, 0)
       copyFrame(
         sheet,
-        paintFrame(registered, stridePose, facing, frame, centre, anchors),
-        start + frame,
-        1,
+        paintFrame(registered, stridePose, facing, frame, centre, anchors, turn),
+        frame + 1,
+        row,
       )
     }
   }
-  return sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })
+  return sharp(sheet, { raw: { width: stride, height: count * height, channels: 4 } })
     .webp({ quality: 94, effort: 4 })
     .toBuffer()
 }
 
+export async function renderWorldMotionAtlas(input, diagonal = false) {
+  return renderMotionSheet(await readMotionSource(input), diagonal)
+}
+
 async function bake(folder) {
   const input = join(folder, 'sprites.webp')
-  const output = join(folder, filename)
-  const generated = await stat(output).catch((error) => {
-    if (error.code !== 'ENOENT') throw error
-  })
-  const [source, script] = await Promise.all([stat(input), stat(fileURLToPath(import.meta.url))])
-  if (generated && generated.mtimeMs > Math.max(source.mtimeMs, script.mtimeMs)) return
-  const temp = `${output}.${process.pid}.tmp`
-  await writeFile(temp, await renderWorldMotionAtlas(input))
-  await rename(temp, output)
+  const dependencies = await Promise.all([
+    stat(input),
+    stat(fileURLToPath(import.meta.url)),
+    stat(new URL('./world-diagonal-art.mjs', import.meta.url)),
+    stat(new URL('../../src/appearance/appearance-world-motion-layout.ts', import.meta.url)),
+  ])
+  let data
+  for (const [name, diagonal] of [
+    [filename, false],
+    [WORLD_DIAGONAL_MOTION_FILENAME, true],
+  ]) {
+    const output = join(folder, name)
+    const generated = await stat(output).catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (generated && dependencies.every((dependency) => generated.mtimeMs > dependency.mtimeMs))
+      continue
+    data ??= await readMotionSource(input)
+    const temp = `${output}.${process.pid}.tmp`
+    await writeFile(temp, await renderMotionSheet(data, diagonal))
+    await rename(temp, output)
+  }
 }
 
 if (import.meta.main) {

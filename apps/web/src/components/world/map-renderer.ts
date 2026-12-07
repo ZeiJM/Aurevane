@@ -1,5 +1,6 @@
+import { isWorldDiagonalFacing } from '@/appearance/appearance-world-motion-layout'
 import { groundMaterialPreview } from './map-ground-preview'
-import type { MapDirection } from '@/world/wild-ids'
+import type { WorldWalkDirection } from '@/world/directional-walk'
 import { colosseumDetailArt } from './map-colosseum-detail-art'
 import {
   asterwakeOceanFringes,
@@ -9,7 +10,12 @@ import {
 } from './asterwake-shore'
 import { createMapPortraitCrops } from './map-portrait-crops'
 import { createMapActorFrames } from './map-actor-frames'
-import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
+import {
+  authoredWorldWalkFacing,
+  authoredWorldWalkFrame,
+  worldWalkFrame,
+  worldWalkPhase,
+} from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
   createStaticRasterLayer,
@@ -62,7 +68,12 @@ import {
   appearanceMotionFrameIndex,
   type AppearanceFacing,
 } from '@/appearance/appearance-manifest'
-import { KEY_LOOKAHEAD_STEPS, walkOffset } from '@/world/directional-walk'
+import {
+  directionalStep,
+  KEY_LOOKAHEAD_STEPS,
+  walkLane,
+  walkOffset,
+} from '@/world/directional-walk'
 import { GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import {
   FERRY_NORTH_DOCK,
@@ -895,7 +906,7 @@ export function createMapRenderer(
   initial: WorldView,
   select: (
     position: WorldPosition,
-    direction?: MapDirection,
+    direction?: WorldWalkDirection,
     previewDestination?: WorldPosition,
     keyboard?: 'held' | 'release',
   ) => void,
@@ -963,7 +974,7 @@ export function createMapRenderer(
     nextMovingGroundBuildAt = 0,
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
-  const heldKeys = new Map<string | symbol, MapDirection>()
+  const heldKeys = new Map<string | symbol, WorldWalkDirection>()
   const shifterInput = Symbol('World shifter')
   const pendingArtRefreshes = new Map<string, () => void>()
   let movingGround: {
@@ -982,14 +993,14 @@ export function createMapRenderer(
     walkRasterPressure < 8 &&
     (paintCost < 11 || now >= nextMovingGroundBuildAt + 750)
   let keyTimer: ReturnType<typeof setTimeout> | null = null
-  let heldDirection: MapDirection | null = null
+  let heldDirection: WorldWalkDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
   let heldFirstDestination: WorldPosition | null = null
   let requestedKeyDestination: WorldPosition | null = null
   let heldPreviewDestination: WorldPosition | null = null
   let initialKeyStep = false
   let paintedHeldStep: {
-    direction: MapDirection
+    direction: WorldWalkDirection
     landing: WorldPosition
     point: MapPoint
   } | null = null
@@ -1084,7 +1095,12 @@ export function createMapRenderer(
   const actorAssets = new Map<string, ReturnType<typeof appearanceManifestFromImageUrl>>()
   let actorPositions = new Map<
     string,
-    { point: MapPoint; facing: AppearanceFacing; walkPhase: number | null }
+    {
+      point: MapPoint
+      facing: AppearanceFacing
+      worldFacing: ReturnType<typeof authoredWorldWalkFacing>
+      walkPhase: number | null
+    }
   >()
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
@@ -1132,9 +1148,10 @@ export function createMapRenderer(
   // Small presentation-only rasters for charted ground beyond the streamed scene.
   const chartBackdrops = new Map<
     string,
-    { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean }
+    { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean; stale: boolean }
   >()
   const chartMaterials = new Map<string, StaticMapRaster>()
+  let chartRefreshBudget = 0
   let paintedChart = new Set<string>()
   let groundBlend: {
     id: string
@@ -1166,6 +1183,15 @@ export function createMapRenderer(
     for (const raster of biomeRasters.values()) releaseStaticRaster(raster)
     biomeRasters.clear()
     biomeRasterPixels = 0
+  }
+  const liquidScene = new WeakMap<WorldSectorView, readonly WorldCell[]>()
+  const liquidCells = (sector: WorldSectorView) => {
+    let cells = liquidScene.get(sector)
+    if (!cells) {
+      cells = sector.cells.filter(({ terrain }) => isWaterTerrain(terrain) || terrain === 'l')
+      liquidScene.set(sector, cells)
+    }
+    return cells
   }
   let woodland = new WeakMap<WorldSectorView, { key: string; originX: number; items: Scenery[] }>()
   let stationaryScenery: Scenery[] | null = null
@@ -1388,10 +1414,9 @@ export function createMapRenderer(
       chartMaterials.clear()
     }
     if (name === 'regional-ground' || name === 'inland-liquids') {
-      for (const [id, backdrop] of chartBackdrops) {
+      for (const backdrop of chartBackdrops.values()) {
         if (name === 'inland-liquids' && !backdrop.pendingInlandArt) continue
-        releaseStaticRaster(backdrop.ground)
-        chartBackdrops.delete(id)
+        backdrop.stale = true
       }
       clearStationaryGround()
     }
@@ -1740,6 +1765,7 @@ export function createMapRenderer(
     view.position.sectorId.startsWith('ferry:')
       ? Math.min(51, width / 19, height / 16) * zoom
       : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
+  let expandedMobile = false
   const sceneBackingRatio = (selectedQuality: MapQuality) => {
     // The scenery canvas is submitted in full while the camera moves. Keep
     // mobile Balanced below the cost of the HiDPI High path while the separate
@@ -1748,12 +1774,49 @@ export function createMapRenderer(
       selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
     // A large desktop viewport can exceed the scenery budget even at 1×.
     // Bound the display raster independently of the CSS viewport and input.
-    const pixels = selectedQuality === 'high' ? 6_000_000 : 4_000_000
-    return Math.min(
-      window.devicePixelRatio || 1,
-      maxSceneRatio,
-      Math.sqrt(pixels / Math.max(1, width * height)),
+    const area = Math.max(1, width * height)
+    const expandedBudget = expandedMobile && selectedQuality === 'balanced'
+    const pixels = expandedBudget
+      ? Math.max(area, 460_000)
+      : selectedQuality === 'high'
+        ? 6_000_000
+        : 4_000_000
+    return Math.min(window.devicePixelRatio || 1, maxSceneRatio, Math.sqrt(pixels / area))
+  }
+  // The native-density identity surface can be much larger than the terrain
+  // raster on a phone. A lone traveller does not need a viewport of transparent
+  // pixels. Use a fixed center area so walking does not resize it every frame.
+  let identitySurface = { compact: false, left: 0, top: 0, w: 0, h: 0 }
+  function fitIdentitySurface(compact: boolean, realign = false) {
+    if (!identityCanvas || !identityContext) return
+    const displayWidth = compact ? Math.min(344, width) : width
+    const displayHeight = compact ? Math.min(264, height) : height
+    const left = Math.round(((width - displayWidth) / 2) * identityRatio)
+    const top = compact
+      ? Math.round(Math.max(0, (height - displayHeight) / 2 - 54) * identityRatio)
+      : 0
+    const w = Math.round(displayWidth * identityRatio)
+    const h = Math.round(displayHeight * identityRatio)
+    if (
+      !realign &&
+      left === identitySurface.left &&
+      top === identitySurface.top &&
+      w === identitySurface.w &&
+      h === identitySurface.h
     )
+      return
+    identitySurface = { compact, left, top, w, h }
+    if (identityCanvas.width !== w) identityCanvas.width = w
+    if (identityCanvas.height !== h) identityCanvas.height = h
+    // Align the surface to the same physical grid as the terrain's DOM box.
+    identityCanvas.style.width = `${w / identityRatio}px`
+    identityCanvas.style.height = `${h / identityRatio}px`
+    const bounds = canvas.getBoundingClientRect()
+    const x = Math.round(bounds.left * identityRatio) + left
+    const y = Math.round(bounds.top * identityRatio) + top
+    identityCanvas.style.transform = `translate(${x / identityRatio - bounds.left}px, ${y / identityRatio - bounds.top}px)`
+    paintedIdentity = null
+    paintedIdentityBounds = null
   }
   const resize = () => {
     if (terrainContext === 'lost' || !canvas.clientWidth || !canvas.clientHeight) return
@@ -1765,6 +1828,8 @@ export function createMapRenderer(
     const previousIdentityRatio = identityRatio
     width = canvas.clientWidth
     height = canvas.clientHeight
+    expandedMobile =
+      compactStage && Boolean(canvas.closest?.('[data-world-mobile-size="expanded"]'))
     ratio = sceneBackingRatio(quality)
     identityRatio = identityContext ? window.devicePixelRatio || 1 : ratio
     const resized =
@@ -1782,21 +1847,7 @@ export function createMapRenderer(
     // Backing-store resize and context restoration reset the drawing state.
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = quality === 'low' ? 'medium' : 'high'
-    if (identityCanvas && identityContext) {
-      const identityWidth = Math.round(width * identityRatio)
-      const identityHeight = Math.round(height * identityRatio)
-      if (identityCanvas.width !== identityWidth) identityCanvas.width = identityWidth
-      if (identityCanvas.height !== identityHeight) identityCanvas.height = identityHeight
-      // A fractional grid track must not rescale or offset the native bitmap between pixels.
-      identityCanvas.style.width = `${identityWidth / identityRatio}px`
-      identityCanvas.style.height = `${identityHeight / identityRatio}px`
-      const bounds = canvas.getBoundingClientRect()
-      const offsetX = Math.round(bounds.left * identityRatio) / identityRatio - bounds.left
-      const offsetY = Math.round(bounds.top * identityRatio) / identityRatio - bounds.top
-      identityCanvas.style.transform = `translate(${offsetX}px, ${offsetY}px)`
-      paintedIdentity = null
-      paintedIdentityBounds = null
-    }
+    fitIdentitySurface(identitySurface.compact, true)
     const nextTile = tileSize()
     const tileChanged = nextTile !== tile
     if (tileChanged || restored) {
@@ -1952,7 +2003,19 @@ export function createMapRenderer(
       return
     }
     let saved = chartBackdrops.get(sector.id)
-    if (!saved || !sameSurface(saved.metadata)) {
+    const sameBackdrop = saved && sameSurface(saved.metadata)
+    // Decoded artwork can arrive during either traveller's walk. The cached
+    // chart still has the right coast and liquids, so keep painting it until
+    // there is a refinement slot. New or changed geometry must paint now.
+    if (sameBackdrop && saved?.stale) {
+      if (chartRefreshBudget > 0) chartRefreshBudget--
+      else {
+        pendingGroundRefinement = true
+        drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+        return
+      }
+    }
+    if (!sameBackdrop || saved?.stale) {
       const { canvas, context: c } = createStaticRasterLayer(
         GRID_WIDTH * chartCellSize,
         GRID_HEIGHT * chartCellSize,
@@ -2018,10 +2081,10 @@ export function createMapRenderer(
         releaseStaticRaster(chartBackdrops.get(first)!.ground)
         chartBackdrops.delete(first)
       }
-      saved = { metadata: sector, ground: snapshot(canvas), pendingInlandArt }
+      saved = { metadata: sector, ground: snapshot(canvas), pendingInlandArt, stale: false }
       chartBackdrops.set(sector.id, saved)
     }
-    drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+    if (saved) drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
   }
   const groundKey = (sector: WorldSectorView) =>
     terrainKeys.get(sector.id) +
@@ -2757,10 +2820,8 @@ export function createMapRenderer(
         coldChartedGround ||
         coastField.get(sector.id)?.length ||
         (ambient &&
-          sector.cells.some(
-            ({ terrain, x, y }) =>
-              (isWaterTerrain(terrain) || terrain === 'l') &&
-              liquidVisible(screen({ x: origin.x + x, y: origin.y + y })),
+          liquidCells(sector).some(({ x, y }) =>
+            liquidVisible(screen({ x: origin.x + x, y: origin.y + y })),
           ))
       )
         runStart = index + 1
@@ -2855,30 +2916,33 @@ export function createMapRenderer(
     }
     return image.complete && image.naturalWidth ? image : null
   }
-  let localMotionImage: {
-    src: string
-    request: AbortController
-    decoded: DecodedWorldImage | null
-    useHtml: boolean
-  } | null = null
-  const releaseLocalMotionImage = () => {
-    localMotionImage?.request.abort()
-    localMotionImage?.decoded?.bitmap.close()
-    localMotionImage = null
+  const localMotionImages = new Map<
+    string,
+    {
+      request: AbortController
+      decoded: DecodedWorldImage | null
+      useHtml: boolean
+    }
+  >()
+  const releaseLocalMotionImage = (src: string) => {
+    const entry = localMotionImages.get(src)
+    localMotionImages.delete(src)
+    entry?.request.abort()
+    entry?.decoded?.bitmap.close()
   }
   const localMotionAtlas = (src: string) => {
     if (typeof createImageBitmap !== 'function') return portrait(src)
-    if (localMotionImage?.src !== src) {
-      releaseLocalMotionImage()
-      const entry: NonNullable<typeof localMotionImage> = {
-        src,
+    let saved = localMotionImages.get(src)
+    if (!saved) {
+      const entry = {
         request: new AbortController(),
-        decoded: null,
+        decoded: null as DecodedWorldImage | null,
         useHtml: false,
       }
-      localMotionImage = entry
+      localMotionImages.set(src, entry)
+      saved = entry
       const useHtml = () => {
-        if (localMotionImage !== entry) return
+        if (localMotionImages.get(src) !== entry) return
         entry.useHtml = true
         requestDraw()
       }
@@ -2889,10 +2953,10 @@ export function createMapRenderer(
         })
         .then((blob) =>
           queueSceneryDecode(async () => {
-            if (localMotionImage !== entry) return
+            if (localMotionImages.get(src) !== entry) return
             try {
               const bitmap = await createImageBitmap(blob)
-              if (localMotionImage === entry) {
+              if (localMotionImages.get(src) === entry) {
                 entry.decoded = decodedWorldImage(src, bitmap)
                 requestDraw()
               } else bitmap.close()
@@ -2903,7 +2967,7 @@ export function createMapRenderer(
         )
         .catch(useHtml)
     }
-    return localMotionImage.useHtml ? portrait(src) : localMotionImage.decoded
+    return saved.useHtml ? portrait(src) : saved.decoded
   }
   function draw(now: number, rafAt: number, remoteMoving: boolean) {
     hitTargets = []
@@ -3203,6 +3267,7 @@ export function createMapRenderer(
       !groundBlend &&
       fitCachedGround()
     pendingGroundRefinement = pendingDetail.size > 0 || groundReadyThisFrame || refittedGround
+    chartRefreshBudget = deferGroundRefinement || pendingGroundRefinement ? 0 : 1
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
     if (ferryFrame && current) {
@@ -3347,7 +3412,8 @@ export function createMapRenderer(
     }
     // Use bilinear sampling for the balanced stage where the compositor has
     // to resample moving scenery or a zoomed-out, high-DPI phone view.
-    const phoneOverview = width < 600 && tile < 32
+    const overview = tile < 32
+    const phoneOverview = width < 600 && overview
     if (quality === 'balanced' && (movementActive || (phoneOverview && ratio > 1))) {
       ctx.imageSmoothingQuality = 'low'
     } else {
@@ -3461,26 +3527,29 @@ export function createMapRenderer(
     const addScenery = (item: Scenery) => {
       const p = screen(item)
       const anchorX = item.anchorX ?? 0.5
+      const anchorY = item.anchorY ?? 1
       const left = p.x - item.width * (item.mirror ? 1 - anchorX : anchorX)
-      // Reserve the bank entrance only when the foreground canopy would actually cover it.
+      if (
+        left + item.width <= 0 ||
+        left >= width ||
+        p.y + item.height * (1 - anchorY) <= 0 ||
+        p.y - item.height * anchorY >= height
+      )
+        return
+      // Only test visible trees against bridge approaches. The wide view
+      // supplies a large apron of scenery outside the actual viewport.
       if (
         item.tree &&
         bridgeBanks.some(
           (bank) =>
             bank.y < p.y &&
-            bank.y > p.y - item.height * ((item.anchorY ?? 1) - 0.12) &&
+            bank.y > p.y - item.height * (anchorY - 0.12) &&
             bank.x > left + item.width * 0.18 - tile * 0.18 &&
             bank.x < left + item.width * 0.82 + tile * 0.18,
         )
       )
         return
-      if (
-        left + item.width > 0 &&
-        left < width &&
-        p.y + item.height * (1 - (item.anchorY ?? 1)) > 0 &&
-        p.y - item.height * (item.anchorY ?? 1) < height
-      )
-        scenery.push(item)
+      scenery.push(item)
     }
     const needsSummitDetail = (feature: (typeof mountains)[number]) =>
       quality !== 'low' &&
@@ -4284,46 +4353,39 @@ export function createMapRenderer(
             waterfallStyle: 'lava',
           })
       }
-      const waterTheme = voidWaterTheme(sector)
-      if (ambient && !sector.id.startsWith('ferry:'))
-        for (const cell of sector.cells)
-          if (
-            sector.regionId !== ASTERWAKE_REGION_ID &&
-            sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~' &&
-            (isWaterTerrain(cell.terrain) || cell.terrain === 'l') &&
-            waterCells < budget.water
-          ) {
-            const point = screen({ x: origin.x + cell.x, y: origin.y + cell.y })
-            if (!liquidVisible(point)) continue
-            waterCells++
-            const liquidWorldX = origin.x + cell.x
-            ctx.save()
-            ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
-            if (isWaterTerrain(cell.terrain)) {
-              const profile = waterField.get(sector.id)?.cells.get(`${cell.x}:${cell.y}`)
-              if (profile)
-                paintWaterMotion(
-                  ctx,
-                  profile,
-                  tile,
-                  now,
-                  waterTheme ?? false,
-                  surfaceWeather,
-                  false,
-                )
-              ctx.restore()
-              continue
-            }
+      if (
+        ambient &&
+        waterCells < budget.water &&
+        sector.regionId !== ASTERWAKE_REGION_ID &&
+        !sector.id.startsWith('ferry:')
+      ) {
+        const waterTheme = voidWaterTheme(sector)
+        for (const cell of liquidCells(sector)) {
+          if (waterCells >= budget.water) break
+          if (sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] === '~') continue
+          const point = screen({ x: origin.x + cell.x, y: origin.y + cell.y })
+          if (!liquidVisible(point)) continue
+          waterCells++
+          const key = `${cell.x}:${cell.y}`
+          ctx.save()
+          ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
+          if (isWaterTerrain(cell.terrain)) {
+            const profile = waterField.get(sector.id)?.cells.get(key)
+            if (profile)
+              paintWaterMotion(ctx, profile, tile, now, waterTheme ?? false, surfaceWeather, false)
+          } else {
             paintLavaMotion(
               ctx,
               tile,
               now,
-              liquidWorldX,
+              origin.x + cell.x,
               origin.y + cell.y,
-              lavaField.get(sector.id)?.cells.get(`${cell.x}:${cell.y}`),
+              lavaField.get(sector.id)?.cells.get(key),
             )
-            ctx.restore()
           }
+          ctx.restore()
+        }
+      }
     }
     // Both piers and ships use the completed water plane across sector edges.
     for (const { pier } of piers)
@@ -4567,8 +4629,11 @@ export function createMapRenderer(
     const requestedImages = new Set<string>()
     const localImage = selfStack.people[0]?.image ?? null
     const selfIcon = compactPortraitSource(localImage)
-    const selfAtlas = manifestFor(localImage)?.worldMotionAtlas
-    if (localMotionImage && localMotionImage.src !== selfAtlas) releaseLocalMotionImage()
+    const selfAppearance = manifestFor(localImage)
+    const selfAtlas = selfAppearance?.worldMotionAtlas
+    for (const source of localMotionImages.keys())
+      if (source !== selfAtlas && source !== selfAppearance?.worldDiagonalMotionAtlas)
+        releaseLocalMotionImage(source)
     if (selfIcon) requestedImages.add(selfIcon)
     const localOverview = !ferryFrame && zoom <= WORLD_MIN_ZOOM + 0.0001
     if (selfAtlas && !localOverview) requestedImages.add(selfAtlas)
@@ -4605,38 +4670,57 @@ export function createMapRenderer(
       const asset = manifestFor(image)
       if (!asset) return null
       requestedActors++
-      const worldAtlas =
-        self && asset.blueprint.v === 7
-          ? localMotionAtlas(asset.worldMotionAtlas)
-          : visibleImage(asset.worldMotionAtlas)
-      const failedAtlas = portraits.get(asset.worldMotionAtlas)
-      const atlas =
-        !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
-          ? visibleImage(asset.motionAtlas)
-          : worldAtlas
       const previous = previousActorPositions.get(id)
       const dx = previous ? wrappedMapX(point.x, previous.point.x) - previous.point.x : 0
       const dy = previous ? point.y - previous.point.y : 0
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
+      let worldFacing = moving
+        ? asset.worldDiagonalMotionAtlas
+          ? authoredWorldWalkFacing(dx, dy)
+          : facing
+        : (previous?.worldFacing ?? facing)
+      if (self && moving && sample.moving && worldFacing !== facing) {
+        // A refresh can straddle two cardinal edges at a corner. Only show a
+        // diagonal when the presently travelled edge really is diagonal.
+        const from = mapPoint(sample.position, view.sectors, point)
+        const to = mapPoint(motion.nextLanding(now), view.sectors, from)
+        if (from.x !== to.x || from.y !== to.y)
+          worldFacing = authoredWorldWalkFacing(to.x - from.x, to.y - from.y)
+      }
+      const diagonalSource =
+        worldFacing !== facing && isWorldDiagonalFacing(worldFacing)
+          ? asset.worldDiagonalMotionAtlas
+          : null
+      const loadMotion = self && asset.blueprint.v === 7 ? localMotionAtlas : visibleImage
+      const diagonalAtlas = diagonalSource ? loadMotion(diagonalSource) : null
+      const worldAtlas = diagonalAtlas ?? loadMotion(asset.worldMotionAtlas)
+      const failedAtlas = portraits.get(asset.worldMotionAtlas)
+      const atlas =
+        !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
+          ? visibleImage(asset.motionAtlas)
+          : worldAtlas
       const walking = self ? sample.moving : moving
       const walkPhase =
         !reduced && walking ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale()) : null
-      actorPositions.set(id, { point, facing, walkPhase })
-      if (self) canvas.dataset.travellerFacing = facing
+      actorPositions.set(id, { point, facing, worldFacing, walkPhase })
+      if (self) canvas.dataset.travellerFacing = diagonalAtlas ? worldFacing : facing
       if (!atlas) return null
       embodiedActors++
       return {
         atlas,
-        ...appearanceMotionFrameIndex(
-          facing,
-          walkPhase === null ? 'idle' : 'walk',
-          walkPhase === null
-            ? npc && ambient
-              ? Math.floor((now + (hashString(id) % 2600)) / 240) % APPEARANCE_MOTION_FRAME.frames
-              : 0
-            : worldWalkFrame(walkPhase),
-        ),
+        ...(atlas === worldAtlas && asset.blueprint.v === 7
+          ? authoredWorldWalkFrame(diagonalAtlas ? worldFacing : facing, walkPhase)
+          : appearanceMotionFrameIndex(
+              facing,
+              walkPhase === null ? 'idle' : 'walk',
+              walkPhase === null
+                ? npc && ambient
+                  ? Math.floor((now + (hashString(id) % 2600)) / 240) %
+                    APPEARANCE_MOTION_FRAME.frames
+                  : 0
+                : worldWalkFrame(walkPhase),
+            )),
         still: false,
         frameScale: asset.blueprint.v === 7 ? 2 : 1,
       }
@@ -4873,8 +4957,8 @@ export function createMapRenderer(
       sceneryBuildsLeft--
       return true
     }
-    // Swaying foliage breaks up the phone overview's scenery batches. Use the
-    // same bounded crop cache for individual scenery in those mixed runs.
+    // At overview scale, reuse the small crops as large source sheets move
+    // through the viewport. The existing budget limits new crops during travel.
     const paintCompact = (
       target: CanvasRenderingContext2D,
       item: Scenery,
@@ -4883,7 +4967,7 @@ export function createMapRenderer(
     ) => {
       const raster =
         cacheBiomeRasters &&
-        ((phoneOverview && usesCompactScenery(item)) ||
+        ((overview && (phoneOverview || movementActive) && usesCompactScenery(item)) ||
           item.image === regionalOutcrops ||
           item.image === livingTrees ||
           item.image === paintedLandmarks ||
@@ -5624,20 +5708,23 @@ export function createMapRenderer(
         bottom: point.y + item.height * (1 - (item.anchorY ?? 1)),
       }
     })
-    const occluderIndex = new Map<string, typeof occluders>()
-    for (const occluder of occluders) {
-      const left = Math.floor(occluder.left / occluderCell),
-        right = Math.floor(occluder.right / occluderCell),
-        top = Math.floor(occluder.top / occluderCell),
-        bottom = Math.floor(occluder.bottom / occluderCell)
-      for (let y = top; y <= bottom; y++)
-        for (let x = left; x <= right; x++) {
-          const key = `${x}:${y}`,
-            candidates = occluderIndex.get(key) ?? []
-          candidates.push(occluder)
-          occluderIndex.set(key, candidates)
-        }
-    }
+    // A few visible identities cost less to test directly than rebuilding
+    // spatial bins for every large close-up prop on each camera frame.
+    const occluderIndex = stacks.size > 3 ? new Map<string, typeof occluders>() : null
+    if (occluderIndex)
+      for (const occluder of occluders) {
+        const left = Math.floor(occluder.left / occluderCell),
+          right = Math.floor(occluder.right / occluderCell),
+          top = Math.floor(occluder.top / occluderCell),
+          bottom = Math.floor(occluder.bottom / occluderCell)
+        for (let y = top; y <= bottom; y++)
+          for (let x = left; x <= right; x++) {
+            const key = `${x}:${y}`,
+              candidates = occluderIndex.get(key) ?? []
+            candidates.push(occluder)
+            occluderIndex.set(key, candidates)
+          }
+      }
     let identityOccluderChecks = 0
     const identities = Array.from(stacks.values())
       .sort((a, b) => a.point.y - b.point.y)
@@ -5660,11 +5747,12 @@ export function createMapRenderer(
             selfIndex < 0 && people.length > 1 && animate && !reduced
               ? Math.min(1, (now % 3600) / 500)
               : 1,
-          ghost = (
-            occluderIndex.get(
-              `${Math.floor(p.x / occluderCell)}:${Math.floor(p.y / occluderCell)}`,
-            ) ?? []
-          ).some(({ item, point: s, left, right, top, bottom }) => {
+          candidates = occluderIndex
+            ? (occluderIndex.get(
+                `${Math.floor(p.x / occluderCell)}:${Math.floor(p.y / occluderCell)}`,
+              ) ?? [])
+            : occluders,
+          ghost = candidates.some(({ item, point: s, left, right, top, bottom }) => {
             identityOccluderChecks++
             return (
               (!deck || item.deck !== deck) &&
@@ -5773,6 +5861,25 @@ export function createMapRenderer(
     canvas.dataset.embodiedActors = String(embodiedActors)
     canvas.dataset.frameNow = String(now)
     canvas.dataset.frameStarted = String(start)
+    if (retainedIdentityContext) {
+      const loneTraveller = identities.length === 1 ? identities[0] : undefined
+      const feet = loneTraveller?.feet
+      fitIdentitySurface(
+        compactStage &&
+          identityRatio > 1 &&
+          // If a peer or label needs the larger layer during a walk, keep it
+          // until arrival. A landmark entering and leaving view must not
+          // allocate a new surface on every crossing.
+          (identitySurface.compact || !deferGroundRefinement) &&
+          height >= 420 &&
+          !ferryFrame &&
+          (expandedMobile || (width < 600 && zoom >= 1.25)) &&
+          locationLabels.length === 0 &&
+          loneTraveller?.stack.people.length === 1 &&
+          Boolean(loneTraveller.stack.people[0]?.self) &&
+          Boolean(feet && Math.abs(feet.x - width / 2) < 48 && Math.abs(feet.y - height / 2) < 48),
+      )
+    }
     const repaintAllIdentities =
       !retainedIdentityContext ||
       returningToIdentityLayer ||
@@ -5796,7 +5903,14 @@ export function createMapRenderer(
     if (repaintAllIdentities || poseBounds) {
       let paintClip: LabelBounds | undefined
       if (retainedIdentityContext) {
-        retainedIdentityContext.setTransform(identityRatio, 0, 0, identityRatio, 0, 0)
+        retainedIdentityContext.setTransform(
+          identityRatio,
+          0,
+          0,
+          identityRatio,
+          -identitySurface.left,
+          -identitySurface.top,
+        )
         const clearBounds = poseBounds ?? paintedIdentityBounds
         if (clearBounds) {
           const left = Math.max(0, Math.floor(clearBounds.left * identityRatio) / identityRatio)
@@ -6061,10 +6175,13 @@ export function createMapRenderer(
           : rafAt - lastPaintRaf >= interval - 1)
     ) {
       draw(now, rafAt, remoteMoving)
-      // A late callback painted at its actual start time. Avoid a second
-      // submission immediately after it just to catch up to an old RAF stamp.
+      // Keep healthy movement on the refresh clock. A late callback must
+      // not also postpone the next refresh if the renderer still has headroom.
       nextBalancedWalkPaint = balancedWalking
-        ? Math.max(nextBalancedWalkPaint + interval, now + Math.min(interval, 1000 / 60))
+        ? Math.max(
+            nextBalancedWalkPaint + interval,
+            (constrainedWalk ? now : rafAt) + Math.min(interval, 1000 / 60),
+          )
         : -Infinity
       nextSeaPaint = smoothSea
         ? Math.max(nextSeaPaint + interval, rafAt + Math.min(interval, 1000 / 60))
@@ -6253,7 +6370,7 @@ export function createMapRenderer(
     if (!pointers.size) gestured = false
     drag = null
   }
-  const keyDirections: Record<string, MapDirection> = {
+  const keyDirections: Record<string, WorldWalkDirection> = {
     arrowleft: 'west',
     arrowright: 'east',
     arrowup: 'north',
@@ -6276,32 +6393,44 @@ export function createMapRenderer(
       sample = motion.sample(now),
       approved = mapPoint(motion.approvedPosition(now), view.sectors, sample.point),
       pivot = motion.directionalOrigin(direction, view.sectors, now, sample),
-      standing = mapPoint(pivot, view.sectors, sample.point),
-      perpendicular = offset.x ? 'y' : 'x'
-    const sampleOnLane = Math.abs(standing[perpendicular] - sample.point[perpendicular]) < 1e-7
+      standing = mapPoint(pivot, view.sectors, sample.point)
+    const lane = (point: MapPoint) => walkLane(offset, point)
+    const sampleOnLane = Math.abs(lane(standing) - lane(sample.point)) < 1e-7
     const landing = mapPoint(motion.nextLanding(now), view.sectors, sample.point)
     const followingCurrentHeading =
       (landing.x - sample.point.x) * offset.x + (landing.y - sample.point.y) * offset.y > 1e-7
     // A fresh reversal starts from the visible tile. An older approval may be
     // ahead in the new direction only because the visual has already passed it.
-    const p =
+    const useApproved =
       (!initial || followingCurrentHeading) &&
-      Math.abs(approved[perpendicular] - standing[perpendicular]) < 1e-7 &&
+      Math.abs(lane(approved) - lane(standing)) < 1e-7 &&
       (approved.x - sample.point.x) * offset.x + (approved.y - sample.point.y) * offset.y > 0
-        ? approved
-        : sampleOnLane
-          ? sample.point
-          : standing
+    const p = useApproved ? approved : sampleOnLane ? sample.point : standing
     const base = { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }
     const localVoid = isVoidRealmSectorId(sample.position.sectorId)
     const pickStep = (point: MapPoint) =>
       pick(point) ?? pick(point, renderSectors, camera.x, !localVoid)
-    let from = pickStep(base) ?? sample.position,
-      position: WorldPosition | null = null,
-      first: WorldPosition | null = null
+    const diagonal = offset.x !== 0 && offset.y !== 0
+    const sectorAt = (id: string) => view.sectors.find((sector) => sector.id === id)
+    let from = diagonal
+      ? useApproved
+        ? motion.approvedPosition(now)
+        : pivot
+      : (pickStep(base) ?? sample.position)
+    let position: WorldPosition | null = null
+    let first: WorldPosition | null = null
+    let firstDuration: number | undefined
     // Keep a known legal route ahead of the key timer instead of exhausting a
     // single tile at every callback. WorldMotion still caps unconfirmed preview.
     for (let distance = 1; distance <= KEY_LOOKAHEAD_STEPS; distance++) {
+      if (diagonal) {
+        const step = directionalStep(from, offset, sectorAt)
+        if (!step) break
+        first ??= step.position
+        firstDuration ??= step.durationMs
+        position = from = step.position
+        continue
+      }
       const candidate = pickStep({
         x: base.x + offset.x * distance,
         y: base.y + offset.y * distance,
@@ -6331,7 +6460,10 @@ export function createMapRenderer(
       const crossing = sector?.exits.find(
         (exit) => samePosition(exit.from, sample.position) && samePosition(exit.to, first),
       )
-      cadence = Math.max(STEP_MS, crossing?.durationMs ?? sector?.stepMs ?? STEP_MS)
+      cadence = Math.max(
+        STEP_MS,
+        firstDuration ?? crossing?.durationMs ?? sector?.stepMs ?? STEP_MS,
+      )
       const requested = initial ? first : position
       const sendKeyWalk =
         initial ||
@@ -6390,7 +6522,7 @@ export function createMapRenderer(
     event.preventDefault()
     if (!event.repeat && !heldKeys.has(name)) holdDirection(name, direction)
   }
-  function holdDirection(input: string | symbol, direction: MapDirection) {
+  function holdDirection(input: string | symbol, direction: WorldWalkDirection) {
     if (
       disposed ||
       paused ||
@@ -6486,7 +6618,7 @@ export function createMapRenderer(
     }
   media.addEventListener('change', onReduced)
   return {
-    setShifterDirection(direction: MapDirection | null) {
+    setShifterDirection(direction: WorldWalkDirection | null) {
       if (direction) holdDirection(shifterInput, direction)
       else releaseDirection(shifterInput)
     },
@@ -6611,7 +6743,7 @@ export function createMapRenderer(
       decodedScenery.clear()
       for (const bitmap of pendingSceneryBitmaps) bitmap.close()
       pendingSceneryBitmaps.clear()
-      releaseLocalMotionImage()
+      for (const source of localMotionImages.keys()) releaseLocalMotionImage(source)
       pendingArtRefreshes.clear()
       remoteMotion.dispose()
       compactPortraits.clear()

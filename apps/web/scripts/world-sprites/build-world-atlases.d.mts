@@ -1,1 +1,1 @@
-export function renderWorldMotionAtlas(input: string): Promise<Buffer>
+export function renderWorldMotionAtlas(input: string, diagonal?: boolean): Promise<Buffer>

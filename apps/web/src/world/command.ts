@@ -1,3 +1,4 @@
+import { isWorldWalkDirection } from './directional-walk'
 import { validCell } from './travel'
 import { isFerryDirection, isIsolaServiceId } from './ferry'
 import type { WorldCommand, WorldIntent, WorldRestorationActionId } from './types'
@@ -87,11 +88,7 @@ export function parseWorldCommand(value: unknown): WorldCommand | null {
   } else if (input.kind === 'walk' && object(input.destination)) {
     const p = input.destination
     if (
-      (input.direction !== undefined &&
-        input.direction !== 'north' &&
-        input.direction !== 'east' &&
-        input.direction !== 'south' &&
-        input.direction !== 'west') ||
+      (input.direction !== undefined && !isWorldWalkDirection(input.direction)) ||
       (input.finishLanding !== undefined &&
         (input.finishLanding !== true || input.direction === undefined)) ||
       typeof p.sectorId !== 'string' ||

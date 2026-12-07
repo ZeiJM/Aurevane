@@ -748,6 +748,58 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps compatible chart water cached when new artwork arrives during a walk', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = legacyTownView('verdant-expanse')
+    const home = view.sectors.find((sector) => sector.id === view.position.sectorId)!
+    const chart = {
+      id: 'next-charted',
+      name: 'Next charted ground',
+      coordinate: 'S03-02',
+      regionId: 'glasswind-desert',
+      column: home.atlasColumn! + 1,
+      row: home.atlasRow!,
+      charted: true,
+      waterTiles: '~'.repeat(GRID_WIDTH * GRID_HEIGHT),
+    }
+    const s = scene(true, { ...view, atlas: [chart], sectors: [home], scenery: [] })
+    const chartWaterDrawn = () =>
+      s.gradients.some(
+        ({ stops, coordinates }) =>
+          stops.some((stop) => stop[1] === '#27767d') &&
+          coordinates[0] === -chart.column * GRID_WIDTH * 24,
+      )
+    const frame = (now: number) => {
+      clock.mockReturnValue(now)
+      s.frame(now)
+    }
+    try {
+      s.renderer.settings({ animate: false, zoom: 0.35 })
+      frame(40)
+      frame(240)
+      expect(chartWaterDrawn()).toBe(true)
+      s.motion.plan(
+        [{ position: { ...view.position, x: view.position.x + 1 }, durationMs: 600 }],
+        [home],
+        240,
+      )
+      frame(280)
+      const sheet = s.images.find((image) =>
+        (image as HTMLImageElement).src.endsWith('regional-ground-v07.webp'),
+      )!
+      sheet.onload?.()
+      s.gradients.length = 0
+      for (let now = 296; now < 840; now += 16) frame(now)
+      expect(chartWaterDrawn()).toBe(false)
+      for (let now = 840; now < 2400 && s.frames.size; now += 40) frame(now)
+      expect(chartWaterDrawn()).toBe(true)
+      expect(s.frames.size).toBe(0)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('submits charted ground clicks through a partial public navigation scene', () => {
     const view = legacyTownView('verdant-expanse', 5, 4)
     const current = view.sectors[0]!
@@ -1226,6 +1278,29 @@ describe('native map input and bounded lifecycle', () => {
         s.frame(now)
       }
       expect(Number(s.canvas.dataset.renderFrames) - initialFrames).toBe(60)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('keeps the next healthy refresh after a slightly delayed walking callback', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene(false, { ...legacyTownView('verdant-expanse', 5, 4), atlas: undefined })
+    try {
+      s.canvas.dataset.renderDiagnostics = 'frames'
+      s.frame(0)
+      const initialFrames = Number(s.canvas.dataset.renderFrames)
+      const route = [6, 7, 8, 9, 10].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 200 }, 0)
+      clock.mockReturnValue(21)
+      s.frame(1000 / 60)
+      clock.mockReturnValue(100 / 3)
+      s.frame(100 / 3)
+      expect(Number(s.canvas.dataset.renderFrames) - initialFrames).toBe(2)
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -4597,6 +4672,87 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps sparse close and expanded phone identities native without a full-screen raster', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const initial = legacyTownView('verdant-expanse', 5, 4)
+    const view = {
+      ...initial,
+      atlas: undefined,
+      players: [],
+      npcs: [],
+      sectors: initial.sectors.map((sector) => ({ ...sector, landmarks: [] })),
+    }
+    const s = scene(false, view, undefined, { width: 393, height: 660 })
+    let expanded = false
+    const density = 2.625
+    try {
+      Object.assign(s.canvas, {
+        clientWidth: 393,
+        clientHeight: 660,
+        closest: () => (expanded ? {} : null),
+      })
+      window.devicePixelRatio = density
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0001.v1/neutral.svg'
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(s.identityCanvas.height).toBe(Math.round(660 * density))
+      expect(s.identityCanvas.style.transform).toBe('translate(0px, 0px)')
+
+      s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM })
+      clock.mockReturnValue(100)
+      s.frame(100)
+      expect(s.identityCanvas.height).toBe(Math.round(264 * density))
+      expect(s.identityCanvas.width).toBe(Math.round(344 * density))
+      expect(s.identityCanvas.style.transform).toMatch(/^translate\([1-9]/)
+
+      expanded = true
+      Object.assign(s.canvas, { clientHeight: 800 })
+      s.resize()
+      s.renderer.settings({ animate: true, zoom: 1 })
+      clock.mockReturnValue(160)
+      s.frame(160)
+      expect(s.identityCanvas.height).toBe(Math.round(264 * density))
+      expect(s.canvas.width * s.canvas.height).toBeLessThan(461_000)
+      expect(s.canvas.height).toBeGreaterThan(800)
+      const offset = s.identityCanvas.style.transform
+      s.motion.plan([{ position: { ...view.position, x: 6 }, durationMs: 200 }], view.sectors, 160)
+      s.renderer.update(view)
+      for (const at of [180, 200, 220]) {
+        clock.mockReturnValue(at)
+        s.frame(at)
+        expect(s.identityCanvas.style.transform).toBe(offset)
+      }
+      expect(s.identityDraws.length).toBeGreaterThan(0)
+      const npc = {
+        id: 'nearby',
+        name: 'Nearby',
+        position: { ...view.position, y: 3 },
+        imageUrl: null,
+      }
+      s.renderer.update({ ...view, npcs: [npc] })
+      clock.mockReturnValue(240)
+      s.frame(240)
+      expect(s.identityCanvas.height).toBe(Math.round(800 * density))
+      s.renderer.update(view)
+      clock.mockReturnValue(260)
+      s.frame(260)
+      expect(s.identityCanvas.height).toBe(Math.round(800 * density))
+
+      expanded = false
+      Object.assign(s.canvas, { clientHeight: 660 })
+      s.resize()
+      clock.mockReturnValue(280)
+      s.frame(280)
+      expect(s.identityCanvas.height).toBe(Math.round(660 * density))
+      expect(s.identityCanvas.style.transform).toBe('translate(0px, 0px)')
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('uses lighter terrain sampling during balanced movement and at the phone overview', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, legacyTownView('verdant-expanse', 5, 4))
@@ -4706,7 +4862,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v6.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v7.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4730,7 +4886,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v6.webp')
+      url.endsWith('/world-motion-v7.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4755,7 +4911,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v6.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v7.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()
@@ -4763,6 +4919,46 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
     expect(second.close).toHaveBeenCalledTimes(1)
+  })
+  it('loads the diagonal atlas on the first diagonal, draws its heading row and keeps the idle heading', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+    const view = projectWorld({ ...newWorldState(), position }, [], 1000)
+    const s = scene(false, view)
+    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v1.webp')
+    try {
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      clock.mockReturnValue(40)
+      s.frame(40)
+      expect(s.images.some((image) => isDiagonalArt((image as HTMLImageElement).src))).toBe(false)
+
+      const arrival = { ...position, x: 7, y: 3 }
+      s.motion.plan([{ position: arrival, durationMs: 283 }], view.sectors, 40)
+      s.renderer.update(view)
+      for (let at = 60; at <= 300; at += 20) {
+        clock.mockReturnValue(at)
+        s.frame(at)
+      }
+      expect(s.canvas.dataset.travellerFacing).toBe('northeast')
+      const poses = s.draws.filter(({ src }) => isDiagonalArt(src))
+      expect(new Set(poses.map(({ args }) => args[1]))).toEqual(new Set([128]))
+      expect(new Set(poses.map(({ args }) => args[0])).size).toBeGreaterThan(2)
+
+      clock.mockReturnValue(500)
+      s.frame(500)
+      expect(s.canvas.dataset.travellerFacing).toBe('northeast')
+      expect(
+        s.draws
+          .filter(({ src }) => isDiagonalArt(src))
+          .at(-1)
+          ?.args.slice(0, 2),
+      ).toEqual([0, 128])
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
   it.each([false, true])(
     'keeps the walk stride independent of ambient effects (reduced motion %s)',

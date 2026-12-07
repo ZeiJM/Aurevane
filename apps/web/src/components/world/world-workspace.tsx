@@ -1,6 +1,6 @@
 'use client'
 import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from '@/world/ferry'
-import type { MapDirection } from '@/world/wild-ids'
+import type { WorldWalkDirection } from '@/world/directional-walk'
 import { WorldAtlasTravelActions, WorldDestinationCard } from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
 import { InterfaceIcon } from '@/components/interface-icon'
@@ -214,6 +214,7 @@ export function WorldWorkspace({
     [mode, setMode] = useState<'local' | 'global'>('local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
+  const [worldExpanded, setWorldExpanded] = useState(false)
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
   const [whisper, setWhisper] = useState<{ characterId: string; name: string } | null>(null)
@@ -229,8 +230,14 @@ export function WorldWorkspace({
     readWorldShifterLayout,
     () => false,
   )
-  const shifterRef = useRef<((direction: MapDirection | null) => void) | null>(null)
-  const shift = useCallback((direction: MapDirection | null) => shifterRef.current?.(direction), [])
+  const canExpandWorld = drawerLayout && shifterLayout
+  const expandedWorld = canExpandWorld && worldExpanded
+  const worldSizeLabel = expandedWorld ? 'Minimize World map' : 'Maximize World map'
+  const shifterRef = useRef<((direction: WorldWalkDirection | null) => void) | null>(null)
+  const shift = useCallback(
+    (direction: WorldWalkDirection | null) => shifterRef.current?.(direction),
+    [],
+  )
   const [chatInbox, setChatInbox] = useState<ChatInbox | null>(null)
   const inboxSequence = useRef(0)
   const refreshChatInbox = useCallback(async () => {
@@ -703,7 +710,7 @@ export function WorldWorkspace({
   const walk = useCallback(
     (
       destination: WorldPosition,
-      direction?: MapDirection,
+      direction?: WorldWalkDirection,
       previewDestination?: WorldPosition,
       keyboard?: 'held' | 'release',
     ) => {
@@ -1293,6 +1300,7 @@ export function WorldWorkspace({
       data-world-workspace
       data-world-view={mode === 'local' ? 'sector' : 'globe'}
       data-world-drawer-layout={drawerLayout || undefined}
+      data-world-mobile-size={canExpandWorld ? (expandedWorld ? 'expanded' : 'normal') : undefined}
       data-av-surface="moonstone"
     >
       <header className={styles.header} data-world-map-header>
@@ -1303,7 +1311,7 @@ export function WorldWorkspace({
           data-world-light={headerLight}
           aria-hidden="true"
         />
-        <div>
+        <div className={styles.headerLocation}>
           <button
             ref={locationButton}
             className={styles.location}
@@ -1336,9 +1344,24 @@ export function WorldWorkspace({
               <span>{mode === 'local' ? 'Atlas' : 'Local map'}</span>
             </span>
             <small className={styles.headerCoordinates} data-world-header-coordinates>
-              {positionLabel(currentSector, approvedPosition)}
+              {approvedPosition.sectorId.startsWith('ferry:')
+                ? 'At sea'
+                : sectorLabel(currentSector)}
             </small>
           </button>
+          {canExpandWorld && (
+            <button
+              type="button"
+              className={styles.worldSizeToggle}
+              aria-label={worldSizeLabel}
+              title={worldSizeLabel}
+              aria-controls="world-map-content"
+              aria-expanded={expandedWorld}
+              onClick={() => setWorldExpanded((current) => !current)}
+            >
+              <InterfaceIcon name={expandedWorld ? 'minimize' : 'maximize'} />
+            </button>
+          )}
         </div>
         <div className={styles.environment}>
           <span>
@@ -1660,7 +1683,7 @@ export function WorldWorkspace({
             ) : null}
           </aside>
         </div>
-        <div className={styles.stageArea}>
+        <div className={styles.stageArea} id="world-map-content">
           {mode === 'local' ? (
             <WorldMap
               view={mapView}

@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest'
 
 import { renderWorldMotionAtlas } from '../../scripts/world-sprites/build-world-atlases.mjs'
 import * as appearance from './appearance-manifest'
+import {
+  AUTHORED_WORLD_MOTION,
+  WORLD_DIAGONAL_MOTION_FILENAME,
+} from './appearance-world-motion-layout'
 import { AUTHORED_CHARACTERS, authoredAppearance } from './appearance-authored-catalog'
 import {
   DEFAULT_PAINTED_LOOK,
@@ -35,7 +39,8 @@ it('round trips both authored variants and serves their own expression and sprit
       expect(appearance.appearanceManifestFromImageUrl(manifest.neutralUrl)).toEqual(manifest)
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
-      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v6.webp`)
+      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v7.webp`)
+      expect(manifest.worldDiagonalMotionAtlas).toBe(`${folder}/${WORLD_DIAGONAL_MOTION_FILENAME}`)
       const motionFile = fileURLToPath(
         new URL(`../../public${manifest.motionAtlas}`, import.meta.url),
       )
@@ -63,26 +68,29 @@ it('round trips both authored variants and serves their own expression and sprit
   expect(appearance.appearanceBlueprintFromId('elf-f-0001.v3', '7')).toBeNull()
 })
 
-it.each(['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as const)(
-  'keeps the body registered throughout the authored World walk for %s',
-  async (character) => {
+it.each(
+  (['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as const).flatMap(
+    (character) => ['cardinal', 'diagonal'].map((atlas) => ({ character, atlas })),
+  ),
+)(
+  'keeps $character registered throughout the authored $atlas World walk',
+  async ({ character, atlas }) => {
     const blueprint = authoredAppearance(character, 1)!
     const manifest = appearance.compileAppearanceManifest(blueprint)
     const file = fileURLToPath(new URL(`../../public${manifest.motionAtlas}`, import.meta.url))
-    const { width, height, frames } = appearance.APPEARANCE_MOTION_FRAME
-    const frameWidth = width * 2
-    const frameHeight = height * 2
-    const { data, info } = await sharp(await renderWorldMotionAtlas(file))
+    const { width: frameWidth, height: frameHeight, frames, facings } = AUTHORED_WORLD_MOTION
+    const { data, info } = await sharp(await renderWorldMotionAtlas(file, atlas === 'diagonal'))
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })
     const alpha = (column: number, row: number, x: number, y: number) =>
       data[((row * frameHeight + y) * info.width + column * frameWidth + x) * 4 + 3]
-    for (let facing = 0; facing < 4; facing++) {
-      const idle = facing * frames
+    expect(info.width).toBe(frameWidth * (frames + 1))
+    expect(info.height).toBe(frameHeight * facings)
+    for (let facing = 0; facing < facings; facing++) {
       const silhouettes = new Set<string>()
       for (let frame = 0; frame < frames; frame++) {
-        const walking = idle + frame
+        const walking = 1 + frame
         const lowerSilhouette: number[] = []
         let upperDifferences = 0
         let lowerDifferences = 0
@@ -93,8 +101,8 @@ it.each(['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as
         let walkContact = 0
         for (let y = 0; y < frameHeight; y++) {
           for (let x = 0; x < frameWidth; x++) {
-            const still = alpha(idle, 0, x, y)! >= 128
-            const moving = alpha(walking, 1, x, y)! >= 128
+            const still = alpha(0, facing, x, y)! >= 128
+            const moving = alpha(walking, facing, x, y)! >= 128
             idleArea += Number(still)
             walkArea += Number(moving)
             if (y <= 77) upperIdleArea += Number(still)
@@ -115,7 +123,7 @@ it.each(['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as
         if (frame === 0) expect(lowerDifferences).toBeGreaterThan(0)
         silhouettes.add(lowerSilhouette.join(','))
       }
-      expect(silhouettes.size).toBeGreaterThanOrEqual(6)
+      expect(silhouettes.size).toBeGreaterThanOrEqual(12)
     }
   },
 )
