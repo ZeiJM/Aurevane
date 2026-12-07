@@ -1579,7 +1579,12 @@ window.fetch = async (url, options = {}) => {
     })
   }
   if (path.endsWith('/events'))
-    return new Response(JSON.stringify({ battleLog: { entries: suppressChronicleEntries } }))
+    return Response.json({
+      battleLog: {
+        battleSessionId: window.fixtureBattle.battleSessionId,
+        entries: suppressChronicleEntries,
+      },
+    })
   if (targetingCase && path.endsWith('/preview')) {
     if (window.previewFailure === 'http')
       return Response.json(

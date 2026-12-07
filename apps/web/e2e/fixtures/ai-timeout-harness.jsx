@@ -139,7 +139,10 @@ window.fetch = async (url, options = {}) => {
       )
     return new Response(JSON.stringify({ battle: window.fixtureBattle }))
   }
-  if (path.endsWith('/events')) return new Response(JSON.stringify({ battleLog: { entries: [] } }))
+  if (path.endsWith('/events'))
+    return Response.json({
+      battleLog: { battleSessionId: window.fixtureBattle.battleSessionId, entries: [] },
+    })
   if (path.endsWith('/preview')) return new Response(JSON.stringify({}))
   return new Response(JSON.stringify({}))
 }

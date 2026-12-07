@@ -1026,6 +1026,7 @@ async function verifyLogHistory() {
         if (!String(url).endsWith('/events')) return response
         return Response.json({
           battleLog: {
+            battleSessionId: window.fixtureBattle.battleSessionId,
             entries: Array.from({ length: window.historyCount ?? 50 }, (_, i) => ({
               battleVersion: i + 1,
               eventIndex: 0,
