@@ -1,3 +1,4 @@
+import { worldLiveChangedPlayers } from '../src/world/live-presence'
 import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { traceWorldBrowserTasks } from './world-browser-task-trace'
 import { profileWorldMovement } from './world-movement-profile'
@@ -455,7 +456,7 @@ export async function verifyWorldScenePresence(
         const receipt = await response.json()
         return (
           receipt.registered === true &&
-          receipt.players.some(
+          worldLiveChangedPlayers(receipt).some(
             (p: WorldView['players'][number]) =>
               p.characterId === id &&
               (p.movement?.version ?? 0) >
@@ -469,7 +470,7 @@ export async function verifyWorldScenePresence(
     let observed: { players: WorldView['players'] }
     const walking = checkedWalk(other, destination, peerScene)
     const delivery = movedPresence.then(async (response) => ({
-      observed: (await response.json()) as { players: WorldView['players'] },
+      observed: { players: worldLiveChangedPlayers(await response.json()) },
       elapsedMs: Date.now() - startedAt,
     }))
     await observeWorldMovement([walking], async () => {

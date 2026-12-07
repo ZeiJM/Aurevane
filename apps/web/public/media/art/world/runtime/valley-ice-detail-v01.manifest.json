@@ -5,7 +5,7 @@
   "selection": "Original generated sheet selected for runtime integration",
   "name": "valley-ice-detail",
   "source": {
-    "path": "sources/valley-ice-context-detail-v01.png",
+    "path": "content/art-requests/sources/world/valley-ice-context-detail-v01.png",
     "method": "generated-edit",
     "reference": "sources/elemental-waterfall-valley-owner-selected-v01.png",
     "referenceSha256": "3970d259fd7aae25e2c75be3b8220bffcff4660b9236cd444fb39d37539da32a",

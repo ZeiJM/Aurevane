@@ -120,7 +120,7 @@ export function GameRail({
           ) : (
             <Link
               key={item.href}
-              prefetch={!active && warmHref === item.href}
+              prefetch={!active && warmHref === item.href ? null : false}
               onPointerEnter={(event) => {
                 if (!active && event.pointerType !== 'touch') warmDestination(item.href)
               }}

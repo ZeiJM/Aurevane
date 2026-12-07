@@ -29,6 +29,27 @@ on:
       - '.github/workflows/pr1044-production-migrations.yml'
   workflow_dispatch:
     inputs:
+      crowd_cohort:
+        description: 'Additional authenticated World crowd on the disposable runner'
+        type: choice
+        options:
+          - 'none'
+          - '25'
+          - '50'
+          - '100'
+        default: 'none'
+      walk_soak:
+        description: 'Additional ten-minute signed-in World travel profile'
+        type: choice
+        options:
+          - none
+          - desktop-min
+          - desktop-max
+          - mobile-normal-min
+          - mobile-normal-max
+          - mobile-expanded-min
+          - mobile-expanded-max
+        default: none
       staging_dry_run:
         description: 'Verify the isolated staging migration plan'
         type: boolean
@@ -135,6 +156,23 @@ jobs:
       - name: Verify authenticated Atlas and multiplayer
         if: ${{ !cancelled() && (steps.story.outcome == 'success' || steps.story.outcome == 'failure') }}
         run: pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --reporter=list,github
+      - name: Measure the requested authenticated crowd
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.crowd_cohort != 'none' }}
+        env:
+          AV_WORLD_LOAD_COHORT: ${{ inputs.crowd_cohort }}
+        run: |
+          pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --project=desktop-chromium --grep '@world-crowd-load' --output=test-results-crowd --reporter=list,github
+      - name: Measure the requested sustained-walk profile
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.walk_soak != 'none' }}
+        env:
+          AV_WORLD_WALK_SOAK: ${{ inputs.walk_soak }}
+        run: |
+          case "$AV_WORLD_WALK_SOAK" in
+            desktop-*) project=desktop-chromium ;;
+            mobile-*) project=mobile-chromium ;;
+            *) exit 1 ;;
+          esac
+          pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --project="$project" --grep '@world-walk-soak' --output=test-results-soak --reporter=list,github
       - name: Verify the isolated Isola chart and ferry authority
         env:
           AUREVANE_WORLD_GEOGRAPHY: isola-archipelago-v1
@@ -209,6 +247,8 @@ jobs:
             apps/web/test-results/**/world-multiplayer-load.json
             apps/web/test-results/**/world-multiplayer-native-trace.json
             apps/web/test-results/**/world-multiplayer-hotspot.png
+            apps/web/test-results-crowd/**
+            apps/web/test-results-soak/**/world-walk-soak.json
             apps/web/test-results/**/world-art-review.json
             apps/web/test-results/**/world-ambient-pause.json
             apps/web/test-results/**/world-contention-responses.json

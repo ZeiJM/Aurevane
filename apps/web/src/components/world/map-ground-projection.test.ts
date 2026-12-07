@@ -169,3 +169,11 @@ it('submits large bitmap copies outside the draw and cancels obsolete work befor
   expect(source.close).not.toHaveBeenCalled()
   cache.dispose()
 })
+
+it('does not prepare an offscreen raster synchronously when idle worker work is unavailable', () => {
+  const { cache, draws } = fixture()
+  const ground = source()
+  expect(cache.get(ground, 800, 600, 1, 16, true, true)).toBeNull()
+  expect(draws).toHaveLength(0)
+  expect(cache.get(ground, 800, 600, 1)).not.toBeNull()
+})

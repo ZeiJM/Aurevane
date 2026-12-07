@@ -68,7 +68,7 @@ it('keeps a first click moving through the preview boundary with delayed identit
   rpc.mockImplementation(async (name: string, args: { p_next_state?: WorldState }) => {
     await resourceDelay()
     if (name === 'ensure_active_game_session_v1') return { data: true }
-    if (name === 'read_world_state_v1')
+    if (name === 'read_world_movement_authority_v1')
       return {
         data: {
           state: initial,
@@ -98,6 +98,9 @@ it('keeps a first click moving through the preview boundary with delayed identit
         }),
       )
       expect(response.status).toBe(200)
+      expect(response.headers.get('server-timing')).toMatch(
+        /authority;dur=[\d.]+.*resolve;dur=[\d.]+.*persist;dur=[\d.]+/,
+      )
       approvalAt = performance.now()
       return mergeWorldMovement(current, await response.json())
     },
@@ -185,6 +188,6 @@ it('requires the canonical ownership/deletion gate before movement can commit', 
   expect(await response.json()).not.toHaveProperty('route')
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
     'ensure_active_game_session_v1',
-    'read_world_state_v1',
+    'read_world_movement_authority_v1',
   ])
 })

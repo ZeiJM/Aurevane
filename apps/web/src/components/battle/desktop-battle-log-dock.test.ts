@@ -20,11 +20,9 @@ describe('desktop battle log PvP/PvE presentation parity', () => {
 
   it('docks into the shared flow target without resizing the battlefield for the log', () => {
     const panel = readLocalFile('battle-log-panel.tsx')
-    const dock = readLocalFile('desktop-battle-log-dock.tsx')
     const shared = readLocalFile('battle-experience.tsx')
-    expect(panel).toContain('[data-battle-flow-log-target="true"]')
+    expect(panel).not.toContain('MutationObserver')
+    expect(shared).toMatch(/<BattleLogPanel\s+presentation="inline"/)
     expect(shared).toContain('data-battle-flow-log-target="true"')
-    expect(dock).not.toContain('ResizeObserver')
-    expect(dock).not.toContain('getBoundingClientRect')
   })
 })

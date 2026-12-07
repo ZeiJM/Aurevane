@@ -15,7 +15,7 @@ import {
 import { GRID_WIDTH, GRID_HEIGHT, STEP_MS } from '../src/world/catalog'
 import type { WorldView } from '../src/world/types'
 import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
-import { mapPoint } from '../src/components/world/world-motion'
+import { localRoute, mapPoint } from '../src/components/world/world-motion'
 import { projectMapPoint } from '../src/components/world/map-projection'
 import {
   GLOBE_MAX_ZOOM,
@@ -625,7 +625,11 @@ export function registerWorldInputCases({
   enter: (page: Page) => Promise<string>
   world: (page: Page) => Promise<WorldView>
   place: (characterId: string, sectorId: string, x: number, y: number) => void
-  stageWalk: (page: Page, destination: { sectorId: string; x: number; y: number }) => Promise<void>
+  stageWalk: (
+    page: Page,
+    destination: WorldView['position'],
+    snapshot?: Pick<WorldView, 'sectors'>,
+  ) => Promise<void>
   capture: (page: Page, info: TestInfo, name: string) => Promise<void>
   openJournal: (page: Page) => Promise<void>
 }) {
@@ -1819,6 +1823,100 @@ export function registerWorldInputCases({
         }),
         contentType: 'application/json',
       })
+    }
+  })
+
+  test('measures ten minutes of signed-in World travel @world-walk-soak', async ({
+    page,
+  }, info) => {
+    const profile = process.env.AV_WORLD_WALK_SOAK
+    const phone = info.project.name === 'mobile-chromium'
+    test.skip(
+      !profile ||
+        info.project.name === 'laptop-chromium' ||
+        phone !== profile.startsWith('mobile-'),
+      'Select one renderer profile on a disposable runner.',
+    )
+    test.setTimeout(14 * 60_000)
+    const server = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'http://invalid')
+    const app = new URL(info.project.use.baseURL ?? 'http://invalid')
+    expect(['localhost', '127.0.0.1']).toContain(server.hostname)
+    expect(['localhost', '127.0.0.1']).toContain(app.hostname)
+    await enter(page)
+    const initial = await world(page)
+    const start = { sectorId: 'atlas:58:28', x: 1, y: 4 }
+    const far = { sectorId: 'atlas:59:28', x: 7, y: 4 }
+    place(initial.characterId, start.sectorId, start.x, start.y)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    await expect(canvas).toHaveAttribute('data-tile-size', /[0-9]/)
+    if (profile?.includes('expanded'))
+      await page.getByRole('button', { name: 'Maximize World map' }).tap()
+    await openMapSettings(page)
+    const zoom = page.getByRole('slider', { name: 'Zoom level', exact: true })
+    const wide = profile?.endsWith('-min')
+    await zoom.focus()
+    await zoom.press(wide ? 'Home' : 'End')
+    await expect(zoom).toHaveValue(wide ? '0' : '100')
+    await closeMapSettings(page)
+    const supplied = await world(page)
+    const segments = [
+      [start, far],
+      [far, start],
+    ].flatMap(([from, to]) => {
+      const route = localRoute(supplied, from!, to!)
+      if (!route?.length) throw new Error('The disposable sustained walk has no legal route.')
+      // A two-tile click stays in the phone camera at its closest zoom.
+      return route
+        .filter((_, i) => i % 2 === 1 || i === route.length - 1)
+        .map(({ position }) => position)
+    })
+    await canvas.evaluate(installWorldRenderTiming)
+    const client = await page.context().newCDPSession(page)
+    try {
+      await client.send('Performance.enable')
+      const rounds = []
+      const walkStarted = performance.now()
+      for (let leg = 0; performance.now() - walkStarted < 600_000; leg++) {
+        const destination = segments[leg % segments.length]!
+        const began = await page.evaluate(() => performance.now())
+        await stageWalk(page, destination, supplied)
+        await expect
+          .poll(
+            async () => {
+              const result = await world(page)
+              return { position: result.position, remaining: result.route.length }
+            },
+            { timeout: 16_000 },
+          )
+          .toEqual({ position: destination, remaining: 0 })
+        const timings = (await canvas.evaluate(readWorldRenderTiming)).filter(
+          ({ frameAt }) => frameAt >= began,
+        )
+        const gaps = timings.slice(1).map(({ frameAt }, index) => frameAt - timings[index]!.frameAt)
+        expect(gaps.length).toBeGreaterThan(0)
+        gaps.sort((a, b) => a - b)
+        await expect(canvas).toHaveAttribute(
+          'data-painted-ground-ids',
+          new RegExp(destination.sectorId),
+        )
+        const { metrics } = await client.send('Performance.getMetrics')
+        rounds.push({
+          frames: gaps.length,
+          paintedGapP95Ms: gaps[Math.floor(gaps.length * 0.95)],
+          maxPaintedGapMs: gaps.at(-1),
+          jsHeapBytes: metrics.find(({ name }) => name === 'JSHeapUsedSize')?.value ?? null,
+          groundProjectionPixels: Number(
+            await canvas.getAttribute('data-cached-ground-projection-pixels'),
+          ),
+        })
+      }
+      const receipt = { profile, durationMs: performance.now() - walkStarted, rounds }
+      const output = info.outputPath('world-walk-soak.json')
+      await writeFile(output, JSON.stringify(receipt))
+      await info.attach('world-walk-soak', { path: output, contentType: 'application/json' })
+    } finally {
+      await client.detach()
     }
   })
 

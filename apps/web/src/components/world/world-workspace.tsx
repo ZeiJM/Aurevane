@@ -1,5 +1,6 @@
 'use client'
 import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from '@/world/ferry'
+import { WORLD_PEER_VERSIONS_HEADER } from '@/world/live-presence'
 import type { WorldWalkDirection } from '@/world/directional-walk'
 import { WorldAtlasTravelActions, WorldDestinationCard } from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
@@ -515,17 +516,22 @@ export function WorldWorkspace({
           void connection.removeChannel(channel)
         }
       },
-      read: async (current, signal) => {
+      read: async (current, signal, peerVersions) => {
         const query = new URLSearchParams({
           version: String(current.version),
           characterId: current.characterId,
         })
-        const response = await fetch(`/api/world/presence?${query}`, { cache: 'no-store', signal })
+        const response = await fetch(`/api/world/presence?${query}`, {
+          cache: 'no-store',
+          headers: { [WORLD_PEER_VERSIONS_HEADER]: peerVersions },
+          signal,
+        })
         if (!response.ok) throw new Error('World presence is temporarily unavailable.')
         return response.json()
       },
       accept: (source, receipt) => {
-        if (mounted && instance.acceptPlayers(source, receipt.players)) setView(instance.view)
+        if (mounted && instance.acceptPlayers(source, receipt.players))
+          startTransition(() => setView(instance.view))
       },
     })
     livePresence.current = live

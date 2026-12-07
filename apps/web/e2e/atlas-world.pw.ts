@@ -64,11 +64,9 @@ test.afterEach(async ({ page }, info) => {
     cleanupErrors.push(
       ...(await cleanupWorldPresenceFixtures(
         pair.map(([characterId]) => characterId),
-        pair.map(
-          ([, fixturePage]) =>
-            () =>
-              fixturePage.close(),
-        ),
+        pair.map(([, fixturePage]) => async () => {
+          if (!fixturePage.isClosed()) await fixturePage.close()
+        }),
         sql,
       )),
     )

@@ -1200,6 +1200,7 @@ export function createMapRenderer(
   let woodland = new WeakMap<WorldSectorView, { key: string; originX: number; items: Scenery[] }>()
   let stationaryScenery: Scenery[] | null = null
   let sceneryBatches = new Map<string, SceneryBatch>()
+  const nameplateMetrics = new Map<string, { label: string; width: number }>()
   const clearStationaryScenery = () => {
     stationaryScenery = null
     for (const batch of sceneryBatches.values()) releaseStaticRaster(batch.layer)
@@ -4547,6 +4548,10 @@ export function createMapRenderer(
         }[]
       }
     >()
+    // Early reject bodies outside the same padded drawing window. A one-pixel
+    // margin leaves the final rounded sprite bounds and hit tests untouched.
+    const identityMayBeVisible = (point: MapPoint) =>
+      point.x >= -41 && point.x <= width + 41 && point.y >= -61 && point.y <= height + 61
     const visibleIds: string[] = []
     for (const player of view.players) {
       const point = remoteMotion.sample(player.characterId, now, camera)
@@ -4559,6 +4564,7 @@ export function createMapRenderer(
         projected.y < height + 38
       )
         visibleIds.push(player.characterId)
+      if (!identityMayBeVisible(projected)) continue
       const key = `${point.x}:${point.y}`,
         stack = stacks.get(key) ?? { point, people: [] }
       stack.people.push({
@@ -4579,6 +4585,7 @@ export function createMapRenderer(
       if (!view.sectors.some((sector) => sector.id === npc.position.sectorId)) continue
       const point =
         npcMotion.sample(npc.id, now, camera) ?? mapPoint(npc.position, view.sectors, camera)
+      if (!identityMayBeVisible(screen(point))) continue
       stacks.set(`npc:${npc.id}`, {
         point,
         people: [
@@ -4913,21 +4920,28 @@ export function createMapRenderer(
       ctx.textAlign = 'left'
       ctx.textBaseline = 'alphabetic'
       const maxTextWidth = Math.max(112, 180 * tokenScale) - 12
-      let label = person.name
-      if (ctx.measureText(label).width > maxTextWidth) {
-        const letters = Array.from(label)
-        let low = 0,
-          high = letters.length
-        while (low < high) {
-          const middle = Math.ceil((low + high) / 2)
-          if (ctx.measureText(letters.slice(0, middle).join('') + '…').width <= maxTextWidth)
-            low = middle
-          else high = middle - 1
+      const metricKey = `${fontSize}:${maxTextWidth}:${person.name}`
+      let metric = nameplateMetrics.get(metricKey)
+      if (!metric) {
+        let label = person.name
+        if (ctx.measureText(label).width > maxTextWidth) {
+          const letters = Array.from(label)
+          let low = 0,
+            high = letters.length
+          while (low < high) {
+            const middle = Math.ceil((low + high) / 2)
+            if (ctx.measureText(letters.slice(0, middle).join('') + '…').width <= maxTextWidth)
+              low = middle
+            else high = middle - 1
+          }
+          label = letters.slice(0, low).join('') + '…'
         }
-        label = letters.slice(0, low).join('') + '…'
+        metric = { label, width: ctx.measureText(label).width + 12 }
+        if (nameplateMetrics.size >= 256)
+          nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
+        nameplateMetrics.set(metricKey, metric)
       }
-      const nameWidth =
-        Math.ceil((ctx.measureText(label).width + 12) * identityRatio) / identityRatio
+      const nameWidth = Math.ceil(metric.width * identityRatio) / identityRatio
       const left = Math.round((point.x - nameWidth / 2) * identityRatio) / identityRatio
       const top = Math.round((point.y + 2 * tokenScale) * identityRatio) / identityRatio
       const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
@@ -4945,12 +4959,44 @@ export function createMapRenderer(
       includeIdentityBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
       paintMapLabel(
         ctx,
-        label,
+        metric.label,
         bounds,
         fontSize,
         person.self ? 'self' : person.npc ? 'npc' : 'player',
         identityRatio,
       )
+    }
+    // Warm one ready scene surface in the direction of travel, before its
+    // first visible draw. An offscreen miss must never bake on the main thread.
+    if (sample.moving && !ferryFrame && rasterZoomAt === null && walkRasterPressure < 8) {
+      const heading = screen(mapPoint(motion.nextLanding(now), view.sectors, camera))
+      const sideX = Math.sign(heading.x - width / 2)
+      const sideY = Math.sign(heading.y - height / 2)
+      const overview = tile < 32 && width >= 600
+      if (tile >= 32 || overview || ratio > 1) {
+        for (const sector of visible) {
+          const p = screen(sectorOrigin(sector))
+          if (groundInView(p)) continue
+          const ahead =
+            (sideX > 0 && p.x > width) ||
+            (sideX < 0 && p.x + GRID_WIDTH * tile * MAP_X < 0) ||
+            (sideY > 0 && p.y > height) ||
+            (sideY < 0 && p.y + GRID_HEIGHT * tile * MAP_Y < 0)
+          if (!ahead) continue
+          const ready = cache.get(sector.id)
+          if (!ready || ready.artStale || ready.key !== groundKey(sector)) continue
+          groundProjections.get(
+            ready.ground,
+            GRID_WIDTH * tile,
+            GRID_HEIGHT * tile,
+            ratio,
+            overview ? 96 : 16,
+            true,
+            true,
+          )
+          break
+        }
+      }
     }
     const cacheBiomeRasters = rasterZoomAt === null && (tile >= 32 || width >= 600 || ratio > 1)
     let sceneryBuildsLeft = 2
@@ -5733,11 +5779,11 @@ export function createMapRenderer(
     const identities = Array.from(stacks.values())
       .sort((a, b) => a.point.y - b.point.y)
       .flatMap((stack) => {
-        const deck = decks.find((candidate) => bridgeDeckContains(candidate, stack.point))
         const p = screen(stack.point)
         const x = Math.round((p.x - radius) * identityRatio) / identityRatio + radius
         const y = Math.round(p.y * identityRatio) / identityRatio
         if (x < -40 || x > width + 40 || y < -60 || y > height + 60) return []
+        const deck = decks.find((candidate) => bridgeDeckContains(candidate, stack.point))
         const people = stack.people,
           selfIndex = people.findIndex((person) => person.self),
           index =

@@ -13,6 +13,9 @@ import {
 import { createPortal } from 'react-dom'
 
 import type { BattleLogView } from '@/server/battle/battle-log-service'
+import type { BattleSessionView } from '@/server/battle/battle-session-service'
+
+import { readBattleLog } from './battle-log-reader'
 
 import { BattleLogFeed } from './battle-log-feed'
 import { useDesktopBattleLayout } from './battle-responsive-layout'
@@ -21,6 +24,7 @@ import styles from './battle-utility-windows.module.css'
 
 interface BattleUtilityWindowsProps {
   battleSessionId: string
+  initialBattleVersion: number
   playerName: string
 }
 
@@ -28,11 +32,6 @@ interface LocalChatMessage {
   id: string
   author: string
   text: string
-}
-
-interface BattleLogResponse {
-  battleLog?: BattleLogView
-  error?: { message?: string }
 }
 
 interface EmojiPreferencesBody {
@@ -243,7 +242,11 @@ function UtilityWindow({
   )
 }
 
-export function BattleUtilityWindows({ battleSessionId, playerName }: BattleUtilityWindowsProps) {
+export function BattleUtilityWindows({
+  battleSessionId,
+  initialBattleVersion,
+  playerName,
+}: BattleUtilityWindowsProps) {
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -256,6 +259,7 @@ export function BattleUtilityWindows({ battleSessionId, playerName }: BattleUtil
   const [chatMessages, setChatMessages] = useState<LocalChatMessage[]>([])
   const [recentEmojis, setRecentEmojis] = useState<string[]>([])
   const [emojiOpen, setEmojiOpen] = useState(false)
+  const [battleVersion, setBattleVersion] = useState(initialBattleVersion)
   const [logEntries, setLogEntries] = useState<BattleLogView['entries']>([])
   const [logLoading, setLogLoading] = useState(false)
   const [logError, setLogError] = useState<string | null>(null)
@@ -346,37 +350,58 @@ export function BattleUtilityWindows({ battleSessionId, playerName }: BattleUtil
     return () => document.removeEventListener('pointerdown', closeEmojiPicker, true)
   }, [emojiOpen])
 
-  const loadLog = useCallback(async () => {
-    setLogLoading(true)
-    try {
-      const response = await fetch(`/api/battles/${battleSessionId}/events`, {
-        method: 'GET',
-        cache: 'no-store',
-      })
-      const body = (await response.json()) as BattleLogResponse
-      if (!response.ok || !body.battleLog) {
-        throw new Error(body.error?.message ?? 'Battle history is temporarily unavailable.')
-      }
-      setLogEntries(body.battleLog.entries)
-      setLogError(null)
-    } catch (error) {
-      setLogError(
-        error instanceof Error ? error.message : 'Battle history is temporarily unavailable.',
-      )
-    } finally {
-      setLogLoading(false)
+  useEffect(() => {
+    const receive = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return
+      const next = event.detail as BattleSessionView | undefined
+      if (next?.battleSessionId === battleSessionId)
+        setBattleVersion((version) => Math.max(version, next.battleVersion))
     }
+    window.addEventListener('aurevane:battle-state', receive)
+    return () => window.removeEventListener('aurevane:battle-state', receive)
   }, [battleSessionId])
 
   useEffect(() => {
     if (!logOpen || desktopBattleLayout) return
-    const initialTimer = window.setTimeout(() => void loadLog(), 0)
-    const timer = window.setInterval(() => void loadLog(), 1200)
-    return () => {
-      window.clearTimeout(initialTimer)
-      window.clearInterval(timer)
+    let active = true
+    let pending = false
+    let failures = 0
+    let timer: number | undefined
+    const load = async () => {
+      if (!active || pending || document.hidden) return
+      pending = true
+      setLogLoading(true)
+      try {
+        const log = await readBattleLog(battleSessionId, battleVersion)
+        if (!active) return
+        setLogEntries(log.entries)
+        setLogError(null)
+        failures = 0
+      } catch (error) {
+        if (active) {
+          setLogError(
+            error instanceof Error ? error.message : 'Battle history is temporarily unavailable.',
+          )
+          failures = Math.min(failures + 1, 5)
+          if (!document.hidden) timer = window.setTimeout(() => void load(), 1000 * 2 ** failures)
+        }
+      } finally {
+        pending = false
+        if (active) setLogLoading(false)
+      }
     }
-  }, [desktopBattleLayout, loadLog, logOpen])
+    timer = window.setTimeout(() => void load(), 0)
+    const onVisibility = () => {
+      window.clearTimeout(timer)
+      if (!document.hidden) void load()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [battleSessionId, battleVersion, desktopBattleLayout, logOpen])
 
   function sendChatMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

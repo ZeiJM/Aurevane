@@ -43,14 +43,6 @@
   will-change: left, top, width, height;
 }
 
-.docked {
-  container: battle-log-dock / inline-size;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  isolation: isolate;
-}
-
 .panel {
   box-sizing: border-box;
   width: 100%;
@@ -65,40 +57,6 @@
   backdrop-filter: blur(0.9rem);
 }
 
-.docked .panel {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
-  border-color: rgba(207, 169, 93, 0.34);
-  border-radius: var(--av-radius-md);
-  background: linear-gradient(180deg, rgba(11, 16, 22, 0.97), rgba(5, 8, 12, 0.975));
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.035),
-    0 0.55rem 1.55rem rgba(0, 0, 0, 0.18);
-  backdrop-filter: none;
-}
-
-.docked .panel::before {
-  position: absolute;
-  top: 0;
-  right: 0.7rem;
-  left: 0.7rem;
-  z-index: 4;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(216, 181, 108, 0.42), transparent);
-  content: '';
-  pointer-events: none;
-}
-
-.docked .panel > :not(header) {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
 .panel > header {
   position: sticky;
   top: 0;
@@ -111,14 +69,6 @@
   border-bottom: 1px solid var(--av-border);
   background: rgba(7, 10, 14, 0.985);
   backdrop-filter: blur(0.9rem);
-}
-
-.docked .panel > header {
-  position: relative;
-  padding: 0.58rem 0.68rem 0.56rem;
-  border-bottom-color: rgba(207, 169, 93, 0.15);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.012));
-  backdrop-filter: none;
 }
 
 .panel > header[data-drag-handle] {
@@ -142,25 +92,12 @@
   font: 680 0.8rem/1.2 var(--av-font-display);
 }
 
-.docked .panel > header strong {
-  color: var(--av-brass-300);
-  font: 800 0.58rem/1 var(--av-font-mono);
-  letter-spacing: 0.065em;
-  text-transform: uppercase;
-}
-
 .panel > header span {
   overflow-wrap: anywhere;
   color: var(--av-text-dim);
   font: 650 0.45rem/1.25 var(--av-font-mono);
   letter-spacing: 0.035em;
   text-transform: uppercase;
-}
-
-.docked .panel > header span {
-  color: rgba(177, 188, 198, 0.7);
-  font-size: 0.44rem;
-  letter-spacing: 0.05em;
 }
 
 .close {
@@ -223,76 +160,7 @@
   text-align: center;
 }
 
-@media (min-width: 821px) {
-  :global(#battlefield[data-desktop-battle-log-open='true']) {
-    --battle-log-dock-width: clamp(16.5rem, 21vw, 21rem);
-    --battle-log-dock-gap: clamp(0.6rem, 0.8vw, 0.85rem);
-    --battle-log-dock-inset: clamp(0.45rem, 1vw, 0.8rem);
-    --battle-log-dock-vertical-inset: clamp(0.18rem, 0.28vw, 0.3rem);
-    --battle-log-dock-center-shift: clamp(3.4rem, 4.25vw, 5.1rem);
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) var(--battle-log-dock-width) !important;
-    grid-template-rows: minmax(0, 1fr) auto !important;
-    column-gap: var(--battle-log-dock-gap) !important;
-    align-items: stretch !important;
-  }
-
-  /* Keep the battlefield's native board sizing/padding intact. The log now owns a real grid
-     column instead of stealing space with artificial board-viewport padding. */
-  :global(#battlefield[data-desktop-battle-log-open='true'] > div:first-child) {
-    grid-column: 1 !important;
-    grid-row: 1 !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-  }
-
-  :global(
-    main:not([data-pvp-battle='true'])
-      #battlefield[data-desktop-battle-log-open='true']
-      > div:first-child
-  ) {
-    height: 100% !important;
-  }
-
-  :global(#battlefield[data-desktop-battle-log-open='true'] > [aria-label='Terrain legend']) {
-    grid-column: 1 !important;
-    grid-row: 2 !important;
-    min-width: 0 !important;
-  }
-
-  :global(#battlefield[data-desktop-battle-log-open='true'] > [data-docked-battle-log='true']) {
-    position: relative !important;
-    top: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    left: auto !important;
-    z-index: 40;
-    grid-column: 2 !important;
-    grid-row: 1 !important;
-    width: auto !important;
-    height: auto !important;
-    min-width: 0 !important;
-    min-height: 8rem !important;
-    max-height: none !important;
-    margin: var(--battle-log-dock-vertical-inset) calc(var(--battle-log-dock-inset) / 2);
-    align-self: stretch !important;
-    transform: translateX(calc(-1 * var(--battle-log-dock-center-shift)));
-  }
-}
-
-@media (max-width: 1040px) and (min-width: 821px) {
-  :global(#battlefield[data-desktop-battle-log-open='true']) {
-    --battle-log-dock-width: clamp(15rem, 27vw, 16.5rem);
-    --battle-log-dock-gap: 0.55rem;
-    --battle-log-dock-center-shift: 0.35rem;
-  }
-}
-
 @media (max-width: 820px) {
-  .docked {
-    display: none;
-  }
-
   .controlled {
     top: 3.6rem;
     width: calc(100vw - 0.7rem);

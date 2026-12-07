@@ -52,7 +52,7 @@ async function main() {
   for (const site of sites.filter((s) => ['elemental-valley', 'remote-colosseum'].includes(s.id))) {
     const manifestPath = path.join(base, 'runtime', site.sheet + '-v01.manifest.json')
     const manifest = JSON.parse(fs.readFileSync(manifestPath))
-    const source = fs.readFileSync(path.join(base, manifest.source.path))
+    const source = fs.readFileSync(path.join(root, manifest.source.path))
     const runtime = fs.readFileSync(path.join(base, manifest.runtime.path))
     const sourceHash = createHash('sha256').update(source).digest('hex')
     const runtimeHash = createHash('sha256').update(runtime).digest('hex')

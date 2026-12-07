@@ -6,7 +6,11 @@ import { SELECTED_CHARACTER_COOKIE } from '@/server/character/selected-character
 import { toServerErrorResponse } from '@/server/http/error-response'
 import { attackWorldPlayer } from '@/server/world/world-battle'
 import { worldAtlasReceipt } from '@/server/world/world-atlas-receipt'
-import { commitWorldCommand, readWorld } from '@/server/world/world-repository'
+import {
+  commitWorldCommand,
+  readWorld,
+  type WorldCommandTimings,
+} from '@/server/world/world-repository'
 import { isWorldUuid, parseWorldCommand, repeatableActivityReference } from '@/world/command'
 import { WORLD_ATLAS_HEADER, worldRefreshResponse } from '@/world/presence'
 
@@ -54,15 +58,19 @@ export async function POST(request: Request) {
   const startedAt = performance.now()
   let identityAt: number | null = null
   let intentKind: string | null = null
+  const timings: WorldCommandTimings = {}
   const finish = (response: Response) => {
     if (identityAt === null || intentKind === null) return response
     const endedAt = performance.now()
     const identityMs = Math.max(0, identityAt - startedAt)
     const commandMs = Math.max(0, endedAt - identityAt)
     const totalMs = Math.max(0, endedAt - startedAt)
+    const metrics = { identity: identityMs, ...timings, command: commandMs, total: totalMs }
     response.headers.set(
       'Server-Timing',
-      `identity;dur=${identityMs.toFixed(1)}, command;dur=${commandMs.toFixed(1)}, total;dur=${totalMs.toFixed(1)}`,
+      Object.entries(metrics)
+        .map(([phase, duration]) => `${phase};dur=${duration.toFixed(1)}`)
+        .join(', '),
     )
     // Timings only: never log tokens, identities, locations, targets or response bodies.
     // Sample slow approvals/conflicts once per30s per server instance.
@@ -74,6 +82,7 @@ export async function POST(request: Request) {
         identityMs,
         commandMs,
         totalMs,
+        ...timings,
       })
     }
     return response
@@ -130,6 +139,7 @@ export async function POST(request: Request) {
           command,
           false,
           new Date(receivedAt).toISOString(),
+          timings,
         )
       : await commitWorldCommand(
           actor.userId,
@@ -137,6 +147,8 @@ export async function POST(request: Request) {
           command,
           request.headers.get('x-world-response') === 'movement' &&
             ['walk', 'autopath', 'tick', 'stop'].includes(command.intent.kind),
+          undefined,
+          timings,
         )
     return finish(json(result))
   } catch (error) {

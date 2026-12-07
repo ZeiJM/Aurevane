@@ -5,7 +5,7 @@
   "selection": "Original generated sheet selected for runtime integration",
   "name": "crown-wall-kit",
   "source": {
-    "path": "sources/crown-wall-kit-v01.png",
+    "path": "content/art-requests/sources/world/crown-wall-kit-v01.png",
     "sha256": "762faef83a83fc4723d62e7fa62b113d2d1e2dacbd82c399b036bdd24ae91ad3",
     "width": 1536,
     "height": 1024

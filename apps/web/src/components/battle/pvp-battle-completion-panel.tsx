@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
+import { readBattleLog } from './battle-log-reader'
 import type { BattleLogView } from '@/server/battle/battle-log-service'
 import type { PvpBattleMetadata } from '@/server/battle/pvp-lobby-service'
 import type { BattleSessionView } from '@/server/battle/battle-session-service'
@@ -79,18 +80,9 @@ export function PvpBattleCompletionPanel({
     setLogLoading(true)
     setError(null)
     try {
-      const response = await fetch(`/api/battles/${battle.battleSessionId}/events`, {
-        cache: 'no-store',
-      })
-      const body = (await response.json()) as {
-        battleLog?: BattleLogView
-        error?: { message?: string }
-      }
-      if (!response.ok || !body.battleLog) {
-        throw new Error(body.error?.message ?? 'Battle history is temporarily unavailable.')
-      }
-      setLog(body.battleLog)
-      return body.battleLog
+      const nextLog = await readBattleLog(battle.battleSessionId, battle.battleVersion)
+      setLog(nextLog)
+      return nextLog
     } catch (logError) {
       setError(
         logError instanceof Error ? logError.message : 'Battle history is temporarily unavailable.',

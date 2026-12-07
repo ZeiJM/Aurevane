@@ -50,10 +50,11 @@ describe('authenticated navigation performance contracts', () => {
 
   it('warms only the intended rail destination and exposes immediate navigation feedback', () => {
     const rail = source('src/components/shell/game-rail.tsx')
-    expect(rail).toContain('prefetch={!active && warmHref === item.href}')
+    expect(rail).toContain('prefetch={!active && warmHref === item.href ? null : false}')
     expect(rail).toContain('onPointerLeave={clearIntent}')
     expect(rail).toContain('onBlur={clearIntent}')
     expect(rail).toContain('onFocus=')
+    expect(source('src/app/game/(roaming)/loading.tsx')).toContain('role="status"')
     expect(rail).toContain('useLinkStatus()')
     expect(rail).toContain('data-nav-pending={pending || undefined}')
   })

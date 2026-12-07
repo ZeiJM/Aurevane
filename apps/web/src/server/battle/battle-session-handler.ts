@@ -59,12 +59,26 @@ export async function handleCreateBattleSessionRequest(
 export async function handleGetBattleSessionRequest(
   battleSessionIdInput: unknown,
   dependencies: Dependencies,
+  knownVersion?: number,
 ): Promise<Response> {
   try {
     const actor = await dependencies.getActor()
     const battleSessionId = parseBattleSessionId(battleSessionIdInput)
     if (!battleSessionId)
       throw new AurevaneError('INVALID_REQUEST', 'Invalid battle-session identifier.')
+    if (knownVersion !== undefined && dependencies.service.getSessionIfChanged) {
+      const battle = await dependencies.service.getSessionIfChanged(
+        actor.userId,
+        battleSessionId,
+        knownVersion,
+      )
+      if (battle === null)
+        return new Response(null, {
+          status: 204,
+          headers: { 'Cache-Control': 'private, no-store' },
+        })
+      return battleResponse(battle)
+    }
     return battleResponse(await dependencies.service.getSession(actor.userId, battleSessionId))
   } catch (error) {
     return toServerErrorResponse(error)
@@ -76,12 +90,14 @@ export async function handleBattleIntentRequest(
   battleSessionIdInput: unknown,
   dependencies: Dependencies,
 ): Promise<Response> {
+  const started = performance.now()
   try {
     const actor = await dependencies.getActor()
     const battleSessionId = parseBattleSessionId(battleSessionIdInput)
     const parsed = parseBattleIntentRequest(await readJson(request))
     if (!battleSessionId || !parsed)
       throw new AurevaneError('INVALID_REQUEST', 'Invalid battle intent request.')
+    const authorityStarted = performance.now()
     const battle = await dependencies.service.submitIntent({
       userId: actor.userId,
       battleSessionId,
@@ -89,7 +105,13 @@ export async function handleBattleIntentRequest(
       idempotencyKey: parsed.idempotencyKey,
       intent: parsed.intent,
     })
-    return battleResponse(battle)
+    const response = battleResponse(battle)
+    const ended = performance.now()
+    response.headers.set(
+      'Server-Timing',
+      `authority;dur=${(ended - authorityStarted).toFixed(1)}, total;dur=${(ended - started).toFixed(1)}`,
+    )
+    return response
   } catch (error) {
     return toServerErrorResponse(error)
   }

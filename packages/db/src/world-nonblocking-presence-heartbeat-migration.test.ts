@@ -6,6 +6,7 @@ import { expect, it } from 'vitest'
 const migrations = resolve(process.cwd(), '../../supabase/migrations')
 const sql = (name: string) => readFileSync(resolve(migrations, name), 'utf8')
 const owner = '00000000-0000-4000-8000-000000000001'
+const peer = '00000000-0000-4000-8000-000000000012'
 const character = '00000000-0000-4000-8000-000000000011'
 const position = { sectorId: 'verdant-expanse', x: 6, y: 4 }
 const initial = { version: 1, position, safe: true, route: [], discoveries: {} }
@@ -78,7 +79,38 @@ it('builds a consistent World receipt before updating an expired presence heartb
     expect(await receipt()).toMatchObject({ state: initial, eventObjectives: false })
     expect(await heartbeat()).toBe(refreshed)
     await expect(receipt(character)).rejects.toThrow('WORLD_NOT_OWNED')
+
+    await db.exec(`
+      insert into public.characters values ('${peer}', '${peer}', 'Peer', 1, null);
+      create table app_private.test_world_settlement(kind text);
+      create function app_private.settle_world_ferry_v1(uuid, uuid) returns void
+        language sql as $$ insert into app_private.test_world_settlement values ('ferry') $$;
+      create function app_private.settle_world_void_return_v1(uuid, uuid) returns void
+        language sql as $$ insert into app_private.test_world_settlement values ('void') $$;
+    `)
+    const fileName = readdirSync(migrations).find((name) =>
+      name.endsWith('_world_movement_authority_read.sql'),
+    )!
+    await db.exec(sql(fileName))
+    const movement = async (userId = owner) =>
+      (
+        await db.query<{ data: { state: unknown; eventObjectives: boolean; players: unknown[] } }>(
+          'select public.read_world_movement_authority_v1($1,$2,$3) data',
+          [userId, character, initial],
+        )
+      ).rows[0]!.data
+    expect(await receipt()).toMatchObject({ state: initial, players: [{ characterId: peer }] })
+    expect(await movement()).toMatchObject({ state: initial, eventObjectives: false, players: [] })
+    const { rows: settlements } = await db.query(
+      'select kind from app_private.test_world_settlement',
+    )
+    expect(settlements).toEqual([{ kind: 'ferry' }, { kind: 'void' }])
+    await expect(movement(peer)).rejects.toThrow('WORLD_NOT_OWNED')
+    await db.exec('set role authenticated')
+    await expect(movement()).rejects.toThrow('permission denied')
+    await db.exec('reset role; set role service_role')
+    expect((await movement()).players).toEqual([])
   } finally {
     await db.close()
   }
-})
+}, 15_000)

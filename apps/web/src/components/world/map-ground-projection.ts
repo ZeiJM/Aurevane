@@ -136,16 +136,21 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000, onReady?: ()
       ratio: number,
       entryLimit = 16,
       allowBuild = true,
+      workerOnly = false,
     ) {
       if (![width, height, ratio].every((value) => Number.isFinite(value) && value > 0)) return null
       const cached = entries.get(source)
       if (cached?.width === width && cached.height === height && cached.ratio === ratio) {
+        if (workerOnly) return cached
         cached.frame = frame
         entries.delete(source)
         entries.set(source, cached)
         return cached
       }
-      if (!allowBuild) return null
+      if (!allowBuild || (cached && workerOnly)) return null
+      const haveIdleCallbacks =
+        typeof requestIdleCallback === 'function' && typeof cancelIdleCallback === 'function'
+      if (workerOnly && !haveIdleCallbacks) return null
       if (cached) remove(source)
       // Keep every projected corner and its filtered edge inside the bitmap.
       const left = -2
@@ -186,11 +191,14 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000, onReady?: ()
         }
         // Structured cloning the bitmap can itself kick native raster work.
         // Give that handoff an idle slot so it cannot extend this draw call.
-        if (typeof requestIdleCallback === 'function' && typeof cancelIdleCallback === 'function')
-          job.idle = requestIdleCallback(submit, { timeout: 180 })
+        if (haveIdleCallbacks)
+          job.idle = workerOnly
+            ? requestIdleCallback(submit)
+            : requestIdleCallback(submit, { timeout: 180 })
         else submit()
         return null
       }
+      if (workerOnly) return null
       // Never evict a bitmap already used in this frame.
       if (!admit(area, entryLimit)) return null
       const { canvas, context } = createStaticRasterLayer(right - left, bottom - top)

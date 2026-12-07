@@ -610,7 +610,6 @@ function BattleExperienceContent({
     },
     [replaceModifierDraft],
   )
-  const battlePollInFlight = useRef(false)
   const battlePollController = useRef<AbortController | null>(null)
   const recruitAttemptedVersion = useRef<number | null>(null)
   const recruitLock = useRef(false)
@@ -1231,7 +1230,7 @@ function BattleExperienceContent({
     let timer: number | null = null
 
     const schedule = (delay: number) => {
-      if (cancelled) return
+      if (cancelled || document.hidden) return
       timer = window.setTimeout(poll, delay)
     }
 
@@ -1242,20 +1241,21 @@ function BattleExperienceContent({
 
     async function poll() {
       timer = null
-      if (cancelled) return
-      if (commitLock.current || battlePollInFlight.current) {
+      if (cancelled || document.hidden) return
+      if (commitLock.current || battlePollController.current) {
         schedule(COMMIT_POLL_RETRY_MS)
         return
       }
 
-      battlePollInFlight.current = true
       const controller = new AbortController()
       battlePollController.current = controller
       try {
         const response = await fetch(`/api/battles/${battle.battleSessionId}`, {
           cache: 'no-store',
+          headers: { 'x-battle-version': String(battleRef.current.battleVersion) },
           signal: controller.signal,
         })
+        if (response.status === 204) return
         const body = (await response.json()) as { battle?: BattleSessionView } & ApiErrorBody
         if (!response.ok || !body.battle || cancelled || controller.signal.aborted) return
         if (body.battle.battleVersion > battleRef.current.battleVersion) {
@@ -1267,18 +1267,24 @@ function BattleExperienceContent({
         }
       } finally {
         if (battlePollController.current === controller) battlePollController.current = null
-        battlePollInFlight.current = false
-        if (!cancelled) schedule(commitLock.current ? COMMIT_POLL_RETRY_MS : nextNormalDelay())
+        if (timer === null) schedule(commitLock.current ? COMMIT_POLL_RETRY_MS : nextNormalDelay())
       }
     }
 
+    const onVisibility = () => {
+      if (timer !== null) window.clearTimeout(timer)
+      timer = null
+      if (document.hidden) battlePollController.current?.abort()
+      else schedule(0)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     schedule(nextNormalDelay())
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', onVisibility)
       if (timer !== null) window.clearTimeout(timer)
       battlePollController.current?.abort()
       battlePollController.current = null
-      battlePollInFlight.current = false
     }
   }, [
     applyRemoteBattle,
@@ -1440,7 +1446,6 @@ function BattleExperienceContent({
       commitLock.current = true
       if (runtime.kind === 'pvp') {
         battlePollController.current?.abort()
-        battlePollController.current = null
       }
       setCommitPending(true)
       const before = battle

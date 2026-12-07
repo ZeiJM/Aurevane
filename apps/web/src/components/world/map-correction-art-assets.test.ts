@@ -20,6 +20,7 @@ const sheets = [
   'colosseum-rear-detail',
   'colosseum-right-detail',
 ] as const
+const repository = new URL('../../../../../', import.meta.url)
 const base = new URL('../../../public/media/art/world/', import.meta.url)
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 describe('corrective discovery art derivatives', () => {
@@ -29,7 +30,7 @@ describe('corrective discovery art derivatives', () => {
       const manifest = JSON.parse(
         await readFile(new URL(`runtime/${sheet}-v01.manifest.json`, base), 'utf8'),
       )
-      const source = await readFile(new URL(manifest.source.path, base)),
+      const source = await readFile(new URL(manifest.source.path, repository)),
         runtime = await readFile(new URL(manifest.runtime.path, base))
       expect(sha256(source)).toBe(manifest.source.sha256)
       expect(sha256(runtime)).toBe(manifest.runtime.sha256)
@@ -83,10 +84,12 @@ describe('corrective discovery art derivatives', () => {
     const manifest = JSON.parse(
       await readFile(new URL('runtime/elemental-waterfall-valley-v01.manifest.json', base), 'utf8'),
     )
-    expect(manifest.source.path).toBe('sources/elemental-waterfall-valley-owner-selected-v01.png')
-    expect((await sharp(fileURLToPath(new URL(manifest.source.path, base))).metadata()).width).toBe(
-      1536,
+    expect(manifest.source.path).toBe(
+      'content/art-requests/sources/world/elemental-waterfall-valley-owner-selected-v01.png',
     )
+    expect(
+      (await sharp(fileURLToPath(new URL(manifest.source.path, repository))).metadata()).width,
+    ).toBe(1536)
   })
 })
 

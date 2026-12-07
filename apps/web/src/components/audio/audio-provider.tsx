@@ -118,12 +118,12 @@ export function AudioProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     const controller = new AbortController()
 
-    void fetch('/api/site-music', { cache: 'no-store', signal: controller.signal })
+    void fetch('/api/site-music', { signal: controller.signal, priority: 'low' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Site music configuration is unavailable.')
         const payload = (await response.json()) as { config?: unknown }
         if (!payload.config) throw new Error('Site music configuration is missing.')
-        setSiteMusicConfig(parseSiteMusicConfig(payload.config))
+        if (!controller.signal.aborted) setSiteMusicConfig(parseSiteMusicConfig(payload.config))
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -134,7 +134,9 @@ export function AudioProvider({ children }: PropsWithChildren) {
     const receivePublishedConfig = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       try {
-        setSiteMusicConfig(parseSiteMusicConfig(event.detail))
+        const config = parseSiteMusicConfig(event.detail)
+        controller.abort()
+        setSiteMusicConfig(config)
       } catch {
         // Ignore malformed same-window events.
       }
