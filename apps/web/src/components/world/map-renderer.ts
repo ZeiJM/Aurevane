@@ -1765,6 +1765,7 @@ export function createMapRenderer(
     view.position.sectorId.startsWith('ferry:')
       ? Math.min(51, width / 19, height / 16) * zoom
       : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
+  let expandedMobile = false
   const sceneBackingRatio = (selectedQuality: MapQuality) => {
     // The scenery canvas is submitted in full while the camera moves. Keep
     // mobile Balanced below the cost of the HiDPI High path while the separate
@@ -1773,12 +1774,49 @@ export function createMapRenderer(
       selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
     // A large desktop viewport can exceed the scenery budget even at 1×.
     // Bound the display raster independently of the CSS viewport and input.
-    const pixels = selectedQuality === 'high' ? 6_000_000 : 4_000_000
-    return Math.min(
-      window.devicePixelRatio || 1,
-      maxSceneRatio,
-      Math.sqrt(pixels / Math.max(1, width * height)),
+    const area = Math.max(1, width * height)
+    const expandedBudget = expandedMobile && selectedQuality === 'balanced'
+    const pixels = expandedBudget
+      ? Math.max(area, 460_000)
+      : selectedQuality === 'high'
+        ? 6_000_000
+        : 4_000_000
+    return Math.min(window.devicePixelRatio || 1, maxSceneRatio, Math.sqrt(pixels / area))
+  }
+  // The native-density identity surface can be much larger than the terrain
+  // raster on a phone. A lone traveller does not need a viewport of transparent
+  // pixels. Use a fixed center area so walking does not resize it every frame.
+  let identitySurface = { compact: false, left: 0, top: 0, w: 0, h: 0 }
+  function fitIdentitySurface(compact: boolean, realign = false) {
+    if (!identityCanvas || !identityContext) return
+    const displayWidth = compact ? Math.min(344, width) : width
+    const displayHeight = compact ? Math.min(264, height) : height
+    const left = Math.round(((width - displayWidth) / 2) * identityRatio)
+    const top = compact
+      ? Math.round(Math.max(0, (height - displayHeight) / 2 - 54) * identityRatio)
+      : 0
+    const w = Math.round(displayWidth * identityRatio)
+    const h = Math.round(displayHeight * identityRatio)
+    if (
+      !realign &&
+      left === identitySurface.left &&
+      top === identitySurface.top &&
+      w === identitySurface.w &&
+      h === identitySurface.h
     )
+      return
+    identitySurface = { compact, left, top, w, h }
+    if (identityCanvas.width !== w) identityCanvas.width = w
+    if (identityCanvas.height !== h) identityCanvas.height = h
+    // Align the surface to the same physical grid as the terrain's DOM box.
+    identityCanvas.style.width = `${w / identityRatio}px`
+    identityCanvas.style.height = `${h / identityRatio}px`
+    const bounds = canvas.getBoundingClientRect()
+    const x = Math.round(bounds.left * identityRatio) + left
+    const y = Math.round(bounds.top * identityRatio) + top
+    identityCanvas.style.transform = `translate(${x / identityRatio - bounds.left}px, ${y / identityRatio - bounds.top}px)`
+    paintedIdentity = null
+    paintedIdentityBounds = null
   }
   const resize = () => {
     if (terrainContext === 'lost' || !canvas.clientWidth || !canvas.clientHeight) return
@@ -1790,6 +1828,8 @@ export function createMapRenderer(
     const previousIdentityRatio = identityRatio
     width = canvas.clientWidth
     height = canvas.clientHeight
+    expandedMobile =
+      compactStage && Boolean(canvas.closest?.('[data-world-mobile-size="expanded"]'))
     ratio = sceneBackingRatio(quality)
     identityRatio = identityContext ? window.devicePixelRatio || 1 : ratio
     const resized =
@@ -1807,21 +1847,7 @@ export function createMapRenderer(
     // Backing-store resize and context restoration reset the drawing state.
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = quality === 'low' ? 'medium' : 'high'
-    if (identityCanvas && identityContext) {
-      const identityWidth = Math.round(width * identityRatio)
-      const identityHeight = Math.round(height * identityRatio)
-      if (identityCanvas.width !== identityWidth) identityCanvas.width = identityWidth
-      if (identityCanvas.height !== identityHeight) identityCanvas.height = identityHeight
-      // A fractional grid track must not rescale or offset the native bitmap between pixels.
-      identityCanvas.style.width = `${identityWidth / identityRatio}px`
-      identityCanvas.style.height = `${identityHeight / identityRatio}px`
-      const bounds = canvas.getBoundingClientRect()
-      const offsetX = Math.round(bounds.left * identityRatio) / identityRatio - bounds.left
-      const offsetY = Math.round(bounds.top * identityRatio) / identityRatio - bounds.top
-      identityCanvas.style.transform = `translate(${offsetX}px, ${offsetY}px)`
-      paintedIdentity = null
-      paintedIdentityBounds = null
-    }
+    fitIdentitySurface(identitySurface.compact, true)
     const nextTile = tileSize()
     const tileChanged = nextTile !== tile
     if (tileChanged || restored) {
@@ -5669,20 +5695,23 @@ export function createMapRenderer(
         bottom: point.y + item.height * (1 - (item.anchorY ?? 1)),
       }
     })
-    const occluderIndex = new Map<string, typeof occluders>()
-    for (const occluder of occluders) {
-      const left = Math.floor(occluder.left / occluderCell),
-        right = Math.floor(occluder.right / occluderCell),
-        top = Math.floor(occluder.top / occluderCell),
-        bottom = Math.floor(occluder.bottom / occluderCell)
-      for (let y = top; y <= bottom; y++)
-        for (let x = left; x <= right; x++) {
-          const key = `${x}:${y}`,
-            candidates = occluderIndex.get(key) ?? []
-          candidates.push(occluder)
-          occluderIndex.set(key, candidates)
-        }
-    }
+    // A few visible identities cost less to test directly than rebuilding
+    // spatial bins for every large close-up prop on each camera frame.
+    const occluderIndex = stacks.size > 3 ? new Map<string, typeof occluders>() : null
+    if (occluderIndex)
+      for (const occluder of occluders) {
+        const left = Math.floor(occluder.left / occluderCell),
+          right = Math.floor(occluder.right / occluderCell),
+          top = Math.floor(occluder.top / occluderCell),
+          bottom = Math.floor(occluder.bottom / occluderCell)
+        for (let y = top; y <= bottom; y++)
+          for (let x = left; x <= right; x++) {
+            const key = `${x}:${y}`,
+              candidates = occluderIndex.get(key) ?? []
+            candidates.push(occluder)
+            occluderIndex.set(key, candidates)
+          }
+      }
     let identityOccluderChecks = 0
     const identities = Array.from(stacks.values())
       .sort((a, b) => a.point.y - b.point.y)
@@ -5705,11 +5734,12 @@ export function createMapRenderer(
             selfIndex < 0 && people.length > 1 && animate && !reduced
               ? Math.min(1, (now % 3600) / 500)
               : 1,
-          ghost = (
-            occluderIndex.get(
-              `${Math.floor(p.x / occluderCell)}:${Math.floor(p.y / occluderCell)}`,
-            ) ?? []
-          ).some(({ item, point: s, left, right, top, bottom }) => {
+          candidates = occluderIndex
+            ? (occluderIndex.get(
+                `${Math.floor(p.x / occluderCell)}:${Math.floor(p.y / occluderCell)}`,
+              ) ?? [])
+            : occluders,
+          ghost = candidates.some(({ item, point: s, left, right, top, bottom }) => {
             identityOccluderChecks++
             return (
               (!deck || item.deck !== deck) &&
@@ -5818,6 +5848,25 @@ export function createMapRenderer(
     canvas.dataset.embodiedActors = String(embodiedActors)
     canvas.dataset.frameNow = String(now)
     canvas.dataset.frameStarted = String(start)
+    if (retainedIdentityContext) {
+      const loneTraveller = identities.length === 1 ? identities[0] : undefined
+      const feet = loneTraveller?.feet
+      fitIdentitySurface(
+        compactStage &&
+          identityRatio > 1 &&
+          // If a peer or label needs the larger layer during a walk, keep it
+          // until arrival. A landmark entering and leaving view must not
+          // allocate a new surface on every crossing.
+          (identitySurface.compact || !deferGroundRefinement) &&
+          height >= 420 &&
+          !ferryFrame &&
+          (expandedMobile || (width < 600 && zoom >= 1.25)) &&
+          locationLabels.length === 0 &&
+          loneTraveller?.stack.people.length === 1 &&
+          Boolean(loneTraveller.stack.people[0]?.self) &&
+          Boolean(feet && Math.abs(feet.x - width / 2) < 48 && Math.abs(feet.y - height / 2) < 48),
+      )
+    }
     const repaintAllIdentities =
       !retainedIdentityContext ||
       returningToIdentityLayer ||
@@ -5841,7 +5890,14 @@ export function createMapRenderer(
     if (repaintAllIdentities || poseBounds) {
       let paintClip: LabelBounds | undefined
       if (retainedIdentityContext) {
-        retainedIdentityContext.setTransform(identityRatio, 0, 0, identityRatio, 0, 0)
+        retainedIdentityContext.setTransform(
+          identityRatio,
+          0,
+          0,
+          identityRatio,
+          -identitySurface.left,
+          -identitySurface.top,
+        )
         const clearBounds = poseBounds ?? paintedIdentityBounds
         if (clearBounds) {
           const left = Math.max(0, Math.floor(clearBounds.left * identityRatio) / identityRatio)

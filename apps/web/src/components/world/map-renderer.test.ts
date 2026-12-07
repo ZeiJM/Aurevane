@@ -4620,6 +4620,87 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps sparse close and expanded phone identities native without a full-screen raster', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const initial = legacyTownView('verdant-expanse', 5, 4)
+    const view = {
+      ...initial,
+      atlas: undefined,
+      players: [],
+      npcs: [],
+      sectors: initial.sectors.map((sector) => ({ ...sector, landmarks: [] })),
+    }
+    const s = scene(false, view, undefined, { width: 393, height: 660 })
+    let expanded = false
+    const density = 2.625
+    try {
+      Object.assign(s.canvas, {
+        clientWidth: 393,
+        clientHeight: 660,
+        closest: () => (expanded ? {} : null),
+      })
+      window.devicePixelRatio = density
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0001.v1/neutral.svg'
+      s.resize()
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(s.identityCanvas.height).toBe(Math.round(660 * density))
+      expect(s.identityCanvas.style.transform).toBe('translate(0px, 0px)')
+
+      s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM })
+      clock.mockReturnValue(100)
+      s.frame(100)
+      expect(s.identityCanvas.height).toBe(Math.round(264 * density))
+      expect(s.identityCanvas.width).toBe(Math.round(344 * density))
+      expect(s.identityCanvas.style.transform).toMatch(/^translate\([1-9]/)
+
+      expanded = true
+      Object.assign(s.canvas, { clientHeight: 800 })
+      s.resize()
+      s.renderer.settings({ animate: true, zoom: 1 })
+      clock.mockReturnValue(160)
+      s.frame(160)
+      expect(s.identityCanvas.height).toBe(Math.round(264 * density))
+      expect(s.canvas.width * s.canvas.height).toBeLessThan(461_000)
+      expect(s.canvas.height).toBeGreaterThan(800)
+      const offset = s.identityCanvas.style.transform
+      s.motion.plan([{ position: { ...view.position, x: 6 }, durationMs: 200 }], view.sectors, 160)
+      s.renderer.update(view)
+      for (const at of [180, 200, 220]) {
+        clock.mockReturnValue(at)
+        s.frame(at)
+        expect(s.identityCanvas.style.transform).toBe(offset)
+      }
+      expect(s.identityDraws.length).toBeGreaterThan(0)
+      const npc = {
+        id: 'nearby',
+        name: 'Nearby',
+        position: { ...view.position, y: 3 },
+        imageUrl: null,
+      }
+      s.renderer.update({ ...view, npcs: [npc] })
+      clock.mockReturnValue(240)
+      s.frame(240)
+      expect(s.identityCanvas.height).toBe(Math.round(800 * density))
+      s.renderer.update(view)
+      clock.mockReturnValue(260)
+      s.frame(260)
+      expect(s.identityCanvas.height).toBe(Math.round(800 * density))
+
+      expanded = false
+      Object.assign(s.canvas, { clientHeight: 660 })
+      s.resize()
+      clock.mockReturnValue(280)
+      s.frame(280)
+      expect(s.identityCanvas.height).toBe(Math.round(660 * density))
+      expect(s.identityCanvas.style.transform).toBe('translate(0px, 0px)')
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('uses lighter terrain sampling during balanced movement and at the phone overview', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, legacyTownView('verdant-expanse', 5, 4))

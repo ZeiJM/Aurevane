@@ -1738,6 +1738,63 @@ export function registerWorldInputCases({
       .toBeCloseTo(original.height, 0)
   })
 
+  test('maximum-zoom walking stays visible on desktop and in both mobile layouts', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === 'laptop-chromium', 'Check desktop and both phone layouts once.')
+    test.setTimeout(90000)
+    await enter(page)
+    const initial = await world(page)
+    const sectorId = 'atlas:58:28'
+    place(initial.characterId, sectorId, 6, 4)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    await expect(canvas).toHaveAttribute('data-tile-size', /[0-9]/)
+    const atDefault = Number(await canvas.getAttribute('data-tile-size'))
+    await openMapSettings(page)
+    const zoom = page.getByRole('slider', { name: 'Zoom level', exact: true })
+    await zoom.focus()
+    await zoom.press('End')
+    await expect(zoom).toHaveValue('100')
+    await closeMapSettings(page)
+    await expect
+      .poll(async () => Number(await canvas.getAttribute('data-tile-size')))
+      .toBeGreaterThan(atDefault)
+    const layoutToggle = page.getByRole('button', { name: 'Maximize World map' })
+    const layouts = info.project.name === 'mobile-chromium' ? ['normal', 'expanded'] : ['desktop']
+    for (const layout of layouts) {
+      if (layout === 'expanded') {
+        await layoutToggle.tap()
+        await expect(page.locator('[data-world-mobile-size="expanded"]')).toBeVisible()
+      }
+      await canvas.evaluate(installWorldRenderTiming)
+      await canvas.evaluate(installWorldGroundCoverage)
+      const timings = []
+      for (const x of [8, 6, 8, 6]) {
+        const started = await page.evaluate(() => performance.now())
+        await stageWalk(page, { sectorId, x, y: 4 })
+        await expect.poll(async () => (await world(page)).position).toEqual({ sectorId, x, y: 4 })
+        const observations = (await canvas.evaluate(readWorldRenderTiming)).filter(
+          ({ frameAt }) => frameAt >= started,
+        )
+        timings.push(
+          observations.slice(1).map(({ frameAt }, i) => frameAt - observations[i]!.frameAt!),
+        )
+      }
+      const gaps = timings.flat().sort((a, b) => a - b)
+      expect(gaps.length).toBeGreaterThan(0)
+      await expect(canvas).toHaveAttribute('data-painted-ground-ids', new RegExp(sectorId))
+      await info.attach(`maximum-zoom-${layout}-travel-timing`, {
+        body: JSON.stringify({
+          frames: gaps.length,
+          paintedGapP95Ms: gaps[Math.floor(gaps.length * 0.95)],
+          maxPaintedGapMs: gaps.at(-1),
+        }),
+        contentType: 'application/json',
+      })
+    }
+  })
+
   test('the mobile compass pad steers a single touch through a diagonal and stops on release', async ({
     page,
   }, info) => {
