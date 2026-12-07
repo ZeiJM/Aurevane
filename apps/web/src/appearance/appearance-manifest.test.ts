@@ -39,7 +39,7 @@ it('round trips both authored variants and serves their own expression and sprit
       expect(appearance.appearanceManifestFromImageUrl(manifest.neutralUrl)).toEqual(manifest)
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
-      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v7.webp`)
+      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v8.webp`)
       expect(manifest.worldDiagonalMotionAtlas).toBe(`${folder}/${WORLD_DIAGONAL_MOTION_FILENAME}`)
       const motionFile = fileURLToPath(
         new URL(`../../public${manifest.motionAtlas}`, import.meta.url),

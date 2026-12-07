@@ -286,7 +286,11 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v7\.webp$/.test(response.url()))
+    const path = new URL(response.url()).pathname
+    if (
+      path.includes('/character-catalogue/') &&
+      path.endsWith(`/${AUTHORED_WORLD_MOTION.filename}`)
+    )
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -2194,6 +2198,8 @@ export function registerWorldInputCases({
         status: number
         serverTiming: string
       }[] = []
+      let releasing = false
+      const releaseWrites: Response[] = []
       const observeWorldWrite = (response: Response) => {
         if (
           response.request().method() !== 'POST' ||
@@ -2205,6 +2211,7 @@ export function registerWorldInputCases({
           return
         }
         delayedResponses++
+        if (releasing && releaseWrites.length < 8) releaseWrites.push(response)
         const timing = response.request().timing()
         const responseEnd = timing.responseEnd >= 0 ? timing.responseEnd : timing.responseStart
         if (timing.startTime > 0 && responseEnd >= 0) {
@@ -2410,6 +2417,7 @@ export function registerWorldInputCases({
           async () => {
             await page.keyboard.down(hold.key)
             await page.waitForTimeout(60100)
+            releasing = true
             await page.keyboard.up(hold.key)
             const released = await canvas.evaluate((element) => {
               const stage = element as HTMLCanvasElement & {
@@ -2478,6 +2486,26 @@ export function registerWorldInputCases({
                 cameraPostSettleDrift,
                 releasePosition: released,
                 settledPosition: settled,
+                releaseWrites: await Promise.all(
+                  releaseWrites.map(async (response) => {
+                    const request = response.request()
+                    const { intent, expectedVersion } = request.postDataJSON()
+                    const receipt = await response.json().catch(() => null)
+                    return {
+                      kind: intent?.kind,
+                      target: intent?.kind === 'walk' ? intent.destination : undefined,
+                      finishLanding:
+                        intent?.kind === 'walk' ? intent.finishLanding === true : undefined,
+                      expectedVersion,
+                      version: receipt?.version,
+                      position: receipt?.position,
+                      nextStepAt: receipt?.nextStepAt,
+                      remainingSteps: receipt?.route?.length,
+                      status: response.status(),
+                      timing: request.timing(),
+                    }
+                  }),
+                ),
                 delayedResponses,
                 walkConflicts,
                 undelayedWrites,

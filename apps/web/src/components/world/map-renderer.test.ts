@@ -4862,7 +4862,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v7.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v8.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4886,7 +4886,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v7.webp')
+      url.endsWith('/world-motion-v8.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4911,7 +4911,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v7.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v8.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()
@@ -4925,7 +4925,7 @@ describe('native map input and bounded lifecycle', () => {
     const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
     const view = projectWorld({ ...newWorldState(), position }, [], 1000)
     const s = scene(false, view)
-    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v1.webp')
+    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v2.webp')
     try {
       s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
       s.renderer.settings({ animate: false, zoom: 1 })

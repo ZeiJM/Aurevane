@@ -139,3 +139,33 @@ it('queues bounded projection work and publishes only the current source at sett
   expect(current.close).toHaveBeenCalledOnce()
   expect(terminate).toHaveBeenCalledOnce()
 })
+
+it('submits large bitmap copies outside the draw and cancels obsolete work before dispatch', () => {
+  const send = vi.fn()
+  const idle = new Map<number, () => void>()
+  let nextId = 0
+  vi.stubGlobal('OffscreenCanvas', class {})
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = send
+      terminate = vi.fn()
+    },
+  )
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => {
+    const id = ++nextId
+    idle.set(id, run)
+    return id
+  })
+  vi.stubGlobal('cancelIdleCallback', (id: number) => idle.delete(id))
+  const cache = createGroundProjectionCache(4_000_000, vi.fn())
+  const source = { width: 550, height: 360, close: vi.fn() } as unknown as ImageBitmap
+  expect(cache.get(source, 500, 350, 1)).toBeNull()
+  expect(cache.get(source, 600, 350, 1)).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  expect([...idle.keys()]).toEqual([2])
+  idle.get(2)?.()
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ source, width: 600 }))
+  expect(source.close).not.toHaveBeenCalled()
+  cache.dispose()
+})
