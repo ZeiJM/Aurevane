@@ -193,7 +193,22 @@
   overflow: hidden;
   background: #324c49;
 }
+.groundLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.groundPlane {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.groundPlane canvas {
+  position: absolute;
+}
 .canvas {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;

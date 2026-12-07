@@ -702,7 +702,12 @@ export function WorldWorkspace({
           motion.plan(route, current.sectors, now, previewRoute ? 'bounded' : 'destination')
       }
       if (walking || intent.kind === 'stop' || intent.kind === 'attack') updateLanding.current?.()
-      void instance.send(intent, { keyboardContinuation: continuing }).then((receipt) => {
+      const command = instance.send(intent, { keyboardContinuation: continuing })
+      // Warm the view while the authorized encounter is being created. The
+      // server receipt still supplies the only session ID used for navigation.
+      if (intent.kind === 'attack' && instance.attackPending)
+        void import('@/components/battle/battle-client-boundary').catch(() => {})
+      void command.then((receipt) => {
         if (receipt.applied && receipt.view && turn && controller.current === instance) {
           motion.confirmDirectional(receipt.view, turn, performance.now())
           updateLanding.current?.()

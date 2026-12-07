@@ -203,6 +203,22 @@ async function verifyWorldTerrainRecovery(canvas: ReturnType<Page['locator']>) {
     copy.width = 16
     copy.height = 16
     const context = copy.getContext('2d')!
+    const plane = stage.parentElement?.querySelector('[data-world-ground-plane]:not([hidden])')
+    if (plane) {
+      const map = stage.getBoundingClientRect()
+      for (const tile of plane.querySelectorAll('canvas')) {
+        const bounds = tile.getBoundingClientRect()
+        const x = copy.width / map.width
+        const y = copy.height / map.height
+        context.drawImage(
+          tile,
+          (bounds.left - map.left) * x,
+          (bounds.top - map.top) * y,
+          bounds.width * x,
+          bounds.height * y,
+        )
+      }
+    }
     context.drawImage(stage, 0, 0, copy.width, copy.height)
     const pixels = context.getImageData(0, 0, copy.width, copy.height).data
     const colors = new Set<number>()
@@ -236,10 +252,10 @@ export async function verifyWorldPresentation(
     await page.goto('/')
     await expect(page.getByTestId('account-shell')).toBeVisible()
     const cursor = await page.locator('body').evaluate((el) => getComputedStyle(el).cursor)
-    expect(cursor).toMatch(/url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/)
+    expect(cursor).toMatch(/url\(".*\/cursors\/aurevane-arrow-v02\.png"\) 3 2, auto$/)
     const enterButton = page.getByRole('button', { name: 'Enter AUREVANE', exact: true })
     const handCursor = await enterButton.evaluate((el) => getComputedStyle(el).cursor)
-    expect(handCursor).toMatch(/url\(".*\/cursors\/stone-hand\.png"\) 10 3, pointer$/)
+    expect(handCursor).toMatch(/url\(".*\/cursors\/aurevane-hand-v02\.png"\) 8 2, pointer$/)
     await expect(
       page.getByRole('link', { name: 'AUREVANE account entry home', exact: true }),
     ).toHaveCSS('cursor', handCursor)
@@ -254,8 +270,8 @@ export async function verifyWorldPresentation(
     )
     await expect(page.getByLabel('Email', { exact: true })).toHaveCSS('cursor', 'text')
     for (const [style, hotspot] of [
-      [cursor, { x: 6, y: 3 }],
-      [handCursor, { x: 10, y: 3 }],
+      [cursor, { x: 3, y: 2 }],
+      [handCursor, { x: 8, y: 2 }],
     ] as const) {
       const asset = await page.evaluate(
         async ({ style, hotspot }) => {
@@ -351,6 +367,8 @@ export async function verifyWorldPresentation(
   expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
   await verifyWorldTerrainRecovery(canvas)
+  await expect(canvas).toHaveAttribute('data-retained-ground', 'true')
+  await expect(workspace.locator('[data-world-ground-plane] canvas').first()).toBeAttached()
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')
   await expect(coordinates).toHaveCount(1)
@@ -511,7 +529,7 @@ export async function verifyWorldPresentation(
     await closeWorldDrawer(page)
   }
   const cursor = await page.locator('body').evaluate((el) => getComputedStyle(el).cursor)
-  expect(cursor).toMatch(/url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/)
+  expect(cursor).toMatch(/url\(".*\/cursors\/aurevane-arrow-v02\.png"\) 3 2, auto$/)
   await expect(canvas).toHaveCSS('cursor', cursor)
   await expect(workspace.locator('footer')).toHaveCount(0)
   if (info.project.name === 'desktop-chromium') {
@@ -532,7 +550,10 @@ export async function verifyWorldPresentation(
       expect(Math.abs(map.y + map.height - (frame.y + frame.height - 1))).toBeLessThanOrEqual(1)
     }
     const gear = panel.getByRole('button', { name: 'Map settings', exact: true })
-    await expect(gear).toHaveCSS('cursor', /url\(".*\/cursors\/stone-hand\.png"\) 10 3, pointer$/)
+    await expect(gear).toHaveCSS(
+      'cursor',
+      /url\(".*\/cursors\/aurevane-hand-v02\.png"\) 8 2, pointer$/,
+    )
     await expect(gear.locator('svg')).toBeVisible()
     const bounds = (await panel.boundingBox())!,
       button = (await gear.boundingBox())!

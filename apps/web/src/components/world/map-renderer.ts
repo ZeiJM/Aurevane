@@ -18,6 +18,7 @@ import {
 } from './map-actor-walk'
 import { createGroundProjectionCache } from './map-ground-projection'
 import { drawGroundSurface } from './map-ground-surface'
+import { createRetainedGround } from './map-retained-ground'
 import {
   createStaticRasterLayer,
   releaseStaticRaster,
@@ -918,13 +919,20 @@ export function createMapRenderer(
   identityCanvas?: HTMLCanvasElement,
   selectFerryman?: () => void,
   onHeldMovementChange?: (held: boolean) => void,
+  groundPlane?: HTMLDivElement,
 ) {
   // Compose the stage with the separate identity canvas. Front-buffered
   // drawing can show a partially drawn frame while ground layers are submitted.
-  const context = canvas.getContext('2d', { alpha: false, desynchronized: false })
+  const context = canvas.getContext('2d', { alpha: Boolean(groundPlane), desynchronized: false })
   if (!context) return null
   const compactStage = canvas.clientWidth < 600 || window.matchMedia('(pointer: coarse)').matches
   const ctx = context
+  const retainedGround = groundPlane
+    ? createRetainedGround(groundPlane, compactStage ? 5_000_000 : 8_000_000)
+    : null
+  let groundLayerActive = false
+  let waitingForGroundLayer = false
+  let warmGroundAfter = 0
   const identityContext = identityCanvas?.getContext('2d')
   // Opt-in numeric profiling for native timing investigations; normal rendering
   // does not collect stage timings or publish diagnostic records.
@@ -999,6 +1007,7 @@ export function createMapRenderer(
   let heldFirstDestination: WorldPosition | null = null
   let requestedKeyDestination: WorldPosition | null = null
   let heldPreviewDestination: WorldPosition | null = null
+  let clickedDestination: { position: WorldPosition; at: number } | null = null
   let initialKeyStep = false
   let paintedHeldStep: {
     direction: WorldWalkDirection
@@ -1389,6 +1398,8 @@ export function createMapRenderer(
   }
   indexTerrain()
   const clearCache = () => {
+    retainedGround?.clear()
+    waitingForGroundLayer = false
     finishGroundBlend()
     paintedChart.clear()
     cancelMovingGround()
@@ -3273,6 +3284,54 @@ export function createMapRenderer(
       fitCachedGround()
     pendingGroundRefinement = pendingDetail.size > 0 || groundReadyThisFrame || refittedGround
     chartRefreshBudget = deferGroundRefinement || pendingGroundRefinement ? 0 : 1
+    const seaCamera = { x: camera.x + pan.x, y: camera.y + pan.y }
+    const hasOpaqueGround =
+      !ferryFrame &&
+      chartedFrame &&
+      publicGroundCoversViewport(
+        visible,
+        coastField,
+        seaCamera,
+        tile,
+        width,
+        height,
+        view.geography === 'isola-archipelago-v1',
+      )
+    let groundBehindStage = false
+    waitingForGroundLayer = false
+    if (retainedGround && hasOpaqueGround && rasterZoomAt === null && !groundBlend) {
+      const tiles = visible.flatMap((sector) => {
+        const ready = cache.get(sector.id)
+        if (!ready || ready.key !== groundKey(sector)) return []
+        return [{ raster: ready.ground, ...screen(sectorOrigin(sector)) }]
+      })
+      const covers = !visible.some(
+        (sector) =>
+          groundInView(screen(sectorOrigin(sector))) &&
+          cache.get(sector.id)?.key !== groundKey(sector),
+      )
+      if (covers) {
+        const warm =
+          !deferGroundRefinement ||
+          (now >= warmGroundAfter && walkRasterPressure < 8 && performance.now() - start < 6)
+        const layer = retainedGround.present(
+          tiles.map((item) => ({ ...item, required: groundInView(item) })),
+          GRID_WIDTH * tile * MAP_X,
+          GRID_HEIGHT * tile * MAP_Y,
+          ratio,
+          warm,
+        )
+        if (warm) warmGroundAfter = now + 250
+        groundBehindStage = layer.visible
+        waitingForGroundLayer = layer.waiting
+      }
+    }
+    if (!groundBehindStage) retainedGround?.hide()
+    if (groundBehindStage !== groundLayerActive) {
+      groundLayerActive = groundBehindStage
+      if (groundBehindStage) canvas.dataset.retainedGround = 'true'
+      else delete canvas.dataset.retainedGround
+    }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
     if (ferryFrame && current) {
@@ -3294,6 +3353,8 @@ export function createMapRenderer(
           wake: images.get('ferry-wake'),
         },
       )
+    } else if (groundBehindStage) {
+      ctx.clearRect(0, 0, width, height)
     } else {
       ctx.fillStyle = current?.warpedTheme
         ? WARPED_GROUND_COLOR
@@ -3301,19 +3362,7 @@ export function createMapRenderer(
           ? '#284b57'
           : '#233d3c'
       ctx.fillRect(0, 0, width, height)
-      const seaCamera = { x: camera.x + pan.x, y: camera.y + pan.y }
-      if (
-        chartedFrame &&
-        !publicGroundCoversViewport(
-          visible,
-          coastField,
-          seaCamera,
-          tile,
-          width,
-          height,
-          view.geography === 'isola-archipelago-v1',
-        )
-      ) {
+      if (chartedFrame && !hasOpaqueGround) {
         openSeaVisible = true
         paintOpenSea(
           ctx,
@@ -3351,7 +3400,7 @@ export function createMapRenderer(
     }
     // A route/read can briefly outpace full scenery. The public chart can paint
     // dry ground immediately without changing collision, fog, or real water.
-    if (chartedFrame && chartedTerrain.size) {
+    if (!groundBehindStage && chartedFrame && chartedTerrain.size) {
       const topLeft = world(0, 0)
       const bottomRight = world(width, height)
       const completeIds = visible.every(
@@ -3425,6 +3474,7 @@ export function createMapRenderer(
       ctx.imageSmoothingQuality = movementActive || quality === 'low' ? 'medium' : 'high'
     }
     const projection =
+      !groundBehindStage &&
       cacheStationaryGround &&
       !groundBlend &&
       !groundReadyThisFrame &&
@@ -3434,9 +3484,16 @@ export function createMapRenderer(
         : null
     // With ambient animation disabled, still give deferred stationary ground
     // one idle paint after the camera snaps to the destination.
-    if (cameraWasFollowing && !cameraMoving && cacheStationaryGround && !projection)
+    if (
+      !groundBehindStage &&
+      cameraWasFollowing &&
+      !cameraMoving &&
+      cacheStationaryGround &&
+      !projection
+    )
       pendingGroundRefinement = true
     if (timing) {
+      timing.retainedGround = groundBehindStage ? 1 : 0
       timing.projectedGroundSectors = projection?.layer ? projection.end - projection.start : 0
       timing.projectedGroundPixels = projection?.layer
         ? projection.layer.width * projection.layer.height
@@ -3451,8 +3508,7 @@ export function createMapRenderer(
       width < 600 &&
       tile < 32 &&
       ratio > 1 &&
-      projection?.layer &&
-      projection.stationary &&
+      (groundBehindStage ? !cameraMoving : projection?.layer && projection.stationary) &&
       !sample.moving
     const cachedScenery = cacheScenery ? stationaryScenery : null
     const scenery = cachedScenery ?? []
@@ -3667,7 +3723,12 @@ export function createMapRenderer(
           loadFerryVessel(sector.id),
           images.get('ferry-wake'),
         )
-      } else if (projection?.layer && index >= projection.start && index < projection.end) {
+      } else if (
+        !groundBehindStage &&
+        projection?.layer &&
+        index >= projection.start &&
+        index < projection.end
+      ) {
         if (index === projection.start) {
           ctx.save()
           ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -3676,7 +3737,7 @@ export function createMapRenderer(
           ctx.drawImage(projection.layer, Math.round(projection.left), Math.round(projection.top))
           ctx.restore()
         }
-      } else {
+      } else if (!groundBehindStage) {
         ctx.save()
         ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
         // The cached Asterwake shore carries its own shallows through the inlets.
@@ -4968,7 +5029,13 @@ export function createMapRenderer(
     }
     // Warm one ready scene surface in the direction of travel, before its
     // first visible draw. An offscreen miss must never bake on the main thread.
-    if (sample.moving && !ferryFrame && rasterZoomAt === null && walkRasterPressure < 8) {
+    if (
+      !groundBehindStage &&
+      sample.moving &&
+      !ferryFrame &&
+      rasterZoomAt === null &&
+      walkRasterPressure < 8
+    ) {
       const heading = screen(mapPoint(motion.nextLanding(now), view.sectors, camera))
       const sideX = Math.sign(heading.x - width / 2)
       const sideY = Math.sign(heading.y - height / 2)
@@ -5694,6 +5761,25 @@ export function createMapRenderer(
     }
     if (!ambient && (weather === 'fog' || weather === 'overcast' || weather === 'storm'))
       paintWeatherVeil(ctx, width, height, weather, wind.offset, quality === 'low' ? 0.5 : 1)
+    if (clickedDestination) {
+      const age = now - clickedDestination.at
+      if (age >= 450) clickedDestination = null
+      else {
+        const target = screen(mapPoint(clickedDestination.position, view.sectors, camera))
+        const r = Math.min(12, tile * 0.3) + (reduced ? 0 : age / 90)
+        ctx.save()
+        ctx.globalAlpha = reduced ? 0.85 : Math.min(1, (450 - age) / 250)
+        ctx.beginPath()
+        ctx.ellipse(target.x, target.y, r, r * 0.69, 0, 0, Math.PI * 2)
+        ctx.lineWidth = 3.5
+        ctx.strokeStyle = '#211930'
+        ctx.stroke()
+        ctx.lineWidth = 1.5
+        ctx.strokeStyle = '#f1d590'
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
     if (preview && authorityOverlay) {
       const visibleIds = new Set(visible.map((sector) => sector.id))
       for (const sector of view.sectors) {
@@ -6214,7 +6300,9 @@ export function createMapRenderer(
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
       (dirty && !balancedWalking) ||
-      ((pendingGroundRefinement || (groundBlend && now - last >= 16)) && !groundBusy) ||
+      ((pendingGroundRefinement || waitingForGroundLayer || (groundBlend && now - last >= 16)) &&
+        !groundBusy) ||
+      (clickedDestination !== null && now - last >= 16) ||
       (identityOnStage && !groundBusy) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
@@ -6249,6 +6337,8 @@ export function createMapRenderer(
         sample.point.y !== camera.y ||
         rasterZoomAt !== null ||
         pendingGroundRefinement ||
+        waitingForGroundLayer ||
+        clickedDestination ||
         groundBlend ||
         identityOnStage ||
         (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
@@ -6410,6 +6500,8 @@ export function createMapRenderer(
     const position = start.position
     if (position) {
       releaseHeldKeys(false)
+      if (!view.movementBlocked && !view.battleSessionId)
+        clickedDestination = { position, at: performance.now() }
       select(position)
       requestDraw()
     }
