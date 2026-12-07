@@ -1232,6 +1232,29 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps the next healthy refresh after a slightly delayed walking callback', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene(false, { ...legacyTownView('verdant-expanse', 5, 4), atlas: undefined })
+    try {
+      s.canvas.dataset.renderDiagnostics = 'frames'
+      s.frame(0)
+      const initialFrames = Number(s.canvas.dataset.renderFrames)
+      const route = [6, 7, 8, 9, 10].map((x) => ({
+        position: { ...s.view.position, x },
+        durationMs: 200,
+      }))
+      s.motion.reconcile({ ...s.view, route, nextStepAt: 200 }, 0)
+      clock.mockReturnValue(21)
+      s.frame(1000 / 60)
+      clock.mockReturnValue(100 / 3)
+      s.frame(100 / 3)
+      expect(Number(s.canvas.dataset.renderFrames) - initialFrames).toBe(2)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('paints a delayed walking frame when the elapsed time reaches its frame budget', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene()
@@ -4706,7 +4729,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v6.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v7.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4730,7 +4753,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v6.webp')
+      url.endsWith('/world-motion-v7.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4755,7 +4778,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v6.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v7.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()

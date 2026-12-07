@@ -2,23 +2,21 @@ import { readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { AUTHORED_WORLD_MOTION } from '../../src/appearance/appearance-world-motion-layout.ts'
 
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
 )
-const filename = 'world-motion-v6.webp'
-const width = 96
-const height = 128
-const facings = 4
-const frames = 8
-const columns = facings * frames
-const stride = columns * width
+const { filename, width, height, frames, facings } = AUTHORED_WORLD_MOTION
+const sourceFrames = 8
+const sourceStride = facings * sourceFrames * width
+const stride = (frames + 1) * width
 const channelTint = [1.025, 1.012, 1.013]
 
 function frameFrom(source, column, row) {
   const frame = Buffer.alloc(width * height * 4)
   for (let y = 0; y < height; y++) {
-    const start = ((row * height + y) * stride + column * width) * 4
+    const start = ((row * height + y) * sourceStride + column * width) * 4
     source.copy(frame, y * width * 4, start, start + width * 4)
   }
   return frame
@@ -129,7 +127,7 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
   const forward = facing === 3 ? -1 : 1
   const weight = walking ? Math.cos(time * Math.PI * 2) : 0
   // The torso rises through the passing pose while planted feet stay fixed.
-  const rise = walking ? 1.1 * Math.sin(time * Math.PI * 2) ** 2 : 0
+  const rise = walking ? 0.65 * Math.sin(time * Math.PI * 2) ** 2 : 0
   const profileLayers = [
     { pose: second, sign: -forward, stride: 7, lift: 5, shade: 0.82 },
     { pose: first, sign: forward, stride: 9, lift: 6, shade: 1 },
@@ -140,7 +138,7 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
     const shin = walking ? ease((y - 85) / 17) : 0
     const torsoY = y + rise * (1 - ease((y - 69) / 28))
     const arm = walking ? ease((y - 43) / 17) * (1 - ease((y - 67) / 14)) : 0
-    const hem = walking ? ease((y - 66) / 20) * (1 - shin) * weight : 0
+    const hem = walking ? ease((y - 71) / 18) * (1 - shin) * weight : 0
     const face = facing === 2 ? 0 : Math.max(0, 1 - Math.abs(y - 27) / 17)
     for (let x = 1; x < width - 1; x++) {
       const index = (y * width + x) * 4
@@ -187,14 +185,14 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
         const right = ease((x - centre + 3) / 6)
         const reach = first.reach + (second.reach - first.reach) * right
         const stepLift = first.lift + (second.lift - first.lift) * right
-        const dx = (right * 2 - 1) * reach * 1.8 * leg + hem * 1.25
+        const dx = (right * 2 - 1) * reach * 1.45 * leg + hem
         const armSwing = (2 * right - 1) * weight * arm * ease((Math.abs(x - centre) - 8) / 9)
         paintPixel(
           source,
           output,
           index,
           x - dx,
-          torsoY + stepLift * 5.5 * lift + armSwing * 2,
+          torsoY + stepLift * 5.5 * lift + armSwing * 1.6,
           light,
           face * 0.46,
         )
@@ -206,31 +204,31 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
 
 export async function renderWorldMotionAtlas(input) {
   const { data, info } = await sharp(input)
-    .extract({ left: 0, top: 0, width: stride, height: 2 * height })
+    .extract({ left: 0, top: 0, width: sourceStride, height: 2 * height })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })
-  if (info.width !== stride || info.height !== 2 * height || info.channels !== 4)
+  if (info.width !== sourceStride || info.height !== 2 * height || info.channels !== 4)
     throw new Error(`Invalid World atlas source ${input}`)
-  const sheet = Buffer.alloc(data.length)
+  const sheet = Buffer.alloc(stride * height * facings * 4)
   for (let facing = 0; facing < facings; facing++) {
-    const start = facing * frames
+    const start = facing * sourceFrames
     const registered = frameFrom(data, start, 0)
     const centre = bootCentre(registered)
     const stridePose = frameFrom(data, start + 1, 1)
     const anchors = facing % 2 === 1 ? profileFeet(stridePose, centre) : null
     const idle = paintFrame(registered, stridePose, facing, null, centre, anchors)
+    copyFrame(sheet, idle, 0, facing)
     for (let frame = 0; frame < frames; frame++) {
-      copyFrame(sheet, idle, start + frame, 0)
       copyFrame(
         sheet,
         paintFrame(registered, stridePose, facing, frame, centre, anchors),
-        start + frame,
-        1,
+        frame + 1,
+        facing,
       )
     }
   }
-  return sharp(sheet, { raw: { width: stride, height: 2 * height, channels: 4 } })
+  return sharp(sheet, { raw: { width: stride, height: facings * height, channels: 4 } })
     .webp({ quality: 94, effort: 4 })
     .toBuffer()
 }
@@ -241,8 +239,13 @@ async function bake(folder) {
   const generated = await stat(output).catch((error) => {
     if (error.code !== 'ENOENT') throw error
   })
-  const [source, script] = await Promise.all([stat(input), stat(fileURLToPath(import.meta.url))])
-  if (generated && generated.mtimeMs > Math.max(source.mtimeMs, script.mtimeMs)) return
+  const dependencies = await Promise.all([
+    stat(input),
+    stat(fileURLToPath(import.meta.url)),
+    stat(new URL('../../src/appearance/appearance-world-motion-layout.ts', import.meta.url)),
+  ])
+  if (generated && dependencies.every((dependency) => generated.mtimeMs > dependency.mtimeMs))
+    return
   const temp = `${output}.${process.pid}.tmp`
   await writeFile(temp, await renderWorldMotionAtlas(input))
   await rename(temp, output)

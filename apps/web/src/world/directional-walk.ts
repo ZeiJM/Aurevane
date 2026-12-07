@@ -1,98 +1,135 @@
-import type { MapDirection } from './wild-ids'
 import { STEP_MS } from './catalog'
 import { sectorMapOrigin } from './topology'
-import { isWalkable, samePosition, validCell } from './travel'
+import { diagonalTravelStep, isWalkableSectorCell, samePosition, validCell } from './travel'
 import type { TravelStep, WorldPosition, WorldSector, WorldSectorView } from './types'
 
 export const KEY_LOOKAHEAD_STEPS = 3
 export const KEY_LANDING_STEPS = KEY_LOOKAHEAD_STEPS * 2 + 1
 export const walkOffset = {
   north: { x: 0, y: -1 },
+  northeast: { x: 1, y: -1 },
   east: { x: 1, y: 0 },
+  southeast: { x: 1, y: 1 },
   south: { x: 0, y: 1 },
+  southwest: { x: -1, y: 1 },
   west: { x: -1, y: 0 },
+  northwest: { x: -1, y: -1 },
 } as const
 
-type Sector = WorldSector | WorldSectorView
+export type WorldWalkDirection = keyof typeof walkOffset
+export const isWorldWalkDirection = (value: unknown): value is WorldWalkDirection =>
+  typeof value === 'string' && Object.hasOwn(walkOffset, value)
 
-/** Follow only forward cardinal edges. A delayed target bounds distance, never changes the lane. */
+type Point = { x: number; y: number }
+type Sector = WorldSector | WorldSectorView
+type SectorAt = (id: string) => Sector | null | undefined
+
+export const walkLane = (offset: Point, point: Point) => offset.x * point.y - offset.y * point.x
+export const walkProgress = (offset: Point, point: Point) => offset.x * point.x + offset.y * point.y
+const worldPoint = (sector: Sector, position: WorldPosition, referenceX?: number) => {
+  const origin = sectorMapOrigin(sector, referenceX)
+  return { x: origin.x + position.x, y: origin.y + position.y }
+}
+
+function cardinalStep(
+  from: WorldPosition,
+  offset: Point,
+  sectorAt: SectorAt,
+  known?: (position: WorldPosition) => boolean,
+): TravelStep | null {
+  let sector = sectorAt(from.sectorId)
+  if (!sector) return null
+  let position = { ...from, x: from.x + offset.x, y: from.y + offset.y }
+  let durationMs = sector.stepMs ?? STEP_MS
+  let road: string | undefined
+  if (!validCell(position)) {
+    const target = worldPoint(sector, position)
+    const exits = 'roads' in sector ? sector.roads : sector.exits
+    const exit = exits?.find((candidate) => {
+      if (!samePosition(from, candidate.from)) return false
+      const neighbor = sectorAt(candidate.to.sectorId)
+      if (!neighbor) return false
+      const point = worldPoint(neighbor, candidate.to, target.x)
+      return point.x === target.x && point.y === target.y
+    })
+    if (!exit) return null
+    position = exit.to
+    durationMs = exit.durationMs
+    road = exit.name
+    sector = sectorAt(position.sectorId)!
+  }
+  return isWalkableSectorCell(sector, position) && (!known || known(position))
+    ? { position, durationMs, ...(road ? { road } : {}) }
+    : null
+}
+
+/** A diagonal needs both orthogonal routes, so it cannot cut a corner or skip a crossing. */
+export function directionalStep(
+  from: WorldPosition,
+  offset: Point,
+  sectorAt: SectorAt,
+  known?: (position: WorldPosition) => boolean,
+): TravelStep | null {
+  if (!offset.x || !offset.y) return cardinalStep(from, offset, sectorAt, known)
+  const sector = sectorAt(from.sectorId)
+  return sector
+    ? diagonalTravelStep(
+        sector,
+        from,
+        { ...from, x: from.x + offset.x, y: from.y + offset.y },
+        known,
+      )
+    : null
+}
+
+/** Follow forward legal edges. A delayed target bounds distance without changing the lane. */
 export function directionalWalk(
   from: WorldPosition,
   destination: WorldPosition,
-  direction: MapDirection,
-  sectorAt: (id: string) => Sector | null | undefined,
+  direction: WorldWalkDirection,
+  sectorAt: SectorAt,
   known?: (position: WorldPosition) => boolean,
   underway?: TravelStep,
   finishLanding = false,
 ): TravelStep[] {
-  let sector = sectorAt(from.sectorId)
+  const sector = sectorAt(from.sectorId)
   const target = sectorAt(destination.sectorId)
   if (!sector || !target) return []
   const offset = walkOffset[direction]
-  let origin = sectorMapOrigin(sector)
-  const targetOrigin = sectorMapOrigin(target, origin.x + from.x)
-  // A turn can finish one previously approved edge when the player requested its lane.
-  // Delayed input must never replay the remainder of an earlier click or held key.
+  let origin = worldPoint(sector, from)
+  const goal = worldPoint(target, destination, origin.x)
   const route: TravelStep[] = []
   if (underway) {
     const corner = sectorAt(underway.position.sectorId)
     if (corner) {
-      const cornerOrigin = sectorMapOrigin(corner, origin.x + from.x)
-      const axis = offset.x ? 'x' : 'y'
-      const perpendicular = offset.x ? 'y' : 'x'
-      const lane = cornerOrigin[perpendicular] + underway.position[perpendicular]
+      const landing = worldPoint(corner, underway.position, origin.x)
+      const edge = { x: landing.x - origin.x, y: landing.y - origin.y }
       if (
-        cornerOrigin[axis] + underway.position[axis] === origin[axis] + from[axis] &&
-        Math.abs(lane - origin[perpendicular] - from[perpendicular]) === 1 &&
-        lane === targetOrigin[perpendicular] + destination[perpendicular]
+        Math.max(Math.abs(edge.x), Math.abs(edge.y)) === 1 &&
+        walkLane(offset, landing) !== walkLane(offset, origin) &&
+        walkLane(offset, landing) === walkLane(offset, goal) &&
+        walkProgress(offset, edge) >= 0
       ) {
         route.push(underway)
         from = underway.position
-        sector = corner
-        origin = cornerOrigin
+        origin = landing
       }
     }
   }
+  const delta = { x: goal.x - origin.x, y: goal.y - origin.y }
+  // Both components must advance for a diagonal. A stale destination cannot
+  // extend the route past the nearer component of the requested goal.
   const forward =
-    offset.x * (targetOrigin.x + destination.x - origin.x - from.x) +
-    offset.y * (targetOrigin.y + destination.y - origin.y - from.y)
-  const crossAxis = offset.x ? 'y' : 'x'
-  const onLandingLane =
-    targetOrigin[crossAxis] + destination[crossAxis] === origin[crossAxis] + from[crossAxis]
-  // A delayed release can name the last painted landing beyond the rolling
-  // request window. Its fixed endpoint still needs the same legal timed edges.
-  const steps = finishLanding && onLandingLane ? KEY_LANDING_STEPS : KEY_LOOKAHEAD_STEPS
+    offset.x && offset.y
+      ? Math.min(offset.x * delta.x, offset.y * delta.y)
+      : walkProgress(offset, delta)
+  const steps =
+    finishLanding && walkLane(offset, delta) === 0 ? KEY_LANDING_STEPS : KEY_LOOKAHEAD_STEPS
   for (let step = 0; step < Math.min(forward, steps); step++) {
-    let position = { ...from, x: from.x + offset.x, y: from.y + offset.y }
-    let durationMs = sector.stepMs ?? STEP_MS
-    let road: string | undefined
-    if (!validCell(position)) {
-      const roads = 'roads' in sector ? sector.roads : sector.exits
-      const exit = roads.find((r) => {
-        if (!samePosition(from, r.from)) return false
-        const neighbor = sectorAt(r.to.sectorId)
-        if (!neighbor) return false
-        const next = sectorMapOrigin(neighbor, origin.x + position.x)
-        return (
-          next.x + r.to.x === origin.x + position.x && next.y + r.to.y === origin.y + position.y
-        )
-      })
-      if (!exit) break
-      position = exit.to
-      durationMs = exit.durationMs
-      road = exit.name
-      sector = sectorAt(position.sectorId)!
-      origin = sectorMapOrigin(sector, origin.x + from.x + offset.x)
-    }
-    const walkable =
-      'rows' in sector
-        ? isWalkable(sector, position)
-        : sector.cells.some(
-            (cell) => cell.x === position.x && cell.y === position.y && cell.walkable,
-          )
-    if (!walkable || (known && !known(position))) break
-    route.push({ position, durationMs, ...(road ? { road } : {}) })
-    from = position
+    const next = directionalStep(from, offset, sectorAt, known)
+    if (!next) break
+    route.push(next)
+    from = next.position
   }
   return route
 }

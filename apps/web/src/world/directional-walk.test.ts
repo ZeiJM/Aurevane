@@ -1,7 +1,6 @@
-import type { MapDirection } from './wild-ids'
 import { expect, it } from 'vitest'
-import { directionalWalk, walkOffset } from './directional-walk'
-import { GRID_HEIGHT, GRID_WIDTH } from './catalog'
+import { directionalWalk, walkOffset, type WorldWalkDirection } from './directional-walk'
+import { GRID_HEIGHT, GRID_WIDTH, STEP_MS } from './catalog'
 import { findWorldRoute } from './travel'
 import type { WorldSector, WorldSectorView, WorldView } from './types'
 import { projectMapPoint } from '@/components/world/map-projection'
@@ -50,6 +49,36 @@ it('stops at a river even when a click can find a path around it', () => {
     directionalWalk(origin, destination, 'north', () => sector, undefined, undefined, true),
   ).toEqual([])
 })
+it('uses a longer diagonal interval without cutting through blocked or undiscovered corners', () => {
+  const goal = { ...origin, x: origin.x + 1, y: origin.y - 1 }
+  const flank = { ...origin, y: origin.y - 1 }
+  const allowed = [{ position: goal, durationMs: Math.ceil(STEP_MS * Math.SQRT2) }]
+  expect(directionalWalk(origin, goal, 'northeast', () => plain)).toEqual(allowed)
+  expect(directionalWalk(origin, goal, 'northeast', () => visibleSector(plain))).toEqual(allowed)
+  expect(
+    directionalWalk(
+      origin,
+      goal,
+      'northeast',
+      () => plain,
+      (cell) => cell.y !== flank.y || cell.x !== flank.x,
+    ),
+  ).toEqual([])
+  const rows = [...plain.rows]
+  rows[flank.y] = '.....~.......'
+  expect(directionalWalk(origin, goal, 'northeast', () => ({ ...plain, rows }))).toEqual([])
+})
+
+it('can finish a diagonal before steering cardinally onto its landing lane', () => {
+  const corner = { ...origin, x: origin.x + 1, y: origin.y - 1 }
+  const underway = { position: corner, durationMs: Math.ceil(STEP_MS * Math.SQRT2) }
+  const goal = { ...corner, x: corner.x + 1 }
+  expect(directionalWalk(origin, goal, 'east', () => plain, undefined, underway)).toEqual([
+    underway,
+    { position: goal, durationMs: STEP_MS },
+  ])
+})
+
 it('uses only an aligned approved seam and stops at the first withheld cell', () => {
   const start = { ...origin, x: GRID_WIDTH - 1 }
   const arrival = { sectorId: 'beyond', x: 0, y: start.y }
@@ -71,7 +100,7 @@ it('uses only an aligned approved seam and stops at the first withheld cell', ()
     ),
   ).toEqual([])
 })
-it.each(Object.entries(walkOffset) as [MapDirection, { x: number; y: number }][])(
+it.each(Object.entries(walkOffset) as [WorldWalkDirection, { x: number; y: number }][])(
   'keeps %s on a single screen-space heading and bounds predictions through repeated delayed writes',
   (direction, offset) => {
     const sectors = [visibleSector(plain)]

@@ -1,6 +1,13 @@
 import { GRID_HEIGHT, GRID_WIDTH, START_POSITION, STEP_MS } from './catalog'
 import { isWildSectorId } from './wild-ids'
-import type { TravelStep, WorldObjective, WorldPosition, WorldSector, WorldState } from './types'
+import type {
+  TravelStep,
+  WorldObjective,
+  WorldPosition,
+  WorldSector,
+  WorldSectorView,
+  WorldState,
+} from './types'
 import { terrainWalkable, worldSurfaceRows } from './terrain'
 import { wrappedMapDistance } from './topology'
 
@@ -63,6 +70,40 @@ export function cellCenter(p: { x: number; y: number }) {
 }
 export function isWalkable(sector: WorldSector, p: { x: number; y: number }) {
   return validCell(p) && terrainWalkable(worldSurfaceRows(sector)[p.y]?.[p.x])
+}
+export function isWalkableSectorCell(
+  sector: WorldSector | WorldSectorView,
+  position: WorldPosition,
+) {
+  return 'rows' in sector
+    ? isWalkable(sector, position)
+    : Boolean(
+        sector.cells?.some(
+          (cell) => cell.x === position.x && cell.y === position.y && cell.walkable,
+        ),
+      )
+}
+
+/** An in-sector diagonal requires a clear destination and both adjoining tiles. */
+export function diagonalTravelStep(
+  sector: WorldSector | WorldSectorView,
+  from: WorldPosition,
+  to: WorldPosition,
+  known?: (position: WorldPosition) => boolean,
+): TravelStep | null {
+  if (
+    from.sectorId !== to.sectorId ||
+    Math.abs(to.x - from.x) !== 1 ||
+    Math.abs(to.y - from.y) !== 1
+  )
+    return null
+  const side = { ...from, x: to.x }
+  const ahead = { ...from, y: to.y }
+  return [side, ahead, to].every(
+    (position) => isWalkableSectorCell(sector, position) && (!known || known(position)),
+  )
+    ? { position: to, durationMs: Math.ceil((sector.stepMs ?? STEP_MS) * Math.SQRT2) }
+    : null
 }
 export function isSafe(sector: WorldSector, p: { x: number; y: number }) {
   return (
@@ -336,7 +377,12 @@ export function isCurrentWorldRoute(
         samePosition(road.to, step.position) &&
         road.durationMs === step.durationMs,
     )
-    if (!adjacent && !crossing) return false
+    if (
+      !adjacent &&
+      !crossing &&
+      diagonalTravelStep(source, previous, step.position, known)?.durationMs !== step.durationMs
+    )
+      return false
     previous = step.position
   }
   return true

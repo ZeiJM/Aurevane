@@ -22,7 +22,7 @@ import {
   missingPublicGround,
   type GroundCoverageFrame,
 } from './world-ground-coverage'
-import { installWorldRenderTiming } from './world-render-diagnostics'
+import { installWorldRenderTiming, readWorldRenderTiming } from './world-render-diagnostics'
 import { observeWorldRead } from './world-read-observation'
 import { measureWorldContinuity } from './world-browser-task-trace'
 import { WORLD_WRITE_DELAY_HEADER, WORLD_WRITE_DELAY_MS } from './world-hold-proxy'
@@ -277,7 +277,7 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v6\.webp$/.test(response.url()))
+    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v7\.webp$/.test(response.url()))
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -345,7 +345,7 @@ export async function verifyWorldPresentation(
   await expect(coordinates).toContainText('Sector 817')
   await expect(coordinates).toContainText('X:760 · Y:256')
   const headerCoordinates = workspace.locator('[data-world-header-coordinates]')
-  await expect(headerCoordinates).toContainText('X:760 · Y:256')
+  await expect(headerCoordinates).toHaveText('Sector 817')
   expect(
     await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true)
@@ -919,6 +919,7 @@ export function registerWorldInputCases({
     await expect(zoom).toHaveValue('0')
     await closeMapSettings(page)
     await canvas.evaluate(installWorldGroundCoverage)
+    await canvas.evaluate(installWorldRenderTiming)
     const delayedReads: Promise<void>[] = []
     let delayEnabled = true
     const delayScene = (route: import('@playwright/test').Route) => {
@@ -936,6 +937,7 @@ export function registerWorldInputCases({
     }
     await page.route('**/api/world*', delayScene)
     try {
+      const travelStarted = await page.evaluate(() => performance.now())
       const dispatched = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
@@ -974,6 +976,20 @@ export function registerWorldInputCases({
       await expect
         .poll(async () => (await world(page)).position, { timeout: 12000 })
         .toEqual({ sectorId: 'atlas:63:28', x: 6, y: 4 })
+      const timings = (await canvas.evaluate(readWorldRenderTiming)).filter(
+        ({ frameAt }) => frameAt >= travelStarted,
+      )
+      const gaps = timings.slice(1).map(({ frameAt }, index) => frameAt - timings[index]!.frameAt!)
+      const sorted = [...gaps].sort((a, b) => a - b)
+      await info.attach('minimum-zoom-travel-timing', {
+        body: JSON.stringify({
+          frames: timings.length,
+          paintedGapP95Ms: sorted[Math.floor(sorted.length * 0.95)] ?? null,
+          maxPaintedGapMs: sorted.at(-1) ?? null,
+          timings,
+        }),
+        contentType: 'application/json',
+      })
       await capture(page, info, 'minimum-zoom-scenery-arrival')
     } finally {
       delayEnabled = false
@@ -1590,6 +1606,7 @@ export function registerWorldInputCases({
     await expect(canvas).toHaveAttribute('data-traveller-facing', /north|south|east|west/)
     await canvas.focus()
     await expect(page.getByRole('group', { name: 'World movement pad' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Maximize World map' })).toHaveCount(0)
 
     const painted = () =>
       canvas.evaluate((el) => ({
@@ -1683,7 +1700,47 @@ export function registerWorldInputCases({
     await capture(page, info, 'north-up-cardinal-travel')
   })
 
-  test('the mobile shifter repeats a held touch and stops on release', async ({ page }, info) => {
+  test('mobile World can reclaim and restore the shell space in both map views', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'mobile-chromium', 'Exercise the mobile World shell.')
+    await enter(page)
+    const masthead = page.locator('[data-av-site-header]')
+    const rail = page.locator('[data-av-game-rail]')
+    const stage = page.locator('#world-map-content')
+    const expand = page.getByRole('button', { name: 'Maximize World map' })
+    const minimize = page.getByRole('button', { name: 'Minimize World map' })
+    const mapSwitch = page.getByRole('button', { name: /Open world atlas/ })
+    await expect(masthead).toBeVisible()
+    await expect(rail).toBeVisible()
+    const original = (await stage.boundingBox())!
+    const switchPart = (await mapSwitch.locator('[data-world-map-switch]').boundingBox())!
+    expect((await expand.boundingBox())!.y).toBeGreaterThan(switchPart.y)
+    await expand.tap()
+    await expect(minimize).toHaveAttribute('aria-expanded', 'true')
+    await expect(masthead).toBeHidden()
+    await expect(rail).toBeHidden()
+    await expect
+      .poll(async () => (await stage.boundingBox())!.height)
+      .toBeGreaterThan(original.height + 50)
+    await expect(page.getByRole('group', { name: 'World movement pad' })).toBeVisible()
+    await mapSwitch.tap()
+    await expect(page.getByRole('button', { name: /Return to local map/ })).toBeVisible()
+    await expect(minimize).toBeVisible()
+    await expect(masthead).toBeHidden()
+    await minimize.tap()
+    await expect(expand).toBeVisible()
+    await expect(masthead).toBeVisible()
+    await expect(rail).toBeVisible()
+    await page.getByRole('button', { name: /Return to local map/ }).tap()
+    await expect
+      .poll(async () => (await stage.boundingBox())!.height)
+      .toBeCloseTo(original.height, 0)
+  })
+
+  test('the mobile compass pad steers a single touch through a diagonal and stops on release', async ({
+    page,
+  }, info) => {
     test.skip(info.project.name !== 'mobile-chromium', 'Exercise native touch input on a phone.')
     await enter(page)
     const initial = await world(page)
@@ -1693,9 +1750,13 @@ export function registerWorldInputCases({
 
     const pad = page.getByRole('group', { name: 'World movement pad' })
     await expect(pad).toBeVisible()
+    await expect(pad.getByRole('button', { name: /^Walk / })).toHaveCount(8)
     const east = pad.getByRole('button', { name: 'Walk east' })
+    const northeast = pad.getByRole('button', { name: 'Walk northeast' })
     await east.scrollIntoViewIfNeeded()
     const hit = (await east.boundingBox())!
+    const corner = (await northeast.boundingBox())!
+    expect((await pad.boundingBox())!.width).toBeLessThan(120)
     const client = await page.context().newCDPSession(page)
     const canvas = page.locator('canvas[data-world-stage]')
     await expect(canvas).toHaveAttribute('data-traveller-x', /\d/)
@@ -1703,32 +1764,40 @@ export function registerWorldInputCases({
       x: Number(el.dataset.travellerX),
       y: Number(el.dataset.travellerY),
     }))
-    const startX = start.x
+    const point = (bounds: typeof hit) => ({
+      x: bounds.x + bounds.width / 2,
+      y: bounds.y + bounds.height / 2,
+    })
+    const before = await east.evaluate((el) => getComputedStyle(el).backgroundColor)
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [{ x: hit.x + hit.width / 2, y: hit.y + hit.height / 2 }],
+      touchPoints: [point(hit)],
     })
     try {
-      await expect(east).toHaveAttribute('data-held', '')
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-x')))
-        .toBeGreaterThan(startX + 1)
+        .toBeGreaterThan(start.x + 1)
+      expect(await east.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(before)
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [point(corner)],
+      })
+      await expect
+        .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
+        .toBeLessThan(start.y - 0.5)
+      await expect(pad.locator('[data-held]')).toHaveCount(0)
     } finally {
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await client.detach()
     }
-    await expect(east).not.toHaveAttribute('data-held', '')
     await expect
       .poll(async () => {
         const settled = await world(page)
-        return (
-          settled.route.length === 0 &&
-          mapPoint(settled.position, settled.sectors, start).x > startX + 1
-        )
+        const arrived = mapPoint(settled.position, settled.sectors, start)
+        return settled.route.length === 0 && arrived.x > start.x + 1 && arrived.y < start.y
       })
       .toBe(true)
-    const settled = await world(page)
-    expect(mapPoint(settled.position, settled.sectors, start).y).toBeCloseTo(start.y, 7)
+    await expect(pad.locator('[data-held]')).toHaveCount(0)
     await expect(pad).toBeVisible()
   })
 

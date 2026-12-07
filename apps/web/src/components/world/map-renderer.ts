@@ -1,5 +1,5 @@
 import { groundMaterialPreview } from './map-ground-preview'
-import type { MapDirection } from '@/world/wild-ids'
+import type { WorldWalkDirection } from '@/world/directional-walk'
 import { colosseumDetailArt } from './map-colosseum-detail-art'
 import {
   asterwakeOceanFringes,
@@ -9,7 +9,7 @@ import {
 } from './asterwake-shore'
 import { createMapPortraitCrops } from './map-portrait-crops'
 import { createMapActorFrames } from './map-actor-frames'
-import { worldWalkFrame, worldWalkPhase } from './map-actor-walk'
+import { authoredWorldWalkFrame, worldWalkFrame, worldWalkPhase } from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
   createStaticRasterLayer,
@@ -62,7 +62,12 @@ import {
   appearanceMotionFrameIndex,
   type AppearanceFacing,
 } from '@/appearance/appearance-manifest'
-import { KEY_LOOKAHEAD_STEPS, walkOffset } from '@/world/directional-walk'
+import {
+  directionalStep,
+  KEY_LOOKAHEAD_STEPS,
+  walkLane,
+  walkOffset,
+} from '@/world/directional-walk'
 import { GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import {
   FERRY_NORTH_DOCK,
@@ -895,7 +900,7 @@ export function createMapRenderer(
   initial: WorldView,
   select: (
     position: WorldPosition,
-    direction?: MapDirection,
+    direction?: WorldWalkDirection,
     previewDestination?: WorldPosition,
     keyboard?: 'held' | 'release',
   ) => void,
@@ -963,7 +968,7 @@ export function createMapRenderer(
     nextMovingGroundBuildAt = 0,
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
-  const heldKeys = new Map<string | symbol, MapDirection>()
+  const heldKeys = new Map<string | symbol, WorldWalkDirection>()
   const shifterInput = Symbol('World shifter')
   const pendingArtRefreshes = new Map<string, () => void>()
   let movingGround: {
@@ -982,14 +987,14 @@ export function createMapRenderer(
     walkRasterPressure < 8 &&
     (paintCost < 11 || now >= nextMovingGroundBuildAt + 750)
   let keyTimer: ReturnType<typeof setTimeout> | null = null
-  let heldDirection: MapDirection | null = null
+  let heldDirection: WorldWalkDirection | null = null
   let heldReleaseOrigin: WorldPosition | null = null
   let heldFirstDestination: WorldPosition | null = null
   let requestedKeyDestination: WorldPosition | null = null
   let heldPreviewDestination: WorldPosition | null = null
   let initialKeyStep = false
   let paintedHeldStep: {
-    direction: MapDirection
+    direction: WorldWalkDirection
     landing: WorldPosition
     point: MapPoint
   } | null = null
@@ -1166,6 +1171,15 @@ export function createMapRenderer(
     for (const raster of biomeRasters.values()) releaseStaticRaster(raster)
     biomeRasters.clear()
     biomeRasterPixels = 0
+  }
+  const liquidScene = new WeakMap<WorldSectorView, readonly WorldCell[]>()
+  const liquidCells = (sector: WorldSectorView) => {
+    let cells = liquidScene.get(sector)
+    if (!cells) {
+      cells = sector.cells.filter(({ terrain }) => isWaterTerrain(terrain) || terrain === 'l')
+      liquidScene.set(sector, cells)
+    }
+    return cells
   }
   let woodland = new WeakMap<WorldSectorView, { key: string; originX: number; items: Scenery[] }>()
   let stationaryScenery: Scenery[] | null = null
@@ -2757,10 +2771,8 @@ export function createMapRenderer(
         coldChartedGround ||
         coastField.get(sector.id)?.length ||
         (ambient &&
-          sector.cells.some(
-            ({ terrain, x, y }) =>
-              (isWaterTerrain(terrain) || terrain === 'l') &&
-              liquidVisible(screen({ x: origin.x + x, y: origin.y + y })),
+          liquidCells(sector).some(({ x, y }) =>
+            liquidVisible(screen({ x: origin.x + x, y: origin.y + y })),
           ))
       )
         runStart = index + 1
@@ -3347,7 +3359,8 @@ export function createMapRenderer(
     }
     // Use bilinear sampling for the balanced stage where the compositor has
     // to resample moving scenery or a zoomed-out, high-DPI phone view.
-    const phoneOverview = width < 600 && tile < 32
+    const overview = tile < 32
+    const phoneOverview = width < 600 && overview
     if (quality === 'balanced' && (movementActive || (phoneOverview && ratio > 1))) {
       ctx.imageSmoothingQuality = 'low'
     } else {
@@ -3461,26 +3474,29 @@ export function createMapRenderer(
     const addScenery = (item: Scenery) => {
       const p = screen(item)
       const anchorX = item.anchorX ?? 0.5
+      const anchorY = item.anchorY ?? 1
       const left = p.x - item.width * (item.mirror ? 1 - anchorX : anchorX)
-      // Reserve the bank entrance only when the foreground canopy would actually cover it.
+      if (
+        left + item.width <= 0 ||
+        left >= width ||
+        p.y + item.height * (1 - anchorY) <= 0 ||
+        p.y - item.height * anchorY >= height
+      )
+        return
+      // Only test visible trees against bridge approaches. The wide view
+      // supplies a large apron of scenery outside the actual viewport.
       if (
         item.tree &&
         bridgeBanks.some(
           (bank) =>
             bank.y < p.y &&
-            bank.y > p.y - item.height * ((item.anchorY ?? 1) - 0.12) &&
+            bank.y > p.y - item.height * (anchorY - 0.12) &&
             bank.x > left + item.width * 0.18 - tile * 0.18 &&
             bank.x < left + item.width * 0.82 + tile * 0.18,
         )
       )
         return
-      if (
-        left + item.width > 0 &&
-        left < width &&
-        p.y + item.height * (1 - (item.anchorY ?? 1)) > 0 &&
-        p.y - item.height * (item.anchorY ?? 1) < height
-      )
-        scenery.push(item)
+      scenery.push(item)
     }
     const needsSummitDetail = (feature: (typeof mountains)[number]) =>
       quality !== 'low' &&
@@ -4284,46 +4300,39 @@ export function createMapRenderer(
             waterfallStyle: 'lava',
           })
       }
-      const waterTheme = voidWaterTheme(sector)
-      if (ambient && !sector.id.startsWith('ferry:'))
-        for (const cell of sector.cells)
-          if (
-            sector.regionId !== ASTERWAKE_REGION_ID &&
-            sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] !== '~' &&
-            (isWaterTerrain(cell.terrain) || cell.terrain === 'l') &&
-            waterCells < budget.water
-          ) {
-            const point = screen({ x: origin.x + cell.x, y: origin.y + cell.y })
-            if (!liquidVisible(point)) continue
-            waterCells++
-            const liquidWorldX = origin.x + cell.x
-            ctx.save()
-            ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
-            if (isWaterTerrain(cell.terrain)) {
-              const profile = waterField.get(sector.id)?.cells.get(`${cell.x}:${cell.y}`)
-              if (profile)
-                paintWaterMotion(
-                  ctx,
-                  profile,
-                  tile,
-                  now,
-                  waterTheme ?? false,
-                  surfaceWeather,
-                  false,
-                )
-              ctx.restore()
-              continue
-            }
+      if (
+        ambient &&
+        waterCells < budget.water &&
+        sector.regionId !== ASTERWAKE_REGION_ID &&
+        !sector.id.startsWith('ferry:')
+      ) {
+        const waterTheme = voidWaterTheme(sector)
+        for (const cell of liquidCells(sector)) {
+          if (waterCells >= budget.water) break
+          if (sector.oceanTiles?.[cell.y * GRID_WIDTH + cell.x] === '~') continue
+          const point = screen({ x: origin.x + cell.x, y: origin.y + cell.y })
+          if (!liquidVisible(point)) continue
+          waterCells++
+          const key = `${cell.x}:${cell.y}`
+          ctx.save()
+          ctx.transform(MAP_X, 0, 0, MAP_Y, point.x, point.y)
+          if (isWaterTerrain(cell.terrain)) {
+            const profile = waterField.get(sector.id)?.cells.get(key)
+            if (profile)
+              paintWaterMotion(ctx, profile, tile, now, waterTheme ?? false, surfaceWeather, false)
+          } else {
             paintLavaMotion(
               ctx,
               tile,
               now,
-              liquidWorldX,
+              origin.x + cell.x,
               origin.y + cell.y,
-              lavaField.get(sector.id)?.cells.get(`${cell.x}:${cell.y}`),
+              lavaField.get(sector.id)?.cells.get(key),
             )
-            ctx.restore()
           }
+          ctx.restore()
+        }
+      }
     }
     // Both piers and ships use the completed water plane across sector edges.
     for (const { pier } of piers)
@@ -4628,15 +4637,18 @@ export function createMapRenderer(
       embodiedActors++
       return {
         atlas,
-        ...appearanceMotionFrameIndex(
-          facing,
-          walkPhase === null ? 'idle' : 'walk',
-          walkPhase === null
-            ? npc && ambient
-              ? Math.floor((now + (hashString(id) % 2600)) / 240) % APPEARANCE_MOTION_FRAME.frames
-              : 0
-            : worldWalkFrame(walkPhase),
-        ),
+        ...(atlas === worldAtlas && asset.blueprint.v === 7
+          ? authoredWorldWalkFrame(facing, walkPhase)
+          : appearanceMotionFrameIndex(
+              facing,
+              walkPhase === null ? 'idle' : 'walk',
+              walkPhase === null
+                ? npc && ambient
+                  ? Math.floor((now + (hashString(id) % 2600)) / 240) %
+                    APPEARANCE_MOTION_FRAME.frames
+                  : 0
+                : worldWalkFrame(walkPhase),
+            )),
         still: false,
         frameScale: asset.blueprint.v === 7 ? 2 : 1,
       }
@@ -4873,8 +4885,8 @@ export function createMapRenderer(
       sceneryBuildsLeft--
       return true
     }
-    // Swaying foliage breaks up the phone overview's scenery batches. Use the
-    // same bounded crop cache for individual scenery in those mixed runs.
+    // At overview scale, reuse the small crops as large source sheets move
+    // through the viewport. The existing budget limits new crops during travel.
     const paintCompact = (
       target: CanvasRenderingContext2D,
       item: Scenery,
@@ -4883,7 +4895,7 @@ export function createMapRenderer(
     ) => {
       const raster =
         cacheBiomeRasters &&
-        ((phoneOverview && usesCompactScenery(item)) ||
+        ((overview && (phoneOverview || movementActive) && usesCompactScenery(item)) ||
           item.image === regionalOutcrops ||
           item.image === livingTrees ||
           item.image === paintedLandmarks ||
@@ -6061,10 +6073,13 @@ export function createMapRenderer(
           : rafAt - lastPaintRaf >= interval - 1)
     ) {
       draw(now, rafAt, remoteMoving)
-      // A late callback painted at its actual start time. Avoid a second
-      // submission immediately after it just to catch up to an old RAF stamp.
+      // Keep healthy movement on the refresh clock. A late callback must
+      // not also postpone the next refresh if the renderer still has headroom.
       nextBalancedWalkPaint = balancedWalking
-        ? Math.max(nextBalancedWalkPaint + interval, now + Math.min(interval, 1000 / 60))
+        ? Math.max(
+            nextBalancedWalkPaint + interval,
+            (constrainedWalk ? now : rafAt) + Math.min(interval, 1000 / 60),
+          )
         : -Infinity
       nextSeaPaint = smoothSea
         ? Math.max(nextSeaPaint + interval, rafAt + Math.min(interval, 1000 / 60))
@@ -6253,7 +6268,7 @@ export function createMapRenderer(
     if (!pointers.size) gestured = false
     drag = null
   }
-  const keyDirections: Record<string, MapDirection> = {
+  const keyDirections: Record<string, WorldWalkDirection> = {
     arrowleft: 'west',
     arrowright: 'east',
     arrowup: 'north',
@@ -6276,32 +6291,44 @@ export function createMapRenderer(
       sample = motion.sample(now),
       approved = mapPoint(motion.approvedPosition(now), view.sectors, sample.point),
       pivot = motion.directionalOrigin(direction, view.sectors, now, sample),
-      standing = mapPoint(pivot, view.sectors, sample.point),
-      perpendicular = offset.x ? 'y' : 'x'
-    const sampleOnLane = Math.abs(standing[perpendicular] - sample.point[perpendicular]) < 1e-7
+      standing = mapPoint(pivot, view.sectors, sample.point)
+    const lane = (point: MapPoint) => walkLane(offset, point)
+    const sampleOnLane = Math.abs(lane(standing) - lane(sample.point)) < 1e-7
     const landing = mapPoint(motion.nextLanding(now), view.sectors, sample.point)
     const followingCurrentHeading =
       (landing.x - sample.point.x) * offset.x + (landing.y - sample.point.y) * offset.y > 1e-7
     // A fresh reversal starts from the visible tile. An older approval may be
     // ahead in the new direction only because the visual has already passed it.
-    const p =
+    const useApproved =
       (!initial || followingCurrentHeading) &&
-      Math.abs(approved[perpendicular] - standing[perpendicular]) < 1e-7 &&
+      Math.abs(lane(approved) - lane(standing)) < 1e-7 &&
       (approved.x - sample.point.x) * offset.x + (approved.y - sample.point.y) * offset.y > 0
-        ? approved
-        : sampleOnLane
-          ? sample.point
-          : standing
+    const p = useApproved ? approved : sampleOnLane ? sample.point : standing
     const base = { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }
     const localVoid = isVoidRealmSectorId(sample.position.sectorId)
     const pickStep = (point: MapPoint) =>
       pick(point) ?? pick(point, renderSectors, camera.x, !localVoid)
-    let from = pickStep(base) ?? sample.position,
-      position: WorldPosition | null = null,
-      first: WorldPosition | null = null
+    const diagonal = offset.x !== 0 && offset.y !== 0
+    const sectorAt = (id: string) => view.sectors.find((sector) => sector.id === id)
+    let from = diagonal
+      ? useApproved
+        ? motion.approvedPosition(now)
+        : pivot
+      : (pickStep(base) ?? sample.position)
+    let position: WorldPosition | null = null
+    let first: WorldPosition | null = null
+    let firstDuration: number | undefined
     // Keep a known legal route ahead of the key timer instead of exhausting a
     // single tile at every callback. WorldMotion still caps unconfirmed preview.
     for (let distance = 1; distance <= KEY_LOOKAHEAD_STEPS; distance++) {
+      if (diagonal) {
+        const step = directionalStep(from, offset, sectorAt)
+        if (!step) break
+        first ??= step.position
+        firstDuration ??= step.durationMs
+        position = from = step.position
+        continue
+      }
       const candidate = pickStep({
         x: base.x + offset.x * distance,
         y: base.y + offset.y * distance,
@@ -6331,7 +6358,10 @@ export function createMapRenderer(
       const crossing = sector?.exits.find(
         (exit) => samePosition(exit.from, sample.position) && samePosition(exit.to, first),
       )
-      cadence = Math.max(STEP_MS, crossing?.durationMs ?? sector?.stepMs ?? STEP_MS)
+      cadence = Math.max(
+        STEP_MS,
+        firstDuration ?? crossing?.durationMs ?? sector?.stepMs ?? STEP_MS,
+      )
       const requested = initial ? first : position
       const sendKeyWalk =
         initial ||
@@ -6390,7 +6420,7 @@ export function createMapRenderer(
     event.preventDefault()
     if (!event.repeat && !heldKeys.has(name)) holdDirection(name, direction)
   }
-  function holdDirection(input: string | symbol, direction: MapDirection) {
+  function holdDirection(input: string | symbol, direction: WorldWalkDirection) {
     if (
       disposed ||
       paused ||
@@ -6486,7 +6516,7 @@ export function createMapRenderer(
     }
   media.addEventListener('change', onReduced)
   return {
-    setShifterDirection(direction: MapDirection | null) {
+    setShifterDirection(direction: WorldWalkDirection | null) {
       if (direction) holdDirection(shifterInput, direction)
       else releaseDirection(shifterInput)
     },

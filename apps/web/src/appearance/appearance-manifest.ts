@@ -1,3 +1,4 @@
+import { AUTHORED_WORLD_MOTION } from './appearance-world-motion-layout'
 import { paintedLookStance } from './appearance-active-catalog'
 import {
   authoredAppearance,
@@ -406,7 +407,7 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
       icon: `${base}/icon.svg`,
       atlas: motionAtlas,
       motionAtlas,
-      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/world-motion-v6.webp`,
+      worldMotionAtlas: `${authoredAppearanceSource(blueprint)}/${AUTHORED_WORLD_MOTION.filename}`,
       frame: APPEARANCE_MOTION_FRAME,
     })
   }

@@ -1,4 +1,4 @@
-import type { MapDirection } from './wild-ids'
+import type { WorldWalkDirection } from './directional-walk'
 import type { AppearanceExpression } from '@/appearance/appearance-manifest'
 import type { WorldEnvironment } from './environment'
 import type {
@@ -330,7 +330,12 @@ export interface WorldView {
 }
 export type WorldIntent =
   | FerryIntent
-  | { kind: 'walk'; destination: WorldPosition; direction?: MapDirection; finishLanding?: true }
+  | {
+      kind: 'walk'
+      destination: WorldPosition
+      direction?: WorldWalkDirection
+      finishLanding?: true
+    }
   | { kind: 'autopath'; objectiveId: string }
   | { kind: 'stop' }
   | { kind: 'tick' }

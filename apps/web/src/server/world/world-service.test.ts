@@ -181,6 +181,36 @@ describe('world authority and spoiler projection', () => {
     expect(advanceWorldRoute(north, 1400).position).toEqual({ ...corner, y: corner.y - 1 })
   })
 
+  it('keeps a diagonal through authority revalidation, then lands and turns onto a cardinal edge', () => {
+    const state = newWorldState()
+    const start = { ...state, position: { sectorId: 'atlas:58:28', x: 6, y: 4 } }
+    const corner = { ...start.position, x: 7, y: 3 }
+    const diagonal = resolveWorldIntent(
+      start,
+      { kind: 'walk', direction: 'northeast', destination: corner },
+      1000,
+    )
+    const interval = Math.ceil(STEP_MS * Math.SQRT2)
+    expect(diagonal.route).toEqual([{ position: corner, durationMs: interval }])
+    expect(diagonal.nextStepAt).toBe(1000 + interval)
+    const pending = resolveWorldIntent(diagonal, { kind: 'tick' }, 1000 + interval - 1)
+    expect(pending.position).toEqual(start.position)
+    expect(pending.route).toEqual(diagonal.route)
+
+    const arrival = { ...corner, x: 8 }
+    const turned = resolveWorldIntent(
+      pending,
+      { kind: 'walk', direction: 'east', destination: arrival },
+      1000 + interval - 1,
+    )
+    expect(turned.nextStepAt).toBe(diagonal.nextStepAt)
+    expect(turned.route).toEqual([...diagonal.route, { position: arrival, durationMs: STEP_MS }])
+    expect(resolveWorldIntent(turned, { kind: 'tick' }, 1000 + interval).position).toEqual(corner)
+    expect(
+      resolveWorldIntent(turned, { kind: 'tick' }, 1000 + interval + STEP_MS).position,
+    ).toEqual(arrival)
+  })
+
   it('retains authored deadlines and private approved peer routes when held replacements arrive late', () => {
     const walk = (state: ReturnType<typeof newWorldState>, x: number, now: number) =>
       resolveWorldIntent(

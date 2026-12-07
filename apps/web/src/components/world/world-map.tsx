@@ -1,5 +1,5 @@
 'use client'
-import type { MapDirection } from '@/world/wild-ids'
+import type { WorldWalkDirection } from '@/world/directional-walk'
 import { useEffect, useRef, type RefObject } from 'react'
 import type { WorldPosition, WorldView } from '@/world/types'
 import { createMapRenderer } from './map-renderer'
@@ -39,12 +39,12 @@ export function WorldMap({
   onZoom: (zoom: number) => void
   onWalk: (
     position: WorldPosition,
-    direction?: MapDirection,
+    direction?: WorldWalkDirection,
     previewDestination?: WorldPosition,
     keyboard?: 'held' | 'release',
   ) => void
   onHeldMovementChange?: (held: boolean) => void
-  shifterRef?: RefObject<((direction: MapDirection | null) => void) | null>
+  shifterRef?: RefObject<((direction: WorldWalkDirection | null) => void) | null>
   onStop: () => void
   onPlayer: (id: string) => void
   onFerryman?: (opener: HTMLElement) => void

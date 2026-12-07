@@ -1,12 +1,15 @@
-import type { MapDirection } from '@/world/wild-ids'
+import type { WorldWalkDirection } from '@/world/directional-walk'
 import {
   directionalWalk,
   KEY_LANDING_STEPS,
   KEY_LOOKAHEAD_STEPS,
+  walkLane,
   walkOffset,
+  walkProgress,
 } from '@/world/directional-walk'
 import { GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
 import {
+  diagonalTravelStep,
   findWorldRoute,
   MAX_STEPS_PER_TICK,
   MOVEMENT_LAG_ALLOWANCE_MS,
@@ -158,6 +161,21 @@ function loadedRoute(
   return result
 }
 
+/** Validate an adjacent diagonal using the same terrain rule as the server. */
+function loadedDiagonal(
+  from: WorldPosition,
+  to: WorldPosition,
+  sectorAt: (id: string) => WorldSectorView | undefined,
+) {
+  const sector = sectorAt(from.sectorId)
+  return sector ? diagonalTravelStep(sector, from, to) : null
+}
+
+function turnRoute(view: WorldView, from: WorldPosition, to: WorldPosition) {
+  const diagonal = loadedDiagonal(from, to, (id) => view.sectors.find((sector) => sector.id === id))
+  return diagonal ? [diagonal] : localRoute(view, from, to)
+}
+
 /** The contiguous prefix with supplied walkable endpoints, legal edges and authored costs. */
 function knownWalkableRoute(view: {
   position: WorldPosition
@@ -183,6 +201,8 @@ function knownWalkableRoute(view: {
         (from.sectorId === step.position.sectorId &&
           Math.abs(from.x - step.position.x) + Math.abs(from.y - step.position.y) === 1 &&
           step.durationMs === (source.stepMs ?? STEP_MS)) ||
+        loadedDiagonal(from, step.position, (id) => sectors.get(id))?.durationMs ===
+          step.durationMs ||
         source.exits?.some(
           (exit) =>
             positionKey(exit.from) === positionKey(from) &&
@@ -217,7 +237,7 @@ function knownPositionAtPoint(
   return null
 }
 
-type DirectionalTurn = { direction: MapDirection; corner: WorldPosition | null }
+type DirectionalTurn = { direction: WorldWalkDirection; corner: WorldPosition | null }
 
 /** Visual interpolation has no authority over collision, encounter range or rewards. */
 export class WorldMotion {
@@ -518,14 +538,14 @@ export class WorldMotion {
   }
   /** A turn made between centers finishes the current edge before taking its new heading. */
   directionalOrigin(
-    direction: MapDirection,
+    direction: WorldWalkDirection,
     sectors: readonly WorldSectorView[],
     now: number,
     sample = this.sample(now),
   ) {
     const center = mapPoint(sample.position, sectors, sample.point)
-    const perpendicular = walkOffset[direction].x ? 'y' : 'x'
-    return Math.abs(sample.point[perpendicular] - center[perpendicular]) > 1e-7
+    const offset = walkOffset[direction]
+    return Math.abs(walkLane(offset, sample.point) - walkLane(offset, center)) > 1e-7
       ? this.nextLanding(now)
       : sample.position
   }
@@ -537,23 +557,24 @@ export class WorldMotion {
     if (turn !== this.pendingTurn || this.movementFrozen) return
     const { direction } = turn
     const visual = this.sample(now)
-    const axis = walkOffset[direction].x ? 'y' : 'x'
+    const offset = walkOffset[direction]
+    const lane = (point: MapPoint) => walkLane(offset, point)
     this.pendingTurn = null
     if (
       turn.corner &&
-      Math.abs(mapPoint(turn.corner, view.sectors, visual.point)[axis] - visual.point[axis]) < 1e-7
+      Math.abs(lane(mapPoint(turn.corner, view.sectors, visual.point)) - lane(visual.point)) < 1e-7
     )
       return
     const start = mapPoint(view.position, view.sectors, visual.point)
     const first = view.route[0]?.position
     const corner =
       turn.corner ??
-      (first && mapPoint(first, view.sectors, start)[axis] !== start[axis] ? first : view.position)
-    const prefix = localRoute(view, visual.position, corner)
+      (first && lane(mapPoint(first, view.sectors, start)) !== lane(start) ? first : view.position)
+    const prefix = turnRoute(view, visual.position, corner)
     const index = view.route.findIndex((step) => positionKey(step.position) === positionKey(corner))
     const join =
       index < 0 && positionKey(view.position) !== positionKey(corner)
-        ? localRoute(view, corner, view.position)
+        ? turnRoute(view, corner, view.position)
         : []
     if (!prefix || !join) {
       this.confirmApproved(view, now)
@@ -565,26 +586,27 @@ export class WorldMotion {
       now,
       'destination',
     )
-    if (Math.abs(visual.point[axis] - mapPoint(corner, view.sectors, visual.point)[axis]) > 1e-7) {
+    if (Math.abs(lane(visual.point) - lane(mapPoint(corner, view.sectors, visual.point))) > 1e-7) {
       turn.corner = corner
       this.pendingTurn = turn
     }
   }
   planDirectional(
     destination: WorldPosition,
-    direction: MapDirection,
+    direction: WorldWalkDirection,
     sectors: readonly WorldSectorView[],
     now: number,
     previousWritePending = false,
     continuing = false,
   ) {
     const sample = this.sample(now)
-    const axis = walkOffset[direction].x ? 'y' : 'x'
+    const offset = walkOffset[direction]
+    const lane = (point: MapPoint) => walkLane(offset, point)
     const turn = this.pendingTurn
     if (
       turn?.direction === direction &&
       (!turn.corner ||
-        Math.abs(mapPoint(turn.corner, sectors, sample.point)[axis] - sample.point[axis]) > 1e-7)
+        Math.abs(lane(mapPoint(turn.corner, sectors, sample.point)) - lane(sample.point)) > 1e-7)
     )
       return turn
     this.pendingTurn = null
@@ -599,17 +621,20 @@ export class WorldMotion {
           positionKey(exit.from) === positionKey(sample.position) &&
           positionKey(exit.to) === positionKey(pivot),
       )
-      edge = { position: pivot, durationMs: crossing?.durationMs ?? source?.stepMs ?? STEP_MS }
+      edge = loadedDiagonal(sample.position, pivot, sectorAt) ?? {
+        position: pivot,
+        durationMs: crossing?.durationMs ?? source?.stepMs ?? STEP_MS,
+      }
     }
     const landingPoint = mapPoint(landing, sectors, sample.point)
-    if (sample.moving && Math.abs(landingPoint[axis] - sample.point[axis]) > 1e-7) {
+    if (sample.moving && Math.abs(lane(landingPoint) - lane(sample.point)) > 1e-7) {
       const nextIndex =
         this.approvedVisualRoute.findIndex(
           (step) => positionKey(step.position) === positionKey(landing),
         ) + 1
       const after = nextIndex && this.approvedVisualRoute[nextIndex]?.position
       const changingLane =
-        after && mapPoint(after, sectors, landingPoint)[axis] !== landingPoint[axis]
+        after && lane(mapPoint(after, sectors, landingPoint)) !== lane(landingPoint)
       if (previousWritePending || changingLane) {
         // Finish the in-progress edge. The next write confirms the corner before turning.
         if (edge) this.plan([edge], sectors, now)
@@ -622,21 +647,17 @@ export class WorldMotion {
     // OS-independent repeats replace one another while a write is in flight. They must
     // not grant fresh speculative distance every time the same key timer fires.
     const landed = this.approvedPosition(now)
-    const travelAxis = axis === 'x' ? 'y' : 'x'
+    const progress = (point: MapPoint) => walkProgress(offset, point)
     let approved = mapPoint(landed, sectors, sample.point)
     if (continuing) {
       // Previously approved forward tiles do not spend the speculative budget,
       // even when their server arrival deadlines are still in the future.
       const positions = [this.approvedOrigin, ...this.approvedRoute.map((step) => step.position)]
       const first = positions.findIndex((position) => positionKey(position) === positionKey(landed))
-      const lane = mapPoint(pivot, sectors, sample.point)[axis]
+      const pivotLane = lane(mapPoint(pivot, sectors, sample.point))
       for (const position of positions.slice(first + 1)) {
         const next = mapPoint(position, sectors, approved)
-        if (
-          Math.abs(next[axis] - lane) > 1e-7 ||
-          (next[travelAxis] - approved[travelAxis]) * walkOffset[direction][travelAxis] <= 0
-        )
-          break
+        if (Math.abs(lane(next) - pivotLane) > 1e-7 || progress(next) <= progress(approved)) break
         approved = next
       }
     }
@@ -649,11 +670,13 @@ export class WorldMotion {
       const target = mapPoint(step.position, sectors, approved)
       if (
         continuing &&
-        Math.abs(target[axis] - approved[axis]) < 1e-7 &&
-        (target[travelAxis] - approved[travelAxis]) * walkOffset[direction][travelAxis] <= 0
+        Math.abs(lane(target) - lane(approved)) < 1e-7 &&
+        progress(target) <= progress(approved)
       )
         return false
-      return Math.abs(target.x - approved.x) + Math.abs(target.y - approved.y) > lead
+      const dx = Math.abs(target.x - approved.x)
+      const dy = Math.abs(target.y - approved.y)
+      return (offset.x && offset.y ? Math.max(dx, dy) : dx + dy) > lead
     })
     if (beyondApproval >= 0) route.length = beyondApproval
     if (edge) route.unshift(edge)
