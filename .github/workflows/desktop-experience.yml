@@ -10,6 +10,8 @@ on:
       - 'apps/web/src/app/news/**'
       - 'apps/web/src/app/manual/**'
       - 'apps/web/src/components/shell/**'
+      - 'apps/web/src/app/game/(roaming)/layout.tsx'
+      - 'apps/web/src/app/game/(roaming)/loading.tsx'
       - 'apps/web/src/components/character/**'
       - 'apps/web/src/components/account/**'
       - 'apps/web/src/components/settings/**'
@@ -24,6 +26,8 @@ on:
       - 'apps/web/e2e/desktop-*.pw.ts'
       - 'apps/web/src/app/desktop-*.css'
       - 'apps/web/src/components/shell/**'
+      - 'apps/web/src/app/game/(roaming)/layout.tsx'
+      - 'apps/web/src/app/game/(roaming)/loading.tsx'
       - 'apps/web/src/components/battle/battle-launch*'
 
 permissions:

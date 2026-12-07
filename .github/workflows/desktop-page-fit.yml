@@ -7,6 +7,8 @@ on:
       - 'apps/web/src/app/layout.tsx'
       - 'apps/web/src/components/character/**'
       - 'apps/web/src/components/shell/**'
+      - 'apps/web/src/app/game/(roaming)/layout.tsx'
+      - 'apps/web/src/app/game/(roaming)/loading.tsx'
       - 'apps/web/src/components/battle/battle-launch*'
       - 'apps/web/e2e/desktop-page-fit.pw.ts'
       - '.github/workflows/desktop-page-fit.yml'

@@ -32,6 +32,8 @@ on:
       - apps/web/src/components/battle/battle-hall-shell*
       - apps/web/src/components/battle/pvp-lobby-modal*
       - apps/web/src/components/shell/**
+      - 'apps/web/src/app/game/(roaming)/layout.tsx'
+      - 'apps/web/src/app/game/(roaming)/loading.tsx'
       - apps/web/src/app/*.css
       - apps/web/src/app/layout.tsx
       - packages/ui/**
@@ -64,6 +66,8 @@ on:
       - apps/web/src/components/battle/battle-hall-shell*
       - apps/web/src/components/battle/pvp-lobby-modal*
       - apps/web/src/components/shell/**
+      - 'apps/web/src/app/game/(roaming)/layout.tsx'
+      - 'apps/web/src/app/game/(roaming)/loading.tsx'
       - apps/web/src/app/*.css
       - apps/web/src/app/layout.tsx
       - packages/ui/**
