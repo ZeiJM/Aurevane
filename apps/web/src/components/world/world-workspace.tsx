@@ -1176,7 +1176,7 @@ export function WorldWorkspace({
           quickChoices.length > 1 ? 'Swipe or use the arrow keys to change target.' : undefined
         }
         onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return
+          if (shifterLayout || !event.isPrimary || event.button !== 0) return
           pressedQuickChoice.current = quickChoice.key
           quickGesture.current = {
             pointerId: event.pointerId,
@@ -1349,21 +1349,21 @@ export function WorldWorkspace({
                 : sectorLabel(currentSector)}
             </small>
           </button>
-          {canExpandWorld && (
-            <button
-              type="button"
-              className={styles.worldSizeToggle}
-              aria-label={worldSizeLabel}
-              title={worldSizeLabel}
-              aria-controls="world-map-content"
-              aria-expanded={expandedWorld}
-              onClick={() => setWorldExpanded((current) => !current)}
-            >
-              <InterfaceIcon name={expandedWorld ? 'minimize' : 'maximize'} />
-            </button>
-          )}
         </div>
-        <div className={styles.environment}>
+        {canExpandWorld && (
+          <button
+            type="button"
+            className={styles.worldSizeToggle}
+            aria-label={worldSizeLabel}
+            title={worldSizeLabel}
+            aria-controls="world-map-content"
+            aria-expanded={expandedWorld}
+            onClick={() => setWorldExpanded((current) => !current)}
+          >
+            <InterfaceIcon name={expandedWorld ? 'minimize' : 'maximize'} />
+          </button>
+        )}
+        <div className={styles.environment} data-world-environment>
           <span>
             <InterfaceIcon name="clock" />
             {time}
@@ -1791,23 +1791,26 @@ export function WorldWorkspace({
                 ) : null}
               </div>
             ) : null}
-            {mode === 'local' && !drawer && !conversation && !settings ? (
-              shifterLayout ? (
-                <WorldShifter
-                  key={disabled ? 'blocked' : 'available'}
-                  disabled={disabled}
-                  onDirection={shift}
-                  action={quickAction}
-                  cycle={quickCycle}
-                />
-              ) : quickAction ? (
-                <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
-                  {quickAction}
-                  {quickCycle}
-                </div>
-              ) : null
+            {mode === 'local' &&
+            !drawer &&
+            !conversation &&
+            !settings &&
+            !shifterLayout &&
+            quickAction ? (
+              <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
+                {quickAction}
+                {quickCycle}
+              </div>
             ) : null}
           </div>
+          {mode === 'local' && !drawer && !conversation && !settings && shifterLayout && (
+            <WorldShifter
+              disabled={disabled}
+              onDirection={shift}
+              action={quickAction}
+              cycle={quickCycle}
+            />
+          )}
         </div>
         <section
           id="world-chat"

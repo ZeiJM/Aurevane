@@ -89,7 +89,7 @@ test('keeps Move reachable tiles distinct and executes one clicked path through 
       ).find((actor) => actor.parentElement?.ariaLabel?.includes(`occupied by ${name}`))
       const tile = token?.parentElement
       if (token && tile) {
-        const [x, y] = token.style.translate.split(' ').map(Number.parseFloat)
+        const [x, y] = getComputedStyle(token).translate.split(' ').map(Number.parseFloat)
         const marker = tile.querySelector<HTMLElement>(
           ':scope > [data-battle-facing-indicator="true"]',
         )

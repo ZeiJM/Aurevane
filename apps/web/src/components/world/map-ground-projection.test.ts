@@ -101,3 +101,41 @@ it('extends only source border texels through the projected subpixel seam withou
     expect(Number(draw[2]) + Number(draw[4])).toBeLessThanOrEqual(100)
   }
 })
+
+it('queues bounded projection work and publishes only the current source at settled zoom', () => {
+  const send = vi.fn()
+  const terminate = vi.fn()
+  let receive: ((message: { data: { id: number; image: ImageBitmap } }) => void) | undefined
+  vi.stubGlobal('OffscreenCanvas', class {})
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = send
+      terminate = terminate
+      set onmessage(handler: typeof receive) {
+        receive = handler
+      }
+    },
+  )
+  const ready = vi.fn()
+  const cache = createGroundProjectionCache(4_000_000, ready)
+  const image = () => ({ width: 550, height: 360, close: vi.fn() }) as unknown as ImageBitmap
+  const a = image()
+  const b = image()
+  expect(cache.get(a, 500, 350, 1)).toBeNull()
+  expect(cache.get(a, 500, 350, 1)).toBeNull()
+  expect(cache.get(a, 600, 350, 1)).toBeNull()
+  expect(cache.get(b, 500, 350, 1)).toBeNull()
+  expect(send).toHaveBeenCalledTimes(2)
+  const old = image()
+  receive?.({ data: { id: send.mock.calls[0]![0].id, image: old } })
+  expect(old.close).toHaveBeenCalledOnce()
+  expect(ready).not.toHaveBeenCalled()
+  const current = image()
+  receive?.({ data: { id: send.mock.calls[1]![0].id, image: current } })
+  expect(cache.get(a, 600, 350, 1)?.canvas).toBe(current)
+  expect(ready).toHaveBeenCalledOnce()
+  cache.dispose()
+  expect(current.close).toHaveBeenCalledOnce()
+  expect(terminate).toHaveBeenCalledOnce()
+})

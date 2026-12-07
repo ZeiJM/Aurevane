@@ -4,7 +4,14 @@ import {
   openWorldTab,
   closeWorldDrawer,
 } from './world-map-settings-helpers'
-import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Response,
+  type TestInfo,
+} from '@playwright/test'
 import { GRID_WIDTH, GRID_HEIGHT, STEP_MS } from '../src/world/catalog'
 import type { WorldView } from '../src/world/types'
 import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
@@ -1716,10 +1723,17 @@ export function registerWorldInputCases({
     await expect(masthead).toBeVisible()
     await expect(rail).toBeVisible()
     const original = (await stage.boundingBox())!
-    const switchPart = (await mapSwitch.locator('[data-world-map-switch]').boundingBox())!
-    expect((await expand.boundingBox())!.y).toBeGreaterThan(switchPart.y)
+    const weather = page.locator('[data-world-environment]')
+    const expectInline = async (toggle: Locator) => {
+      const button = (await toggle.boundingBox())!
+      const badge = (await weather.boundingBox())!
+      expect(Math.abs(button.y + button.height / 2 - badge.y - badge.height / 2)).toBeLessThan(2)
+      expect(button.x + button.width).toBeLessThanOrEqual(badge.x)
+    }
+    await expectInline(expand)
     await expand.tap()
     await expect(minimize).toHaveAttribute('aria-expanded', 'true')
+    await expectInline(minimize)
     await expect(masthead).toBeHidden()
     await expect(rail).toBeHidden()
     await expect
@@ -1729,6 +1743,7 @@ export function registerWorldInputCases({
     await mapSwitch.tap()
     await expect(page.getByRole('button', { name: /Return to local map/ })).toBeVisible()
     await expect(minimize).toBeVisible()
+    await expectInline(minimize)
     await expect(masthead).toBeHidden()
     await minimize.tap()
     await expect(expand).toBeVisible()
@@ -1803,7 +1818,7 @@ export function registerWorldInputCases({
     }
   })
 
-  test('the mobile compass pad steers a single touch through a diagonal and stops on release', async ({
+  test('the mobile thumbstick steers a single touch through a diagonal and stops on release', async ({
     page,
   }, info) => {
     test.skip(info.project.name !== 'mobile-chromium', 'Exercise native touch input on a phone.')
@@ -1824,11 +1839,9 @@ export function registerWorldInputCases({
     const pad = page.getByRole('group', { name: 'World movement pad' })
     await expect(pad).toBeVisible()
     await expect(pad.getByRole('button', { name: /^Walk / })).toHaveCount(8)
-    const east = pad.getByRole('button', { name: 'Walk east' })
-    const northeast = pad.getByRole('button', { name: 'Walk northeast' })
-    await east.scrollIntoViewIfNeeded()
-    const hit = (await east.boundingBox())!
-    const corner = (await northeast.boundingBox())!
+    const stick = pad.locator('[data-world-thumbstick]')
+    await stick.scrollIntoViewIfNeeded()
+    const hit = (await stick.boundingBox())!
     expect((await pad.boundingBox())!.width).toBeLessThan(120)
     const client = await page.context().newCDPSession(page)
     const canvas = page.locator('canvas[data-world-stage]')
@@ -1841,21 +1854,27 @@ export function registerWorldInputCases({
       x: bounds.x + bounds.width / 2,
       y: bounds.y + bounds.height / 2,
     })
-    const before = await east.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const center = point(hit)
+    const rim = pad.getByRole('button', { name: 'Resize movement stick' })
+    const before = await rim.evaluate((el) => getComputedStyle(el).backgroundImage)
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [point(hit)],
+      touchPoints: [center],
     })
     try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: center.x + 30, y: center.y }],
+      })
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-x')), {
           intervals: [16, 16, 25, 25],
         })
         .toBeGreaterThan(start.x + 0.15)
-      expect(await east.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(before)
+      expect(await rim.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(before)
       await client.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
-        touchPoints: [point(corner)],
+        touchPoints: [{ x: center.x + 29, y: center.y - 29 }],
       })
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
@@ -1875,6 +1894,61 @@ export function registerWorldInputCases({
       .toBe(true)
     await expect(pad.locator('[data-held]')).toHaveCount(0)
     await expect(pad).toBeVisible()
+  })
+
+  test('mobile thumbstick grip and long-press resize persist without walking', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'mobile-chromium', 'Exercise native touch input on a phone.')
+    await enter(page)
+    const pad = page.getByRole('group', { name: 'World movement pad' })
+    const grip = pad.getByRole('button', { name: 'Move movement stick' })
+    await expect(grip).toBeVisible()
+    const original = (await pad.boundingBox())!
+    const start = await world(page)
+    const touch = await page.context().newCDPSession(page)
+    const press = (x: number, y: number) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x, y }],
+      })
+    const drag = (x: number, y: number) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y }],
+      })
+    const release = () =>
+      touch.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+    try {
+      const handle = (await grip.boundingBox())!
+      const x = handle.x + handle.width / 2
+      const y = handle.y + handle.height / 2
+      await press(x, y)
+      await drag(x - 72, y - 59)
+      await release()
+      const moved = (await pad.boundingBox())!
+      expect(moved.x).toBeLessThan(original.x - 60)
+      expect(moved.y).toBeLessThan(original.y - 45)
+      const rimX = moved.x + moved.width - 6
+      const rimY = moved.y + moved.height / 2
+      await press(rimX, rimY)
+      await expect(pad).toHaveAttribute('data-resizing', '')
+      await drag(rimX + 15, rimY)
+      await release()
+      await expect(pad).not.toHaveAttribute('data-resizing', '')
+      const resized = (await pad.boundingBox())!
+      expect(resized.width).toBeGreaterThan(original.width + 20)
+      expect((await world(page)).position).toEqual(start.position)
+      await page.reload()
+      await expect(pad).toBeVisible()
+      await expect.poll(async () => (await pad.boundingBox())!.width).toBeCloseTo(resized.width, 0)
+      expect((await pad.boundingBox())!.x).toBeCloseTo(resized.x, 0)
+    } finally {
+      await touch.detach()
+    }
   })
 
   test('holding WASD walks repeatedly from a focused World sidebar tab until release', async ({

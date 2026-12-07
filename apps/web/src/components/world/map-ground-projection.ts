@@ -5,32 +5,11 @@ import {
   snapshotStaticRaster,
   type StaticMapRaster,
 } from './map-static-raster'
-
-/** Cover only the subpixel gap and resampling footprint between adjacent rasters.
- * Interior pixels keep their exact projection; no grid or texture rescaling. */
-export function drawGroundSurface(
-  context: CanvasRenderingContext2D,
-  source: StaticMapRaster,
-  width: number,
-  height: number,
-  ratio: number,
-) {
-  const bleed = 1.25 / ratio,
-    sw = source.width,
-    sh = source.height
-  for (const [sx, sy, sourceWidth, sourceHeight, x, y, w, h] of [
-    [0, 0, sw, 1, 0, -bleed, width, bleed],
-    [0, sh - 1, sw, 1, 0, height, width, bleed],
-    [0, 0, 1, sh, -bleed, 0, bleed, height],
-    [sw - 1, 0, 1, sh, width, 0, bleed, height],
-    [0, 0, 1, 1, -bleed, -bleed, bleed, bleed],
-    [sw - 1, 0, 1, 1, width, -bleed, bleed, bleed],
-    [0, sh - 1, 1, 1, -bleed, height, bleed, bleed],
-    [sw - 1, sh - 1, 1, 1, width, height, bleed, bleed],
-  ])
-    context.drawImage(source, sx!, sy!, sourceWidth!, sourceHeight!, x!, y!, w!, h!)
-  context.drawImage(source, 0, 0, width, height)
-}
+import { drawGroundSurface } from './map-ground-surface'
+import type {
+  GroundProjectionRequest,
+  GroundProjectionResult,
+} from './map-ground-projection.worker'
 
 interface GroundProjection {
   canvas: StaticMapRaster
@@ -43,7 +22,7 @@ interface GroundProjection {
 }
 
 /** Reuse the costly affine ground raster; camera movement needs only a native-density translation. */
-export function createGroundProjectionCache(pixelLimit = 8_000_000) {
+export function createGroundProjectionCache(pixelLimit = 8_000_000, onReady?: () => void) {
   const entries = new Map<StaticMapRaster, GroundProjection>()
   let pixels = 0
   let frame = 0
@@ -52,6 +31,84 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
     pixels -= entry.canvas.width * entry.canvas.height
     releaseStaticRaster(entry.canvas)
     entries.delete(source)
+  }
+  const pending = new Map<
+    number,
+    {
+      source: StaticMapRaster
+      projection: Omit<GroundProjection, 'canvas' | 'frame'>
+      entryLimit: number
+      stale?: boolean
+    }
+  >()
+  let worker: Worker | null | undefined
+  let sequence = 0
+  let disposed = false
+  const canAdmit = (area: number, entryLimit: number) => {
+    let available = pixelLimit - pixels
+    let count = entries.size
+    for (const entry of entries.values()) {
+      if (available >= area && count < entryLimit) return true
+      if (entry.frame === frame) return false
+      available += entry.canvas.width * entry.canvas.height
+      count--
+    }
+    return available >= area && count < entryLimit
+  }
+  const admit = (area: number, entryLimit: number) => {
+    while (entries.size && (pixels + area > pixelLimit || entries.size >= entryLimit)) {
+      const oldest = entries.keys().next().value!
+      if (entries.get(oldest)!.frame === frame) return false
+      remove(oldest)
+    }
+    return true
+  }
+  const insert = (source: StaticMapRaster, entry: GroundProjection) => {
+    entries.set(source, entry)
+    pixels += entry.canvas.width * entry.canvas.height
+    return entry
+  }
+  const disableWorker = () => {
+    worker?.terminate()
+    worker = null
+    pending.clear()
+    if (!disposed) onReady?.()
+  }
+  const projectionWorker = () => {
+    if (worker !== undefined) return worker
+    if (!onReady || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined')
+      return (worker = null)
+    try {
+      worker = new Worker(new URL('./map-ground-projection.worker.ts', import.meta.url), {
+        type: 'module',
+      })
+      worker.onmessage = ({ data }: MessageEvent<GroundProjectionResult>) => {
+        const job = pending.get(data.id)
+        pending.delete(data.id)
+        const image = data.image
+        if (!image) {
+          disableWorker()
+          return
+        }
+        if (
+          !job ||
+          job.stale ||
+          disposed ||
+          entries.has(job.source) ||
+          !admit(image.width * image.height, job.entryLimit)
+        ) {
+          image.close()
+          return
+        }
+        insert(job.source, { ...job.projection, canvas: image, frame: -1 })
+        onReady()
+      }
+      worker.onerror = disableWorker
+      worker.onmessageerror = disableWorker
+    } catch {
+      disableWorker()
+    }
+    return worker
   }
   return {
     get pixels() {
@@ -87,14 +144,36 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
       const right = Math.ceil(width * MAP_X * ratio) + 2
       const bottom = Math.ceil(height * MAP_Y * ratio) + 2
       const area = (right - left) * (bottom - top)
-      if (area > pixelLimit) return null
-      // Never evict a bitmap already used in this frame. If the visible set
-      // exceeds the budget, retain its warmed subset and draw the rest directly.
-      while (entries.size && (pixels + area > pixelLimit || entries.size >= entryLimit)) {
-        const oldest = entries.keys().next().value!
-        if (entries.get(oldest)!.frame === frame) return null
-        remove(oldest)
+      if (area > pixelLimit || !canAdmit(area, entryLimit)) return null
+      // Keep one retained tile surface per source. The worker rasterizes large
+      // affine projections while the existing drawable source covers the view.
+      const output = { left, top, width, height, ratio }
+      const targetWorker = area >= 80_000 ? projectionWorker() : null
+      if (targetWorker && 'close' in source) {
+        const outstanding = [...pending.values()].find((job) => job.source === source && !job.stale)
+        if (outstanding) {
+          const prior = outstanding.projection
+          if (prior.width === width && prior.height === height && prior.ratio === ratio) return null
+          outstanding.stale = true
+        }
+        if (pending.size >= 2) return null
+        const id = ++sequence
+        pending.set(id, { source, projection: output, entryLimit })
+        try {
+          targetWorker.postMessage({
+            id,
+            source,
+            ...output,
+            pixelWidth: right - left,
+            pixelHeight: bottom - top,
+          } satisfies GroundProjectionRequest)
+          return null
+        } catch {
+          disableWorker()
+        }
       }
+      // Never evict a bitmap already used in this frame.
+      if (!admit(area, entryLimit)) return null
       const { canvas, context } = createStaticRasterLayer(right - left, bottom - top)
       if (!context) return null
       context.save()
@@ -104,18 +183,22 @@ export function createGroundProjectionCache(pixelLimit = 8_000_000) {
       drawGroundSurface(context, source, width, height, ratio)
       context.restore()
       const image = snapshotStaticRaster(canvas)
-      const entry = { canvas: image, left, top, width, height, ratio, frame }
-      entries.set(source, entry)
-      pixels += area
-      return entry
+      return insert(source, { ...output, canvas: image, frame })
     },
     forget(source: StaticMapRaster) {
       if (entries.has(source)) remove(source)
+      for (const job of pending.values()) if (job.source === source) job.stale = true
     },
     clear() {
+      for (const job of pending.values()) job.stale = true
       for (const entry of entries.values()) releaseStaticRaster(entry.canvas)
       entries.clear()
       pixels = 0
+    },
+    dispose() {
+      disposed = true
+      this.clear()
+      disableWorker()
     },
   }
 }

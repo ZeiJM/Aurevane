@@ -16,7 +16,8 @@ import {
   worldWalkFrame,
   worldWalkPhase,
 } from './map-actor-walk'
-import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
+import { createGroundProjectionCache } from './map-ground-projection'
+import { drawGroundSurface } from './map-ground-surface'
 import {
   createStaticRasterLayer,
   releaseStaticRaster,
@@ -1164,7 +1165,10 @@ export function createMapRenderer(
     groundBlend = null
   }
   const groundBlendMs = 160
-  const groundProjections = createGroundProjectionCache(compactStage ? 4_000_000 : 8_000_000)
+  const groundProjections = createGroundProjectionCache(
+    compactStage ? 4_000_000 : 8_000_000,
+    requestDraw,
+  )
   const snapshot = (source: HTMLCanvasElement | OffscreenCanvas) => {
     const image = snapshotStaticRaster(source)
     if (timing) {
@@ -6736,6 +6740,7 @@ export function createMapRenderer(
       // before teardown. No timer or later disposal submits additional input.
       releaseHeldKeys()
       disposed = true
+      groundProjections.dispose()
       decodeRequests.abort()
       sceneryDecodeQueue.length = 0
       groundDecodeQueue.length = 0
