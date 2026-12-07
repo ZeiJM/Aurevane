@@ -748,6 +748,69 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('warms a nearby chart outside the viewport before the traveller reveals it', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = legacyTownView('verdant-expanse', 7, 4)
+    const home = view.sectors.find((sector) => sector.id === view.position.sectorId)!
+    const chart = {
+      id: 'next-charted',
+      name: 'Next charted ground',
+      coordinate: 'S03-02',
+      regionId: 'glasswind-desert',
+      column: home.atlasColumn! + 1,
+      row: home.atlasRow!,
+      charted: true,
+      waterTiles: '~'.repeat(GRID_WIDTH * GRID_HEIGHT),
+    }
+    const s = scene(true, { ...view, atlas: [chart], sectors: [home], scenery: [] }, undefined, {
+      width: 400,
+      height: 500,
+    })
+    const idle = new Map<number, IdleRequestCallback>()
+    let idleId = 0
+    vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => {
+      idle.set(++idleId, callback)
+      return idleId
+    })
+    vi.stubGlobal('cancelIdleCallback', (id: number) => idle.delete(id))
+    const chartWater = () =>
+      s.gradients.filter(
+        ({ stops, coordinates }) =>
+          stops.some((stop) => stop[1] === '#27767d') &&
+          coordinates[0] === -chart.column * GRID_WIDTH * 24,
+      )
+    try {
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(chartWater()).toHaveLength(0)
+      expect(idle.size).toBe(1)
+      const [id, warm] = idle.entries().next().value!
+      idle.delete(id)
+      warm({ didTimeout: false, timeRemaining: () => 10 })
+      expect(chartWater().length).toBeGreaterThan(0)
+      const before = chartWater().length
+      s.draws.length = 0
+      const destination = { ...view.position, x: 10 }
+      s.motion.plan(
+        [8, 9, 10].map((x) => ({ position: { ...view.position, x }, durationMs: 200 })),
+        [home],
+        40,
+      )
+      s.renderer.settings({ animate: false, zoom: 1 })
+      for (let now = 80; now <= 1040; now += 40) {
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      expect(s.canvas.dataset.travellerX).toBe(String(mapPoint(destination, [home]).x))
+      expect(s.draws.some(({ image }) => image.width === GRID_WIDTH * 24)).toBe(true)
+      expect(chartWater()).toHaveLength(before)
+    } finally {
+      s.renderer.dispose()
+      expect(idle.size).toBe(0)
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('keeps compatible chart water cached when new artwork arrives during a walk', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = legacyTownView('verdant-expanse')

@@ -1161,6 +1161,9 @@ export function createMapRenderer(
     { metadata: WorldAtlasCell; ground: StaticMapRaster; pendingInlandArt: boolean; stale: boolean }
   >()
   const chartMaterials = new Map<string, StaticMapRaster>()
+  const chartBackdropLimit = compactStage ? 16 : 64
+  let chartWarmup: number | undefined
+  let nextChartWarmupAt = 0
   let chartRefreshBudget = 0
   let paintedChart = new Set<string>()
   let groundBlend: {
@@ -1398,6 +1401,11 @@ export function createMapRenderer(
   }
   indexTerrain()
   const clearCache = () => {
+    if (chartWarmup !== undefined) {
+      cancelIdleCallback(chartWarmup)
+      chartWarmup = undefined
+    }
+    nextChartWarmupAt = 0
     retainedGround?.clear()
     waitingForGroundLayer = false
     finishGroundBlend()
@@ -1989,7 +1997,7 @@ export function createMapRenderer(
     }
   }
   function paintChartGround(
-    target: CanvasRenderingContext2D,
+    target: CanvasRenderingContext2D | null,
     sector: WorldAtlasCell,
     preferDetail = true,
   ) {
@@ -2005,7 +2013,8 @@ export function createMapRenderer(
       previous.oceanTiles === sector.oceanTiles
     const full = cache.get(sector.id)
     if (preferDetail && full?.publicSurface && sameSurface(full.publicSurface)) {
-      drawGroundSurface(target, full.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+      if (target)
+        drawGroundSurface(target, full.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
       return
     }
     const island = sector.regionId === ASTERWAKE_REGION_ID
@@ -2015,7 +2024,7 @@ export function createMapRenderer(
       chartBiomeTransitions.set(sector.id, publicChartBiomeTransition(sector, lookupChart))
     const transition = chartBiomeTransitions.get(sector.id)
     if (!island && !shore && !transition && !sector.waterTiles && !sector.oceanTiles) {
-      paintChartMaterial(target, sector, tile)
+      if (target) paintChartMaterial(target, sector, tile)
       return
     }
     let saved = chartBackdrops.get(sector.id)
@@ -2024,6 +2033,7 @@ export function createMapRenderer(
     // chart still has the right coast and liquids, so keep painting it until
     // there is a refinement slot. New or changed geometry must paint now.
     if (sameBackdrop && saved?.stale) {
+      if (!target) return
       if (chartRefreshBudget > 0) chartRefreshBudget--
       else {
         pendingGroundRefinement = true
@@ -2092,7 +2102,7 @@ export function createMapRenderer(
         )
       else if (ocean && !/[^~w]/.test(ocean)) c.clearRect(0, 0, canvas.width, canvas.height)
       if (saved) releaseStaticRaster(saved.ground)
-      else if (chartBackdrops.size >= (compactStage ? 16 : 64)) {
+      else if (chartBackdrops.size >= chartBackdropLimit) {
         const first = chartBackdrops.keys().next().value!
         releaseStaticRaster(chartBackdrops.get(first)!.ground)
         chartBackdrops.delete(first)
@@ -2100,7 +2110,68 @@ export function createMapRenderer(
       saved = { metadata: sector, ground: snapshot(canvas), pendingInlandArt, stale: false }
       chartBackdrops.set(sector.id, saved)
     }
-    if (saved) drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+    if (saved && target)
+      drawGroundSurface(target, saved.ground, GRID_WIDTH * tile, GRID_HEIGHT * tile, ratio)
+  }
+  function warmChartGround(now: number) {
+    if (
+      chartWarmup !== undefined ||
+      now < nextChartWarmupAt ||
+      chartBackdrops.size >= chartBackdropLimit ||
+      typeof requestIdleCallback !== 'function' ||
+      typeof cancelIdleCallback !== 'function'
+    )
+      return
+    nextChartWarmupAt = now + 250
+    chartWarmup = requestIdleCallback((deadline) => {
+      chartWarmup = undefined
+      if (
+        disposed ||
+        paused ||
+        terrainContext !== 'ready' ||
+        document.visibilityState !== 'visible' ||
+        deadline.timeRemaining() < 5 ||
+        chartBackdrops.size >= chartBackdropLimit
+      )
+        return
+      // Prime a nearby public fallback before it crosses the viewport. This
+      // uses the same coast and liquid painter as the visible fallback. Never
+      // use a warmup to evict the visible chart or replace compatible art.
+      const margin = tile * 3
+      const topLeft = world(-margin, -margin)
+      const bottomRight = world(width + margin, height + margin)
+      const centre = world(width / 2, height / 2)
+      let next: WorldAtlasCell | undefined
+      let nearest = Infinity
+      for (let row = Math.floor(topLeft.y / GRID_HEIGHT); row <= bottomRight.y / GRID_HEIGHT; row++)
+        for (
+          let col = Math.floor(topLeft.x / GRID_WIDTH);
+          col <= bottomRight.x / GRID_WIDTH;
+          col++
+        ) {
+          const column = wrapAtlasColumn(col)
+          const key = `${column}:${row}`
+          const sector = chartedTerrain.get(key) ?? islandFringes.get(key)
+          if (!sector || chartBackdrops.has(sector.id)) continue
+          const entry = cache.get(sector.id)
+          if (entry?.publicSurface === sector) continue
+          if (
+            sector.regionId !== ASTERWAKE_REGION_ID &&
+            !sector.waterTiles &&
+            !sector.oceanTiles &&
+            !publicChartBiomeTransition(sector, lookupChart)
+          )
+            continue
+          const distance =
+            Math.abs((col + 0.5) * GRID_WIDTH - centre.x) +
+            Math.abs((row + 0.5) * GRID_HEIGHT - centre.y)
+          if (distance < nearest) {
+            nearest = distance
+            next = sector
+          }
+        }
+      if (next && deadline.timeRemaining() >= 5) paintChartGround(null, next)
+    })
   }
   const groundKey = (sector: WorldSectorView) =>
     terrainKeys.get(sector.id) +
@@ -6201,6 +6272,7 @@ export function createMapRenderer(
     frameTimes.push(cost)
     if (frameTimes.length > 120) frameTimes.shift()
     drawn++
+    if (chartedFrame && !ferryFrame && walkRasterPressure < 8) warmChartGround(now)
     // Native throughput checks need completed frames, not the rounded batch
     // used by the ordinary low-frequency statistics. Timing remains opt-in.
     if (canvas.dataset.renderDiagnostics === 'frames') canvas.dataset.renderFrames = String(drawn)
