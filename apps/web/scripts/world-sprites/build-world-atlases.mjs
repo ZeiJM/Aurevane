@@ -2,7 +2,12 @@ import { readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { AUTHORED_WORLD_MOTION } from '../../src/appearance/appearance-world-motion-layout.ts'
+import {
+  AUTHORED_WORLD_MOTION,
+  WORLD_DIAGONAL_FACINGS,
+  WORLD_DIAGONAL_MOTION_FILENAME,
+} from '../../src/appearance/appearance-world-motion-layout.ts'
+import { turnPaintedSprite } from './world-diagonal-art.mjs'
 
 const catalogue = fileURLToPath(
   new URL('../../public/media/art/character-catalogue/', import.meta.url),
@@ -117,13 +122,13 @@ function profileFeet(stride, centre) {
   return anchors[1] - anchors[0] >= 9 ? anchors : null
 }
 
-function paintFrame(source, stride, facing, frame, centre, anchors) {
+function paintFrame(source, stride, facing, frame, centre, anchors, turn = 0) {
   const output = Buffer.alloc(width * height * 4)
   const walking = frame !== null
   const time = walking ? frame / frames + 0.11 : 0
   const first = footAt(time)
   const second = footAt(time + 0.5)
-  const profile = facing % 2 === 1
+  const profile = !turn && facing % 2 === 1
   const forward = facing === 3 ? -1 : 1
   const weight = walking ? Math.cos(time * Math.PI * 2) : 0
   // The torso rises through the passing pose while planted feet stay fixed.
@@ -185,13 +190,14 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
         const right = ease((x - centre + 3) / 6)
         const reach = first.reach + (second.reach - first.reach) * right
         const stepLift = first.lift + (second.lift - first.lift) * right
-        const dx = (right * 2 - 1) * reach * 1.45 * leg + hem
+        const dx = ((right * 2 - 1) * 1.45 + turn * 3.5) * reach * leg + hem
         const armSwing = (2 * right - 1) * weight * arm * ease((Math.abs(x - centre) - 8) / 9)
+        const armAcross = turn * armSwing * 1.35
         paintPixel(
           source,
           output,
           index,
-          x - dx,
+          x - dx + armAcross,
           torsoY + stepLift * 5.5 * lift + armSwing * 1.6,
           light,
           face * 0.46,
@@ -202,7 +208,7 @@ function paintFrame(source, stride, facing, frame, centre, anchors) {
   return output
 }
 
-export async function renderWorldMotionAtlas(input) {
+async function readMotionSource(input) {
   const { data, info } = await sharp(input)
     .extract({ left: 0, top: 0, width: sourceStride, height: 2 * height })
     .ensureAlpha()
@@ -210,45 +216,79 @@ export async function renderWorldMotionAtlas(input) {
     .toBuffer({ resolveWithObject: true })
   if (info.width !== sourceStride || info.height !== 2 * height || info.channels !== 4)
     throw new Error(`Invalid World atlas source ${input}`)
-  const sheet = Buffer.alloc(stride * height * facings * 4)
-  for (let facing = 0; facing < facings; facing++) {
+  return data
+}
+
+function renderMotionSheet(data, diagonal) {
+  const count = diagonal ? WORLD_DIAGONAL_FACINGS.length : facings
+  const sheet = Buffer.alloc(stride * height * count * 4)
+  for (let row = 0; row < count; row++) {
+    const heading = WORLD_DIAGONAL_FACINGS[row]
+    const facing = diagonal ? (heading.startsWith('north') ? 2 : 0) : row
     const start = facing * sourceFrames
-    const registered = frameFrom(data, start, 0)
+    const axial = frameFrom(data, start, 0)
+    const profile = diagonal
+      ? frameFrom(data, (heading.endsWith('east') ? 1 : 3) * sourceFrames, 0)
+      : null
+    const turn = diagonal ? (heading.endsWith('east') ? 1 : -1) : 0
+    const registered = profile
+      ? turnPaintedSprite(
+          axial,
+          profile,
+          width,
+          height,
+          turn,
+          bootCentre(axial),
+          bootCentre(profile),
+        )
+      : axial
     const centre = bootCentre(registered)
     const stridePose = frameFrom(data, start + 1, 1)
     const anchors = facing % 2 === 1 ? profileFeet(stridePose, centre) : null
-    const idle = paintFrame(registered, stridePose, facing, null, centre, anchors)
-    copyFrame(sheet, idle, 0, facing)
+    const idle = paintFrame(registered, stridePose, facing, null, centre, anchors, turn)
+    copyFrame(sheet, idle, 0, row)
     for (let frame = 0; frame < frames; frame++) {
       copyFrame(
         sheet,
-        paintFrame(registered, stridePose, facing, frame, centre, anchors),
+        paintFrame(registered, stridePose, facing, frame, centre, anchors, turn),
         frame + 1,
-        facing,
+        row,
       )
     }
   }
-  return sharp(sheet, { raw: { width: stride, height: facings * height, channels: 4 } })
+  return sharp(sheet, { raw: { width: stride, height: count * height, channels: 4 } })
     .webp({ quality: 94, effort: 4 })
     .toBuffer()
 }
 
+export async function renderWorldMotionAtlas(input, diagonal = false) {
+  return renderMotionSheet(await readMotionSource(input), diagonal)
+}
+
 async function bake(folder) {
   const input = join(folder, 'sprites.webp')
-  const output = join(folder, filename)
-  const generated = await stat(output).catch((error) => {
-    if (error.code !== 'ENOENT') throw error
-  })
   const dependencies = await Promise.all([
     stat(input),
     stat(fileURLToPath(import.meta.url)),
+    stat(new URL('./world-diagonal-art.mjs', import.meta.url)),
     stat(new URL('../../src/appearance/appearance-world-motion-layout.ts', import.meta.url)),
   ])
-  if (generated && dependencies.every((dependency) => generated.mtimeMs > dependency.mtimeMs))
-    return
-  const temp = `${output}.${process.pid}.tmp`
-  await writeFile(temp, await renderWorldMotionAtlas(input))
-  await rename(temp, output)
+  let data
+  for (const [name, diagonal] of [
+    [filename, false],
+    [WORLD_DIAGONAL_MOTION_FILENAME, true],
+  ]) {
+    const output = join(folder, name)
+    const generated = await stat(output).catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (generated && dependencies.every((dependency) => generated.mtimeMs > dependency.mtimeMs))
+      continue
+    data ??= await readMotionSource(input)
+    const temp = `${output}.${process.pid}.tmp`
+    await writeFile(temp, await renderMotionSheet(data, diagonal))
+    await rename(temp, output)
+  }
 }
 
 if (import.meta.main) {

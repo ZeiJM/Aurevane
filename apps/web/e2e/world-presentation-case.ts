@@ -1785,6 +1785,7 @@ export function registerWorldInputCases({
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
         .toBeLessThan(start.y - 0.5)
+      await expect(canvas).toHaveAttribute('data-traveller-facing', 'northeast')
       await expect(pad.locator('[data-held]')).toHaveCount(0)
     } finally {
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

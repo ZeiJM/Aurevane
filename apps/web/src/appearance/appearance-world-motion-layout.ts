@@ -6,3 +6,11 @@ export const AUTHORED_WORLD_MOTION = {
   frames: 16,
   facings: 4,
 } as const
+
+export const WORLD_DIAGONAL_FACINGS = ['southeast', 'northeast', 'northwest', 'southwest'] as const
+export type WorldDiagonalFacing = (typeof WORLD_DIAGONAL_FACINGS)[number]
+export const WORLD_DIAGONAL_MOTION_FILENAME = 'world-motion-diagonal-v1.webp'
+
+export function isWorldDiagonalFacing(facing: string): facing is WorldDiagonalFacing {
+  return WORLD_DIAGONAL_FACINGS.some((direction) => direction === facing)
+}

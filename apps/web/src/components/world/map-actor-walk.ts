@@ -6,9 +6,14 @@ import {
   type AppearanceFacing,
 } from '@/appearance/appearance-manifest'
 
-import { AUTHORED_WORLD_MOTION } from '@/appearance/appearance-world-motion-layout'
+import {
+  AUTHORED_WORLD_MOTION,
+  isWorldDiagonalFacing,
+  WORLD_DIAGONAL_FACINGS,
+  type WorldDiagonalFacing,
+} from '@/appearance/appearance-world-motion-layout'
 
-import { MAP_X, MAP_Y } from './map-projection'
+import { MAP_X, MAP_Y, mapWalkFacing } from './map-projection'
 
 /**
  * Track each left/right cycle over three projected map units. At the usual
@@ -36,10 +41,28 @@ export function worldWalkFrame(phase: number) {
   )
 }
 
-export function authoredWorldWalkFrame(facing: AppearanceFacing, phase: number | null) {
+export function authoredWorldWalkFacing(
+  dx: number,
+  dy: number,
+): AppearanceFacing | WorldDiagonalFacing {
+  const across = Math.abs(dx * MAP_X)
+  const depth = Math.abs(dy * MAP_Y)
+  // The diagonal sectors open 22.5 degrees either side of the screen-space
+  // diagonal. Small perpendicular interpolation noise keeps its cardinal view.
+  if (Math.min(across, depth) > (Math.SQRT2 - 1) * Math.max(across, depth))
+    return dy < 0 ? (dx > 0 ? 'northeast' : 'northwest') : dx > 0 ? 'southeast' : 'southwest'
+  return mapWalkFacing(dx, dy)
+}
+
+export function authoredWorldWalkFrame(
+  facing: AppearanceFacing | WorldDiagonalFacing,
+  phase: number | null,
+) {
   const frames = AUTHORED_WORLD_MOTION.frames
   return {
-    row: APPEARANCE_FACINGS.indexOf(facing),
+    row: isWorldDiagonalFacing(facing)
+      ? WORLD_DIAGONAL_FACINGS.indexOf(facing)
+      : APPEARANCE_FACINGS.indexOf(facing),
     column:
       phase === null
         ? 0

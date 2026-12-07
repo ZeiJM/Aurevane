@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest'
 
 import { renderWorldMotionAtlas } from '../../scripts/world-sprites/build-world-atlases.mjs'
 import * as appearance from './appearance-manifest'
-import { AUTHORED_WORLD_MOTION } from './appearance-world-motion-layout'
+import {
+  AUTHORED_WORLD_MOTION,
+  WORLD_DIAGONAL_MOTION_FILENAME,
+} from './appearance-world-motion-layout'
 import { AUTHORED_CHARACTERS, authoredAppearance } from './appearance-authored-catalog'
 import {
   DEFAULT_PAINTED_LOOK,
@@ -37,6 +40,7 @@ it('round trips both authored variants and serves their own expression and sprit
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
       expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v7.webp`)
+      expect(manifest.worldDiagonalMotionAtlas).toBe(`${folder}/${WORLD_DIAGONAL_MOTION_FILENAME}`)
       const motionFile = fileURLToPath(
         new URL(`../../public${manifest.motionAtlas}`, import.meta.url),
       )
@@ -64,14 +68,18 @@ it('round trips both authored variants and serves their own expression and sprit
   expect(appearance.appearanceBlueprintFromId('elf-f-0001.v3', '7')).toBeNull()
 })
 
-it.each(['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as const)(
-  'keeps the body registered throughout the authored World walk for %s',
-  async (character) => {
+it.each(
+  (['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as const).flatMap(
+    (character) => ['cardinal', 'diagonal'].map((atlas) => ({ character, atlas })),
+  ),
+)(
+  'keeps $character registered throughout the authored $atlas World walk',
+  async ({ character, atlas }) => {
     const blueprint = authoredAppearance(character, 1)!
     const manifest = appearance.compileAppearanceManifest(blueprint)
     const file = fileURLToPath(new URL(`../../public${manifest.motionAtlas}`, import.meta.url))
     const { width: frameWidth, height: frameHeight, frames, facings } = AUTHORED_WORLD_MOTION
-    const { data, info } = await sharp(await renderWorldMotionAtlas(file))
+    const { data, info } = await sharp(await renderWorldMotionAtlas(file, atlas === 'diagonal'))
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })

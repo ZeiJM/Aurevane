@@ -1,3 +1,4 @@
+import { isWorldDiagonalFacing } from '@/appearance/appearance-world-motion-layout'
 import { groundMaterialPreview } from './map-ground-preview'
 import type { WorldWalkDirection } from '@/world/directional-walk'
 import { colosseumDetailArt } from './map-colosseum-detail-art'
@@ -9,7 +10,12 @@ import {
 } from './asterwake-shore'
 import { createMapPortraitCrops } from './map-portrait-crops'
 import { createMapActorFrames } from './map-actor-frames'
-import { authoredWorldWalkFrame, worldWalkFrame, worldWalkPhase } from './map-actor-walk'
+import {
+  authoredWorldWalkFacing,
+  authoredWorldWalkFrame,
+  worldWalkFrame,
+  worldWalkPhase,
+} from './map-actor-walk'
 import { createGroundProjectionCache, drawGroundSurface } from './map-ground-projection'
 import {
   createStaticRasterLayer,
@@ -1089,7 +1095,12 @@ export function createMapRenderer(
   const actorAssets = new Map<string, ReturnType<typeof appearanceManifestFromImageUrl>>()
   let actorPositions = new Map<
     string,
-    { point: MapPoint; facing: AppearanceFacing; walkPhase: number | null }
+    {
+      point: MapPoint
+      facing: AppearanceFacing
+      worldFacing: ReturnType<typeof authoredWorldWalkFacing>
+      walkPhase: number | null
+    }
   >()
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
@@ -2867,30 +2878,33 @@ export function createMapRenderer(
     }
     return image.complete && image.naturalWidth ? image : null
   }
-  let localMotionImage: {
-    src: string
-    request: AbortController
-    decoded: DecodedWorldImage | null
-    useHtml: boolean
-  } | null = null
-  const releaseLocalMotionImage = () => {
-    localMotionImage?.request.abort()
-    localMotionImage?.decoded?.bitmap.close()
-    localMotionImage = null
+  const localMotionImages = new Map<
+    string,
+    {
+      request: AbortController
+      decoded: DecodedWorldImage | null
+      useHtml: boolean
+    }
+  >()
+  const releaseLocalMotionImage = (src: string) => {
+    const entry = localMotionImages.get(src)
+    localMotionImages.delete(src)
+    entry?.request.abort()
+    entry?.decoded?.bitmap.close()
   }
   const localMotionAtlas = (src: string) => {
     if (typeof createImageBitmap !== 'function') return portrait(src)
-    if (localMotionImage?.src !== src) {
-      releaseLocalMotionImage()
-      const entry: NonNullable<typeof localMotionImage> = {
-        src,
+    let saved = localMotionImages.get(src)
+    if (!saved) {
+      const entry = {
         request: new AbortController(),
-        decoded: null,
+        decoded: null as DecodedWorldImage | null,
         useHtml: false,
       }
-      localMotionImage = entry
+      localMotionImages.set(src, entry)
+      saved = entry
       const useHtml = () => {
-        if (localMotionImage !== entry) return
+        if (localMotionImages.get(src) !== entry) return
         entry.useHtml = true
         requestDraw()
       }
@@ -2901,10 +2915,10 @@ export function createMapRenderer(
         })
         .then((blob) =>
           queueSceneryDecode(async () => {
-            if (localMotionImage !== entry) return
+            if (localMotionImages.get(src) !== entry) return
             try {
               const bitmap = await createImageBitmap(blob)
-              if (localMotionImage === entry) {
+              if (localMotionImages.get(src) === entry) {
                 entry.decoded = decodedWorldImage(src, bitmap)
                 requestDraw()
               } else bitmap.close()
@@ -2915,7 +2929,7 @@ export function createMapRenderer(
         )
         .catch(useHtml)
     }
-    return localMotionImage.useHtml ? portrait(src) : localMotionImage.decoded
+    return saved.useHtml ? portrait(src) : saved.decoded
   }
   function draw(now: number, rafAt: number, remoteMoving: boolean) {
     hitTargets = []
@@ -4576,8 +4590,11 @@ export function createMapRenderer(
     const requestedImages = new Set<string>()
     const localImage = selfStack.people[0]?.image ?? null
     const selfIcon = compactPortraitSource(localImage)
-    const selfAtlas = manifestFor(localImage)?.worldMotionAtlas
-    if (localMotionImage && localMotionImage.src !== selfAtlas) releaseLocalMotionImage()
+    const selfAppearance = manifestFor(localImage)
+    const selfAtlas = selfAppearance?.worldMotionAtlas
+    for (const source of localMotionImages.keys())
+      if (source !== selfAtlas && source !== selfAppearance?.worldDiagonalMotionAtlas)
+        releaseLocalMotionImage(source)
     if (selfIcon) requestedImages.add(selfIcon)
     const localOverview = !ferryFrame && zoom <= WORLD_MIN_ZOOM + 0.0001
     if (selfAtlas && !localOverview) requestedImages.add(selfAtlas)
@@ -4614,31 +4631,47 @@ export function createMapRenderer(
       const asset = manifestFor(image)
       if (!asset) return null
       requestedActors++
-      const worldAtlas =
-        self && asset.blueprint.v === 7
-          ? localMotionAtlas(asset.worldMotionAtlas)
-          : visibleImage(asset.worldMotionAtlas)
-      const failedAtlas = portraits.get(asset.worldMotionAtlas)
-      const atlas =
-        !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
-          ? visibleImage(asset.motionAtlas)
-          : worldAtlas
       const previous = previousActorPositions.get(id)
       const dx = previous ? wrappedMapX(point.x, previous.point.x) - previous.point.x : 0
       const dy = previous ? point.y - previous.point.y : 0
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
       const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
+      let worldFacing = moving
+        ? asset.worldDiagonalMotionAtlas
+          ? authoredWorldWalkFacing(dx, dy)
+          : facing
+        : (previous?.worldFacing ?? facing)
+      if (self && moving && sample.moving && worldFacing !== facing) {
+        // A refresh can straddle two cardinal edges at a corner. Only show a
+        // diagonal when the presently travelled edge really is diagonal.
+        const from = mapPoint(sample.position, view.sectors, point)
+        const to = mapPoint(motion.nextLanding(now), view.sectors, from)
+        if (from.x !== to.x || from.y !== to.y)
+          worldFacing = authoredWorldWalkFacing(to.x - from.x, to.y - from.y)
+      }
+      const diagonalSource =
+        worldFacing !== facing && isWorldDiagonalFacing(worldFacing)
+          ? asset.worldDiagonalMotionAtlas
+          : null
+      const loadMotion = self && asset.blueprint.v === 7 ? localMotionAtlas : visibleImage
+      const diagonalAtlas = diagonalSource ? loadMotion(diagonalSource) : null
+      const worldAtlas = diagonalAtlas ?? loadMotion(asset.worldMotionAtlas)
+      const failedAtlas = portraits.get(asset.worldMotionAtlas)
+      const atlas =
+        !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
+          ? visibleImage(asset.motionAtlas)
+          : worldAtlas
       const walking = self ? sample.moving : moving
       const walkPhase =
         !reduced && walking ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale()) : null
-      actorPositions.set(id, { point, facing, walkPhase })
-      if (self) canvas.dataset.travellerFacing = facing
+      actorPositions.set(id, { point, facing, worldFacing, walkPhase })
+      if (self) canvas.dataset.travellerFacing = diagonalAtlas ? worldFacing : facing
       if (!atlas) return null
       embodiedActors++
       return {
         atlas,
         ...(atlas === worldAtlas && asset.blueprint.v === 7
-          ? authoredWorldWalkFrame(facing, walkPhase)
+          ? authoredWorldWalkFrame(diagonalAtlas ? worldFacing : facing, walkPhase)
           : appearanceMotionFrameIndex(
               facing,
               walkPhase === null ? 'idle' : 'walk',
@@ -6641,7 +6674,7 @@ export function createMapRenderer(
       decodedScenery.clear()
       for (const bitmap of pendingSceneryBitmaps) bitmap.close()
       pendingSceneryBitmaps.clear()
-      releaseLocalMotionImage()
+      for (const source of localMotionImages.keys()) releaseLocalMotionImage(source)
       pendingArtRefreshes.clear()
       remoteMotion.dispose()
       compactPortraits.clear()

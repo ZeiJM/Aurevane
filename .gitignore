@@ -19,3 +19,4 @@ supabase/.branches/
 *.log
 apps/web/public/media/audio/sfx/phase4/*-v02-*.wav
 apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-v[1234567].webp
+apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-diagonal-v1.webp

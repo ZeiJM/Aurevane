@@ -4787,6 +4787,46 @@ describe('native map input and bounded lifecycle', () => {
     }
     expect(second.close).toHaveBeenCalledTimes(1)
   })
+  it('loads the diagonal atlas on the first diagonal, draws its heading row and keeps the idle heading', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+    const view = projectWorld({ ...newWorldState(), position }, [], 1000)
+    const s = scene(false, view)
+    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v1.webp')
+    try {
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      clock.mockReturnValue(40)
+      s.frame(40)
+      expect(s.images.some((image) => isDiagonalArt((image as HTMLImageElement).src))).toBe(false)
+
+      const arrival = { ...position, x: 7, y: 3 }
+      s.motion.plan([{ position: arrival, durationMs: 283 }], view.sectors, 40)
+      s.renderer.update(view)
+      for (let at = 60; at <= 300; at += 20) {
+        clock.mockReturnValue(at)
+        s.frame(at)
+      }
+      expect(s.canvas.dataset.travellerFacing).toBe('northeast')
+      const poses = s.draws.filter(({ src }) => isDiagonalArt(src))
+      expect(new Set(poses.map(({ args }) => args[1]))).toEqual(new Set([128]))
+      expect(new Set(poses.map(({ args }) => args[0])).size).toBeGreaterThan(2)
+
+      clock.mockReturnValue(500)
+      s.frame(500)
+      expect(s.canvas.dataset.travellerFacing).toBe('northeast')
+      expect(
+        s.draws
+          .filter(({ src }) => isDiagonalArt(src))
+          .at(-1)
+          ?.args.slice(0, 2),
+      ).toEqual([0, 128])
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it.each([false, true])(
     'keeps the walk stride independent of ambient effects (reduced motion %s)',
     (reduced) => {
