@@ -30,7 +30,9 @@ import { clickWorldGroundSequence } from './world-ground-click-sequence'
 import { wrappedMapX } from '../src/world/topology'
 import { samePosition } from '../src/world/travel'
 import type { WorldMovementReceipt } from '../src/world/movement-receipt'
-import { APPEARANCE_FRAME, APPEARANCE_MOTION_FRAME } from '../src/appearance/appearance-manifest'
+import { APPEARANCE_FRAME } from '../src/appearance/appearance-manifest'
+import { AUTHORED_WORLD_MOTION } from '../src/appearance/appearance-world-motion-layout'
+import { directionalStep, walkOffset } from '../src/world/directional-walk'
 import { writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
@@ -286,8 +288,8 @@ export async function verifyWorldPresentation(
   page.off('response', recordWorldAtlas)
   expect(worldAtlas!.headers()['content-type']).toBe('image/webp')
   expect(await sharp(await worldAtlas!.body()).metadata()).toMatchObject({
-    width: APPEARANCE_MOTION_FRAME.columns * APPEARANCE_MOTION_FRAME.width * 2,
-    height: APPEARANCE_MOTION_FRAME.height * 4,
+    width: (AUTHORED_WORLD_MOTION.frames + 1) * AUTHORED_WORLD_MOTION.width,
+    height: AUTHORED_WORLD_MOTION.facings * AUTHORED_WORLD_MOTION.height,
     hasAlpha: true,
   })
   const initial = await world(page)
@@ -1761,11 +1763,17 @@ export function registerWorldInputCases({
       .poll(async () => Number(await canvas.getAttribute('data-tile-size')))
       .toBeGreaterThan(atDefault)
     const layoutToggle = page.getByRole('button', { name: 'Maximize World map' })
+    const normalBackingHeight = await canvas.evaluate((el) => (el as HTMLCanvasElement).height)
     const layouts = info.project.name === 'mobile-chromium' ? ['normal', 'expanded'] : ['desktop']
     for (const layout of layouts) {
       if (layout === 'expanded') {
         await layoutToggle.tap()
         await expect(page.locator('[data-world-mobile-size="expanded"]')).toBeVisible()
+        await expect(page.locator('[data-av-site-header]')).toBeHidden()
+        await expect(page.getByRole('navigation', { name: 'Primary game navigation' })).toBeHidden()
+        await expect
+          .poll(() => canvas.evaluate((el) => (el as HTMLCanvasElement).height))
+          .toBeGreaterThan(normalBackingHeight)
       }
       await canvas.evaluate(installWorldRenderTiming)
       await canvas.evaluate(installWorldGroundCoverage)
@@ -1805,6 +1813,14 @@ export function registerWorldInputCases({
     place(initial.characterId, sectorId, 6, 4)
     await page.reload()
 
+    const { sectors } = await world(page)
+    const sectorAt = (id: string) => sectors.find((sector) => sector.id === id)
+    const firstLanding = { sectorId, x: 7, y: 4 }
+    expect(directionalStep(firstLanding, walkOffset.northeast, sectorAt)?.position).toEqual({
+      sectorId,
+      x: 8,
+      y: 3,
+    })
     const pad = page.getByRole('group', { name: 'World movement pad' })
     await expect(pad).toBeVisible()
     await expect(pad.getByRole('button', { name: /^Walk / })).toHaveCount(8)
@@ -1832,8 +1848,10 @@ export function registerWorldInputCases({
     })
     try {
       await expect
-        .poll(async () => Number(await canvas.getAttribute('data-traveller-x')))
-        .toBeGreaterThan(start.x + 1)
+        .poll(async () => Number(await canvas.getAttribute('data-traveller-x')), {
+          intervals: [16, 16, 25, 25],
+        })
+        .toBeGreaterThan(start.x + 0.15)
       expect(await east.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(before)
       await client.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
@@ -2096,6 +2114,12 @@ export function registerWorldInputCases({
       let delayedResponses = 0,
         walkConflicts = 0,
         undelayedWrites = 0
+      const lateWriteEvidence: {
+        startEpochMs: number
+        endEpochMs: number
+        status: number
+        serverTiming: string
+      }[] = []
       const observeWorldWrite = (response: Response) => {
         if (
           response.request().method() !== 'POST' ||
@@ -2107,6 +2131,16 @@ export function registerWorldInputCases({
           return
         }
         delayedResponses++
+        const timing = response.request().timing()
+        const responseEnd = timing.responseEnd >= 0 ? timing.responseEnd : timing.responseStart
+        if (timing.startTime > 0 && responseEnd >= 0) {
+          lateWriteEvidence.push({
+            startEpochMs: timing.startTime,
+            endEpochMs: timing.startTime + responseEnd,
+            status: response.status(),
+            serverTiming: response.headers()['server-timing'] ?? '',
+          })
+        }
         if (response.status() === 409) walkConflicts++
       }
       page.on('response', observeWorldWrite)
@@ -2133,6 +2167,14 @@ export function registerWorldInputCases({
             maxRenderedGapMs: number
             worstRafAt?: number
             worstRenderAt?: number
+            timeOrigin: number
+            worstFrame?: {
+              callbackAt: number
+              paintAt: number
+              paintStartedAt: number
+              x: number
+              y: number
+            }
             browserTasks: {
               type: string
               start: number
@@ -2149,6 +2191,7 @@ export function registerWorldInputCases({
           const state: LongHoldState = {
             active: false,
             durationMs: 0,
+            timeOrigin: performance.timeOrigin,
             rafFrames: 0,
             renderedFrames: 0,
             maxRafGapMs: 0,
@@ -2259,6 +2302,13 @@ export function registerWorldInputCases({
               if (rafGap > state.maxRafGapMs) {
                 state.maxRafGapMs = rafGap
                 state.worstRafAt = rafAt
+                state.worstFrame = {
+                  callbackAt: performance.now(),
+                  paintAt: renderedAt,
+                  paintStartedAt: Number(stage.dataset.frameStarted),
+                  x,
+                  y,
+                }
               }
               if (renderedAt >= keyDownAt && renderedAt !== state.lastRenderedAt) {
                 state.renderedFrames++
@@ -2357,6 +2407,18 @@ export function registerWorldInputCases({
                 delayedResponses,
                 walkConflicts,
                 undelayedWrites,
+                writesNearWorstFrame: lateWriteEvidence
+                  .map(({ startEpochMs, endEpochMs, status, serverTiming }) => ({
+                    requestAt: startEpochMs - Number(state.timeOrigin),
+                    responseAt: endEpochMs - Number(state.timeOrigin),
+                    status,
+                    serverTiming,
+                  }))
+                  .filter(
+                    ({ requestAt, responseAt }) =>
+                      requestAt <= Number(state.worstRafAt) + 100 &&
+                      responseAt >= Number(state.worstRafAt) - Number(state.maxRafGapMs) - 100,
+                  ),
                 state,
                 final: (await world(page)).position,
               }

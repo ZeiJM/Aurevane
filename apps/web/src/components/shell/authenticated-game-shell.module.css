@@ -1010,8 +1010,8 @@
     padding: 0;
     overflow: hidden;
   }
-  .shell:has([data-world-mobile-size='expanded']) .masthead {
-    display: none;
+  .shell[data-av-layout='standard']:has([data-world-mobile-size='expanded']) > .masthead {
+    display: none !important;
   }
   .shell:has([data-world-mobile-size='expanded']) .main {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
