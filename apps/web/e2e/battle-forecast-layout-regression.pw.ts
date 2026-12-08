@@ -113,9 +113,19 @@ async function equipForecastSkills(page: Page) {
 
 async function readBattle(page: Page): Promise<BattleSessionView> {
   const id = new URL(page.url()).pathname.split('/').at(-1)!
-  const response = await page.request.get(`/api/battles/${id}`)
-  expect(response.ok()).toBe(true)
-  return (await response.json()).battle
+  // Read through the signed-in page, as the Battle cockpit does.
+  const result = await page.evaluate(async (sessionId) => {
+    const response = await fetch(`/api/battles/${sessionId}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30_000),
+    })
+    return {
+      status: response.status,
+      battle: ((await response.json()) as { battle: BattleSessionView }).battle,
+    }
+  }, id)
+  expect(result.status).toBe(200)
+  return result.battle
 }
 
 // Disposable local database setup keeps the real pinned build/preview authority intact.

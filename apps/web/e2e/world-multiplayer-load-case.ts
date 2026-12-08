@@ -833,7 +833,10 @@ async function measureWorldMultiplayer(
     expect(socket.maxJoinedSceneTopics).toBeLessThanOrEqual(25)
     const battles = await Promise.all(
       participants.slice(0, 2).map(({ page, id }) =>
-        measured<{ battle: { battleSessionId: string } }>(() =>
+        measured<{
+          battle: { battleSessionId: string }
+          error?: { code: string; message: string }
+        }>(() =>
           page.request.post('/api/battles', {
             data: {
               characterId: id,
@@ -844,9 +847,19 @@ async function measureWorldMultiplayer(
         ),
       ),
     )
+    result.simultaneousBattleAdmission = {
+      ...summarize(battles),
+      // Preserve each persistence boundary even when the acceptance assertion throws.
+      responses: battles.map(({ status, ms, body }) => ({
+        status,
+        roundTripMs: Number(ms.toFixed(1)),
+        errorCode: body.error?.code,
+        persistenceMessage:
+          body.error?.code === 'PERSISTENCE_UNAVAILABLE' ? body.error.message : undefined,
+      })),
+    }
     expect(battles.map(({ status }) => status)).toEqual([200, 200])
     expect(new Set(battles.map(({ body }) => body.battle.battleSessionId)).size).toBe(2)
-    result.simultaneousBattleAdmission = summarize(battles)
   } catch (error) {
     failed = true
     throw error
