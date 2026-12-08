@@ -464,7 +464,7 @@ test('the World page is the scenic map stage inside the shared shell, with Missi
       await expect(tab).toHaveAttribute('aria-selected', 'false')
       await expect(page.locator('#world-panel')).toBeHidden()
     }
-    const chatAction = page.getByRole('tab', { name: 'Chat', exact: true })
+    const chatAction = page.getByRole('tab', { name: /^Activity/ })
     const actionBox = (await chatAction.boundingBox())!
     const dock = (await rail.boundingBox())!
     expect(actionBox.y).toBeGreaterThan(page.viewportSize()!.height / 2)

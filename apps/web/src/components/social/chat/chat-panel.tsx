@@ -94,7 +94,7 @@ export function ChatPanel({
   docked?: boolean
   sharedInbox?: ChatInbox | null
   refreshSharedInbox?: () => Promise<void>
-  sizeControl?: { expanded: boolean; controls: string; onToggle: () => void }
+  sizeControl?: { label: string; expanded: boolean; controls: string; onToggle: () => void }
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
   const [channel, setChannel] = useState<ChannelId>(
@@ -379,7 +379,6 @@ export function ChatPanel({
         ? 'Friends'
         : 'Settings'
   const roomScope = docked && view === 'chat' ? channelScope(channel, inbox) : undefined
-  const sizeLabel = expanded ? 'Minimize chat' : 'Maximize chat'
 
   return (
     <div className={styles.panel} data-chat-panel data-chat-layout={docked ? 'docked' : undefined}>
@@ -443,8 +442,8 @@ export function ChatPanel({
           <button
             type="button"
             className={styles.iconButton}
-            aria-label={sizeLabel}
-            title={sizeLabel}
+            aria-label={`${expanded ? 'Minimize' : 'Maximize'} ${sizeControl.label}`}
+            title={`${expanded ? 'Minimize' : 'Maximize'} ${sizeControl.label}`}
             aria-controls={sizeControl.controls}
             aria-expanded={expanded}
             onClick={sizeControl.onToggle}

@@ -1427,6 +1427,7 @@
 
   .chatHost {
     border-color: #e4b583cc;
+    height: min(24rem, max(14rem, 62%), calc(100% - 4.82rem));
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -2037,9 +2038,15 @@
     height: calc(100% - 4.82rem);
     max-height: calc(100% - 4.82rem);
   }
-  .workspace .chatHost[data-world-chat-expanded] {
+  .workspace[data-world-activity-overlay] > .body {
+    /* Anchor the enlarged drawer to the workspace without resizing the map. */
+    position: static;
+  }
+  .workspace[data-world-activity-overlay] .chatHost[data-world-chat-expanded] {
+    grid-area: auto;
     inset: 0.4rem;
     height: auto;
+    margin-block-start: 0;
   }
   .workspace .detailsResize {
     width: 2.65rem;
