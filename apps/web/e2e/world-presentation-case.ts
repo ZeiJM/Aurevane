@@ -399,7 +399,7 @@ export async function verifyWorldPresentation(
     await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
-  const labelsToggle = workspace.getByRole('button', {
+  const labelsToggle = workspace.getByRole('checkbox', {
     name: 'Map location labels',
     exact: true,
   })
@@ -409,15 +409,16 @@ export async function verifyWorldPresentation(
     if (await atlasTab.isVisible()) await atlasTab.click()
     else await openWorldTab(page, /^Nearby/)
   }
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'true')
-  const labelsBox = (await labelsToggle.boundingBox())!
-  const settingsBox = (await panel
-    .getByRole('button', { name: 'Map settings', exact: true })
-    .boundingBox())!
-  expect(labelsBox.x + labelsBox.width).toBeLessThanOrEqual(settingsBox.x)
-  expect(Math.abs(labelsBox.y - settingsBox.y)).toBeLessThan(2)
-  await labelsToggle.click()
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'false')
+  const settingsButton = workspace.locator('header').getByRole('button', {
+    name: 'Map settings',
+    exact: true,
+  })
+  await expect(settingsButton).toBeVisible()
+  await expect(labelsToggle).toHaveCount(0)
+  await openMapSettings(page)
+  await expect(labelsToggle).toBeChecked()
+  await labelsToggle.uncheck()
+  await closeMapSettings(page)
   const mapSwitch = page.getByRole('button', { name: /Open world atlas/ })
   await expect(mapSwitch.locator('[data-world-map-switch]')).toBeVisible()
   await mapSwitch.click()
@@ -456,7 +457,7 @@ export async function verifyWorldPresentation(
   expect(pinMetrics.insideViewport).toBe(true)
   await capture(page, info, 'art-surfaces-world-current-position-globe')
   await ensureDetails()
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(settingsButton).toBeVisible()
   const townMarkers = workspace.locator('[data-globe-town]')
   await expect(townMarkers.first()).toBeVisible()
   const townSymbols = townMarkers.locator('[data-globe-town-symbol]')
@@ -482,14 +483,20 @@ export async function verifyWorldPresentation(
   }
 
   await expect(townMarkers.locator('span')).toHaveCount(0)
-  await labelsToggle.click()
+  await openMapSettings(page)
+  await expect(labelsToggle).not.toBeChecked()
+  await labelsToggle.check()
+  await closeMapSettings(page)
   await expect(townMarkers.locator('span').first()).toBeVisible()
   const returnSwitch = page.getByRole('button', { name: /Return to local map/ })
   await expect(returnSwitch.locator('[data-world-map-switch]')).toBeVisible()
   await returnSwitch.click()
   await expect(workspace).toHaveAttribute('data-world-view', 'sector')
   await ensureDetails()
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'true')
+  await openMapSettings(page)
+  await expect(labelsToggle).toBeChecked()
+  await closeMapSettings(page)
+  await ensureDetails()
   expect((await world(page)).position).toEqual({ sectorId: 'atlas:58:28', x: 6, y: 4 })
   const verifyPlayerRows = async () => {
     // Presence can change between awaited locator calls. Measure the currently
@@ -539,10 +546,9 @@ export async function verifyWorldPresentation(
     await verifyPlayerRows()
     await expect(coordinates).toBeVisible()
     const bounds = (await panel.boundingBox())!,
-      readout = (await coordinates.boundingBox())!,
-      gear = (await panel.getByRole('button', { name: 'Map settings', exact: true }).boundingBox())!
+      readout = (await coordinates.boundingBox())!
     expect(readout.x).toBeGreaterThanOrEqual(bounds.x)
-    expect(readout.x + readout.width).toBeLessThanOrEqual(gear.x)
+    expect(readout.x + readout.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
     expect(readout.y + readout.height).toBeLessThanOrEqual(bounds.y + bounds.height)
     await closeWorldDrawer(page)
   }
@@ -567,18 +573,19 @@ export async function verifyWorldPresentation(
       expect(bounds.x - (map.x + map.width)).toBeGreaterThanOrEqual(8)
       expect(Math.abs(map.y + map.height - (frame.y + frame.height - 1))).toBeLessThanOrEqual(1)
     }
-    const gear = panel.getByRole('button', { name: 'Map settings', exact: true })
+    const gear = settingsButton
     await expect(gear).toHaveCSS(
       'cursor',
       /url\(".*\/cursors\/aurevane-hand-v02\.png"\) 8 2, pointer$/,
     )
     await expect(gear.locator('svg')).toBeVisible()
     const bounds = (await panel.boundingBox())!,
-      button = (await gear.boundingBox())!
-    expect(button.y + button.height).toBeGreaterThan(bounds.y + bounds.height - 55)
+      button = (await gear.boundingBox())!,
+      map = (await canvas.boundingBox())!
+    expect(button.y + button.height).toBeLessThanOrEqual(map.y)
     const readout = (await coordinates.boundingBox())!
     expect(readout.x).toBeGreaterThanOrEqual(bounds.x)
-    expect(readout.x + readout.width).toBeLessThanOrEqual(button.x)
+    expect(readout.x + readout.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
     expect(readout.y + readout.height).toBeLessThanOrEqual(bounds.y + bounds.height)
   }
   const before = await world(page),

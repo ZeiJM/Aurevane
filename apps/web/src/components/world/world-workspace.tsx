@@ -2,7 +2,11 @@
 import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from '@/world/ferry'
 import { WORLD_PEER_VERSIONS_HEADER } from '@/world/live-presence'
 import type { WorldWalkDirection } from '@/world/directional-walk'
-import { WorldAtlasTravelActions, WorldDestinationCard } from './world-destination-card'
+import {
+  WorldAtlasTravelActions,
+  WorldDestinationCard,
+  WorldKeyLocationPicker,
+} from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
 import { InterfaceIcon } from '@/components/interface-icon'
 import {
@@ -143,28 +147,6 @@ const noWorldFavorite = () => null
 
 function centerGlobeOn(id: string) {
   window.dispatchEvent(new CustomEvent<string>(GLOBE_FOCUS_EVENT, { detail: id }))
-}
-
-function SettingsButton({
-  open,
-  onClick,
-  className,
-}: {
-  open: boolean
-  onClick: () => void
-  className?: string
-}) {
-  return (
-    <button
-      className={className}
-      aria-label="Map settings"
-      aria-expanded={open}
-      aria-controls="world-settings"
-      onClick={onClick}
-    >
-      <InterfaceIcon name="settings" />
-    </button>
-  )
 }
 
 let fallbackZoomLock: boolean | null = null
@@ -1087,6 +1069,11 @@ export function WorldWorkspace({
       window.dispatchEvent(new Event(WORLD_FAVORITE_EVENT))
     } catch {}
   }
+  const removeFavorite = ({ name }: { name: string }) => {
+    if (!window.confirm(`Remove ${name} from your favorites?`)) return false
+    assignFavorite(null)
+    return true
+  }
   const focusGlobalSector = (id: string | null) => {
     setConfirmDestinationId(null)
     setDestinationId(id)
@@ -1146,7 +1133,7 @@ export function WorldWorkspace({
   useEffect(() => {
     if (!confirmDestinationId) return
     const cancel = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setConfirmDestinationId(null)
+      if (event.key === 'Escape' && !event.defaultPrevented) setConfirmDestinationId(null)
     }
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
@@ -1283,21 +1270,6 @@ export function WorldWorkspace({
       : weatherLabel.toLowerCase() === 'clear'
         ? 'day'
         : 'weather'
-  const mapDisplayActions = (
-    <div className={styles.panelFootActions}>
-      <button
-        type="button"
-        className={styles.locationLabels}
-        aria-label="Map location labels"
-        aria-pressed={showLocationLabels}
-        title={showLocationLabels ? 'Hide map location labels' : 'Show map location labels'}
-        onClick={() => setShowLocationLabels(!showLocationLabels)}
-      >
-        <InterfaceIcon name="label" /> Labels
-      </button>
-      <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
-    </div>
-  )
   const currentPositionFacts = (
     <p
       className={styles.currentCoordinates}
@@ -1382,6 +1354,35 @@ export function WorldWorkspace({
             <InterfaceIcon name={expandedWorld ? 'minimize' : 'maximize'} />
           </button>
         )}
+        {mode === 'global' && drawerLayout ? (
+          <div role="tablist" aria-label="Atlas details">
+            <button
+              id="atlas-tab"
+              type="button"
+              role="tab"
+              className={styles.headerControl}
+              aria-label="Locations"
+              title="Atlas locations"
+              aria-selected={drawer === 'details'}
+              aria-controls="world-panel"
+              onClick={() => setDrawer((current) => (current === 'details' ? null : 'details'))}
+            >
+              <InterfaceIcon name="places" />
+            </button>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className={styles.headerControl}
+          aria-label="Map settings"
+          title="Map settings"
+          aria-expanded={settings}
+          aria-controls="world-settings"
+          data-world-map-actions
+          onClick={() => setSettings((open) => !open)}
+        >
+          <InterfaceIcon name="settings" />
+        </button>
         <div className={styles.environment} data-world-environment>
           <span>
             <InterfaceIcon name="clock" />
@@ -1506,20 +1507,13 @@ export function WorldWorkspace({
               {mode === 'global' ? (
                 <>
                   <section className={styles.atlasTools} aria-label="World Atlas controls">
-                    <select
-                      aria-label="Key locations"
-                      value={
-                        keyLocations.some((cell) => cell.id === destinationId) ? destinationId! : ''
-                      }
-                      onChange={(event) => focusGlobalSector(event.target.value || null)}
-                    >
-                      <option value="">Key locations</option>
-                      {keyLocations.map((cell) => (
-                        <option key={cell.id} value={cell.id}>
-                          {cell.label}
-                        </option>
-                      ))}
-                    </select>
+                    <WorldKeyLocationPicker
+                      locations={keyLocations}
+                      selected={destinationId}
+                      favorite={favoriteSectorId}
+                      onSelect={focusGlobalSector}
+                      onRemoveFavorite={removeFavorite}
+                    />
                     <form
                       onSubmit={(event) => {
                         event.preventDefault()
@@ -1628,20 +1622,6 @@ export function WorldWorkspace({
                   aria-labelledby={mode === 'local' ? 'nearby-tab' : undefined}
                   aria-label={mode === 'global' ? 'World overview' : undefined}
                 >
-                  {mode === 'global' && destination ? (
-                    <WorldDestinationCard
-                      destination={destination}
-                      arrival={destinationArrival ?? undefined}
-                      favorite={favoriteSectorId === destination.id}
-                      onToggleFavorite={() =>
-                        assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
-                      }
-                      onClear={() => {
-                        setConfirmDestinationId(null)
-                        setDestinationId(null)
-                      }}
-                    />
-                  ) : null}
                   {mode === 'local' ? (
                     <section className={styles.characters}>
                       {nearbyNpcs.length === 0 && nearby.length === 0 ? (
@@ -1697,7 +1677,6 @@ export function WorldWorkspace({
             {mode === 'local' ? (
               <div className={styles.panelFoot} data-world-panel-foot>
                 {currentPositionFacts}
-                {mapDisplayActions}
               </div>
             ) : null}
           </aside>
@@ -1772,35 +1751,27 @@ export function WorldWorkspace({
               data-world-map-actions
               data-world-panel-foot
             >
-              <div className={styles.atlasTravelRow}>
-                <div role="tablist" aria-label="Atlas details" className={styles.atlasLocations}>
-                  <button
-                    id="atlas-tab"
-                    role="tab"
-                    aria-selected={!drawerLayout || drawer === 'details'}
-                    aria-controls="world-panel"
-                    onClick={() =>
-                      drawerLayout &&
-                      setDrawer((current) => (current === 'details' ? null : 'details'))
-                    }
-                  >
-                    <span className={styles.tabIcon}>
-                      <InterfaceIcon name="atlas" />
-                    </span>
-                    <span>Locations</span>
-                  </button>
-                </div>
-                <WorldAtlasTravelActions
+              {destination ? (
+                <WorldDestinationCard
                   destination={destination}
-                  disabled={!canTravel}
-                  reviewing={reviewingTravel}
-                  replacesRoute={view.route.length > 0}
-                  onReview={() => setConfirmDestinationId(destination?.id ?? null)}
-                  onConfirm={confirmTravel}
-                  onCancel={() => setConfirmDestinationId(null)}
+                  arrival={destinationArrival ?? undefined}
+                  favorite={favoriteSectorId === destination.id}
+                  onToggleFavorite={() => {
+                    if (favoriteSectorId === destination.id) removeFavorite(destination)
+                    else assignFavorite(destination.id)
+                  }}
+                  onClear={() => focusGlobalSector(null)}
                 />
-              </div>
-              {mapDisplayActions}
+              ) : null}
+              <WorldAtlasTravelActions
+                destination={destination}
+                disabled={!canTravel}
+                reviewing={reviewingTravel}
+                replacesRoute={view.route.length > 0}
+                onReview={() => setConfirmDestinationId(destination?.id ?? null)}
+                onConfirm={confirmTravel}
+                onCancel={() => setConfirmDestinationId(null)}
+              />
             </div>
           ) : null}
           <div className={styles.stageNotices} data-world-map-actions>
@@ -1967,6 +1938,14 @@ export function WorldWorkspace({
                 Zoom lock {zoomLocked ? 'On' : 'Off'}
               </button>
             </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={showLocationLabels}
+                onChange={(event) => setShowLocationLabels(event.target.checked)}
+              />{' '}
+              Map location labels
+            </label>
             <label>
               <input
                 type="checkbox"

@@ -1,10 +1,10 @@
-name: PR 1076 World movement production migration
+name: PR 1076 World movement and ferry production migrations
 
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Verify the production baseline or apply the one reviewed migration
+        description: Verify the production baseline or apply the two reviewed migrations
         type: choice
         required: true
         options:

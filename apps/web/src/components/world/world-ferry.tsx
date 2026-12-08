@@ -9,6 +9,7 @@ import {
   publicFerryTerminals,
   type FerryPort,
   FERRY_TERMINAL_NAMES,
+  UNCHARTED_FERRY_TIMETABLE,
   ferryBoardingOpens,
   isIsolaFerryDirection,
   type FerryIntent,
@@ -137,12 +138,15 @@ export function ferryStatus(ferry: WorldFerryView, now: number) {
       action: ferry.ticket.canBoard ? 'board-ferry' : null,
     } as const
   }
-  if (!ferry.port) {
-    const next = ferry.isolaServices?.find((service) => service.departureAt > now)
-    return next
-      ? ({ label: 'Next departure in', at: next.departureAt, action: null } as const)
-      : ({ label: '', at: null, action: null } as const)
-  }
+  const regional = ferry.isolaServices?.find((service) => service.departureAt > now)
+  if (
+    regional &&
+    (ferry.nextDepartureAt === null ||
+      now >= ferry.nextDepartureAt ||
+      regional.departureAt < ferry.nextDepartureAt)
+  )
+    return { label: 'Next departure in', at: regional.departureAt, action: null } as const
+  if (!ferry.port) return { label: '', at: null, action: null } as const
   if (ferry.nextDepartureAt === null)
     return { label: 'Ferry timetable unavailable', at: null, action: null } as const
   if (now >= ferry.nextDepartureAt)
@@ -299,6 +303,8 @@ export function FerryDialogueAction({
   ]
     .filter(({ departureAt }) => departureAt > now)
     .sort((a, b) => a.departureAt - b.departureAt)
+  const book = ({ departureAt, serviceId }: (typeof options)[number]) =>
+    onCommand({ kind: 'buy-ferry-boarding', departureAt, ...(serviceId ? { serviceId } : {}) })
   return (
     <div className={styles.sailings}>
       <span className={styles.dialogueStatus}>
@@ -371,13 +377,7 @@ export function FerryDialogueAction({
                   type="button"
                   disabled={busy}
                   className={styles.destination}
-                  onClick={() =>
-                    onCommand({
-                      kind: 'buy-ferry-boarding',
-                      departureAt: option.departureAt,
-                      ...(option.serviceId ? { serviceId: option.serviceId } : {}),
-                    })
-                  }
+                  onClick={() => book(option)}
                 >
                   <span>
                     <strong>{option.destination}</strong>
@@ -392,6 +392,40 @@ export function FerryDialogueAction({
             )
           })}
         </ul>
+      ) : null}
+      {!booked && !ferry.passage && ferry.connections?.length ? (
+        <details className={styles.connections}>
+          <summary>More destinations</summary>
+          <ul className={styles.destinations} aria-label="Connecting ferry destinations">
+            {ferry.connections.map((connection) => {
+              const sailing = options.find(
+                ({ direction }) => direction === connection.firstDirection,
+              )
+              return (
+                <li key={connection.destination} className={styles.connection}>
+                  <strong>{connection.destination}</strong>
+                  {connection.via.length ? <small>Via {connection.via.join(' → ')}</small> : null}
+                  {connection.walk ? (
+                    <small>
+                      Walk from {connection.walk.from} to {connection.walk.to}.
+                    </small>
+                  ) : null}
+                  {connection.uncharted ? (
+                    <small>
+                      {UNCHARTED_FERRY_TIMETABLE.durationMs / 60_000} min Uncharted crossing ·{' '}
+                      {UNCHARTED_FERRY_TIMETABLE.boardingMs / 60_000} min boarding
+                    </small>
+                  ) : null}
+                  {sailing ? (
+                    <button type="button" disabled={busy} onClick={() => book(sailing)}>
+                      Book first leg to {sailing.destination}
+                    </button>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
       ) : null}
     </div>
   )

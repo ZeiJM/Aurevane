@@ -7,16 +7,24 @@ export async function openWorldTab(page: Page, name: string | RegExp): Promise<v
 
 export async function closeWorldDrawer(page: Page): Promise<void> {
   const drawer = page.locator('[data-world-drawer]')
-  if (await drawer.count()) await drawer.getByRole('tab', { selected: true }).click()
+  if (await drawer.count())
+    await page.locator('[data-world-workspace]').getByRole('tab', { selected: true }).click()
 }
 
 export async function openMapSettings(page: Page): Promise<void> {
-  const gear = page.getByRole('button', { name: 'Map settings', exact: true })
-  if (!(await gear.isVisible())) {
-    const map = page.locator('[data-world-view="globe"]')
-    await openWorldTab(page, (await map.count()) ? 'Locations' : /^Nearby/)
-  }
-  await gear.click()
+  await page.getByRole('button', { name: 'Map settings', exact: true }).click()
+}
+
+export async function openKeyLocations(page: Page) {
+  const picker = page.locator('[data-world-key-locations]')
+  if (!(await picker.isVisible())) await openWorldTab(page, 'Locations')
+  if ((await picker.getAttribute('open')) === null) await picker.locator('summary').click()
+  return picker
+}
+
+export async function selectKeyLocation(page: Page, id: string) {
+  const picker = await openKeyLocations(page)
+  await picker.locator(`[data-world-key-location="${id}"]`).click()
 }
 
 export async function closeMapSettings(page: Page): Promise<void> {

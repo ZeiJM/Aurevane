@@ -1,8 +1,86 @@
 import { InterfaceIcon } from '@/components/interface-icon'
+import { useRef } from 'react'
 import type { WorldAtlasCell, WorldPosition } from '@/world/types'
 import { positionLabel } from '@/world/coordinate-label'
 import { worldTravelDestination } from './world-travel-points'
 import styles from './workspace.module.css'
+
+type KeyLocation = { id: string; name: string; label: string }
+
+export function WorldKeyLocationPicker({
+  locations,
+  selected,
+  favorite,
+  onSelect,
+  onRemoveFavorite,
+}: {
+  locations: KeyLocation[]
+  selected: string | null
+  favorite: string | null
+  onSelect: (id: string) => void
+  onRemoveFavorite: (location: KeyLocation) => boolean
+}) {
+  const details = useRef<HTMLDetailsElement>(null)
+  const trigger = useRef<HTMLElement>(null)
+  const current = locations.find(({ id }) => id === selected)
+  const close = () => {
+    if (details.current) details.current.open = false
+    trigger.current?.focus({ preventScroll: true })
+  }
+  return (
+    <details
+      data-world-key-locations
+      ref={details}
+      className={styles.keyLocationPicker}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+          event.currentTarget.open = false
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.preventDefault()
+          close()
+        }
+      }}
+    >
+      <summary aria-label="Key locations" ref={trigger} data-selected-location={current?.id}>
+        <span>{current?.label ?? 'Key locations'}</span>
+        <InterfaceIcon name="chevron" />
+      </summary>
+      <ul className={styles.keyLocationOptions}>
+        {locations.map((location) => (
+          <li key={location.id}>
+            <button
+              type="button"
+              className={styles.keyLocationOption}
+              data-world-key-location={location.id}
+              aria-current={selected === location.id || undefined}
+              onClick={() => {
+                onSelect(location.id)
+                close()
+              }}
+            >
+              {location.label}
+            </button>
+            {favorite === location.id ? (
+              <button
+                type="button"
+                className={styles.keyLocationFavorite}
+                aria-label={`Remove ${location.name} from favorites`}
+                title="Remove favorite"
+                onClick={() => {
+                  if (onRemoveFavorite(location)) trigger.current?.focus({ preventScroll: true })
+                }}
+              >
+                <span aria-hidden="true">★</span>
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
 
 interface Props {
   destination: WorldAtlasCell
@@ -24,6 +102,9 @@ export function WorldDestinationCard({
       <header className={styles.destinationHeader}>
         <div>
           <h2>{destination.name}</h2>
+          <p className={styles.destinationCoordinates}>
+            {positionLabel(destination, arrival ?? worldTravelDestination(destination.id))}
+          </p>
         </div>
         <div className={styles.destinationTools}>
           {onToggleFavorite ? (
@@ -56,9 +137,6 @@ export function WorldDestinationCard({
           </button>
         </div>
       </header>
-      <p className={styles.destinationCoordinates}>
-        {positionLabel(destination, arrival ?? worldTravelDestination(destination.id))}
-      </p>
     </section>
   )
 }

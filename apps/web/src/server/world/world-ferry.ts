@@ -11,6 +11,9 @@ import {
   ferryBoardingOpens,
   nextFerryDeparture,
   nextFerryDepartureAtOffset,
+  type FerryConnection,
+  type FerryDirection,
+  type FerryPort,
   type IsolaFerryOption,
   type IsolaFerryLane,
   type WorldFerryView,
@@ -28,6 +31,13 @@ const [{ dock: mainlandDock }, { dock: northDock }] = publicFerryTerminals(isola
 
 let regionalNetwork: ReturnType<typeof buildRegionalNetwork> | undefined
 let chartLanes: readonly IsolaFerryLane[] | undefined
+let portDirectory: Map<string, FerryConnection[]> | undefined
+const portIds: Record<FerryPort, string> = {
+  mainland: 'lantern-quay-terminal',
+  'north-shore': 'greywake-terminal',
+  asterwake: 'gildtide-terminal',
+  uncharted: 'veilwatch-terminal',
+}
 export function publicIsolaFerryLanes() {
   const atlas = isolaAtlas()
   if (!atlas) return
@@ -67,6 +77,62 @@ function buildRegionalNetwork() {
     })
   }
   return { terminals, crossings: atlas.ferries.crossings }
+}
+
+function buildPortDirectory(network: ReturnType<typeof buildRegionalNetwork>) {
+  const names = new Map(Array.from(network.terminals, ([id, terminal]) => [id, terminal.name]))
+  for (const port of Object.keys(portIds) as FerryPort[]) {
+    names.set(portIds[port], FERRY_TERMINAL_NAMES[port])
+  }
+  const uncharted = portIds.uncharted
+  type Leg = { to: string; direction: FerryDirection | null }
+  const links = new Map<string, Leg[]>()
+  function connect(a: string, b: string, forward: Leg['direction'], reverse: Leg['direction']) {
+    links.set(a, [...(links.get(a) ?? []), { to: b, direction: forward }])
+    links.set(b, [...(links.get(b) ?? []), { to: a, direction: reverse }])
+  }
+  connect(portIds.mainland, uncharted, 'outbound', 'return')
+  connect(portIds['north-shore'], portIds.asterwake, 'asterwake-outbound', 'asterwake-return')
+  for (const { id, ports } of network.crossings) {
+    connect(ports[0], ports[1], `isola:${id}:forward`, `isola:${id}:reverse`)
+  }
+  // Greywake and Lantern Quay share a walkable island. No ticket or new
+  // authority is needed to get from the regional ferries to the Void service.
+  connect(portIds.mainland, portIds['north-shore'], null, null)
+
+  return new Map(
+    Array.from(names.keys(), (origin) => {
+      const reached = new Set([origin])
+      const queue: { to: string; path: Leg[] }[] = [{ to: origin, path: [] }]
+      const connections: FerryConnection[] = []
+      for (const { to, path } of queue) {
+        for (const leg of links.get(to) ?? []) {
+          if (reached.has(leg.to)) continue
+          reached.add(leg.to)
+          const next = [...path, leg]
+          queue.push({ to: leg.to, path: next })
+          if (path.length || leg.direction === null) {
+            const walking = next.findIndex(({ direction }) => direction === null)
+            connections.push({
+              destination: names.get(leg.to)!,
+              via: path.map((entry) => names.get(entry.to)!),
+              firstDirection: next[0]!.direction,
+              uncharted: origin === uncharted || leg.to === uncharted,
+              ...(walking >= 0
+                ? {
+                    walk: {
+                      from: names.get(next[walking - 1]?.to ?? origin)!,
+                      to: names.get(next[walking]!.to)!,
+                    },
+                  }
+                : {}),
+            })
+          }
+        }
+      }
+      return [origin, connections.sort((a, b) => a.destination.localeCompare(b.destination, 'en'))]
+    }),
+  )
 }
 
 const shipRows = [
@@ -179,6 +245,11 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
           : {}),
       }
     : {}
+  const origin = regionalTerminal?.[0] ?? (port ? portIds[port] : null)
+  const connections = origin
+    ? (portDirectory ??= buildPortDirectory(network)).get(origin)
+    : undefined
+  const directory = connections?.length ? { connections } : {}
   const ticket = state.ferryTicket
   if (ticket && now < ticket.departureAt) {
     const ticketSector = isolaGeography ? coastalFerryTicketSector(ticket) : ticket.sectorId
@@ -191,6 +262,7 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
       nextDepartureAt,
       fareCrowns: 0,
       ...regional,
+      ...directory,
       ticket: {
         direction: ticket.direction,
         departureAt: ticket.departureAt,
@@ -198,5 +270,6 @@ export function projectWorldFerry(state: WorldState, now: number): WorldFerryVie
       },
     }
   }
-  if (port || services.length) return { port, nextDepartureAt, fareCrowns: 0, ...regional }
+  if (port || services.length)
+    return { port, nextDepartureAt, fareCrowns: 0, ...regional, ...directory }
 }

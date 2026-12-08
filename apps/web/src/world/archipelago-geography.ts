@@ -296,7 +296,17 @@ export function archipelagoTileIndex({ x, y }: ArchipelagoTile) {
   return y * ARCHIPELAGO_COLUMNS + wrapTileX(x)
 }
 
-export const ARCHIPELAGO_ISLANDS = ['asterwake', ...islands.map(({ id }) => id)]
+const asterwakeIslands: Readonly<Record<string, string>> = {
+  'Morrow Isle': 'morrow',
+  'The Kestrel Skerries': 'kestrel',
+  'Copperwake Island': 'copperwake',
+}
+export const ARCHIPELAGO_ISLANDS = [
+  'asterwake',
+  ...islands.map(({ id }) => id),
+  ...Object.values(asterwakeIslands),
+  'lanternward',
+]
 
 /** Generate once on demand. Zero is seawater. Positive values index ARCHIPELAGO_ISLANDS. */
 export function buildArchipelagoLand() {
@@ -305,11 +315,12 @@ export function buildArchipelagoLand() {
     for (let column = 0; column < ATLAS_COLUMNS; column++) {
       const sector = asterwakeSector(column, row)
       if (!sector) continue
+      const island = ARCHIPELAGO_ISLANDS.indexOf(asterwakeIslands[sector.name] ?? 'asterwake') + 1
       for (const [dy, line] of sector.rows.entries())
         for (let dx = 0; dx < GRID_WIDTH; dx++)
           if (terrainWalkable(line[dx]))
             land[archipelagoTileIndex({ x: column * GRID_WIDTH + dx, y: row * GRID_HEIGHT + dy })] =
-              1
+              island
     }
   }
   for (const [islandIndex, island] of envelopes.entries()) {
@@ -342,6 +353,8 @@ export function buildArchipelagoLand() {
     }
   }
   for (const site of ARCHIPELAGO_OFFSHORE) {
+    const island =
+      site.landmark.kind === 'watchtower' ? ARCHIPELAGO_ISLANDS.indexOf('lanternward') + 1 : umbral
     for (const [y, row] of site.rows.entries()) {
       for (let x = 0; x < GRID_WIDTH; x++) {
         const index = archipelagoTileIndex({
@@ -349,7 +362,7 @@ export function buildArchipelagoLand() {
           y: site.row * GRID_HEIGHT + y,
         })
         const terrain = row[x]!
-        land[index] = terrain === '.' || terrain === 't' ? umbral : 0
+        land[index] = terrain === '.' || terrain === 't' ? island : 0
       }
     }
   }

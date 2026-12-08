@@ -26,16 +26,16 @@ describe('World page', () => {
       ),
     ).toBe(true)
   })
-  it('offers a pressed location-label toggle immediately beside map settings', () => {
+  it('places map settings in the header and keeps label controls out of the panels', () => {
     const markup = renderToStaticMarkup(
       <WorldWorkspace
         initialView={projectWorld(newWorldState(), [], 1000)}
         character={{ name: 'Traveller', portrait: '/portrait.webp' }}
       />,
     )
-    const actions = markup.match(/<div class="[^"]*panelFootActions[^"]*">([\s\S]*?)<\/div>/)?.[1]
-    expect(actions).toMatch(/aria-label="Map location labels"[^>]*aria-pressed="true"/)
-    expect(actions).toMatch(/<\/button><button[^>]*aria-label="Map settings"/)
+    const header = markup.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1]
+    expect(header).toMatch(/aria-label="Map settings"[^>]*aria-controls="world-settings"/)
+    expect(markup).not.toContain('Map location labels')
   })
   it('shows a visible map-switch arrow inside the location title button', () => {
     const markup = renderToStaticMarkup(
@@ -118,7 +118,7 @@ describe('World page', () => {
     expect(initial).not.toContain('N320')
     expect(initial).not.toContain('E760')
     expect(initial).not.toContain('X:10')
-    expect(initial).toContain('aria-label="Map settings"')
+    expect(initial).not.toContain('aria-label="Map settings"')
     view.position = { sectorId: 'atlas:58:28', x: 7, y: 3 }
     const moved = foot(render())
     expect(moved).toContain('Sector 817 · X:761 · Y:255')

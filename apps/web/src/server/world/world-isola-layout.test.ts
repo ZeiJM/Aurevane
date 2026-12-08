@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { archipelagoLocalTile } from '@/world/archipelago-atlas'
 import { atlasSectors } from '@/world/atlas'
 import { newWorldState, isWalkable } from '@/world/travel'
 import { canWalkPublicAtlas } from '@/world/atlas-walking'
@@ -6,6 +8,8 @@ import {
   nextFerryDepartureAtOffset,
   projectIsolaVessel,
   REGULAR_FERRY_TIMETABLE,
+  isolaFerryOffset,
+  FERRY_TERMINAL_NAMES,
 } from '@/world/ferry'
 import { archipelagoTileIndex } from '@/world/archipelago-geography'
 
@@ -16,6 +20,70 @@ beforeAll(() => {
   vi.resetModules()
 })
 afterAll(() => vi.unstubAllEnvs())
+
+it('lists all destinations from every island port with real transfers and the Uncharted crossing', async () => {
+  const { projectWorldFerry } = await import('./world-ferry')
+  const { isolaAtlas } = await import('./world-layout')
+  const atlas = isolaAtlas()!
+  const clock = 1_800_000_000_000
+  for (const [id, terminal] of atlas.ferries.terminals) {
+    const { column, row, x, y } = archipelagoLocalTile(terminal.shore)
+    const sectorId = atlas.sectors.find(
+      (sector) => sector.atlasColumn === column && sector.atlasRow === row,
+    )!.id
+    const ferry = projectWorldFerry({ ...newWorldState(), position: { sectorId, x, y } }, clock)!
+    const available = new Set([
+      ...(ferry.isolaServices ?? []).map(({ destination }) => destination),
+      ...(ferry.connections ?? []).map(({ destination }) => destination),
+      ...(ferry.port === 'mainland'
+        ? [FERRY_TERMINAL_NAMES.uncharted]
+        : ferry.port === 'north-shore'
+          ? [FERRY_TERMINAL_NAMES.asterwake]
+          : ferry.port === 'asterwake'
+            ? [FERRY_TERMINAL_NAMES['north-shore']]
+            : []),
+    ])
+    expect(available.size, id).toBe(atlas.ferries.terminals.size)
+    expect(available.has(FERRY_TERMINAL_NAMES.uncharted), id).toBe(true)
+    if (ferry.port !== 'mainland')
+      expect(
+        ferry.connections?.find(({ uncharted }) => uncharted),
+        id,
+      ).toMatchObject({
+        destination: FERRY_TERMINAL_NAMES.uncharted,
+        walk: { from: FERRY_TERMINAL_NAMES['north-shore'], to: FERRY_TERMINAL_NAMES.mainland },
+      })
+    const departures = ferry.isolaServices?.map(({ direction }) => direction) ?? []
+    for (const connection of ferry.connections ?? []) {
+      if (connection.firstDirection?.startsWith('isola:'))
+        expect(departures).toContain(connection.firstDirection)
+    }
+  }
+})
+
+it('registers every new berth and its existing timetable offset in the additive migration', async () => {
+  const { isolaAtlas } = await import('./world-layout')
+  const atlas = isolaAtlas()!
+  const sql = readFileSync(
+    new URL(
+      '../../../../../supabase/migrations/20261208051424_world_isola_outer_island_ferries.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  for (const [index, { id, ports }] of atlas.ferries.crossings.entries()) {
+    if (index < 9) continue
+    const docks = ports.map((port) => {
+      const { column, row, x, y } = archipelagoLocalTile(atlas.ferries.terminals.get(port)!.shore)
+      const sector = atlas.sectors.find(
+        (cell) => cell.atlasColumn === column && cell.atlasRow === row,
+      )!
+      return `'${sector.id}', ${x}, ${y}`
+    })
+    const storedOffset = (isolaFerryOffset(index) + 570_000) % 600_000
+    expect(sql).toContain(`('${id}', ${docks.join(', ')}, ${storedOffset})`)
+  }
+})
 
 it('projects only public navigation and numbers the same chart used by the server', async () => {
   const { projectWorld } = await import('./world-service')

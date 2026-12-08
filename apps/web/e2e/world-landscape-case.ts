@@ -1,6 +1,11 @@
 import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { waitForWorldArt } from './world-art-readiness'
-import { openMapSettings, closeMapSettings } from './world-map-settings-helpers'
+import {
+  openMapSettings,
+  closeMapSettings,
+  openKeyLocations,
+  selectKeyLocation,
+} from './world-map-settings-helpers'
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
@@ -339,11 +344,9 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
       }
     }
     await page.getByRole('button', { name: /Open world atlas/ }).click()
-    const towns = page.getByRole('combobox', { name: 'Key locations', exact: true })
-    if (!(await towns.isVisible()))
-      await page.getByRole('tab', { name: 'Locations', exact: true }).click()
+    const towns = await openKeyLocations(page)
     await expect(towns).toBeVisible()
-    expect(await towns.locator('option').count()).toBeGreaterThanOrEqual(9)
+    expect(await towns.locator('[data-world-key-location]').count()).toBeGreaterThanOrEqual(9)
     const destination = page.getByRole('region', { name: 'Selected destination', exact: true })
     const travel = page.getByRole('button', { name: 'Travel here', exact: true })
     const vigil = initial.geography === 'isola-archipelago-v1' ? VIGIL_ARCHIPELAGO : VIGIL_MAINLAND
@@ -351,11 +354,11 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
       [vigil.sectorId, 'The Shadows’ Vigil'],
       ['atlas:44:37', 'The Thousand Steps'],
     ] as const) {
-      await towns.selectOption(sector)
+      await selectKeyLocation(page, sector)
       await expect(destination).toContainText(name)
       await expect(travel).toBeEnabled()
     }
-    await towns.selectOption('frostmere')
+    await selectKeyLocation(page, 'frostmere')
     await expect(destination).toContainText('Frostmere')
     await expect(
       page.getByRole('button', { name: 'Select Frostmere town', exact: true }),
@@ -375,7 +378,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await page.mouse.move(x, y, { steps: 4 })
     await page.mouse.up()
     if (!(await towns.isVisible())) await atlasTab.click()
-    await expect(towns).toHaveValue('frostmere')
+    await expect(towns.locator('summary')).toHaveAttribute('data-selected-location', 'frostmere')
     if (await towns.isVisible()) await atlasTab.click()
     const currentCoordinates = await page.locator('[data-world-coordinates] span').allTextContents()
     await verdant.click()
@@ -385,7 +388,10 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
       await expect(travel).toBeInViewport()
       await atlasTab.click()
     }
-    await expect(towns).toHaveValue('verdant-expanse')
+    await expect(towns.locator('summary')).toHaveAttribute(
+      'data-selected-location',
+      'verdant-expanse',
+    )
     await expect(
       page.getByRole('region', { name: 'Selected destination', exact: true }),
     ).toContainText('Verdant Expanse')
