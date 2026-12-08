@@ -33,6 +33,9 @@ import { willowWaterColumns } from './willow-watercourse'
 
 const islandRegions: Readonly<Record<string, string>> = {
   asterwake: 'asterwake',
+  morrow: 'asterwake',
+  kestrel: 'asterwake',
+  copperwake: 'asterwake',
   starfall: 'starfall-highlands',
   frostmere: 'frostmere',
   emberreach: 'emberreach',
@@ -40,6 +43,7 @@ const islandRegions: Readonly<Record<string, string>> = {
   glasswind: 'glasswind-desert',
   hollow: 'hollow-coast',
   umbral: 'umbral-march',
+  lanternward: 'umbral-march',
   'lantern-quay': 'hollow-coast',
 }
 
@@ -270,7 +274,15 @@ export function buildArchipelagoAtlas() {
         sectors.push({
           ...islandSector,
           oceanTiles,
-          ...(terminal ? { ferryDock: terminal.dock } : {}),
+          ...(terminal
+            ? {
+                ferryDock: terminal.dock,
+                landmarks: [
+                  ...islandSector.landmarks.filter(({ id }) => !isFerryTerminalLandmark(id)),
+                  terminal.landmark,
+                ],
+              }
+            : {}),
         })
         continue
       }

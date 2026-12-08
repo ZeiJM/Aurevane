@@ -16,7 +16,11 @@ vi.mock('@/lib/supabase/admin', () => ({
         return sceneRpc(name, args)
       if (name === 'read_published_world_npcs_v1') return npcRpc(name, args)
       const result = await rpc(name, args)
-      if (name === 'read_world_state_v1' && result.data?.state) lastRead.value = result.data
+      if (
+        ['read_world_state_v1', 'read_world_movement_authority_v1'].includes(name) &&
+        result.data?.state
+      )
+        lastRead.value = result.data
       return result
     },
   }),
@@ -166,7 +170,7 @@ it('keeps a first-click route moving when a follow-up read is slower than its pr
     }
     expect((await result).version).toBe(2)
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-      'read_world_state_v1',
+      'read_world_movement_authority_v1',
       'commit_world_state_v1',
     ])
     expect(sceneRpc).not.toHaveBeenCalled()
@@ -280,7 +284,7 @@ it('supplies the approaching sector so an approved crossing can animate before s
   const motion = new WorldMotion(approved)
   expect(motion.sample(receipt.route[0]!.durationMs + 1).position).toEqual(boundary.to)
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-    'read_world_state_v1',
+    'read_world_movement_authority_v1',
     'commit_world_state_v1',
   ])
 })
@@ -390,9 +394,9 @@ it.each(['stop', 'partial receipt', 'advanced version', 'existing block'] as con
     expect(receipt.serverNow).toBe(6000)
     expect(receipt.version).toBe(caseName === 'advanced version' ? 3 : 2)
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-      'read_world_state_v1',
+      'read_world_movement_authority_v1',
       'commit_world_state_v1',
-      'read_world_state_v1',
+      'read_world_movement_authority_v1',
     ])
     if (caseName === 'existing block') expect(receipt.movementBlocked).not.toBeNull()
   },
@@ -454,7 +458,7 @@ it.each(['WORLD_TRAINING_ACTIVE', 'WORLD_SPECTATING', 'WORLD_ACTIVE_BATTLE'])(
     })
     expect(controller.view.movementBlocked).toBeNull()
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-      'read_world_state_v1',
+      'read_world_movement_authority_v1',
       'commit_world_state_v1',
     ])
     await controller.hydrate()
@@ -524,7 +528,7 @@ it.each(['scene', 'environment'] as const)(
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
       'read_world_state_v1',
       'commit_world_state_v1',
-      'read_world_state_v1',
+      'read_world_movement_authority_v1',
     ])
     expect(sceneRpc).toHaveBeenCalledTimes(1)
     expect(environmentSettings).toHaveBeenCalledTimes(1)
@@ -616,7 +620,7 @@ it('materializes expired training before resolving and committing a command', as
     'materialize_training_report_v2',
     'read_world_state_v1',
     'commit_world_state_v1',
-    'read_world_state_v1',
+    'read_world_movement_authority_v1',
   ])
   expect(sceneRpc).toHaveBeenCalledTimes(1)
 })
@@ -927,9 +931,9 @@ it('materializes expired training once using the existing authority, without cla
   const result = await readWorld('owner', characterId)
   expect(result.view.movementBlocked).toBeNull()
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
-    'read_world_state_v1',
+    'read_world_movement_authority_v1',
     'materialize_training_report_v2',
-    'read_world_state_v1',
+    'read_world_movement_authority_v1',
   ])
   expect(rpc.mock.calls[1]?.[1]).toEqual({ p_user_id: 'owner', p_character_id: characterId })
 })
@@ -1370,7 +1374,10 @@ it('projects a personal quest from owned state and submits only explicit replies
       intent: { kind: 'interact', interactionId },
     }),
   ).rejects.toThrow('Choose an explicit quest response')
-  expect(rpc.mock.calls.every(([name]) => name === 'read_world_state_v1')).toBe(true)
+  expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+    'read_world_movement_authority_v1',
+    'read_world_state_v1',
+  ])
 
   const active = await commitWorldCommand('owner', characterId, {
     ...command,
@@ -1598,4 +1605,19 @@ it.each([
   expect(() => worldRpcError({ code: '22023', message })).toThrow(
     expect.objectContaining({ code: 'INVALID_REQUEST', message: feedback }),
   )
+})
+
+it('falls back only when the movement reader is absent during rollout', async () => {
+  rpc
+    .mockResolvedValueOnce({ error: { code: 'PGRST202' } })
+    .mockResolvedValueOnce({ data: payload() })
+    .mockResolvedValueOnce({ data: { version: 2 } })
+    .mockResolvedValueOnce({ data: { ...payload(), state: { ...newWorldState(), version: 2 } } })
+  expect((await commitWorldCommand('owner', characterId, command, true)).version).toBe(2)
+  expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+    'read_world_movement_authority_v1',
+    'read_world_state_v1',
+    'commit_world_state_v1',
+    'read_world_state_v1',
+  ])
 })

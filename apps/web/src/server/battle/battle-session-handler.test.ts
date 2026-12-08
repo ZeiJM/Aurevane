@@ -139,6 +139,21 @@ describe('P2.4 battle session HTTP handlers', () => {
     })
   })
 
+  it('returns an empty private receipt after checking the participant and their current revision', async () => {
+    const getSessionIfChanged = vi.fn().mockResolvedValue(null)
+    const service = { ...createService(), getSessionIfChanged }
+    const response = await handleGetBattleSessionRequest(
+      SESSION_ID,
+      { getActor: vi.fn(async () => actor()), service },
+      7,
+    )
+    expect(response.status).toBe(204)
+    expect(await response.text()).toBe('')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(getSessionIfChanged).toHaveBeenCalledWith(USER_ID, SESSION_ID, 7)
+    expect(service.getSession).not.toHaveBeenCalled()
+  })
+
   it('rejects invalid battle-session identifiers before reconnect lookup', async () => {
     const service = createService()
     const response = await handleGetBattleSessionRequest('not-a-session-id', {

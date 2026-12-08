@@ -4,13 +4,13 @@
   "provider": "OpenAI image generation",
   "name": "colosseum-rear-detail",
   "source": {
-    "path": "sources/colosseum-rear-detail-v01.png",
+    "path": "content/art-requests/sources/world/colosseum-rear-detail-v01.png",
     "sha256": "9576621837b77124f0a5964496676449da8c3726c1d52511a9772f0aec6d2f83",
     "width": 1536,
     "height": 1024
   },
   "master": {
-    "path": "sources/remote-colosseum-v03.png",
+    "path": "content/art-requests/sources/world/remote-colosseum-v03.png",
     "sha256": "c25798d30e50bcd8273fff95ea9b6c375e24a36b361805ce552d5ff5d2e2e829",
     "bounds": [448, 0, 640, 426]
   },

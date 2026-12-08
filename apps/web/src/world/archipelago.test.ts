@@ -1,13 +1,14 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ASTERWAKE_GOLDEN_TREE, asterwakeSector } from './asterwake'
+import { ASTERWAKE_GOLDEN_TREE, asterwakeCoastAt, asterwakeSector } from './asterwake'
 import { archipelagoLocalTile, buildArchipelagoAtlas } from './archipelago-atlas'
 import { archipelagoFerryUnderpass, buildArchipelagoBridges } from './archipelago-bridges'
 import { buildArchipelagoFerries } from './archipelago-crossings'
 import {
   ARCHIPELAGO_AUTHORED_SECTORS,
   ARCHIPELAGO_COLUMNS,
+  ARCHIPELAGO_ISLANDS,
   ARCHIPELAGO_LANDMARK_ADDRESSES,
   ARCHIPELAGO_ROWS,
   ARCHIPELAGO_TOWN_ADDRESSES,
@@ -135,6 +136,8 @@ describe('Isola archipelago migration candidate', () => {
   function walkFrom(tile: ArchipelagoTile) {
     const start = archipelagoTileIndex(tile)
     const terrain = land[start]
+    const asterwakeShelf = ['asterwake', 'morrow', 'kestrel', 'copperwake']
+    const sharesAsterwakeShelf = asterwakeShelf.includes(ARCHIPELAGO_ISLANDS[terrain! - 1]!)
     const reached = new Set([start])
     const queue = [start]
     expect(terrain).toBeGreaterThan(0)
@@ -150,7 +153,11 @@ describe('Isola archipelago migration candidate', () => {
       ] as const) {
         const next = archipelagoTileIndex({ x: x + dx, y: y + dy })
         if (!land[next] || reached.has(next)) continue
-        if (land[next] !== terrain) throw new Error('Two islands touch on walkable land')
+        if (
+          land[next] !== terrain &&
+          !(sharesAsterwakeShelf && asterwakeShelf.includes(ARCHIPELAGO_ISLANDS[land[next]! - 1]!))
+        )
+          throw new Error('Two regional islands touch on walkable land')
         reached.add(next)
         queue.push(next)
       }
@@ -276,6 +283,27 @@ describe('Isola archipelago migration candidate', () => {
         id,
       ).toBeNull()
     }
+  })
+
+  it('gives every named island a served dock, including the outer Asterwake islands and tower island', () => {
+    const { terminals, crossings } = ferries
+    expect(new Set(Array.from(terminals.values(), ({ island }) => island))).toEqual(
+      new Set(ARCHIPELAGO_ISLANDS),
+    )
+    for (const [port, island] of [
+      ['morrow-quay', 'Morrow Isle'],
+      ['kestrel-quay', 'The Kestrel Skerries'],
+      ['copperwake-quay', 'Copperwake Island'],
+    ] as const) {
+      const { column, row } = archipelagoLocalTile(terminals.get(port)!.shore)
+      expect(asterwakeCoastAt(column, row)?.name).toBe(island)
+      expect(crossings.some(({ ports }) => ports.some((id) => id === port))).toBe(true)
+    }
+    expect(archipelagoLocalTile(terminals.get('lanternward-quay')!.shore)).toMatchObject({
+      column: 112,
+      row: 44,
+    })
+    expect(crossings.some(({ ports }) => ports.some((id) => id === 'lanternward-quay'))).toBe(true)
   })
 
   it('has three charted bridge connections with dry decks and unobstructed sailing lanes below', () => {

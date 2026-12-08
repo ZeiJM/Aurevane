@@ -4,11 +4,18 @@ import {
   openWorldTab,
   closeWorldDrawer,
 } from './world-map-settings-helpers'
-import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Response,
+  type TestInfo,
+} from '@playwright/test'
 import { GRID_WIDTH, GRID_HEIGHT, STEP_MS } from '../src/world/catalog'
 import type { WorldView } from '../src/world/types'
 import { worldRenderTerrain } from '../src/components/world/map-render-terrain'
-import { mapPoint } from '../src/components/world/world-motion'
+import { localRoute, mapPoint } from '../src/components/world/world-motion'
 import { projectMapPoint } from '../src/components/world/map-projection'
 import {
   GLOBE_MAX_ZOOM,
@@ -196,6 +203,22 @@ async function verifyWorldTerrainRecovery(canvas: ReturnType<Page['locator']>) {
     copy.width = 16
     copy.height = 16
     const context = copy.getContext('2d')!
+    const plane = stage.parentElement?.querySelector('[data-world-ground-plane]:not([hidden])')
+    if (plane) {
+      const map = stage.getBoundingClientRect()
+      for (const tile of plane.querySelectorAll('canvas')) {
+        const bounds = tile.getBoundingClientRect()
+        const x = copy.width / map.width
+        const y = copy.height / map.height
+        context.drawImage(
+          tile,
+          (bounds.left - map.left) * x,
+          (bounds.top - map.top) * y,
+          bounds.width * x,
+          bounds.height * y,
+        )
+      }
+    }
     context.drawImage(stage, 0, 0, copy.width, copy.height)
     const pixels = context.getImageData(0, 0, copy.width, copy.height).data
     const colors = new Set<number>()
@@ -229,10 +252,10 @@ export async function verifyWorldPresentation(
     await page.goto('/')
     await expect(page.getByTestId('account-shell')).toBeVisible()
     const cursor = await page.locator('body').evaluate((el) => getComputedStyle(el).cursor)
-    expect(cursor).toMatch(/url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/)
+    expect(cursor).toMatch(/url\(".*\/cursors\/aurevane-arrow-v02\.png"\) 3 2, auto$/)
     const enterButton = page.getByRole('button', { name: 'Enter AUREVANE', exact: true })
     const handCursor = await enterButton.evaluate((el) => getComputedStyle(el).cursor)
-    expect(handCursor).toMatch(/url\(".*\/cursors\/stone-hand\.png"\) 10 3, pointer$/)
+    expect(handCursor).toMatch(/url\(".*\/cursors\/aurevane-hand-v02\.png"\) 8 2, pointer$/)
     await expect(
       page.getByRole('link', { name: 'AUREVANE account entry home', exact: true }),
     ).toHaveCSS('cursor', handCursor)
@@ -247,8 +270,8 @@ export async function verifyWorldPresentation(
     )
     await expect(page.getByLabel('Email', { exact: true })).toHaveCSS('cursor', 'text')
     for (const [style, hotspot] of [
-      [cursor, { x: 6, y: 3 }],
-      [handCursor, { x: 10, y: 3 }],
+      [cursor, { x: 3, y: 2 }],
+      [handCursor, { x: 8, y: 2 }],
     ] as const) {
       const asset = await page.evaluate(
         async ({ style, hotspot }) => {
@@ -279,7 +302,11 @@ export async function verifyWorldPresentation(
   }
   let worldAtlas: Response | undefined
   const recordWorldAtlas = (response: Response) => {
-    if (/\/character-catalogue\/[^/]+\/variant-\d+\/world-motion-v7\.webp$/.test(response.url()))
+    const path = new URL(response.url()).pathname
+    if (
+      path.includes('/character-catalogue/') &&
+      path.endsWith(`/${AUTHORED_WORLD_MOTION.filename}`)
+    )
       worldAtlas = response
   }
   page.on('response', recordWorldAtlas)
@@ -317,6 +344,24 @@ export async function verifyWorldPresentation(
     expect((await panel.boundingBox())!.height).toBeCloseTo(normalBounds.height, 0)
   }
   if (initialChat) await expect(worldChat).toBeVisible()
+  if (drawer) await openWorldTab(page, /^Chat/)
+  const standardChat = (await worldChat.boundingBox())!
+  const composer = worldChat.getByRole('textbox')
+  const draft = 'Still here after maximizing'
+  await composer.fill(draft)
+  await worldChat.getByRole('button', { name: 'Maximize chat', exact: true }).click()
+  const minimizeChat = worldChat.getByRole('button', { name: 'Minimize chat', exact: true })
+  await expect(minimizeChat).toHaveAttribute('aria-expanded', 'true')
+  expect((await worldChat.boundingBox())!.height).toBeGreaterThan(standardChat.height)
+  await expect(panel).toBeHidden()
+  await expect(composer).toHaveValue(draft)
+  await minimizeChat.click()
+  await expect(worldChat.getByRole('button', { name: 'Maximize chat', exact: true })).toBeFocused()
+  expect((await worldChat.boundingBox())!.height).toBeCloseTo(standardChat.height, 0)
+  await expect(composer).toHaveValue(draft)
+  await composer.clear()
+  if (drawer) await openWorldTab(page, /^Nearby/)
+  await expect(panel).toBeVisible()
   const conditions = workspace.locator('[data-world-day-phase]').locator('..')
   await expect(conditions).toBeVisible()
   const { background, ratios } = await conditions.evaluate((badge) => {
@@ -340,6 +385,8 @@ export async function verifyWorldPresentation(
   expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
   await verifyWorldTerrainRecovery(canvas)
+  await expect(canvas).toHaveAttribute('data-retained-ground', 'true')
+  await expect(workspace.locator('[data-world-ground-plane] canvas').first()).toBeAttached()
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')
   await expect(coordinates).toHaveCount(1)
@@ -352,7 +399,7 @@ export async function verifyWorldPresentation(
     await headerCoordinates.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true)
   await expect(page.getByRole('button', { name: 'View Town', exact: true })).toHaveCount(0)
-  const labelsToggle = workspace.getByRole('button', {
+  const labelsToggle = workspace.getByRole('checkbox', {
     name: 'Map location labels',
     exact: true,
   })
@@ -362,15 +409,16 @@ export async function verifyWorldPresentation(
     if (await atlasTab.isVisible()) await atlasTab.click()
     else await openWorldTab(page, /^Nearby/)
   }
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'true')
-  const labelsBox = (await labelsToggle.boundingBox())!
-  const settingsBox = (await panel
-    .getByRole('button', { name: 'Map settings', exact: true })
-    .boundingBox())!
-  expect(labelsBox.x + labelsBox.width).toBeLessThanOrEqual(settingsBox.x)
-  expect(Math.abs(labelsBox.y - settingsBox.y)).toBeLessThan(2)
-  await labelsToggle.click()
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'false')
+  const settingsButton = workspace.locator('header').getByRole('button', {
+    name: 'Map settings',
+    exact: true,
+  })
+  await expect(settingsButton).toBeVisible()
+  await expect(labelsToggle).toHaveCount(0)
+  await openMapSettings(page)
+  await expect(labelsToggle).toBeChecked()
+  await labelsToggle.uncheck()
+  await closeMapSettings(page)
   const mapSwitch = page.getByRole('button', { name: /Open world atlas/ })
   await expect(mapSwitch.locator('[data-world-map-switch]')).toBeVisible()
   await mapSwitch.click()
@@ -409,7 +457,7 @@ export async function verifyWorldPresentation(
   expect(pinMetrics.insideViewport).toBe(true)
   await capture(page, info, 'art-surfaces-world-current-position-globe')
   await ensureDetails()
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(settingsButton).toBeVisible()
   const townMarkers = workspace.locator('[data-globe-town]')
   await expect(townMarkers.first()).toBeVisible()
   const townSymbols = townMarkers.locator('[data-globe-town-symbol]')
@@ -435,14 +483,20 @@ export async function verifyWorldPresentation(
   }
 
   await expect(townMarkers.locator('span')).toHaveCount(0)
-  await labelsToggle.click()
+  await openMapSettings(page)
+  await expect(labelsToggle).not.toBeChecked()
+  await labelsToggle.check()
+  await closeMapSettings(page)
   await expect(townMarkers.locator('span').first()).toBeVisible()
   const returnSwitch = page.getByRole('button', { name: /Return to local map/ })
   await expect(returnSwitch.locator('[data-world-map-switch]')).toBeVisible()
   await returnSwitch.click()
   await expect(workspace).toHaveAttribute('data-world-view', 'sector')
   await ensureDetails()
-  await expect(labelsToggle).toHaveAttribute('aria-pressed', 'true')
+  await openMapSettings(page)
+  await expect(labelsToggle).toBeChecked()
+  await closeMapSettings(page)
+  await ensureDetails()
   expect((await world(page)).position).toEqual({ sectorId: 'atlas:58:28', x: 6, y: 4 })
   const verifyPlayerRows = async () => {
     // Presence can change between awaited locator calls. Measure the currently
@@ -492,15 +546,14 @@ export async function verifyWorldPresentation(
     await verifyPlayerRows()
     await expect(coordinates).toBeVisible()
     const bounds = (await panel.boundingBox())!,
-      readout = (await coordinates.boundingBox())!,
-      gear = (await panel.getByRole('button', { name: 'Map settings', exact: true }).boundingBox())!
+      readout = (await coordinates.boundingBox())!
     expect(readout.x).toBeGreaterThanOrEqual(bounds.x)
-    expect(readout.x + readout.width).toBeLessThanOrEqual(gear.x)
+    expect(readout.x + readout.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
     expect(readout.y + readout.height).toBeLessThanOrEqual(bounds.y + bounds.height)
     await closeWorldDrawer(page)
   }
   const cursor = await page.locator('body').evaluate((el) => getComputedStyle(el).cursor)
-  expect(cursor).toMatch(/url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/)
+  expect(cursor).toMatch(/url\(".*\/cursors\/aurevane-arrow-v02\.png"\) 3 2, auto$/)
   await expect(canvas).toHaveCSS('cursor', cursor)
   await expect(workspace.locator('footer')).toHaveCount(0)
   if (info.project.name === 'desktop-chromium') {
@@ -520,15 +573,19 @@ export async function verifyWorldPresentation(
       expect(bounds.x - (map.x + map.width)).toBeGreaterThanOrEqual(8)
       expect(Math.abs(map.y + map.height - (frame.y + frame.height - 1))).toBeLessThanOrEqual(1)
     }
-    const gear = panel.getByRole('button', { name: 'Map settings', exact: true })
-    await expect(gear).toHaveCSS('cursor', /url\(".*\/cursors\/stone-hand\.png"\) 10 3, pointer$/)
+    const gear = settingsButton
+    await expect(gear).toHaveCSS(
+      'cursor',
+      /url\(".*\/cursors\/aurevane-hand-v02\.png"\) 8 2, pointer$/,
+    )
     await expect(gear.locator('svg')).toBeVisible()
     const bounds = (await panel.boundingBox())!,
-      button = (await gear.boundingBox())!
-    expect(button.y + button.height).toBeGreaterThan(bounds.y + bounds.height - 55)
+      button = (await gear.boundingBox())!,
+      map = (await canvas.boundingBox())!
+    expect(button.y + button.height).toBeLessThanOrEqual(map.y)
     const readout = (await coordinates.boundingBox())!
     expect(readout.x).toBeGreaterThanOrEqual(bounds.x)
-    expect(readout.x + readout.width).toBeLessThanOrEqual(button.x)
+    expect(readout.x + readout.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
     expect(readout.y + readout.height).toBeLessThanOrEqual(bounds.y + bounds.height)
   }
   const before = await world(page),
@@ -614,7 +671,11 @@ export function registerWorldInputCases({
   enter: (page: Page) => Promise<string>
   world: (page: Page) => Promise<WorldView>
   place: (characterId: string, sectorId: string, x: number, y: number) => void
-  stageWalk: (page: Page, destination: { sectorId: string; x: number; y: number }) => Promise<void>
+  stageWalk: (
+    page: Page,
+    destination: WorldView['position'],
+    snapshot?: Pick<WorldView, 'sectors'>,
+  ) => Promise<void>
   capture: (page: Page, info: TestInfo, name: string) => Promise<void>
   openJournal: (page: Page) => Promise<void>
 }) {
@@ -1716,10 +1777,17 @@ export function registerWorldInputCases({
     await expect(masthead).toBeVisible()
     await expect(rail).toBeVisible()
     const original = (await stage.boundingBox())!
-    const switchPart = (await mapSwitch.locator('[data-world-map-switch]').boundingBox())!
-    expect((await expand.boundingBox())!.y).toBeGreaterThan(switchPart.y)
+    const weather = page.locator('[data-world-environment]')
+    const expectInline = async (toggle: Locator) => {
+      const button = (await toggle.boundingBox())!
+      const badge = (await weather.boundingBox())!
+      expect(Math.abs(button.y + button.height / 2 - badge.y - badge.height / 2)).toBeLessThan(2)
+      expect(button.x + button.width).toBeLessThanOrEqual(badge.x)
+    }
+    await expectInline(expand)
     await expand.tap()
     await expect(minimize).toHaveAttribute('aria-expanded', 'true')
+    await expectInline(minimize)
     await expect(masthead).toBeHidden()
     await expect(rail).toBeHidden()
     await expect
@@ -1729,6 +1797,7 @@ export function registerWorldInputCases({
     await mapSwitch.tap()
     await expect(page.getByRole('button', { name: /Return to local map/ })).toBeVisible()
     await expect(minimize).toBeVisible()
+    await expectInline(minimize)
     await expect(masthead).toBeHidden()
     await minimize.tap()
     await expect(expand).toBeVisible()
@@ -1803,7 +1872,101 @@ export function registerWorldInputCases({
     }
   })
 
-  test('the mobile compass pad steers a single touch through a diagonal and stops on release', async ({
+  test('measures ten minutes of signed-in World travel @world-walk-soak', async ({
+    page,
+  }, info) => {
+    const profile = process.env.AV_WORLD_WALK_SOAK
+    const phone = info.project.name === 'mobile-chromium'
+    test.skip(
+      !profile ||
+        info.project.name === 'laptop-chromium' ||
+        phone !== profile.startsWith('mobile-'),
+      'Select one renderer profile on a disposable runner.',
+    )
+    test.setTimeout(14 * 60_000)
+    const server = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'http://invalid')
+    const app = new URL(info.project.use.baseURL ?? 'http://invalid')
+    expect(['localhost', '127.0.0.1']).toContain(server.hostname)
+    expect(['localhost', '127.0.0.1']).toContain(app.hostname)
+    await enter(page)
+    const initial = await world(page)
+    const start = { sectorId: 'atlas:58:28', x: 1, y: 4 }
+    const far = { sectorId: 'atlas:59:28', x: 7, y: 4 }
+    place(initial.characterId, start.sectorId, start.x, start.y)
+    await page.reload()
+    const canvas = page.locator('canvas[data-world-stage]')
+    await expect(canvas).toHaveAttribute('data-tile-size', /[0-9]/)
+    if (profile?.includes('expanded'))
+      await page.getByRole('button', { name: 'Maximize World map' }).tap()
+    await openMapSettings(page)
+    const zoom = page.getByRole('slider', { name: 'Zoom level', exact: true })
+    const wide = profile?.endsWith('-min')
+    await zoom.focus()
+    await zoom.press(wide ? 'Home' : 'End')
+    await expect(zoom).toHaveValue(wide ? '0' : '100')
+    await closeMapSettings(page)
+    const supplied = await world(page)
+    const segments = [
+      [start, far],
+      [far, start],
+    ].flatMap(([from, to]) => {
+      const route = localRoute(supplied, from!, to!)
+      if (!route?.length) throw new Error('The disposable sustained walk has no legal route.')
+      // A two-tile click stays in the phone camera at its closest zoom.
+      return route
+        .filter((_, i) => i % 2 === 1 || i === route.length - 1)
+        .map(({ position }) => position)
+    })
+    await canvas.evaluate(installWorldRenderTiming)
+    const client = await page.context().newCDPSession(page)
+    try {
+      await client.send('Performance.enable')
+      const rounds = []
+      const walkStarted = performance.now()
+      for (let leg = 0; performance.now() - walkStarted < 600_000; leg++) {
+        const destination = segments[leg % segments.length]!
+        const began = await page.evaluate(() => performance.now())
+        await stageWalk(page, destination, supplied)
+        await expect
+          .poll(
+            async () => {
+              const result = await world(page)
+              return { position: result.position, remaining: result.route.length }
+            },
+            { timeout: 16_000 },
+          )
+          .toEqual({ position: destination, remaining: 0 })
+        const timings = (await canvas.evaluate(readWorldRenderTiming)).filter(
+          ({ frameAt }) => frameAt >= began,
+        )
+        const gaps = timings.slice(1).map(({ frameAt }, index) => frameAt - timings[index]!.frameAt)
+        expect(gaps.length).toBeGreaterThan(0)
+        gaps.sort((a, b) => a - b)
+        await expect(canvas).toHaveAttribute(
+          'data-painted-ground-ids',
+          new RegExp(destination.sectorId),
+        )
+        const { metrics } = await client.send('Performance.getMetrics')
+        rounds.push({
+          frames: gaps.length,
+          paintedGapP95Ms: gaps[Math.floor(gaps.length * 0.95)],
+          maxPaintedGapMs: gaps.at(-1),
+          jsHeapBytes: metrics.find(({ name }) => name === 'JSHeapUsedSize')?.value ?? null,
+          groundProjectionPixels: Number(
+            await canvas.getAttribute('data-cached-ground-projection-pixels'),
+          ),
+        })
+      }
+      const receipt = { profile, durationMs: performance.now() - walkStarted, rounds }
+      const output = info.outputPath('world-walk-soak.json')
+      await writeFile(output, JSON.stringify(receipt))
+      await info.attach('world-walk-soak', { path: output, contentType: 'application/json' })
+    } finally {
+      await client.detach()
+    }
+  })
+
+  test('the mobile thumbstick steers a single touch through a diagonal and stops on release', async ({
     page,
   }, info) => {
     test.skip(info.project.name !== 'mobile-chromium', 'Exercise native touch input on a phone.')
@@ -1824,11 +1987,9 @@ export function registerWorldInputCases({
     const pad = page.getByRole('group', { name: 'World movement pad' })
     await expect(pad).toBeVisible()
     await expect(pad.getByRole('button', { name: /^Walk / })).toHaveCount(8)
-    const east = pad.getByRole('button', { name: 'Walk east' })
-    const northeast = pad.getByRole('button', { name: 'Walk northeast' })
-    await east.scrollIntoViewIfNeeded()
-    const hit = (await east.boundingBox())!
-    const corner = (await northeast.boundingBox())!
+    const stick = pad.locator('[data-world-thumbstick]')
+    await stick.scrollIntoViewIfNeeded()
+    const hit = (await stick.boundingBox())!
     expect((await pad.boundingBox())!.width).toBeLessThan(120)
     const client = await page.context().newCDPSession(page)
     const canvas = page.locator('canvas[data-world-stage]')
@@ -1841,21 +2002,27 @@ export function registerWorldInputCases({
       x: bounds.x + bounds.width / 2,
       y: bounds.y + bounds.height / 2,
     })
-    const before = await east.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const center = point(hit)
+    const rim = pad.getByRole('button', { name: 'Resize movement stick' })
+    const before = await rim.evaluate((el) => getComputedStyle(el).backgroundImage)
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [point(hit)],
+      touchPoints: [center],
     })
     try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: center.x + 30, y: center.y }],
+      })
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-x')), {
           intervals: [16, 16, 25, 25],
         })
         .toBeGreaterThan(start.x + 0.15)
-      expect(await east.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(before)
+      expect(await rim.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(before)
       await client.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
-        touchPoints: [point(corner)],
+        touchPoints: [{ x: center.x + 29, y: center.y - 29 }],
       })
       await expect
         .poll(async () => Number(await canvas.getAttribute('data-traveller-y')))
@@ -1875,6 +2042,61 @@ export function registerWorldInputCases({
       .toBe(true)
     await expect(pad.locator('[data-held]')).toHaveCount(0)
     await expect(pad).toBeVisible()
+  })
+
+  test('mobile thumbstick grip and long-press resize persist without walking', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'mobile-chromium', 'Exercise native touch input on a phone.')
+    await enter(page)
+    const pad = page.getByRole('group', { name: 'World movement pad' })
+    const grip = pad.getByRole('button', { name: 'Move movement stick' })
+    await expect(grip).toBeVisible()
+    const original = (await pad.boundingBox())!
+    const start = await world(page)
+    const touch = await page.context().newCDPSession(page)
+    const press = (x: number, y: number) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x, y }],
+      })
+    const drag = (x: number, y: number) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y }],
+      })
+    const release = () =>
+      touch.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+    try {
+      const handle = (await grip.boundingBox())!
+      const x = handle.x + handle.width / 2
+      const y = handle.y + handle.height / 2
+      await press(x, y)
+      await drag(x - 72, y - 59)
+      await release()
+      const moved = (await pad.boundingBox())!
+      expect(moved.x).toBeLessThan(original.x - 60)
+      expect(moved.y).toBeLessThan(original.y - 45)
+      const rimX = moved.x + moved.width - 6
+      const rimY = moved.y + moved.height / 2
+      await press(rimX, rimY)
+      await expect(pad).toHaveAttribute('data-resizing', '')
+      await drag(rimX + 15, rimY)
+      await release()
+      await expect(pad).not.toHaveAttribute('data-resizing', '')
+      const resized = (await pad.boundingBox())!
+      expect(resized.width).toBeGreaterThan(original.width + 20)
+      expect((await world(page)).position).toEqual(start.position)
+      await page.reload()
+      await expect(pad).toBeVisible()
+      await expect.poll(async () => (await pad.boundingBox())!.width).toBeCloseTo(resized.width, 0)
+      expect((await pad.boundingBox())!.x).toBeCloseTo(resized.x, 0)
+    } finally {
+      await touch.detach()
+    }
   })
 
   test('holding WASD walks repeatedly from a focused World sidebar tab until release', async ({
@@ -2120,6 +2342,8 @@ export function registerWorldInputCases({
         status: number
         serverTiming: string
       }[] = []
+      let releasing = false
+      const releaseWrites: Response[] = []
       const observeWorldWrite = (response: Response) => {
         if (
           response.request().method() !== 'POST' ||
@@ -2131,6 +2355,7 @@ export function registerWorldInputCases({
           return
         }
         delayedResponses++
+        if (releasing && releaseWrites.length < 8) releaseWrites.push(response)
         const timing = response.request().timing()
         const responseEnd = timing.responseEnd >= 0 ? timing.responseEnd : timing.responseStart
         if (timing.startTime > 0 && responseEnd >= 0) {
@@ -2336,6 +2561,7 @@ export function registerWorldInputCases({
           async () => {
             await page.keyboard.down(hold.key)
             await page.waitForTimeout(60100)
+            releasing = true
             await page.keyboard.up(hold.key)
             const released = await canvas.evaluate((element) => {
               const stage = element as HTMLCanvasElement & {
@@ -2404,6 +2630,26 @@ export function registerWorldInputCases({
                 cameraPostSettleDrift,
                 releasePosition: released,
                 settledPosition: settled,
+                releaseWrites: await Promise.all(
+                  releaseWrites.map(async (response) => {
+                    const request = response.request()
+                    const { intent, expectedVersion } = request.postDataJSON()
+                    const receipt = await response.json().catch(() => null)
+                    return {
+                      kind: intent?.kind,
+                      target: intent?.kind === 'walk' ? intent.destination : undefined,
+                      finishLanding:
+                        intent?.kind === 'walk' ? intent.finishLanding === true : undefined,
+                      expectedVersion,
+                      version: receipt?.version,
+                      position: receipt?.position,
+                      nextStepAt: receipt?.nextStepAt,
+                      remainingSteps: receipt?.route?.length,
+                      status: response.status(),
+                      timing: request.timing(),
+                    }
+                  }),
+                ),
                 delayedResponses,
                 walkConflicts,
                 undelayedWrites,

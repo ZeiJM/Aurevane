@@ -84,6 +84,30 @@
   width: 100%;
   gap: 0.45rem;
 }
+.connections summary {
+  padding: 0.4rem 0;
+  color: var(--av-iris);
+  cursor: pointer;
+  font-weight: 650;
+}
+.connections summary:focus-visible {
+  outline: 2px solid var(--av-focus, #7665a4);
+  outline-offset: 1px;
+}
+.connection {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--av-mist-line, #c8ccda);
+  border-radius: 0.65rem;
+}
+.connection small {
+  color: var(--av-mist-muted, #525c73);
+}
+.connection button {
+  justify-self: start;
+  text-align: start;
+}
 
 .destinations {
   margin: 0;

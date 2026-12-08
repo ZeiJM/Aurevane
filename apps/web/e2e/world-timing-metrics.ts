@@ -29,14 +29,13 @@ export function measurePeerMotionStep(previous: PeerMotionSample, current: PeerM
   }
   const elapsedMs = current.frameAt - previous.frameAt
   const paintElapsedMs = current.at - previous.at
-  if (
-    elapsedMs <= 0 ||
-    paintElapsedMs <= 0 ||
-    previous.tileSize !== current.tileSize ||
-    previous.identityRatio !== current.identityRatio
-  )
+  if (elapsedMs <= 0 || paintElapsedMs <= 0 || previous.tileSize !== current.tileSize)
     throw new Error('Peer motion requires increasing clocks and a stable projection')
-  const projectionError = (1 / MAP_X + 1 / MAP_Y) / (current.tileSize * current.identityRatio)
+  // Both samples are already world coordinates. Switching between the stage
+  // and identity canvas changes pixel rounding, not the logical map scale.
+  // Add the rounding bound from each sample at its own backing density.
+  const pixelError = (1 / previous.identityRatio + 1 / current.identityRatio) / 2
+  const projectionError = ((1 / MAP_X + 1 / MAP_Y) * pixelError) / current.tileSize
   return {
     elapsedMs,
     paintElapsedMs,

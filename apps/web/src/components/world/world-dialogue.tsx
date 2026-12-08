@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { NpcDialoguePage } from '@aurevane/validation/combat/npc-design'
 import { appearanceManifestFromImageUrl } from '@/appearance/appearance-manifest'
+import { FERRY_CONVERSATION_ID } from '@/world/ferry'
 import type { WorldInteraction, WorldInteractionActionId, WorldObjective } from '@/world/types'
 import styles from './world-dialogue.module.css'
 
@@ -184,6 +185,9 @@ export function WorldDialogue({
       ref={dialog}
       className={styles.dialogue}
       data-world-dialogue
+      data-world-ferry-dialogue={
+        dialogueSpeakerId(initialTopic) === FERRY_CONVERSATION_ID || undefined
+      }
       aria-labelledby="world-dialogue-speaker"
       aria-busy={busy || undefined}
       onCancel={(event) => {
@@ -196,9 +200,9 @@ export function WorldDialogue({
         if (event.key !== 'Tab') return
         const controls = Array.from(
           event.currentTarget.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), [tabindex="0"]',
+            'button:not(:disabled), summary, [tabindex="0"]',
           ),
-        )
+        ).filter((control) => control.getClientRects().length > 0)
         const first = controls[0]
         const last = controls.at(-1)
         const focused = document.activeElement

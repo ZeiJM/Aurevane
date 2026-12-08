@@ -225,9 +225,23 @@ it('opts only authenticated movement commands into compact approval without chan
       body: JSON.stringify(body),
     })
   expect((await POST(request(true))).status).toBe(200)
-  expect(commitWorldCommand).toHaveBeenLastCalledWith('owner', id, body, true)
+  expect(commitWorldCommand).toHaveBeenLastCalledWith(
+    'owner',
+    id,
+    body,
+    true,
+    undefined,
+    expect.any(Object),
+  )
   expect((await POST(request(false))).status).toBe(200)
-  expect(commitWorldCommand).toHaveBeenLastCalledWith('owner', id, body, false)
+  expect(commitWorldCommand).toHaveBeenLastCalledWith(
+    'owner',
+    id,
+    body,
+    false,
+    undefined,
+    expect.any(Object),
+  )
 })
 
 it('anchors a repeatable report to the server receipt before session verification', async () => {
@@ -263,6 +277,7 @@ it('anchors a repeatable report to the server receipt before session verificatio
       body,
       false,
       receivedAt,
+      expect.any(Object),
     )
   } finally {
     vi.useRealTimers()

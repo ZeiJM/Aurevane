@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { BattleLogView } from '@/server/battle/battle-log-service'
 
+import { readBattleLog } from './battle-log-reader'
 import { BattleLogFeed } from './battle-log-feed'
 import { MobileBattleChronicle } from './battle-log-chronicle'
 import { useBattlePlayerName } from './battle-runtime-context'
@@ -24,14 +25,8 @@ interface BattleLogPanelProps {
   onClose?: () => void
   playerName?: string
   combatantNames?: Readonly<Record<string, string>>
-  dockOnDesktop?: boolean
   recentTurnCount?: number
   presentation?: 'floating' | 'inline' | 'timeline'
-}
-
-interface BattleLogResponse {
-  battleLog?: BattleLogView
-  error?: { message?: string }
 }
 
 function beginFloatingPanelDrag(event: React.PointerEvent<HTMLElement>, panel: HTMLElement | null) {
@@ -121,18 +116,6 @@ function beginFloatingPanelResize(
   window.addEventListener('pointercancel', finish, { once: true })
 }
 
-function findDesktopDockTarget(): HTMLElement | null {
-  if (!window.matchMedia('(min-width: 821px)').matches) return null
-
-  return (
-    document.querySelector<HTMLElement>('[data-battle-flow-log-target="true"]') ??
-    document.querySelector<HTMLElement>(
-      "main[data-pvp-battle='true'] section[aria-label='PvP tactical battlefield']",
-    ) ??
-    document.querySelector<HTMLElement>('#battlefield')
-  )
-}
-
 export function BattleLogPanel({
   battleSessionId,
   battleVersion,
@@ -141,7 +124,6 @@ export function BattleLogPanel({
   onClose,
   playerName,
   combatantNames,
-  dockOnDesktop = false,
   recentTurnCount,
   presentation = 'floating',
   detailsHost,
@@ -162,75 +144,36 @@ export function BattleLogPanel({
   const [log, setLog] = useState<BattleLogView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [dockTarget, setDockTarget] = useState<HTMLElement | null>(null)
-  const requestSequence = useRef(0)
   const controlledPanelRef = useRef<HTMLDivElement>(null)
-
-  const loadLog = useCallback(async () => {
-    const sequence = ++requestSequence.current
-    setLoading(true)
-    try {
-      const response = await fetch(`/api/battles/${battleSessionId}/events`, {
-        method: 'GET',
-        cache: 'no-store',
-      })
-      const body = (await response.json()) as BattleLogResponse
-      if (sequence !== requestSequence.current) return
-      if (!response.ok || !body.battleLog) {
-        throw new Error(body.error?.message ?? 'Battle history is temporarily unavailable.')
-      }
-      setLog(body.battleLog)
-      onLogLoaded?.(body.battleLog)
-      setError(null)
-    } catch (loadError) {
-      if (sequence !== requestSequence.current) return
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : 'Battle history is temporarily unavailable.',
-      )
-    } finally {
-      if (sequence === requestSequence.current) setLoading(false)
-    }
-  }, [battleSessionId, onLogLoaded])
 
   useEffect(() => {
     if (!visible) return
-    const timer = window.setTimeout(() => {
-      void loadLog()
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [visible, battleVersion, loadLog])
-
-  useEffect(() => {
-    if (!visible || !dockOnDesktop) {
-      setDockTarget(null)
-      return
+    let active = true
+    const loadLog = async () => {
+      setLoading(true)
+      try {
+        const nextLog = await readBattleLog(battleSessionId, battleVersion)
+        if (!active) return
+        setLog(nextLog)
+        onLogLoaded?.(nextLog)
+        setError(null)
+      } catch (loadError) {
+        if (!active) return
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : 'Battle history is temporarily unavailable.',
+        )
+      } finally {
+        if (active) setLoading(false)
+      }
     }
-
-    let frame = 0
-    const locate = () => {
-      const target = findDesktopDockTarget()
-      setDockTarget((current) => (current === target ? current : target))
-      if (target) target.dataset.desktopBattleLogOpen = 'true'
-    }
-    const schedule = () => {
-      window.cancelAnimationFrame(frame)
-      frame = window.requestAnimationFrame(locate)
-    }
-
-    locate()
-    const observer = new MutationObserver(schedule)
-    observer.observe(document.body, { childList: true, subtree: true })
-    window.addEventListener('resize', schedule)
+    const timer = window.setTimeout(() => void loadLog(), 0)
     return () => {
-      observer.disconnect()
-      window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', schedule)
-      const target = dockTarget ?? findDesktopDockTarget()
-      if (target) delete target.dataset.desktopBattleLogOpen
+      active = false
+      window.clearTimeout(timer)
     }
-  }, [dockOnDesktop, dockTarget, visible])
+  }, [visible, battleSessionId, battleVersion, onLogLoaded])
 
   useEffect(() => {
     function toggleLog() {
@@ -319,25 +262,6 @@ export function BattleLogPanel({
   }
 
   if (!visible) return null
-
-  if (dockOnDesktop) {
-    if (!dockTarget) return null
-    return createPortal(
-      <div className={styles.docked} data-testid="battle-log-panel" data-docked-battle-log="true">
-        <LogPanel
-          compactFlow={dockTarget.hasAttribute('data-battle-flow-log-target')}
-          entries={entries}
-          currentRound={currentRound}
-          recentTurnCount={recentTurnCount}
-          loading={loading}
-          error={error}
-          playerName={effectivePlayerName}
-          combatantNames={combatantNames}
-        />
-      </div>,
-      dockTarget,
-    )
-  }
 
   return createPortal(
     <div ref={controlledPanelRef} className={styles.controlled} data-testid="battle-log-panel">

@@ -748,6 +748,69 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('warms a nearby chart outside the viewport before the traveller reveals it', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = legacyTownView('verdant-expanse', 7, 4)
+    const home = view.sectors.find((sector) => sector.id === view.position.sectorId)!
+    const chart = {
+      id: 'next-charted',
+      name: 'Next charted ground',
+      coordinate: 'S03-02',
+      regionId: 'glasswind-desert',
+      column: home.atlasColumn! + 1,
+      row: home.atlasRow!,
+      charted: true,
+      waterTiles: '~'.repeat(GRID_WIDTH * GRID_HEIGHT),
+    }
+    const s = scene(true, { ...view, atlas: [chart], sectors: [home], scenery: [] }, undefined, {
+      width: 400,
+      height: 500,
+    })
+    const idle = new Map<number, IdleRequestCallback>()
+    let idleId = 0
+    vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => {
+      idle.set(++idleId, callback)
+      return idleId
+    })
+    vi.stubGlobal('cancelIdleCallback', (id: number) => idle.delete(id))
+    const chartWater = () =>
+      s.gradients.filter(
+        ({ stops, coordinates }) =>
+          stops.some((stop) => stop[1] === '#27767d') &&
+          coordinates[0] === -chart.column * GRID_WIDTH * 24,
+      )
+    try {
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(40)
+      expect(chartWater()).toHaveLength(0)
+      expect(idle.size).toBe(1)
+      const [id, warm] = idle.entries().next().value!
+      idle.delete(id)
+      warm({ didTimeout: false, timeRemaining: () => 10 })
+      expect(chartWater().length).toBeGreaterThan(0)
+      const before = chartWater().length
+      s.draws.length = 0
+      const destination = { ...view.position, x: 10 }
+      s.motion.plan(
+        [8, 9, 10].map((x) => ({ position: { ...view.position, x }, durationMs: 200 })),
+        [home],
+        40,
+      )
+      s.renderer.settings({ animate: false, zoom: 1 })
+      for (let now = 80; now <= 1040; now += 40) {
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      expect(s.canvas.dataset.travellerX).toBe(String(mapPoint(destination, [home]).x))
+      expect(s.draws.some(({ image }) => image.width === GRID_WIDTH * 24)).toBe(true)
+      expect(chartWater()).toHaveLength(before)
+    } finally {
+      s.renderer.dispose()
+      expect(idle.size).toBe(0)
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('keeps compatible chart water cached when new artwork arrives during a walk', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = legacyTownView('verdant-expanse')
@@ -2268,43 +2331,61 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('keeps held motion advancing while the next key timer is dispatched late', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const s = scene()
-    s.select.mockImplementation((destination, _direction, preview = destination) => {
-      const now = performance.now()
-      const route = localRoute(s.view, s.motion.sample(now).position, preview)
-      if (route) s.motion.plan(route, s.view.sectors, now)
-    })
-    try {
-      s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
-      let previous = s.motion.sample(200).point.x
-      // The event loop dispatches the scheduled200ms callback at260ms.
-      // Frames in that window must still traverse the already supplied route.
-      for (const now of [208, 224, 240, 256]) {
-        clock.mockReturnValue(now)
-        const sample = s.motion.sample(now)
-        expect(sample.moving).toBe(true)
-        expect(sample.point.x).toBeGreaterThan(previous)
-        previous = sample.point.x
+  it.each(['keyboard', 'thumbstick'])(
+    'keeps %s motion advancing after the first receipt while a held timer is late',
+    (input) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+      const s = scene()
+      s.select.mockImplementation((destination, _direction, preview = destination) => {
+        const now = performance.now()
+        const route = localRoute(s.view, s.motion.sample(now).position, preview)
+        if (route) s.motion.plan(route, s.view.sectors, now)
+      })
+      try {
+        const key = { key: 'd', preventDefault() {} } as unknown as Event
+        if (input === 'keyboard') s.listeners.get('keydown')!(key)
+        else s.renderer.setShifterDirection('east')
+        const first = s.select.mock.calls[0]![0]
+        const receipt = {
+          ...s.view,
+          route: [{ position: first, durationMs: STEP_MS }],
+          version: s.view.version + 1,
+          serverNow: 1050,
+          nextStepAt: 1200,
+        }
+        clock.mockReturnValue(50)
+        s.motion.reconcile(receipt, 50, true)
+        s.renderer.update(receipt)
+        let previous = s.motion.sample(200).point.x
+        // The event loop dispatches the scheduled 200 ms callback at 260 ms.
+        // Frames in that window must still traverse the already supplied route.
+        for (const now of [208, 224, 240, 256]) {
+          clock.mockReturnValue(now)
+          const sample = s.motion.sample(now)
+          expect(sample.moving).toBe(true)
+          expect(sample.point.x).toBeGreaterThan(previous)
+          previous = sample.point.x
+        }
+        clock.mockReturnValue(260)
+        expect(s.motion.approvedPosition(260)).toEqual(first)
+        const before = s.motion.sample(260).point
+        vi.advanceTimersByTime(200)
+        expect(s.motion.sample(260).point).toEqual(before)
+        expect(s.motion.sample(276).moving).toBe(true)
+        if (input === 'keyboard') s.listeners.get('document:keyup')!(key)
+        else s.renderer.setShifterDirection(null)
+        const calls = s.select.mock.calls.length
+        vi.advanceTimersByTime(1000)
+        expect(s.select).toHaveBeenCalledTimes(calls)
+      } finally {
+        s.renderer.dispose()
+        clock.mockRestore()
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
       }
-      clock.mockReturnValue(260)
-      const before = s.motion.sample(260).point
-      vi.advanceTimersByTime(200)
-      expect(s.motion.sample(260).point).toEqual(before)
-      expect(s.motion.sample(276).moving).toBe(true)
-      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
-      const calls = s.select.mock.calls.length
-      vi.advanceTimersByTime(1000)
-      expect(s.select).toHaveBeenCalledTimes(calls)
-    } finally {
-      s.renderer.dispose()
-      clock.mockRestore()
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-    }
-  })
+    },
+  )
   it.each(['attack', 'approach'])(
     'does not enqueue a held-key release write before focusing %s',
     (action) => {
@@ -2717,8 +2798,10 @@ describe('native map input and bounded lifecycle', () => {
     try {
       key('keydown', 'w')
       key('keydown', 'd')
+      const calls = s.select.mock.calls.length
       key('keydown', 'w', true)
-      expect(s.select.mock.calls.at(-1)?.[1]).toBe('east')
+      expect(s.select).toHaveBeenCalledTimes(calls)
+      expect(s.select.mock.calls.at(-1)?.[1]).toBe('northeast')
       key('keyup', 'd')
       expect(s.select.mock.calls.at(-1)?.[1]).toBe('north')
       key('keydown', 's')
@@ -3625,6 +3708,53 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it.each([
+    { keys: ['W', 'd'], direction: 'northeast', dx: 1, dy: -1 },
+    { keys: ['a', 'w'], direction: 'northwest', dx: -1, dy: -1 },
+    { keys: ['s', 'D'], direction: 'southeast', dx: 1, dy: 1 },
+    { keys: ['a', 's'], direction: 'southwest', dx: -1, dy: 1 },
+  ])(
+    'uses $keys as one $direction heading until a key is released',
+    ({ keys, direction, dx, dy }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      const origin = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+      const view = projectWorld({ ...newWorldState(), position: origin }, [], 1000)
+      const s = scene(false, {
+        ...view,
+        sectors: view.sectors.map((sector) => ({
+          ...sector,
+          cells: sector.cells.map((cell) => ({ ...cell, terrain: '.', walkable: true })),
+        })),
+      })
+      const press = (key: string, repeat = false) =>
+        s.listeners.get('keydown')!({ key, repeat, preventDefault() {} } as unknown as Event)
+      const release = (key: string) =>
+        s.listeners.get('document:keyup')!({ key } as unknown as Event)
+      try {
+        press(keys[0]!)
+        press(keys[1]!)
+        expect(s.select.mock.calls.at(-1)?.slice(0, 2)).toEqual([
+          { ...origin, x: origin.x + dx, y: origin.y + dy },
+          direction,
+        ])
+        const calls = s.select.mock.calls.length
+        press(keys[0]!, true)
+        press(keys[1]!, true)
+        expect(s.select).toHaveBeenCalledTimes(calls)
+        const originalHeading = s.select.mock.calls[0]?.[1]
+        release(keys[1]!)
+        expect(s.select.mock.calls.at(-1)?.[1]).toBe(originalHeading)
+        release(keys[0]!)
+        const stopped = s.select.mock.calls.length
+        vi.advanceTimersByTime(STEP_MS * 8)
+        expect(s.select).toHaveBeenCalledTimes(stopped)
+      } finally {
+        s.renderer.dispose()
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('keeps the held heading when an equivalent movement key is pressed and released', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const s = scene()
@@ -4215,6 +4345,47 @@ describe('native map input and bounded lifecycle', () => {
     expect(overlays.every((fill) => fill.alpha === 1)).toBe(true)
     s.renderer.dispose()
     vi.unstubAllGlobals()
+  })
+  it('greys a full-body traveller behind scenery and restores colour when exposed', () => {
+    const s = scene()
+    const sector = s.view.sectors.find((candidate) => candidate.id === s.view.position.sectorId)!
+    const building = sector.buildings![0]!
+    const look = compileAppearanceManifest(APPEARANCE_PRESETS[0]!.blueprint)
+    const view = {
+      ...s.view,
+      players: [
+        {
+          characterId: 'occluded-sprite',
+          name: 'Traveller',
+          level: 1,
+          portraitRef: '',
+          imageUrl: look.portraits.neutral,
+          online: true,
+          attackable: false,
+          position: { sectorId: sector.id, x: building.x, y: building.y },
+        },
+      ],
+    }
+    const poses = () => s.draws.filter(({ src }) => src === look.worldMotionAtlas)
+    try {
+      s.renderer.update(view)
+      s.frame(40)
+      expect(poses().length).toBeGreaterThan(0)
+      expect(poses().every(({ filter }) => filter.includes('grayscale(1)'))).toBe(true)
+      expect(s.texts.some(({ text }) => text === 'Traveller')).toBe(true)
+
+      s.draws.length = 0
+      s.renderer.update({
+        ...view,
+        sectors: view.sectors.map((visible) => ({ ...visible, buildings: [] })),
+      })
+      s.frame(80)
+      expect(poses().length).toBeGreaterThan(0)
+      expect(poses().every(({ filter }) => !filter.includes('grayscale'))).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
   })
   it('redraws late art and a resized canvas while otherwise idle', () => {
     const s = scene()
@@ -4862,7 +5033,7 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v7.webp'))).toBe(false)
+      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v8.webp'))).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -4886,7 +5057,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v7.webp')
+      url.endsWith('/world-motion-v8.webp')
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -4911,7 +5082,7 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v7.webp')),
+        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v8.webp')),
       ).toBe(false)
     } finally {
       finishFirst!()
@@ -4925,7 +5096,7 @@ describe('native map input and bounded lifecycle', () => {
     const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
     const view = projectWorld({ ...newWorldState(), position }, [], 1000)
     const s = scene(false, view)
-    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v1.webp')
+    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v2.webp')
     try {
       s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
       s.renderer.settings({ animate: false, zoom: 1 })
@@ -5987,6 +6158,51 @@ it('reduces phone cloud compositing by default and keeps Low identity sharp', ()
     expect(s.identityCanvas.width).toBe(Math.round(393 * 2.75))
     expect(s.canvas.dataset.clouds).toBe('0')
   } finally {
+    s.renderer.dispose()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps a smaller Balanced desktop stage stable during travel and restores native identity paint', () => {
+  const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
+  const s = scene(false, projectWorld({ ...newWorldState(), position }, [], 1000))
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    Object.assign(s.canvas, { clientWidth: 1280, clientHeight: 720 })
+    window.devicePixelRatio = 1
+    s.resize()
+    s.frame(40)
+    const [width, height] = [s.canvas.width, s.canvas.height]
+    expect(width * height).toBeLessThan(700_000)
+    expect([s.identityCanvas.width, s.identityCanvas.height]).toEqual([1280, 720])
+
+    s.motion.plan(
+      [{ position: { ...position, x: position.x + 1 }, durationMs: 200 }],
+      s.view.sectors,
+      40,
+    )
+    s.frame(80)
+    s.frame(180)
+    expect([s.canvas.width, s.canvas.height]).toEqual([width, height])
+    expect(s.identityCanvas.style.visibility).toBe('hidden')
+
+    clock.mockReturnValue(800)
+    s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM })
+    s.frame(1000)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+    s.frame(1140)
+    s.frame(1180)
+    expect(s.identityCanvas.style.visibility).not.toBe('hidden')
+    clock.mockReturnValue(1200)
+    s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
+    s.frame(1400)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+
+    s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
+    s.frame(1800)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+  } finally {
+    clock.mockRestore()
     s.renderer.dispose()
     vi.unstubAllGlobals()
   }

@@ -4,7 +4,13 @@ import {
   closeMapSettings,
   openWorldTab,
   closeWorldDrawer,
+  openKeyLocations,
+  selectKeyLocation,
 } from './world-map-settings-helpers'
+import {
+  worldKeyLocations,
+  worldReachableTravelDestination,
+} from '../src/components/world/world-travel-points'
 import { observeWorldRead, readWorldSnapshot } from './world-read-observation'
 import { cleanupWorldPresenceFixtures } from './world-presence-diagnostics'
 import { hashWorldBackingPixels, startWorldFrameCounting } from './world-render-diagnostics'
@@ -64,11 +70,9 @@ test.afterEach(async ({ page }, info) => {
     cleanupErrors.push(
       ...(await cleanupWorldPresenceFixtures(
         pair.map(([characterId]) => characterId),
-        pair.map(
-          ([, fixturePage]) =>
-            () =>
-              fixturePage.close(),
-        ),
+        pair.map(([, fixturePage]) => async () => {
+          if (!fixturePage.isClosed()) await fixturePage.close()
+        }),
         sql,
       )),
     )
@@ -2109,7 +2113,7 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect(known).toHaveLength(2)
   expect(before.anchors).toEqual([])
   await page.getByRole('button', { name: /Open world atlas/ }).click()
-  const locationPicker = page.getByRole('combobox', { name: 'Key locations' })
+  const locationPicker = page.locator('[data-world-key-locations]')
   if (!(await locationPicker.isVisible()))
     await page.getByRole('tab', { name: 'Locations', exact: true }).click()
   const commands: string[] = []
@@ -2130,24 +2134,67 @@ test('alphabetical Key locations select a destination dot without submitting tra
   await input.press('Enter')
   await expect(selected(known[0]!.id)).toBeVisible()
 
-  const names = (await locationPicker.locator('option:not([value=""])').allTextContents()).map(
+  await openKeyLocations(page)
+  const names = (await locationPicker.locator('[data-world-key-location]').allTextContents()).map(
     (label) => label.split(' · ')[1]!,
   )
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')))
   await expect(
-    locationPicker.locator(`option[value="${FERRY_MAINLAND_DOCK.sectorId}"]`),
+    locationPicker.locator(`[data-world-key-location="${FERRY_MAINLAND_DOCK.sectorId}"]`),
   ).toContainText(FERRY_TERMINAL_NAMES.mainland)
   for (const terminalName of Object.values(FERRY_TERMINAL_NAMES)) {
     expect(names).toContain(terminalName)
   }
-  await locationPicker.selectOption(FERRY_MAINLAND_DOCK.sectorId)
+  await selectKeyLocation(page, FERRY_MAINLAND_DOCK.sectorId)
   await expect(selected(FERRY_MAINLAND_DOCK.sectorId)).toBeVisible()
   await expect(selected(FERRY_MAINLAND_DOCK.sectorId).locator('i')).toHaveCSS(
     'background-image',
     /atlas-markers-v01\.webp/,
   )
   await expect(page.getByRole('region', { name: 'Selected destination' })).toContainText('Y:8')
-  await locationPicker.selectOption(known[0]!.id)
+  const standardLocations = new Set(worldKeyLocations(before, null).map(({ id }) => id))
+  const chart = before.geography === 'isola-archipelago-v1' ? before.atlas : undefined
+  const favorite = before.atlas?.find(
+    (cell) =>
+      cell.charted &&
+      !standardLocations.has(cell.id) &&
+      cell.id !== before.position.sectorId &&
+      sectorDisplayNumber(cell) !== null &&
+      worldReachableTravelDestination(before.position, cell.id, chart),
+  )
+  expect(favorite).toBeDefined()
+  await input.fill(String(sectorDisplayNumber(favorite)!))
+  await input.press('Enter')
+  const travelControls = page.getByRole('group', { name: 'World map controls', exact: true })
+  const destinationCard = travelControls.getByRole('region', { name: 'Selected destination' })
+  await expect(
+    page.locator('#world-panel').getByRole('region', { name: 'Selected destination' }),
+  ).toHaveCount(0)
+  await expect(destinationCard).toContainText(favorite!.name)
+  const cardStar = destinationCard.getByRole('button', { name: 'Favorite sector' })
+  await cardStar.click()
+  await expect(cardStar).toHaveAttribute('aria-pressed', 'true')
+  await openKeyLocations(page)
+  const entry = locationPicker.locator(`[data-world-key-location="${favorite!.id}"]`)
+  const dropdownStar = locationPicker.getByRole('button', {
+    name: `Remove ${favorite!.name} from favorites`,
+    exact: true,
+  })
+  await expect(entry).toBeVisible()
+  expect((await entry.boundingBox())!.x).toBeLessThan((await dropdownStar.boundingBox())!.x)
+  for (const confirmed of [false, true]) {
+    const response = page.waitForEvent('dialog')
+    const removal = dropdownStar.click()
+    const dialog = await response
+    const prompt = dialog.message()
+    if (confirmed) await dialog.accept()
+    else await dialog.dismiss()
+    await removal
+    expect(prompt).toContain(favorite!.name)
+    await expect(cardStar).toHaveAttribute('aria-pressed', String(!confirmed))
+    await expect(entry).toHaveCount(confirmed ? 0 : 1)
+  }
+  await selectKeyLocation(page, known[0]!.id)
   await expect(selected(known[0]!.id)).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Confirm world travel' })).toHaveCount(0)
   await expect(
@@ -2157,9 +2204,12 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect((await world(page)).route).toEqual(before.route)
   expect(commands).toEqual([])
   const mobile = info.project.name === 'mobile-chromium'
-  const travelControls = page.locator('[data-world-map-actions]').filter({
-    has: page.getByRole('tab', { name: 'Locations', exact: true }),
-  })
+  await expect(destinationCard).toContainText(known[0]!.name)
+  await expect(travelControls.getByRole('tab', { name: 'Locations', exact: true })).toHaveCount(0)
+  await expect(
+    travelControls.getByRole('button', { name: 'Map settings', exact: true }),
+  ).toHaveCount(0)
+  await expect(travelControls.getByText('Labels', { exact: true })).toHaveCount(0)
   if (!mobile) {
     const toolbar = (await travelControls.boundingBox())!
     const board = (await page.getByRole('group', { name: /World globe/ }).boundingBox())!
@@ -2184,13 +2234,13 @@ test('alphabetical Key locations select a destination dot without submitting tra
   await travelControls.getByRole('button', { name: 'Travel here', exact: true }).click()
   const confirm = travelControls.getByRole('button', { name: 'Confirm travel', exact: true })
   await expect(confirm).toBeInViewport()
+  const cancel = travelControls.getByRole('button', { name: 'Cancel', exact: true })
+  for (const button of [confirm, cancel])
+    expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+      true,
+    )
   if (!mobile) {
     await expect(page.getByRole('group', { name: 'Confirm world travel' })).toBeVisible()
-    const confirmBox = (await confirm.boundingBox())!
-    const labels = (await travelControls
-      .getByRole('button', { name: 'Map location labels' })
-      .boundingBox())!
-    expect(confirmBox.y + confirmBox.height).toBeLessThanOrEqual(labels.y + 1)
     await page.mouse.move(0, 0)
     await expect(confirm).toHaveCSS('background-color', 'rgb(40, 99, 74)')
     await expect(travelControls.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS(
@@ -2224,8 +2274,7 @@ test('alphabetical Key locations select a destination dot without submitting tra
       locations.boundingBox(),
       travel.boundingBox(),
     ])
-    expect(Math.abs(locationBounds!.y - travelBounds!.y)).toBeLessThan(2)
-    expect(travelBounds!.x).toBeGreaterThan(locationBounds!.x)
+    expect(locationBounds!.y + locationBounds!.height).toBeLessThan(travelBounds!.y)
     await travel.click()
     await expect(travelControls.getByRole('button', { name: 'Confirm travel' })).toBeInViewport()
     await expect(panel).toBeHidden()
@@ -2380,7 +2429,9 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
     Math.abs(position.x - FERRY_MAINLAND_DOCK.x) + Math.abs(position.y - FERRY_MAINLAND_DOCK.y),
   ).toBe(1)
   await expect(dialogue.locator('img')).toHaveAttribute('src', /appearance.*neutral\.svg$/)
-  await expect(dialogue.locator('img')).toHaveCSS('object-fit', 'contain')
+  await expect(dialogue.locator('img')).toHaveCSS('object-fit', 'cover')
+  const portraitFrame = (await dialogue.locator('img').locator('..').boundingBox())!
+  expect(Math.abs(portraitFrame.width - portraitFrame.height)).toBeLessThan(1)
   await expect
     .poll(() => dialogue.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0)

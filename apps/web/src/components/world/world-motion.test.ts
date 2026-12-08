@@ -96,6 +96,39 @@ describe('world visual motion', () => {
     expect(motion.sample(1200).point.x).toBeCloseTo(7.5)
     expect(motion.sample(1600).position).toEqual(forward.at(-1)!.position)
   })
+  it('bridges a late held-input callback after an early one-step receipt', () => {
+    const motion = new WorldMotion(receipt([]))
+    motion.planDirectional(forward[2]!.position, 'east', sectors, 0)
+    const first = receipt(forward.slice(0, 1), { serverNow: 1035, nextStepAt: 1235 })
+    motion.reconcile(first, 60, true)
+
+    // A held input can paint through the late continuation without
+    // granting interaction or arrival authority for the extra steps.
+    expect(motion.sample(240)).toMatchObject({ moving: true, point: { x: 2.7 } })
+    expect(motion.approvedPosition(600)).toEqual(forward[0]!.position)
+    expect(motion.sample(600).moving).toBe(false)
+  })
+  it('drops held preview when its second edge stops being legal', () => {
+    const motion = new WorldMotion(receipt([]))
+    motion.planDirectional(forward[2]!.position, 'east', sectors, 0)
+    const updated = sectors.map((sector) => ({
+      ...sector,
+      cells: sector.cells.map((cell) =>
+        cell.x === 3 && cell.y === 4 ? { ...cell, walkable: false, terrain: '~' } : cell,
+      ),
+    }))
+    motion.reconcile(receipt(forward.slice(0, 1), { sectors: updated }), 60, true)
+
+    expect(motion.sample(500)).toMatchObject({ position: forward[0]!.position, moving: false })
+  })
+  it('honors a tap release before the first receipt instead of retaining the held preview', () => {
+    const motion = new WorldMotion(receipt([]))
+    motion.planDirectional(forward[2]!.position, 'east', sectors, 0)
+    expect(motion.endPreviewAt(forward[0]!.position, 25)).toBe(true)
+    motion.reconcile(receipt(forward.slice(0, 1)), 60)
+
+    expect(motion.sample(500)).toMatchObject({ position: forward[0]!.position, moving: false })
+  })
   it('spends the preview budget only on the new suffix after an approved common prefix', () => {
     const motion = new WorldMotion(view)
     motion.reconcile(receipt(forward.slice(0, 5)), 0)

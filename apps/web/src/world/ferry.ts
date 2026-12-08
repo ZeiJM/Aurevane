@@ -130,6 +130,16 @@ export interface WorldFerryView {
   ticket?: Omit<FerryTicket, 'sectorId'> & { canBoard: boolean }
   isolaServices?: readonly IsolaFerryOption[]
   isolaTerminal?: { name: string; keeper: string }
+  connections?: readonly FerryConnection[]
+}
+
+/** A destination reached by changing ferries or walking between terminals. */
+export interface FerryConnection {
+  destination: string
+  via: readonly string[]
+  firstDirection: FerryDirection | null
+  uncharted: boolean
+  walk?: { from: string; to: string }
 }
 
 export interface IsolaFerryOption {

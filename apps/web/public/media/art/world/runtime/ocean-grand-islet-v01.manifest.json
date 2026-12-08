@@ -5,7 +5,7 @@
   "selection": "Original generated sheet selected for runtime integration",
   "name": "ocean-grand-islet",
   "source": {
-    "path": "sources/ocean-grand-islet-v01.png",
+    "path": "content/art-requests/sources/world/ocean-grand-islet-v01.png",
     "sha256": "a298ea3f6d6ad8f2f4b3fdd0f892a41b6de5360364e561ee3fea2484e13b15de",
     "width": 1536,
     "height": 1024

@@ -36,7 +36,7 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     readWorldSnapshot(await page.request.get('/api/world', { maxRetries: 1 }))
   const initial = await read()
   expect(initial.geography).toBe('isola-archipelago-v1')
-  expect(initial.isolaFerryLanes).toHaveLength(9)
+  expect(initial.isolaFerryLanes).toHaveLength(13)
   expect(initial.atlas?.find(({ id }) => id === 'starfall-highlands')).toMatchObject({
     column: 32,
     row: 19,
@@ -116,6 +116,12 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
   await ferryman.getByRole('button', { name: 'Confirm cancellation' }).click()
   const destinations = ferryman.getByRole('list', { name: 'Ferry destinations' })
   await expect(destinations).toContainText('3 min crossing · 2 min boarding')
+  await ferryman.getByText('More destinations', { exact: true }).click()
+  const connections = ferryman.getByRole('list', { name: 'Connecting ferry destinations' })
+  await expect(connections).toContainText('Morrow Quay')
+  await expect(connections).toContainText('Lanternward Quay')
+  await expect(connections).toContainText('5 min Uncharted crossing · 5 min boarding')
+  await ferryman.getByText('More destinations', { exact: true }).click()
   expect((await read()).ferry?.ticket).toBeUndefined()
   await destinations.getByRole('button', { name: /Glasswind Quay/ }).click()
   await expect
@@ -140,5 +146,32 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
   await canvas.press('ArrowDown')
   await expect.poll(async () => (await read()).position).toEqual(jetty)
   await page.screenshot({ path: info.outputPath('isola-walkable-jetty.png') })
+
+  const active = await read()
+  if (active.ferry?.ticket) {
+    const cancelled = await post(active.version, {
+      kind: 'cancel-ferry-booking',
+      direction: active.ferry.ticket.direction,
+      departureAt: active.ferry.ticket.departureAt,
+    })
+    expect(cancelled.ok(), await cancelled.text()).toBe(true)
+  }
+  placeExplorer({ sectorId: 'atlas:120:7', x: 12, y: 0 })
+  await page.reload()
+  const morrow = await read()
+  const returnSailing = morrow.ferry?.isolaServices?.find(
+    ({ serviceId }) => serviceId === 'gildtide-to-morrow',
+  )
+  expect(returnSailing).toMatchObject({
+    direction: 'isola:gildtide-to-morrow:reverse',
+    destination: 'Gildtide Ferry Terminal',
+  })
+  const morrowBooking = await post(morrow.version, {
+    kind: 'buy-ferry-boarding',
+    serviceId: returnSailing!.serviceId,
+    departureAt: returnSailing!.departureAt,
+  })
+  expect(morrowBooking.ok(), await morrowBooking.text()).toBe(true)
+  expect((await read()).ferry?.ticket?.direction).toBe('isola:gildtide-to-morrow:reverse')
   expect(errors).toEqual([])
 })

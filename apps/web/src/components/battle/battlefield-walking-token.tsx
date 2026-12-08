@@ -72,19 +72,15 @@ export function BattlefieldWalkingToken({
     )
     if (tiles.some((step) => !step)) return
 
-    let centers = tiles.map((step) => center(step!))
+    let animation: Animation | undefined
+    let facingTimer: ReturnType<typeof setTimeout> | undefined
+    let centers: BattleGridPosition[] = []
     let destination = center(tile)
-    const resize = new ResizeObserver(() => {
-      centers = tiles.map((step) => center(step!))
-      destination = center(tile)
-    })
-    resize.observe(board)
-    let frame = 0
     let facing: BattleFacing | null = null
-    const stop = () => {
-      window.cancelAnimationFrame(frame)
-      token.style.removeProperty('translate')
-      token.removeAttribute('data-battle-token-walking')
+    function stop() {
+      animation?.cancel()
+      clearTimeout(facingTimer)
+      token!.removeAttribute('data-battle-token-walking')
       resize.disconnect()
       preference.removeEventListener('change', finish)
       if (facing !== null) {
@@ -92,34 +88,62 @@ export function BattlefieldWalkingToken({
         setWalkingFacing(null)
       }
     }
-    const finish = () => {
+    function finish() {
       playback.finished = true
       stop()
     }
-    const draw = (now: number) => {
-      const position = Math.max(0, now - startTime) / WALK_STEP_MS
-      const segment = Math.floor(position)
-      if (segment >= centers.length - 1) {
-        finish()
-        return
-      }
-      const from = centers[segment]!
-      const to = centers[segment + 1]!
-      const fraction = position - segment
-      const x = from.x + (to.x - from.x) * fraction - destination.x
-      const y = from.y + (to.y - from.y) * fraction - destination.y
-      // The facing marker stays in the destination tile's corner during sprite playback.
-      token.style.translate = `${x}px ${y}px`
+    function updateFacing() {
+      const segment = Math.min(
+        path.length - 2,
+        Math.floor((performance.now() - startTime) / WALK_STEP_MS),
+      )
       const nextFacing = stepFacing(path[segment]!, path[segment + 1]!)
       if (facing !== nextFacing) {
         facing = nextFacing
-        setWalkingFacing(facing)
+        setWalkingFacing(nextFacing)
       }
-      frame = window.requestAnimationFrame(draw)
+      // Wake only at turns. Straight runs need no JS work for their translation.
+      for (let next = segment + 1; next < path.length - 1; next++) {
+        if (stepFacing(path[next]!, path[next + 1]!) === nextFacing) continue
+        facingTimer = setTimeout(
+          updateFacing,
+          Math.max(1, startTime + next * WALK_STEP_MS - performance.now()),
+        )
+        break
+      }
     }
+    const duration = (path.length - 1) * WALK_STEP_MS
+    const animate = () => {
+      const nextCenters = tiles.map((step) => center(step!))
+      const nextDestination = center(tile)
+      if (
+        nextDestination.x === destination.x &&
+        nextDestination.y === destination.y &&
+        nextCenters.every((point, i) => point.x === centers[i]?.x && point.y === centers[i]?.y)
+      )
+        return
+      centers = nextCenters
+      destination = nextDestination
+      const elapsed = Math.max(0, performance.now() - startTime)
+      if (elapsed >= duration) return finish()
+      animation?.cancel()
+      animation = token.animate(
+        centers.map(({ x, y }) => ({ translate: `${x - destination.x}px ${y - destination.y}px` })),
+        { duration, easing: 'linear', fill: 'both' },
+      )
+      animation.currentTime = elapsed
+      animation.onfinish = finish
+    }
+    const resize = new ResizeObserver(animate)
+    if (path.length < 2 || performance.now() - startTime >= duration) {
+      playback.finished = true
+      return
+    }
+    resize.observe(board)
     preference.addEventListener('change', finish)
     token.setAttribute('data-battle-token-walking', 'true')
-    draw(now)
+    updateFacing()
+    animate()
     return stop
   }, [defeated, walk])
 

@@ -75,6 +75,12 @@
   object-fit: contain;
   object-position: center;
 }
+.dialogue[data-world-ferry-dialogue] .portrait {
+  aspect-ratio: 1;
+}
+.dialogue[data-world-ferry-dialogue] .portrait img {
+  object-fit: cover;
+}
 .portrait svg {
   width: 40%;
   max-height: 65%;
@@ -184,6 +190,9 @@
   max-height: min(38dvh, 14rem);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.dialogue[data-world-ferry-dialogue] .responses {
+  max-height: min(44dvh, 18rem);
 }
 .branchReplies {
   display: grid;

@@ -574,6 +574,50 @@ it('keeps ocean detail world anchored through camera translation and freezes amb
   expect(a.ellipse.mock.calls).toEqual(later.ellipse.mock.calls)
   expect(a.stroke.mock.calls.length).toBe(later.stroke.mock.calls.length)
 })
+it('drifts the painted sea using one cached pattern and honors the ambient setting', () => {
+  const transform = vi.fn()
+  const context = { ...oceanCanvas(), createPattern: vi.fn(() => ({ setTransform: transform })) }
+  const image = { complete: true, naturalWidth: 512, naturalHeight: 512 } as HTMLImageElement
+  vi.stubGlobal(
+    'DOMMatrix',
+    class {
+      constructor(readonly values: number[]) {}
+    },
+  )
+  try {
+    const paint = (now: number, animate: boolean, x = 70) =>
+      paintOpenSea(
+        context as unknown as CanvasRenderingContext2D,
+        900,
+        600,
+        48,
+        { x, y: 30 },
+        now,
+        animate,
+        undefined,
+        24,
+        image,
+      )
+    paint(0, true)
+    paint(2100, true)
+    paint(2100, true, 70.1)
+    paint(2100, false)
+    paint(6900, false)
+    const [start, flowing, translated, still, later] = transform.mock.calls.map(
+      ([matrix]) => matrix.values as number[],
+    )
+    expect(flowing!.slice(0, 4)).toEqual(start!.slice(0, 4))
+    expect(flowing![4]).toBeGreaterThan(start![4]!)
+    expect(flowing![5]).toBeGreaterThan(start![5]!)
+    expect(translated![4]! - flowing![4]!).toBeCloseTo(-0.1 * 48 * MAP_X, 9)
+    expect(still).toEqual(start)
+    expect(later).toEqual(still)
+    expect(context.createPattern).toHaveBeenCalledExactlyOnceWith(image, 'repeat')
+    expect(context.fillRect).toHaveBeenCalledTimes(10)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 it('keeps ocean work bounded at extreme zoom and never increases crest count with wind or rain', () => {
   for (const tile of [2, 12, 128]) {
     const calm = oceanCanvas(),

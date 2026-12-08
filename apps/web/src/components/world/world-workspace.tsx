@@ -1,7 +1,12 @@
 'use client'
 import { ferryBoardingOpens, FERRY_CONVERSATION_ID, FERRY_TERMINAL_NAMES } from '@/world/ferry'
+import { WORLD_PEER_VERSIONS_HEADER } from '@/world/live-presence'
 import type { WorldWalkDirection } from '@/world/directional-walk'
-import { WorldAtlasTravelActions, WorldDestinationCard } from './world-destination-card'
+import {
+  WorldAtlasTravelActions,
+  WorldDestinationCard,
+  WorldKeyLocationPicker,
+} from './world-destination-card'
 import { worldTimeLabel, worldDayPhase, WORLD_DAY_REAL_MS } from '@/world/environment'
 import { InterfaceIcon } from '@/components/interface-icon'
 import {
@@ -144,28 +149,6 @@ function centerGlobeOn(id: string) {
   window.dispatchEvent(new CustomEvent<string>(GLOBE_FOCUS_EVENT, { detail: id }))
 }
 
-function SettingsButton({
-  open,
-  onClick,
-  className,
-}: {
-  open: boolean
-  onClick: () => void
-  className?: string
-}) {
-  return (
-    <button
-      className={className}
-      aria-label="Map settings"
-      aria-expanded={open}
-      aria-controls="world-settings"
-      onClick={onClick}
-    >
-      <InterfaceIcon name="settings" />
-    </button>
-  )
-}
-
 let fallbackZoomLock: boolean | null = null
 const readZoomLock = () => {
   if (fallbackZoomLock !== null) return fallbackZoomLock
@@ -214,6 +197,7 @@ export function WorldWorkspace({
     [mode, setMode] = useState<'local' | 'global'>('local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
+  const [chatExpanded, setChatExpanded] = useState(false)
   const [worldExpanded, setWorldExpanded] = useState(false)
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
@@ -251,6 +235,7 @@ export function WorldWorkspace({
   }, [mode, refreshChatInbox])
   const chatUnread = (chatInbox?.unreadTotal ?? 0) + (chatInbox?.publicUnread ?? 0)
   const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !detailsExpanded
+  const expandedChat = chatVisible && chatExpanded
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -327,9 +312,14 @@ export function WorldWorkspace({
       )
         return
       setDrawer(null)
+      setChatExpanded(false)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (expandedChat) {
+        setChatExpanded(false)
+        return
+      }
       const tabId = drawer === 'chat' ? 'chat-tab' : mode === 'global' ? 'atlas-tab' : `${tab}-tab`
       setDrawer(null)
       document.getElementById(tabId)?.focus()
@@ -340,7 +330,7 @@ export function WorldWorkspace({
       document.removeEventListener('pointerdown', closeOnOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [conversation, drawer, drawerLayout, mode, settings, tab])
+  }, [conversation, drawer, drawerLayout, expandedChat, mode, settings, tab])
   useEffect(() => {
     localViewActive.current = mode === 'local'
     if (controller.current)
@@ -384,7 +374,7 @@ export function WorldWorkspace({
         return
       }
       acceptedAt.current = Date.now()
-      if (reconcile) motion.reconcile(next, performance.now())
+      if (reconcile) motion.reconcile(next, performance.now(), keyboardHeld.current)
       else motion.approveReceipt(next, performance.now())
       scheduleArrival()
       // The controller and motion authority are already current. Keep the
@@ -455,7 +445,7 @@ export function WorldWorkspace({
       accept,
       confirmMovement: (next) => {
         if (!mounted) return
-        motion.confirmApproved(next, performance.now())
+        motion.confirmApproved(next, performance.now(), keyboardHeld.current)
         scheduleArrival()
         schedule()
       },
@@ -515,17 +505,22 @@ export function WorldWorkspace({
           void connection.removeChannel(channel)
         }
       },
-      read: async (current, signal) => {
+      read: async (current, signal, peerVersions) => {
         const query = new URLSearchParams({
           version: String(current.version),
           characterId: current.characterId,
         })
-        const response = await fetch(`/api/world/presence?${query}`, { cache: 'no-store', signal })
+        const response = await fetch(`/api/world/presence?${query}`, {
+          cache: 'no-store',
+          headers: { [WORLD_PEER_VERSIONS_HEADER]: peerVersions },
+          signal,
+        })
         if (!response.ok) throw new Error('World presence is temporarily unavailable.')
         return response.json()
       },
       accept: (source, receipt) => {
-        if (mounted && instance.acceptPlayers(source, receipt.players)) setView(instance.view)
+        if (mounted && instance.acceptPlayers(source, receipt.players))
+          startTransition(() => setView(instance.view))
       },
     })
     livePresence.current = live
@@ -696,7 +691,12 @@ export function WorldWorkspace({
           motion.plan(route, current.sectors, now, previewRoute ? 'bounded' : 'destination')
       }
       if (walking || intent.kind === 'stop' || intent.kind === 'attack') updateLanding.current?.()
-      void instance.send(intent, { keyboardContinuation: continuing }).then((receipt) => {
+      const command = instance.send(intent, { keyboardContinuation: continuing })
+      // Warm the view while the authorized encounter is being created. The
+      // server receipt still supplies the only session ID used for navigation.
+      if (intent.kind === 'attack' && instance.attackPending)
+        void import('@/components/battle/battle-client-boundary').catch(() => {})
+      void command.then((receipt) => {
         if (receipt.applied && receipt.view && turn && controller.current === instance) {
           motion.confirmDirectional(receipt.view, turn, performance.now())
           updateLanding.current?.()
@@ -1069,6 +1069,11 @@ export function WorldWorkspace({
       window.dispatchEvent(new Event(WORLD_FAVORITE_EVENT))
     } catch {}
   }
+  const removeFavorite = ({ name }: { name: string }) => {
+    if (!window.confirm(`Remove ${name} from your favorites?`)) return false
+    assignFavorite(null)
+    return true
+  }
   const focusGlobalSector = (id: string | null) => {
     setConfirmDestinationId(null)
     setDestinationId(id)
@@ -1128,7 +1133,7 @@ export function WorldWorkspace({
   useEffect(() => {
     if (!confirmDestinationId) return
     const cancel = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setConfirmDestinationId(null)
+      if (event.key === 'Escape' && !event.defaultPrevented) setConfirmDestinationId(null)
     }
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
@@ -1176,7 +1181,7 @@ export function WorldWorkspace({
           quickChoices.length > 1 ? 'Swipe or use the arrow keys to change target.' : undefined
         }
         onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return
+          if (shifterLayout || !event.isPrimary || event.button !== 0) return
           pressedQuickChoice.current = quickChoice.key
           quickGesture.current = {
             pointerId: event.pointerId,
@@ -1265,21 +1270,6 @@ export function WorldWorkspace({
       : weatherLabel.toLowerCase() === 'clear'
         ? 'day'
         : 'weather'
-  const mapDisplayActions = (
-    <div className={styles.panelFootActions}>
-      <button
-        type="button"
-        className={styles.locationLabels}
-        aria-label="Map location labels"
-        aria-pressed={showLocationLabels}
-        title={showLocationLabels ? 'Hide map location labels' : 'Show map location labels'}
-        onClick={() => setShowLocationLabels(!showLocationLabels)}
-      >
-        <InterfaceIcon name="label" /> Labels
-      </button>
-      <SettingsButton open={settings} onClick={() => setSettings(!settings)} />
-    </div>
-  )
   const currentPositionFacts = (
     <p
       className={styles.currentCoordinates}
@@ -1328,6 +1318,7 @@ export function WorldWorkspace({
               setSettings(false)
               setConfirmDestinationId(null)
               setDetailsExpanded(false)
+              setChatExpanded(false)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1349,21 +1340,50 @@ export function WorldWorkspace({
                 : sectorLabel(currentSector)}
             </small>
           </button>
-          {canExpandWorld && (
-            <button
-              type="button"
-              className={styles.worldSizeToggle}
-              aria-label={worldSizeLabel}
-              title={worldSizeLabel}
-              aria-controls="world-map-content"
-              aria-expanded={expandedWorld}
-              onClick={() => setWorldExpanded((current) => !current)}
-            >
-              <InterfaceIcon name={expandedWorld ? 'minimize' : 'maximize'} />
-            </button>
-          )}
         </div>
-        <div className={styles.environment}>
+        {canExpandWorld && (
+          <button
+            type="button"
+            className={styles.worldSizeToggle}
+            aria-label={worldSizeLabel}
+            title={worldSizeLabel}
+            aria-controls="world-map-content"
+            aria-expanded={expandedWorld}
+            onClick={() => setWorldExpanded((current) => !current)}
+          >
+            <InterfaceIcon name={expandedWorld ? 'minimize' : 'maximize'} />
+          </button>
+        )}
+        {mode === 'global' && drawerLayout ? (
+          <div role="tablist" aria-label="Atlas details">
+            <button
+              id="atlas-tab"
+              type="button"
+              role="tab"
+              className={styles.headerControl}
+              aria-label="Locations"
+              title="Atlas locations"
+              aria-selected={drawer === 'details'}
+              aria-controls="world-panel"
+              onClick={() => setDrawer((current) => (current === 'details' ? null : 'details'))}
+            >
+              <InterfaceIcon name="places" />
+            </button>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className={styles.headerControl}
+          aria-label="Map settings"
+          title="Map settings"
+          aria-expanded={settings}
+          aria-controls="world-settings"
+          data-world-map-actions
+          onClick={() => setSettings((open) => !open)}
+        >
+          <InterfaceIcon name="settings" />
+        </button>
+        <div className={styles.environment} data-world-environment>
           <span>
             <InterfaceIcon name="clock" />
             {time}
@@ -1384,7 +1404,7 @@ export function WorldWorkspace({
         data-world-drawer={drawer ?? undefined}
         data-world-details-expanded={detailsExpanded || undefined}
       >
-        <div className={styles.detailsRail}>
+        <div className={styles.detailsRail} hidden={expandedChat}>
           {mode === 'local' ? (
             <div
               className={styles.tabs}
@@ -1487,20 +1507,13 @@ export function WorldWorkspace({
               {mode === 'global' ? (
                 <>
                   <section className={styles.atlasTools} aria-label="World Atlas controls">
-                    <select
-                      aria-label="Key locations"
-                      value={
-                        keyLocations.some((cell) => cell.id === destinationId) ? destinationId! : ''
-                      }
-                      onChange={(event) => focusGlobalSector(event.target.value || null)}
-                    >
-                      <option value="">Key locations</option>
-                      {keyLocations.map((cell) => (
-                        <option key={cell.id} value={cell.id}>
-                          {cell.label}
-                        </option>
-                      ))}
-                    </select>
+                    <WorldKeyLocationPicker
+                      locations={keyLocations}
+                      selected={destinationId}
+                      favorite={favoriteSectorId}
+                      onSelect={focusGlobalSector}
+                      onRemoveFavorite={removeFavorite}
+                    />
                     <form
                       onSubmit={(event) => {
                         event.preventDefault()
@@ -1609,20 +1622,6 @@ export function WorldWorkspace({
                   aria-labelledby={mode === 'local' ? 'nearby-tab' : undefined}
                   aria-label={mode === 'global' ? 'World overview' : undefined}
                 >
-                  {mode === 'global' && destination ? (
-                    <WorldDestinationCard
-                      destination={destination}
-                      arrival={destinationArrival ?? undefined}
-                      favorite={favoriteSectorId === destination.id}
-                      onToggleFavorite={() =>
-                        assignFavorite(favoriteSectorId === destination.id ? null : destination.id)
-                      }
-                      onClear={() => {
-                        setConfirmDestinationId(null)
-                        setDestinationId(null)
-                      }}
-                    />
-                  ) : null}
                   {mode === 'local' ? (
                     <section className={styles.characters}>
                       {nearbyNpcs.length === 0 && nearby.length === 0 ? (
@@ -1678,12 +1677,15 @@ export function WorldWorkspace({
             {mode === 'local' ? (
               <div className={styles.panelFoot} data-world-panel-foot>
                 {currentPositionFacts}
-                {mapDisplayActions}
               </div>
             ) : null}
           </aside>
         </div>
-        <div className={styles.stageArea} id="world-map-content">
+        <div
+          className={styles.stageArea}
+          id="world-map-content"
+          inert={drawerLayout && expandedChat}
+        >
           {mode === 'local' ? (
             <WorldMap
               view={mapView}
@@ -1749,35 +1751,27 @@ export function WorldWorkspace({
               data-world-map-actions
               data-world-panel-foot
             >
-              <div className={styles.atlasTravelRow}>
-                <div role="tablist" aria-label="Atlas details" className={styles.atlasLocations}>
-                  <button
-                    id="atlas-tab"
-                    role="tab"
-                    aria-selected={!drawerLayout || drawer === 'details'}
-                    aria-controls="world-panel"
-                    onClick={() =>
-                      drawerLayout &&
-                      setDrawer((current) => (current === 'details' ? null : 'details'))
-                    }
-                  >
-                    <span className={styles.tabIcon}>
-                      <InterfaceIcon name="atlas" />
-                    </span>
-                    <span>Locations</span>
-                  </button>
-                </div>
-                <WorldAtlasTravelActions
+              {destination ? (
+                <WorldDestinationCard
                   destination={destination}
-                  disabled={!canTravel}
-                  reviewing={reviewingTravel}
-                  replacesRoute={view.route.length > 0}
-                  onReview={() => setConfirmDestinationId(destination?.id ?? null)}
-                  onConfirm={confirmTravel}
-                  onCancel={() => setConfirmDestinationId(null)}
+                  arrival={destinationArrival ?? undefined}
+                  favorite={favoriteSectorId === destination.id}
+                  onToggleFavorite={() => {
+                    if (favoriteSectorId === destination.id) removeFavorite(destination)
+                    else assignFavorite(destination.id)
+                  }}
+                  onClear={() => focusGlobalSector(null)}
                 />
-              </div>
-              {mapDisplayActions}
+              ) : null}
+              <WorldAtlasTravelActions
+                destination={destination}
+                disabled={!canTravel}
+                reviewing={reviewingTravel}
+                replacesRoute={view.route.length > 0}
+                onReview={() => setConfirmDestinationId(destination?.id ?? null)}
+                onConfirm={confirmTravel}
+                onCancel={() => setConfirmDestinationId(null)}
+              />
             </div>
           ) : null}
           <div className={styles.stageNotices} data-world-map-actions>
@@ -1791,31 +1785,35 @@ export function WorldWorkspace({
                 ) : null}
               </div>
             ) : null}
-            {mode === 'local' && !drawer && !conversation && !settings ? (
-              shifterLayout ? (
-                <WorldShifter
-                  key={disabled ? 'blocked' : 'available'}
-                  disabled={disabled}
-                  onDirection={shift}
-                  action={quickAction}
-                  cycle={quickCycle}
-                />
-              ) : quickAction ? (
-                <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
-                  {quickAction}
-                  {quickCycle}
-                </div>
-              ) : null
+            {mode === 'local' &&
+            !drawer &&
+            !conversation &&
+            !settings &&
+            !shifterLayout &&
+            quickAction ? (
+              <div className={styles.quickInteract} role="group" aria-label="Nearby interactions">
+                {quickAction}
+                {quickCycle}
+              </div>
             ) : null}
           </div>
+          {mode === 'local' && !drawer && !conversation && !settings && shifterLayout && (
+            <WorldShifter
+              disabled={disabled}
+              onDirection={shift}
+              action={quickAction}
+              cycle={quickCycle}
+            />
+          )}
         </div>
         <section
           id="world-chat"
           className={styles.chatHost}
           data-world-chat
-          role={drawerLayout ? 'tabpanel' : 'region'}
-          aria-labelledby={drawerLayout ? 'chat-tab' : undefined}
-          aria-label={drawerLayout ? undefined : 'World chat'}
+          data-world-chat-expanded={expandedChat || undefined}
+          role={drawerLayout && !expandedChat ? 'tabpanel' : 'region'}
+          aria-labelledby={drawerLayout && !expandedChat ? 'chat-tab' : undefined}
+          aria-label={drawerLayout && !expandedChat ? undefined : 'World chat'}
           hidden={!chatVisible}
         >
           {(!drawerLayout || openedChat) && (
@@ -1833,6 +1831,11 @@ export function WorldWorkspace({
                 active={chatVisible}
                 sharedInbox={chatInbox}
                 refreshSharedInbox={refreshChatInbox}
+                sizeControl={{
+                  expanded: expandedChat,
+                  controls: 'world-chat',
+                  onToggle: () => setChatExpanded((current) => !current),
+                }}
                 docked
               />
             </Suspense>
@@ -1935,6 +1938,14 @@ export function WorldWorkspace({
                 Zoom lock {zoomLocked ? 'On' : 'Off'}
               </button>
             </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={showLocationLabels}
+                onChange={(event) => setShowLocationLabels(event.target.checked)}
+              />{' '}
+              Map location labels
+            </label>
             <label>
               <input
                 type="checkbox"

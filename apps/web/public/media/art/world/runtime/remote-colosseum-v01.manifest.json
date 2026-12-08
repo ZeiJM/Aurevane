@@ -5,7 +5,7 @@
   "selection": "Version3 higher camera, vast open arena and low front wall",
   "name": "remote-colosseum",
   "source": {
-    "path": "sources/remote-colosseum-v03.png",
+    "path": "content/art-requests/sources/world/remote-colosseum-v03.png",
     "sha256": "c25798d30e50bcd8273fff95ea9b6c375e24a36b361805ce552d5ff5d2e2e829",
     "width": 1536,
     "height": 1024

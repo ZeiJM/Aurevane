@@ -230,6 +230,11 @@ export interface SubmitBattleIntentCommand {
 export interface BattleSessionService {
   createSession(command: CreateBattleSessionCommand): Promise<BattleSessionView>
   getSession(userId: string, battleSessionId: string): Promise<BattleSessionView>
+  getSessionIfChanged?(
+    userId: string,
+    battleSessionId: string,
+    knownVersion: number,
+  ): Promise<BattleSessionView | null>
   submitIntent(command: SubmitBattleIntentCommand): Promise<BattleSessionView>
 }
 
@@ -862,6 +867,38 @@ export function createBattleSessionService({
   readArenaNpc,
   readUsageProvenance = createBattleUsageProvenance,
 }: Dependencies): BattleSessionService {
+  function readSession(userId: string, battleSessionId: string): Promise<BattleSessionView>
+  function readSession(
+    userId: string,
+    battleSessionId: string,
+    knownVersion: number,
+  ): Promise<BattleSessionView | null>
+  async function readSession(
+    userId: string,
+    battleSessionId: string,
+    knownVersion?: number,
+  ): Promise<BattleSessionView | null> {
+    const persisted = await battles.findBattleSession(userId, battleSessionId)
+    if (!persisted) throw battleUnavailable()
+    const snapshot = readPersistedEncounter(persisted.snapshot)
+    if (
+      snapshot.tactical.battle.battleId !== persisted.battleId ||
+      snapshot.tactical.battle.rulesVersion !== persisted.rulesVersion ||
+      snapshot.tactical.battle.contentVersion !== persisted.contentVersion
+    ) {
+      throw persistenceInvalid()
+    }
+    const viewer = deriveBattleViewerEntitlement(snapshot, persisted.controlledCombatantIds)
+    if (knownVersion === persisted.battleVersion) return null
+    return {
+      battleSessionId: persisted.battleSessionId,
+      battleVersion: persisted.battleVersion,
+      snapshot: projectBattleSnapshot(snapshot, viewer),
+      replayed: false,
+      invalidation: null,
+    }
+  }
+
   return {
     async createSession(command) {
       const battleHallRecordId = command.battleHallRecordId ?? 'recruit-sparring'
@@ -1176,26 +1213,8 @@ export function createBattleSessionService({
       }
     },
 
-    async getSession(userId, battleSessionId) {
-      const persisted = await battles.findBattleSession(userId, battleSessionId)
-      if (!persisted) throw battleUnavailable()
-      const snapshot = readPersistedEncounter(persisted.snapshot)
-      if (
-        snapshot.tactical.battle.battleId !== persisted.battleId ||
-        snapshot.tactical.battle.rulesVersion !== persisted.rulesVersion ||
-        snapshot.tactical.battle.contentVersion !== persisted.contentVersion
-      ) {
-        throw persistenceInvalid()
-      }
-      const viewer = deriveBattleViewerEntitlement(snapshot, persisted.controlledCombatantIds)
-      return {
-        battleSessionId: persisted.battleSessionId,
-        battleVersion: persisted.battleVersion,
-        snapshot: projectBattleSnapshot(snapshot, viewer),
-        replayed: false,
-        invalidation: null,
-      }
-    },
+    getSession: readSession,
+    getSessionIfChanged: readSession,
 
     async submitIntent(command) {
       const current = await battles.findBattleSession(command.userId, command.battleSessionId)

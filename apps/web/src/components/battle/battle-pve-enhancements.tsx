@@ -62,6 +62,7 @@ export function BattlePveEnhancements({
       />
       <BattleUtilityWindows
         battleSessionId={initialBattle.battleSessionId}
+        initialBattleVersion={initialBattle.battleVersion}
         playerName={runtime.playerName}
       />
       <MobileBattleCombatantPopup

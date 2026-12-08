@@ -5,7 +5,7 @@
   "selection": "Original generated sheet selected for runtime integration",
   "name": "natural-lakes",
   "source": {
-    "path": "sources/natural-lakes-v01.png",
+    "path": "content/art-requests/sources/world/natural-lakes-v01.png",
     "sha256": "8f30c8cf94a7caeb666194b1dadd9717222c7edd15f69294cb5ebe3c995788c9",
     "width": 1312,
     "height": 1199

@@ -22,6 +22,10 @@ const ports = {
   'gildtide-terminal': { island: 'asterwake', dock: FERRY_ASTERWAKE_DOCK },
   'greywake-terminal': { island: 'lantern-quay', dock: ISOLA_FERRY_NORTH_DOCK },
   'lantern-quay-terminal': { island: 'lantern-quay', dock: ISOLA_FERRY_MAINLAND_DOCK },
+  'morrow-quay': { island: 'morrow', around: [120, 6], keeper: 'Bryn Morrow' },
+  'kestrel-quay': { island: 'kestrel', around: [16, 6], keeper: 'Tavin Gull' },
+  'copperwake-quay': { island: 'copperwake', around: [11, 17], keeper: 'Mira Brass' },
+  'lanternward-quay': { island: 'lanternward', around: [112, 44], keeper: 'Edda Wick' },
 } as const
 
 type PortId = keyof typeof ports
@@ -53,6 +57,18 @@ export const ARCHIPELAGO_CROSSINGS = [
     ports: ['wisteria-quay', 'greywake-terminal'],
     skipper: 'Tomas Wake',
   },
+  { id: 'gildtide-to-morrow', ports: ['gildtide-terminal', 'morrow-quay'], skipper: 'Bryn Morrow' },
+  {
+    id: 'gildtide-to-kestrel',
+    ports: ['gildtide-terminal', 'kestrel-quay'],
+    skipper: 'Tavin Gull',
+  },
+  {
+    id: 'gildtide-to-copperwake',
+    ports: ['gildtide-terminal', 'copperwake-quay'],
+    skipper: 'Mira Brass',
+  },
+  { id: 'umbral-to-lanternward', ports: ['umbral-quay', 'lanternward-quay'], skipper: 'Edda Wick' },
 ] as const satisfies ReadonlyArray<{
   id: string
   ports: readonly [PortId, PortId]

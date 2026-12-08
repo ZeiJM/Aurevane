@@ -70,6 +70,22 @@ describe('World peer sample timing', () => {
   })
 
   it.each([
+    [1, 0.86],
+    [0.86, 1],
+  ])('keeps route and snap checks across the %s to %s canvas handoff', (before, after) => {
+    const previous = { ...pose(0, 0), identityRatio: before }
+    const current = { ...pose(16, 0.08), identityRatio: after }
+    const step = measurePeerMotionStep(previous, current)
+    const native = measurePeerMotionStep(pose(0, 0), pose(16, 0.08))
+    expect(step.projectionError).toBeCloseTo(
+      (native.projectionError / before + native.projectionError / after) / 2,
+    )
+    expect(step.deltaX).toBeLessThan(step.maximumDeltaX)
+    const snap = measurePeerMotionStep(previous, { ...current, x: 0.2 })
+    expect(snap.deltaX).toBeGreaterThanOrEqual(snap.maximumDeltaX)
+  })
+
+  it.each([
     { frameAt: undefined },
     { frameAt: NaN },
     { frameAt: Infinity },
@@ -81,7 +97,6 @@ describe('World peer sample timing', () => {
     { tileSize: 0 },
     { identityRatio: 0 },
     { tileSize: 32 },
-    { identityRatio: 2 },
   ])('fails closed on invalid or non-increasing sample data: %j', (patch) => {
     expect(() =>
       measurePeerMotionStep(pose(0, 0), { ...pose(16, 0.08), ...patch } as ReturnType<typeof pose>),

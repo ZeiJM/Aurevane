@@ -101,3 +101,79 @@ it('extends only source border texels through the projected subpixel seam withou
     expect(Number(draw[2]) + Number(draw[4])).toBeLessThanOrEqual(100)
   }
 })
+
+it('queues bounded projection work and publishes only the current source at settled zoom', () => {
+  const send = vi.fn()
+  const terminate = vi.fn()
+  let receive: ((message: { data: { id: number; image: ImageBitmap } }) => void) | undefined
+  vi.stubGlobal('OffscreenCanvas', class {})
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = send
+      terminate = terminate
+      set onmessage(handler: typeof receive) {
+        receive = handler
+      }
+    },
+  )
+  const ready = vi.fn()
+  const cache = createGroundProjectionCache(4_000_000, ready)
+  const image = () => ({ width: 550, height: 360, close: vi.fn() }) as unknown as ImageBitmap
+  const a = image()
+  const b = image()
+  expect(cache.get(a, 500, 350, 1)).toBeNull()
+  expect(cache.get(a, 500, 350, 1)).toBeNull()
+  expect(cache.get(a, 600, 350, 1)).toBeNull()
+  expect(cache.get(b, 500, 350, 1)).toBeNull()
+  expect(send).toHaveBeenCalledTimes(2)
+  const old = image()
+  receive?.({ data: { id: send.mock.calls[0]![0].id, image: old } })
+  expect(old.close).toHaveBeenCalledOnce()
+  expect(ready).not.toHaveBeenCalled()
+  const current = image()
+  receive?.({ data: { id: send.mock.calls[1]![0].id, image: current } })
+  expect(cache.get(a, 600, 350, 1)?.canvas).toBe(current)
+  expect(ready).toHaveBeenCalledOnce()
+  cache.dispose()
+  expect(current.close).toHaveBeenCalledOnce()
+  expect(terminate).toHaveBeenCalledOnce()
+})
+
+it('submits large bitmap copies outside the draw and cancels obsolete work before dispatch', () => {
+  const send = vi.fn()
+  const idle = new Map<number, () => void>()
+  let nextId = 0
+  vi.stubGlobal('OffscreenCanvas', class {})
+  vi.stubGlobal(
+    'Worker',
+    class {
+      postMessage = send
+      terminate = vi.fn()
+    },
+  )
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => {
+    const id = ++nextId
+    idle.set(id, run)
+    return id
+  })
+  vi.stubGlobal('cancelIdleCallback', (id: number) => idle.delete(id))
+  const cache = createGroundProjectionCache(4_000_000, vi.fn())
+  const source = { width: 550, height: 360, close: vi.fn() } as unknown as ImageBitmap
+  expect(cache.get(source, 500, 350, 1)).toBeNull()
+  expect(cache.get(source, 600, 350, 1)).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  expect([...idle.keys()]).toEqual([2])
+  idle.get(2)?.()
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ source, width: 600 }))
+  expect(source.close).not.toHaveBeenCalled()
+  cache.dispose()
+})
+
+it('does not prepare an offscreen raster synchronously when idle worker work is unavailable', () => {
+  const { cache, draws } = fixture()
+  const ground = source()
+  expect(cache.get(ground, 800, 600, 1, 16, true, true)).toBeNull()
+  expect(draws).toHaveLength(0)
+  expect(cache.get(ground, 800, 600, 1)).not.toBeNull()
+})

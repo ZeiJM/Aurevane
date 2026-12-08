@@ -1,3 +1,4 @@
+import { worldLiveChangedPlayers } from '../src/world/live-presence'
 import { MAP_X, MAP_Y } from '../src/components/world/map-projection'
 import { traceWorldBrowserTasks } from './world-browser-task-trace'
 import { profileWorldMovement } from './world-movement-profile'
@@ -455,7 +456,7 @@ export async function verifyWorldScenePresence(
         const receipt = await response.json()
         return (
           receipt.registered === true &&
-          receipt.players.some(
+          worldLiveChangedPlayers(receipt).some(
             (p: WorldView['players'][number]) =>
               p.characterId === id &&
               (p.movement?.version ?? 0) >
@@ -469,7 +470,7 @@ export async function verifyWorldScenePresence(
     let observed: { players: WorldView['players'] }
     const walking = checkedWalk(other, destination, peerScene)
     const delivery = movedPresence.then(async (response) => ({
-      observed: (await response.json()) as { players: WorldView['players'] },
+      observed: { players: worldLiveChangedPlayers(await response.json()) },
       elapsedMs: Date.now() - startedAt,
     }))
     await observeWorldMovement([walking], async () => {
@@ -918,8 +919,8 @@ export async function verifyWorldInstantActions(
       await expect(primary).toBeDisabled()
       await expect(page.locator('[data-world-zone]')).toHaveText('Safe Zone')
       await expect(primary).toHaveCSS('background-color', 'rgb(199, 199, 190)')
-      const themedArrow = /url\(".*\/cursors\/stone-arrow\.png"\) 6 3, auto$/
-      const themedHand = /url\(".*\/cursors\/stone-hand\.png"\) 10 3, pointer$/
+      const themedArrow = /url\(".*\/cursors\/aurevane-arrow-v02\.png"\) 3 2, auto$/
+      const themedHand = /url\(".*\/cursors\/aurevane-hand-v02\.png"\) 8 2, pointer$/
       await expect(primary).toHaveCSS('cursor', themedArrow)
       await expect(row.getByRole('button', { name: 'Talk', exact: true })).toHaveCSS(
         'cursor',

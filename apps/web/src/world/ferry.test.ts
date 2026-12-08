@@ -85,10 +85,16 @@ describe('public ferry timetable', () => {
       passage: { direction: 'outbound', departureAt, arrivalAt },
     })
     const dockView = projectWorld(dock, [], departureAt - 1)
-    expect(dockView.ferry).toEqual({
+    expect(dockView.ferry).toMatchObject({
       port: 'mainland',
       nextDepartureAt: departureAt,
       fareCrowns: 0,
+      connections: expect.arrayContaining([
+        expect.objectContaining({
+          destination: FERRY_TERMINAL_NAMES['north-shore'],
+          firstDirection: null,
+        }),
+      ]),
     })
     expect(
       dockView.sectors
@@ -196,10 +202,17 @@ describe('public ferry timetable', () => {
     const state = revealNearby({ ...newWorldState(), position })
     expect(isSafe(resolveSector(position.sectorId)!, position)).toBe(true)
     const view = projectWorld(state, [], arrivalAt)
-    expect(view.ferry).toEqual({
+    expect(view.ferry).toMatchObject({
       port: 'uncharted',
       fareCrowns: 0,
       nextDepartureAt: returnAt,
+      connections: expect.arrayContaining([
+        expect.objectContaining({
+          destination: FERRY_TERMINAL_NAMES.asterwake,
+          firstDirection: 'return',
+          uncharted: true,
+        }),
+      ]),
     })
     expect(view.atlas?.some((cell) => cell.id === position.sectorId)).toBe(false)
     const terminal = view.sectors.find(({ id }) => id === position.sectorId)

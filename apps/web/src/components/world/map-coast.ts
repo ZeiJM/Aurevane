@@ -607,6 +607,7 @@ export function paintOpenSea(
     return 0
   const origin = { x: 0, y: 0 }
   const project = (point: MapPoint) => projectMapPoint(point, camera, origin, tile, width, height)
+  const clock = animate && Number.isFinite(now) ? now : 0
   const bands = Math.min(20, Math.max(2, Math.ceil(height / (tile * MAP_Y * 64)) + 2))
   const band = Math.floor(camera.y / 64) - Math.floor(bands / 2)
   const a = project({ x: camera.x, y: band * 64 }),
@@ -623,7 +624,13 @@ export function paintOpenSea(
   context.fillRect(0, 0, width, height)
   const grain = material && openSeaPattern(context, material)
   if (material && grain && typeof DOMMatrix !== 'undefined') {
-    const phase = project({ x: Math.floor(camera.x / 16) * 16, y: Math.floor(camera.y / 16) * 16 })
+    // Gently carry the painted highlights on the swell without an extra
+    // surface or draw pass. Anchor whole repeats in world space so crossing
+    // into a neighboring sector cannot restart the texture.
+    const phase = project({
+      x: Math.floor(camera.x / 16) * 16 + 0.11 * Math.sin(clock / 4600),
+      y: Math.floor(camera.y / 16) * 16 + 0.14 * Math.sin(clock / 3200),
+    })
     const size = tile * 16
     grain.setTransform(
       new DOMMatrix([
@@ -659,7 +666,6 @@ export function paintOpenSea(
   const spacing = 4 * 2 ** Math.max(0, Math.ceil(Math.log2(required / 4)))
   const roughness = animate ? Math.min(1, Math.abs(weather?.windSpeed ?? 0) / 0.06) : 0
   const rain = animate ? Math.max(0, Math.min(1, weather?.rain ?? 0)) : 0
-  const clock = animate && Number.isFinite(now) ? now : 0
   let count = 0,
     attempts = 0
   context.lineCap = 'round'
@@ -688,7 +694,7 @@ export function paintOpenSea(
       const gust = Math.sin(cycle * 2.17 + ((seed >>> 12) % 43))
       const length = (0.55 + (seed % 191) / 112) * (1 + roughness * 0.28 + gust * 0.12)
       const tilt = (((seed >>> 11) % 23) - 11) / 38 + gust * roughness * 0.14
-      const advance = animate ? (phase - 0.5) * (0.5 + roughness * 0.7) : 0
+      const advance = animate ? (phase - 0.5) * (0.8 + roughness * 0.7) : 0
       const swell = Math.sin(phase * Math.PI)
       const bend = (0.04 + roughness * 0.1) * swell * (1 + gust * 0.38)
       const crest = (t: number, lift = 0) =>

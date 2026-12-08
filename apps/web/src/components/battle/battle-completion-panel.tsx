@@ -9,6 +9,7 @@ import { getTacticalHallRecordFromScenarioSourceId } from '@aurevane/game-core/c
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 
+import { readBattleLog } from './battle-log-reader'
 import type { BattleLogView } from '@/server/battle/battle-log-service'
 import type { BattleSessionView } from '@/server/battle/battle-session-service'
 
@@ -122,18 +123,9 @@ export function BattleCompletionPanel({ battle }: BattleCompletionPanelProps) {
     if (logLoading) return null
     setLogLoading(true)
     try {
-      const response = await fetch(`/api/battles/${battle.battleSessionId}/events`, {
-        cache: 'no-store',
-      })
-      const body = (await response.json()) as {
-        battleLog?: BattleLogView
-        error?: { message?: string }
-      }
-      if (!response.ok || !body.battleLog) {
-        throw new Error(body.error?.message ?? 'Battle history is temporarily unavailable.')
-      }
-      setLog(body.battleLog)
-      return body.battleLog
+      const nextLog = await readBattleLog(battle.battleSessionId, battle.battleVersion)
+      setLog(nextLog)
+      return nextLog
     } catch (logError) {
       setError(
         logError instanceof Error ? logError.message : 'Battle history is temporarily unavailable.',

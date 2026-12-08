@@ -124,6 +124,12 @@ export function GameRail({
               onPointerEnter={(event) => {
                 if (!active && event.pointerType !== 'touch') warmDestination(item.href)
               }}
+              onPointerDown={(event) => {
+                if (!active && event.pointerType === 'touch' && event.isPrimary) {
+                  cancelDwell()
+                  setWarmHref(item.href)
+                }
+              }}
               onPointerLeave={clearIntent}
               onFocus={() => {
                 if (!active) warmDestination(item.href)

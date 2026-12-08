@@ -5,6 +5,7 @@ import {
   test,
   type APIResponse,
   type Browser,
+  type BrowserContext,
   type Page,
   type Request,
   type Response,
@@ -12,9 +13,16 @@ import {
   type TestInfo,
 } from '@playwright/test'
 import { WORLD_REGIONS } from '../src/world/catalog'
-import type { WorldLivePlayers } from '../src/world/live-presence'
+import {
+  WORLD_PEER_VERSIONS_HEADER,
+  worldLiveChangedPlayers,
+  type WorldLivePlayers,
+  type WorldLivePlayersDelta,
+  type WorldLivePlayersResponse,
+} from '../src/world/live-presence'
 import { samePosition } from '../src/world/travel'
 import type { WorldPosition, WorldView } from '../src/world/types'
+import { readWorldSnapshot } from './world-read-observation'
 import { cleanupWorldPresenceFixtures, inspectWorldSocketFrame } from './world-presence-diagnostics'
 
 const cohortSize = 8
@@ -209,10 +217,12 @@ async function requireHotspotDelivery(
             return
           }
           const bytes = await response.body()
-          const receipt = JSON.parse(bytes.toString('utf8')) as WorldLivePlayers
+          const receipt = JSON.parse(bytes.toString('utf8')) as WorldLivePlayersResponse
+          const players = worldLiveChangedPlayers(receipt)
+          const peerCount = 'peers' in receipt ? receipt.peers.length : players.length
           if (sample.authorizedMovementMs !== null) return
           if (!receipt.registered || receipt.characterId !== id) return
-          const peer = receipt.players.find(({ characterId }) => characterId === mover.id)
+          const peer = players.find(({ characterId }) => characterId === mover.id)
           if (
             !peer?.movement ||
             peer.movement.version <= before.version ||
@@ -224,16 +234,16 @@ async function requireHotspotDelivery(
             return
           const scene = new Set(receipt.sceneSectorIds)
           sample.sceneSectors = scene.size
-          sample.peerCount = receipt.players.length
+          sample.peerCount = peerCount
           sample.responseBytes = bytes.byteLength
           sample.scoped =
             scene.has(hotSector) &&
             scene.size === receipt.sceneSectorIds.length &&
             scene.size <= 25 &&
-            receipt.players.length <= 200 &&
+            peerCount <= 200 &&
             !('sectors' in receipt) &&
             !('atlas' in receipt) &&
-            receipt.players.every(
+            players.every(
               ({ characterId, position, movement }) =>
                 characterId !== id &&
                 scene.has(position.sectorId) &&
@@ -286,7 +296,7 @@ async function requireHotspotDelivery(
         () => samples.filter(({ authorizedMovementMs }) => authorizedMovementMs !== null).length,
         {
           message:
-            'All seven observers need a fresh registered movement receipt after the private broadcast',
+            'Every observer needs a fresh registered movement receipt after the private broadcast',
           timeout: 12_000,
         },
       )
@@ -329,6 +339,158 @@ export function registerWorldMultiplayerLoadCase({
     )
     await measureWorldMultiplayer(browser, info, { enter, world, place, sql })
   })
+  test('measures an extended signed-in World crowd @world-crowd-load', async ({
+    browser,
+  }, info) => {
+    const count = Number(process.env.AV_WORLD_LOAD_COHORT)
+    test.skip(
+      info.project.name !== 'desktop-chromium' || ![25, 50, 100].includes(count),
+      'Extended cohorts run only on a disposable load runner.',
+    )
+    await measureExtendedWorldCrowd(browser, info, { enter, world, place }, count)
+  })
+}
+
+function disposableWorldOrigin(info: TestInfo) {
+  const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'http://invalid')
+  const app = new URL(info.project.use.baseURL ?? 'http://invalid')
+  const loopback = ['127.0.0.1', 'localhost']
+  if (!loopback.includes(url.hostname) || !loopback.includes(app.hostname))
+    throw new Error('The World load case requires a disposable local application and Supabase.')
+  return app.origin
+}
+
+async function measureExtendedWorldCrowd(
+  browser: Browser,
+  info: TestInfo,
+  { enter, world, place }: Omit<Parameters<typeof registerWorldMultiplayerLoadCase>[0], 'sql'>,
+  count: number,
+) {
+  test.setTimeout(18 * 60_000)
+  const baseURL = disposableWorldOrigin(info)
+  const contexts = []
+  const participants: { id: string; context: BrowserContext }[] = []
+  const rendered: Participant[] = []
+  const read = (context: BrowserContext) =>
+    context.request.get('/api/world', { maxRetries: 1 }).then(readWorldSnapshot)
+  try {
+    // Keep the real authenticated cookie jars while limiting live rendering to
+    // four phone viewports. Provisioning and all later traffic use normal entry points.
+    for (let i = 0; i < count; i++) {
+      const context = await browser.newContext({
+        baseURL,
+        viewport: { width: 393, height: 851 },
+        deviceScaleFactor: 2.75,
+        isMobile: true,
+        hasTouch: true,
+      })
+      contexts.push(context)
+      const page = await context.newPage()
+      await enter(page)
+      const { characterId: id } = await world(page)
+      participants.push({ id, context })
+      if (rendered.length < 4) {
+        rendered.push({ id, page, worldUrl: page.url() })
+        await page.goto('about:blank')
+      } else await page.close()
+    }
+
+    const options = (await read(participants[0]!.context)).sectors.find(
+      ({ id }) => id === hotSector,
+    )
+    // The initial town window may not contain the authored hotspot. Register
+    // one scope there to obtain the normal approved dry-cell fixture set.
+    if (!options) place(participants[0]!.id, hotSector, 6, 4)
+    const hotspot =
+      options ?? (await read(participants[0]!.context)).sectors.find(({ id }) => id === hotSector)
+    if (!hotspot) throw new Error('The disposable World hotspot is unavailable.')
+    const walks = hotspot.cells.flatMap((cell) => {
+      if (!cell.walkable) return []
+      const neighbor = hotspot.cells.find(
+        (other) => other.walkable && Math.abs(other.x - cell.x) + Math.abs(other.y - cell.y) === 1,
+      )
+      return neighbor ? [{ start: cell, land: neighbor }] : []
+    })
+    if (walks.length < 8)
+      throw new Error('The crowd fixture needs at least eight legal starting tiles.')
+    participants.forEach(({ id }, i) => {
+      const { start } = walks[i % walks.length]!
+      place(id, hotSector, start.x, start.y)
+    })
+    await Promise.all(
+      rendered.map(async ({ page, worldUrl }) => {
+        await page.goto(worldUrl, { waitUntil: 'domcontentloaded' })
+        await expect(page.locator(worldStage)).toHaveAttribute('data-tile-size', /\d/, {
+          timeout: 60_000,
+        })
+      }),
+    )
+
+    const roster = new Set(participants.map(({ id }) => id))
+    const owned = await Promise.all(participants.map(({ context }) => read(context)))
+    const approvals = await Promise.all(
+      participants.map(({ context, id }, i) => {
+        const { land } = walks[i % walks.length]!
+        return measured<WorldView>(() =>
+          context.request.post('/api/world', {
+            headers: { 'x-world-response': 'movement' },
+            data: {
+              characterId: id,
+              expectedVersion: owned[i]!.version,
+              commandId: randomUUID(),
+              intent: { kind: 'walk', destination: { sectorId: hotSector, x: land.x, y: land.y } },
+            },
+          }),
+        )
+      }),
+    )
+    expect(approvals.map(({ status }) => status)).toEqual(Array(count).fill(200))
+    approvals.forEach(({ body }, i) => {
+      const { land } = walks[i % walks.length]!
+      expect(body.route.at(-1)?.position ?? body.position).toEqual({
+        sectorId: hotSector,
+        x: land.x,
+        y: land.y,
+      })
+    })
+
+    const authorized = await Promise.all(participants.map(({ context }) => read(context)))
+    const receipts = await Promise.all(
+      participants.map(({ context }, i) =>
+        measured<WorldLivePlayersDelta>(() =>
+          context.request.get(`/api/world/presence?version=${authorized[i]!.version}`, {
+            headers: { [WORLD_PEER_VERSIONS_HEADER]: '' },
+          }),
+        ),
+      ),
+    )
+    expect(receipts.map(({ status }) => status)).toEqual(Array(count).fill(200))
+    for (const { body } of receipts) {
+      expect(body.registered).toBe(true)
+      expect(body.sceneSectorIds).toContain(hotSector)
+      const actors = worldLiveChangedPlayers(body)
+      expect(actors.filter(({ characterId }) => roster.has(characterId))).toHaveLength(count - 1)
+      expect(actors.every(({ position }) => body.sceneSectorIds.includes(position.sectorId))).toBe(
+        true,
+      )
+      expect(actors.find(({ characterId }) => characterId === body.characterId)).toBeUndefined()
+    }
+    const frameGaps = await Promise.all(
+      rendered.map(({ page }) => page.locator(worldStage).getAttribute('data-frame-p95')),
+    )
+    await info.attach('world-extended-crowd-evidence', {
+      body: JSON.stringify({
+        authenticatedAccounts: count,
+        renderedPhoneViewports: rendered.length,
+        approvals: summarize(approvals),
+        scopedReads: summarize(receipts),
+        renderedCallbackP95Ms: frameGaps.map((value) => (value === null ? null : Number(value))),
+      }),
+      contentType: 'application/json',
+    })
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()))
+  }
 }
 
 async function measureWorldMultiplayer(
@@ -337,11 +499,7 @@ async function measureWorldMultiplayer(
   { enter, world, place, sql }: Parameters<typeof registerWorldMultiplayerLoadCase>[0],
 ) {
   test.setTimeout(240_000)
-  const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'http://invalid')
-  const app = new URL(info.project.use.baseURL ?? 'http://invalid')
-  const loopback = ['127.0.0.1', 'localhost']
-  if (!loopback.includes(url.hostname) || !loopback.includes(app.hostname))
-    throw new Error('The World load case requires a disposable local application and Supabase.')
+  const baseURL = disposableWorldOrigin(info)
 
   const contexts = []
   const participants: Participant[] = []
@@ -370,7 +528,7 @@ async function measureWorldMultiplayer(
   try {
     for (let i = 0; i < cohortSize; i++) {
       const context = await browser.newContext({
-        baseURL: app.origin,
+        baseURL,
         viewport: { width: 393, height: 851 },
         deviceScaleFactor: 2.75,
         isMobile: true,
@@ -538,6 +696,33 @@ async function measureWorldMultiplayer(
     }
 
     const first = participants[0]!
+    // Both formats must represent the same signed-in settled roster. A second
+    // read must reuse the peers even though the database clock has advanced.
+    const settled = await world(first.page)
+    const presenceUrl = `/api/world/presence?version=${settled.version}`
+    const full = await measured<WorldLivePlayers>(() => first.page.request.get(presenceUrl))
+    const probe = (versions: string) =>
+      measured<WorldLivePlayersDelta>(() =>
+        first.page.request.get(presenceUrl, {
+          headers: { [WORLD_PEER_VERSIONS_HEADER]: versions },
+        }),
+      )
+    const initial = await probe('')
+    expect(full.status).toBe(200)
+    expect(initial.status).toBe(200)
+    expect(initial.body.registered).toBe(true)
+    expect(worldLiveChangedPlayers(initial.body).map(({ characterId }) => characterId)).toEqual(
+      full.body.players.map(({ characterId }) => characterId),
+    )
+    expect(initial.body.peers.length).toBeGreaterThanOrEqual(cohortSize - 1)
+    const versions = initial.body.peers.map(({ version }) => version)
+    const unchanged = await probe(versions.join(','))
+    expect(unchanged.status).toBe(200)
+    expect(unchanged.body.peers.map(({ version }) => version)).toEqual(versions)
+    expect(worldLiveChangedPlayers(unchanged.body)).toHaveLength(0)
+    expect(unchanged.bytes).toBeLessThan(full.bytes)
+    result.settledPeerTransfer = summarize([full, initial, unchanged])
+
     const canvas = first.page.locator(worldStage)
     await expect(canvas).toHaveAttribute('data-frame-p95', /\d/, { timeout: 30_000 })
     result.observerRendererCallbackP95Ms = Number(await canvas.getAttribute('data-frame-p95'))
@@ -648,7 +833,10 @@ async function measureWorldMultiplayer(
     expect(socket.maxJoinedSceneTopics).toBeLessThanOrEqual(25)
     const battles = await Promise.all(
       participants.slice(0, 2).map(({ page, id }) =>
-        measured<{ battle: { battleSessionId: string } }>(() =>
+        measured<{
+          battle: { battleSessionId: string }
+          error?: { code: string; message: string }
+        }>(() =>
           page.request.post('/api/battles', {
             data: {
               characterId: id,
@@ -659,9 +847,19 @@ async function measureWorldMultiplayer(
         ),
       ),
     )
+    result.simultaneousBattleAdmission = {
+      ...summarize(battles),
+      // Preserve each persistence boundary even when the acceptance assertion throws.
+      responses: battles.map(({ status, ms, body }) => ({
+        status,
+        roundTripMs: Number(ms.toFixed(1)),
+        errorCode: body.error?.code,
+        persistenceMessage:
+          body.error?.code === 'PERSISTENCE_UNAVAILABLE' ? body.error.message : undefined,
+      })),
+    }
     expect(battles.map(({ status }) => status)).toEqual([200, 200])
     expect(new Set(battles.map(({ body }) => body.battle.battleSessionId)).size).toBe(2)
-    result.simultaneousBattleAdmission = summarize(battles)
   } catch (error) {
     failed = true
     throw error

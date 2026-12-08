@@ -164,11 +164,16 @@ function movementCommitKind<T extends WorldCommand['intent']['kind']>(
     return previous.routeObjectiveId ? 'autopath' : 'walk'
   return kind
 }
+let movementReaderRetryAt = 0
+
 async function readWorldData(
   userId: string,
   characterId: string,
-  materializeExpired = true,
-  recoveryRetry = 0,
+  {
+    ownedOnly = false,
+    materializeExpired = true,
+    recoveryRetry = 0,
+  }: { ownedOnly?: boolean; materializeExpired?: boolean; recoveryRetry?: number } = {},
 ): Promise<{
   state: unknown
   players: WorldPlayer[]
@@ -182,11 +187,25 @@ async function readWorldData(
   lastCommandId?: string
   lastCommandFingerprint?: string
 }> {
-  const { data, error } = await createSupabaseAdminClient().rpc('read_world_state_v1', {
+  const reader = createSupabaseAdminClient()
+  const params = {
     p_user_id: userId,
     p_character_id: characterId,
     p_initial_state: storedState(newWorldState()),
-  })
+  }
+  const useMovementReader = ownedOnly && Date.now() >= movementReaderRetryAt
+  let { data, error } = await reader.rpc(
+    useMovementReader ? 'read_world_movement_authority_v1' : 'read_world_state_v1',
+    params,
+  )
+  // Support the existing application/database rollout order and an older
+  // disposable database. No authority or transport error uses this fallback.
+  if (useMovementReader && ['42883', 'PGRST202'].includes(error?.code ?? '')) {
+    movementReaderRetryAt = Date.now() + 30_000
+    const fallback = await reader.rpc('read_world_state_v1', params)
+    data = fallback.data
+    error = fallback.error
+  }
   if (error) worldRpcError(error)
   if (
     !data ||
@@ -220,7 +239,11 @@ async function readWorldData(
       worldRpcError(repair.error)
     // An overlapping movement/teleport is authoritative; re-read, never
     // overwrite its version or return a made-up recovery acknowledgement.
-    return readWorldData(userId, characterId, materializeExpired, recoveryRetry + 1)
+    return readWorldData(userId, characterId, {
+      ownedOnly,
+      materializeExpired,
+      recoveryRetry: recoveryRetry + 1,
+    })
   }
   // Materialize through the existing training authority in a separate transaction,
   // before re-reading world state. Never invert its character -> training lock order.
@@ -230,7 +253,7 @@ async function readWorldData(
       p_character_id: characterId,
     })
     if (result.error) worldRpcError(result.error)
-    return readWorldData(userId, characterId, false)
+    return readWorldData(userId, characterId, { ownedOnly, materializeExpired: false })
   }
   return data
 }
@@ -259,12 +282,16 @@ async function cachedEnvironmentSettings() {
   return value
 }
 export function resetWorldReadCaches() {
+  movementReaderRetryAt = 0
   resetWorldNpcReadCache()
   resetPublicPeerPortraits()
   environmentCache = null
 }
 export async function readWorldDialogue(userId: string, request: NpcDialogueRequest) {
-  const data = await readWorldData(userId, request.characterId, false)
+  const data = await readWorldData(userId, request.characterId, {
+    ownedOnly: true,
+    materializeExpired: false,
+  })
   const page =
     !data.blocked &&
     !data.battleSessionId &&
@@ -281,7 +308,7 @@ export async function readWorld(
   return presentWorldWithRetry(
     userId,
     characterId,
-    await readWorldData(userId, characterId),
+    await readWorldData(userId, characterId, { ownedOnly: true }),
     viewport,
   )
 }
@@ -365,7 +392,12 @@ async function presentWorldWithRetry(
   }
   // A movement commit can race the split owned/scene reads. Retry only this
   // read conflict once; never publish partial legacy peers or repeat a command.
-  return presentWorldData(userId, characterId, await readWorldData(userId, characterId), viewport)
+  return presentWorldData(
+    userId,
+    characterId,
+    await readWorldData(userId, characterId, { ownedOnly: true }),
+    viewport,
+  )
 }
 async function presentWorldData(
   userId: string,
@@ -440,24 +472,36 @@ async function presentWorldData(
     lastCommandFingerprint: data.lastCommandFingerprint as string | null,
   }
 }
+export interface WorldCommandTimings {
+  authority?: number
+  resolve?: number
+  persist?: number
+  confirm?: number
+}
+
 export function commitWorldCommand(
   userId: string,
   characterId: string,
   command: WorldCommand,
   compactMovement?: false,
   receivedAt?: string,
+  timings?: WorldCommandTimings,
 ): Promise<WorldView>
 export function commitWorldCommand(
   userId: string,
   characterId: string,
   command: WorldCommand,
   compactMovement: true,
+  receivedAt?: undefined,
+  timings?: WorldCommandTimings,
 ): Promise<WorldMovementReceipt>
 export function commitWorldCommand(
   userId: string,
   characterId: string,
   command: WorldCommand,
   compactMovement: boolean,
+  receivedAt?: undefined,
+  timings?: WorldCommandTimings,
 ): Promise<WorldView | WorldMovementReceipt>
 export async function commitWorldCommand(
   userId: string,
@@ -465,11 +509,14 @@ export async function commitWorldCommand(
   command: WorldCommand,
   compactMovement = false,
   receivedAt?: string,
+  timings?: WorldCommandTimings,
 ) {
   // Intent resolution needs authority, not terrain/scene/portrait/environment presentation.
   // Keep training materialization in this read and blocking/version checks in the commit RPC.
-  const current = await readWorldData(userId, characterId)
+  const readStarted = performance.now()
+  const current = await readWorldData(userId, characterId, { ownedOnly: compactMovement })
   const authorityAt = performance.now()
+  if (timings) timings.authority = authorityAt - readStarted
   const state = current.state as WorldState
   const fingerprint = createHash('sha256')
     .update(
@@ -681,12 +728,15 @@ export async function commitWorldCommand(
     if (command.intent.actionId?.endsWith('-realm'))
       throw new AurevaneError('INVALID_REQUEST', 'Choose a valid realm interaction.')
   }
+  const resolveStarted = performance.now()
   const next = resolveWorldIntent(state, command.intent, current.serverNow, [
     ...WORLD_OBJECTIVES,
     ...eventWorldObjectives(current.eventObjectives),
     ...projectPersonalQuests(current.personalQuests).objectives,
     ...projectRepeatableTravel(current.repeatableActivities).objectives,
   ])
+  const persistStarted = performance.now()
+  if (timings) timings.resolve = persistStarted - resolveStarted
   const { data: committed, error } = await createSupabaseAdminClient().rpc(
     'commit_world_state_v1',
     {
@@ -699,6 +749,7 @@ export async function commitWorldCommand(
       p_request_fingerprint: fingerprint,
     },
   )
+  if (timings) timings.persist = performance.now() - persistStarted
   if (error) worldRpcError(error)
   if (compactMovement) {
     if (
@@ -730,7 +781,9 @@ export async function commitWorldCommand(
     }
     // This lean read supplies the database clock and any concurrent blocking state.
     // Presentation is deliberately independent of the mutation response.
-    const confirmed = await readWorldData(userId, characterId)
+    const confirmStarted = performance.now()
+    const confirmed = await readWorldData(userId, characterId, { ownedOnly: true })
+    if (timings) timings.confirm = performance.now() - confirmStarted
     if ((confirmed.state as WorldState).version < committed.version)
       throw new AurevaneError(
         'PERSISTENCE_UNAVAILABLE',

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { WorldLivePresence } from './world-live-presence'
+import type { WorldLivePlayersResponse } from '@/world/live-presence'
 import type { WorldView } from '@/world/types'
 
 const initial = {
@@ -22,7 +23,13 @@ function fixture() {
   const events = new Map<string, () => void>()
   const removed: string[] = []
   const accept = vi.fn()
-  const read = vi.fn(async (view: WorldView, signal: AbortSignal) => {
+  const read = vi.fn<
+    (
+      view: WorldView,
+      signal: AbortSignal,
+      peerVersions: string,
+    ) => Promise<WorldLivePlayersResponse>
+  >(async (view, signal) => {
     signal.throwIfAborted()
     return {
       characterId: view.characterId,
@@ -301,5 +308,43 @@ it('continues accepting peer changes throughout sustained 200ms movement with 40
   expect(f.accept.mock.calls.length).toBeGreaterThanOrEqual(3)
   expect(f.read.mock.calls.every(([, signal]) => !signal.aborted)).toBe(true)
   expect(f.read.mock.calls.length).toBeLessThanOrEqual(5)
+  f.live.dispose()
+})
+
+it('reuses known peer data only in its authorized scene and drops absent peers', async () => {
+  const f = fixture()
+  const version = 'abcdefghijklmnopqrstuv'
+  const player = {
+    characterId: 'peer',
+    name: 'Wayfarer',
+    level: 1,
+    portraitRef: 'portrait',
+    imageUrl: null,
+    position: { sectorId: 'scene-a', x: 1, y: 1 },
+    attackable: true,
+    movement: { version: 5, serverNow: 1200, nextStepAt: null, route: [] },
+  }
+  const receipt = {
+    characterId: initial.characterId,
+    version: initial.version,
+    serverNow: 1200,
+    sceneSectorIds: ['scene-a'],
+    registered: true,
+  }
+  f.read
+    .mockResolvedValueOnce({ ...receipt, peers: [{ version, player }] })
+    .mockResolvedValueOnce({ ...receipt, serverNow: 1300, peers: [{ version }] })
+    .mockResolvedValueOnce({ ...receipt, serverNow: 1400, peers: [] })
+  f.live.update(initial)
+  for (let i = 0; i < 3; i++) {
+    f.events.get('world-scene:scene-a')!()
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  expect(f.read.mock.calls.map(([, , versions]) => versions)).toEqual(['', version, version])
+  expect(f.accept.mock.calls[1]![1].players[0]).toEqual({
+    ...player,
+    movement: { ...player.movement, serverNow: 1300 },
+  })
+  expect(f.accept.mock.calls[2]![1].players).toEqual([])
   f.live.dispose()
 })

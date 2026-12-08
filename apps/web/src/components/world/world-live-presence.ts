@@ -1,5 +1,11 @@
-import type { WorldView } from '@/world/types'
-import type { WorldLivePlayers } from '@/world/live-presence'
+import type { WorldPlayer, WorldView } from '@/world/types'
+import {
+  isWorldPeerVersion,
+  MAX_WORLD_PEERS,
+  worldLivePeerAt,
+  type WorldLivePlayers,
+  type WorldLivePlayersResponse,
+} from '@/world/live-presence'
 
 const sceneKey = (view: WorldView) =>
   [...new Set(view.sectors.map((sector) => sector.id))].sort().join('\n')
@@ -18,12 +24,17 @@ export class WorldLivePresence {
   private dirty = false
   private disposed = false
   private lastServerNow = -Infinity
+  private knownPeers = new Map<string, WorldPlayer>()
 
   constructor(
     private transport: {
       getView: () => WorldView
       subscribe: (topic: string, changed: () => void) => () => void
-      read: (view: WorldView, signal: AbortSignal) => Promise<WorldLivePlayers>
+      read: (
+        view: WorldView,
+        signal: AbortSignal,
+        peerVersions: string,
+      ) => Promise<WorldLivePlayersResponse>
       accept: (view: WorldView, receipt: WorldLivePlayers) => void
     },
   ) {}
@@ -49,6 +60,7 @@ export class WorldLivePresence {
       this.sectors = enabled ? view.sectors : null
       this.atlas = enabled ? view.atlas : undefined
       this.lastServerNow = -Infinity
+      this.knownPeers.clear()
     }
     for (const [topic, remove] of this.channels)
       if (!topics.has(topic)) {
@@ -108,7 +120,11 @@ export class WorldLivePresence {
     this.request = request
     this.dirty = false
     try {
-      const receipt = await this.transport.read(view, request.signal)
+      const receipt = await this.transport.read(
+        view,
+        request.signal,
+        [...this.knownPeers.keys()].join(','),
+      )
       const current = this.transport.getView()
       if (
         !request.signal.aborted &&
@@ -124,8 +140,11 @@ export class WorldLivePresence {
         Number.isFinite(receipt.serverNow) &&
         receipt.serverNow >= this.lastServerNow
       ) {
-        this.lastServerNow = receipt.serverNow
-        this.transport.accept(view, receipt)
+        const players = this.reconstructPlayers(receipt)
+        if (players) {
+          this.lastServerNow = receipt.serverNow
+          this.transport.accept(view, { ...receipt, players })
+        }
       }
     } catch {
       // The existing owned polling channel remains available during disconnects.
@@ -136,6 +155,26 @@ export class WorldLivePresence {
         if (this.dirty) this.invalidate()
       }
     }
+  }
+
+  private reconstructPlayers(receipt: WorldLivePlayersResponse) {
+    if ('players' in receipt) {
+      this.knownPeers.clear()
+      return receipt.players
+    }
+    const previous = this.knownPeers
+    const next = new Map<string, WorldPlayer>()
+    this.knownPeers = next
+    if (!Array.isArray(receipt.peers) || receipt.peers.length > MAX_WORLD_PEERS) return null
+    for (const peer of receipt.peers) {
+      const player = peer?.player ?? previous.get(peer?.version)
+      if (!player || !isWorldPeerVersion(peer.version) || next.has(peer.version)) {
+        next.clear()
+        return null
+      }
+      next.set(peer.version, worldLivePeerAt(player, receipt.serverNow))
+    }
+    return [...next.values()]
   }
 
   private cancelRead() {
@@ -149,6 +188,7 @@ export class WorldLivePresence {
   dispose() {
     this.disposed = true
     this.context = ''
+    this.knownPeers.clear()
     this.cancelRead()
     if (this.renewal) clearTimeout(this.renewal)
     this.renewal = null
