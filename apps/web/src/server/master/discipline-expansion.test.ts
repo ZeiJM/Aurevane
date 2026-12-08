@@ -36,6 +36,11 @@ describe('Master Discipline expansion catalog', () => {
       disciplineExpansionArtwork(essence.essenceId),
     )
     expect(battleResonanceArtwork(resonance.id)).toBe(disciplineExpansionArtwork(resonance.id))
+    for (const skill of skills) {
+      const artwork = disciplineExpansionArtwork(skill.id)
+      expect(artwork).toMatch(/-painted-v02\.webp$/u)
+      expect(battleSkillArtwork(skill.id, skill.media.iconKey)).toBe(artwork)
+    }
     for (const id of [discipline.id, ...discipline.linkedSkills, essence.essenceId, resonance.id]) {
       expect(expectedIds.has(id)).toBe(false)
       expectedIds.add(id)

@@ -20,7 +20,7 @@ describe('Master Panel Skill media editor', () => {
 
     expect(markup).toContain('Restore default artwork')
     expect(markup).not.toContain('aria-label="Skill artwork hook"')
-    expect(markup).toContain('src="/media/art/discipline-skills/lifebinder-mend-anime-v01.webp"')
+    expect(markup).toContain('src="/media/art/discipline-skills/lifebinder-mend-painted-v02.webp"')
     expect(markup).toContain('aria-label="Skill audio hook"')
     expect(markup).toContain(
       '<option value="audio.skill-fx.v01.082" selected="">Stone Pulse 082</option>',
