@@ -1,4 +1,8 @@
 import { worldDressingArtVersion } from './map-art-source'
+import {
+  AUTHORED_WORLD_MOTION,
+  WORLD_DIAGONAL_MOTION_FILENAME,
+} from '@/appearance/appearance-world-motion-layout'
 import { townArchitectureArt } from './map-town-architecture'
 import { ferryVesselVersion } from './map-ferry-deck'
 import { resolveWorldEnvironment, DEFAULT_WORLD_ENVIRONMENT_SETTINGS } from '@/world/environment'
@@ -5033,7 +5037,9 @@ describe('native map input and bounded lifecycle', () => {
       s.resize()
       s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
       s.frame(40)
-      expect(s.draws.some(({ src }) => src.endsWith('/variant-1/world-motion-v8.webp'))).toBe(false)
+      expect(
+        s.draws.some(({ src }) => src.endsWith(`/variant-1/${AUTHORED_WORLD_MOTION.filename}`)),
+      ).toBe(false)
       expect(s.images.some((entry) => (entry as HTMLImageElement).src.endsWith('/icon.svg'))).toBe(
         true,
       )
@@ -5057,7 +5063,7 @@ describe('native map input and bounded lifecycle', () => {
         return first
       })
     const fetchArt = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async (url) =>
-      url.endsWith('/world-motion-v8.webp')
+      url.endsWith(`/${AUTHORED_WORLD_MOTION.filename}`)
         ? new Response(new Blob(['motion']))
         : new Response(null, { status: 503 }),
     )
@@ -5082,7 +5088,9 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.canvas.dataset.embodiedActors).toBe('1')
       expect(s.draws.map(({ image }) => image)).toContain(second)
       expect(
-        s.images.some((image) => (image as HTMLImageElement).src.endsWith('/world-motion-v8.webp')),
+        s.images.some((image) =>
+          (image as HTMLImageElement).src.endsWith(`/${AUTHORED_WORLD_MOTION.filename}`),
+        ),
       ).toBe(false)
     } finally {
       finishFirst!()
@@ -5091,18 +5099,18 @@ describe('native map input and bounded lifecycle', () => {
     }
     expect(second.close).toHaveBeenCalledTimes(1)
   })
-  it('loads the diagonal atlas on the first diagonal, draws its heading row and keeps the idle heading', () => {
+  it('prepares the local diagonal atlas at rest, draws its heading row and keeps the idle heading', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
     const view = projectWorld({ ...newWorldState(), position }, [], 1000)
     const s = scene(false, view)
-    const isDiagonalArt = (src: string) => src.endsWith('/world-motion-diagonal-v2.webp')
+    const isDiagonalArt = (src: string) => src.endsWith(`/${WORLD_DIAGONAL_MOTION_FILENAME}`)
     try {
       s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
       s.renderer.settings({ animate: false, zoom: 1 })
       clock.mockReturnValue(40)
       s.frame(40)
-      expect(s.images.some((image) => isDiagonalArt((image as HTMLImageElement).src))).toBe(false)
+      expect(s.images.some((image) => isDiagonalArt((image as HTMLImageElement).src))).toBe(true)
 
       const arrival = { ...position, x: 7, y: 3 }
       s.motion.plan([{ position: arrival, durationMs: 283 }], view.sectors, 40)
@@ -5125,6 +5133,37 @@ describe('native map input and bounded lifecycle', () => {
           .at(-1)
           ?.args.slice(0, 2),
       ).toEqual([0, 128])
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('uses the active edge to face a turn even when a paint straddles the corner', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const position = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+    const view = projectWorld({ ...newWorldState(), position }, [], 1000)
+    const s = scene(false, view)
+    try {
+      s.canvas.dataset.portrait = '/api/media/appearance/7/human-m-0008.v1/neutral.svg'
+      s.renderer.settings({ animate: false, zoom: 1 })
+      s.frame(0)
+      s.motion.plan(
+        [
+          { position: { ...position, x: 7, y: 3 }, durationMs: 283 },
+          { position: { ...position, x: 7, y: 2 }, durationMs: 200 },
+        ],
+        view.sectors,
+        0,
+      )
+      for (const now of [100, 245]) {
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      expect(s.canvas.dataset.travellerFacing).toBe('northeast')
+      clock.mockReturnValue(284)
+      s.frame(284)
+      expect(s.canvas.dataset.travellerFacing).toBe('north')
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
@@ -6207,6 +6246,61 @@ it('keeps a smaller Balanced desktop stage stable during travel and restores nat
     vi.unstubAllGlobals()
   }
 })
+
+it.each([false, true])(
+  'shares the full-size Balanced phone surface during travel (expanded %s)',
+  (expanded) => {
+    const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
+    const peer = {
+      characterId: 'nearby',
+      name: 'Nearby',
+      level: 1,
+      portraitRef: '',
+      imageUrl: '/peer.webp',
+      position: { ...position, y: 5 },
+      online: true,
+      attackable: false,
+    }
+    const view = projectWorld({ ...newWorldState(), position }, [peer], 1000)
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene(false, view, undefined, { width: 393, height: expanded ? 851 : 669 })
+    try {
+      window.devicePixelRatio = 2.75
+      Object.assign(s.canvas, { closest: () => (expanded ? {} : null) })
+      s.resize()
+      s.frame(40)
+      const backing = [s.canvas.width, s.canvas.height]
+      const native = [s.identityCanvas.width, s.identityCanvas.height]
+      expect(native[0]).toBe(Math.round(393 * 2.75))
+      const destination = { ...position, x: 5 }
+      s.motion.plan([{ position: destination, durationMs: 200 }], view.sectors, 40)
+      clock.mockReturnValue(80)
+      s.frame(80)
+      expect(s.identityCanvas.style.visibility).toBe('hidden')
+      expect([s.canvas.width, s.canvas.height]).toEqual(backing)
+      expect([s.identityCanvas.width, s.identityCanvas.height]).toEqual(native)
+      expect(s.draws.some(({ src }) => src === '/peer.webp')).toBe(true)
+
+      for (const now of [160, 240, 400, 600, 800, 1000, 1016]) {
+        clock.mockReturnValue(now)
+        s.frame(now)
+      }
+      expect(s.motion.sample(1016).position).toEqual(destination)
+      expect(s.identityCanvas.style.visibility).not.toBe('hidden')
+      expect(s.identityDraws.some(({ src }) => src === '/peer.webp')).toBe(true)
+
+      s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
+      s.motion.plan([{ position, durationMs: 200 }], view.sectors, 1016)
+      clock.mockReturnValue(1040)
+      s.frame(1040)
+      expect(s.identityCanvas.style.visibility).not.toBe('hidden')
+    } finally {
+      clock.mockRestore()
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  },
+)
 
 it('transfers reusable native canopy crops and closes them when density changes', () => {
   const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }

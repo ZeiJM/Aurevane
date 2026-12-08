@@ -166,18 +166,21 @@ function gaitRig(source, centre, profile) {
 }
 
 function moveBoot(foot, pose, side, forwardX, forwardY, bounce, profile) {
-  const length = foot.sole - foot.top
-  const horizontal = pose.reach * (profile ? 12.4 : 10.5) * forwardX
-  const depth = pose.reach * 3.6 * forwardY
-  const lift = pose.lift * Math.min(8, 4 + length * 0.22)
-  const track = profile ? side * 1.6 : side * 0.65
-  const rootX = foot.rootX + track + horizontal * 0.17
+  const shin = 105 - foot.top
+  const reach = Math.min(profile ? 9.5 : 8, (foot.sole - foot.top) * 0.58)
+  const horizontal = pose.reach * reach * forwardX
+  const depth = pose.reach * 3.1 * forwardY
+  const lift = pose.lift * Math.min(5.5, 2 + shin * 0.26)
+  const track = profile ? side * 1.2 : side * 0.45
+  const rootX = foot.rootX + track + horizontal * 0.12
   const rootY = foot.top - bounce
-  const kneeX = foot.rootX + track + horizontal * 0.43 + forwardX * pose.bend * 3
+  const kneeX = foot.rootX + track + horizontal * 0.43 + forwardX * pose.bend * 1.75
   const ankleX = foot.ankleX + track + horizontal
-  const ankleY = 105 + depth - lift
-  const restKneeY = foot.top + (105 - foot.top) * 0.48
-  const kneeY = Math.min(ankleY - 1, restKneeY - bounce - lift * 0.34 + depth * 0.45)
+  // A short exposed shin can run out of room under a long coat. Keep the
+  // ankle below its root and the knee between them throughout the swing.
+  const ankleY = Math.max(rootY + 0.5, 105 + depth - lift)
+  const restKneeY = foot.top + shin * 0.48
+  const kneeY = rootY + (ankleY - rootY) * (0.48 - pose.bend * 0.12)
   return { foot, rootX, rootY, kneeX, kneeY, restKneeY, ankleX, ankleY, depth }
 }
 
@@ -253,8 +256,8 @@ function paintFrame(source, facing, frame, centre, rig, forwardX, forwardY) {
         body,
         output,
         (y * width + x) * 4,
-        x + forwardX * (3.35 * armSwing - 1.6 * gait * hem) - forwardY * 0.65 * gait * hem,
-        torsoY + armSwing * forwardY * 1.75,
+        x + forwardX * (2.4 * armSwing - 1.15 * gait * hem) - forwardY * 0.65 * gait * hem,
+        torsoY + armSwing * forwardY * 1.25,
         light,
         face * 0.46,
       )

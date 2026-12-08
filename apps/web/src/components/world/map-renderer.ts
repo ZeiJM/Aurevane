@@ -3133,10 +3133,17 @@ export function createMapRenderer(
     const deferGroundRefinement = localMotion || remoteMoving || wasRemoteMoving
     // The moving stage already paints the whole viewport. Submit its identities
     // with that frame instead of making Chromium flush a second full-size canvas.
+    const movingPhoneSurface =
+      compactStage &&
+      quality === 'balanced' &&
+      identityRatio > ratio &&
+      !identitySurface.compact &&
+      identitySurface.w * identitySurface.h >= 1_000_000
     const shareMovingSurface =
       Boolean(identityContext) &&
-      identityRatio === 1 &&
-      (ratio === 1 || (quality === 'balanced' && zoom === 1 && ratio >= 0.85 && ratio < 1)) &&
+      (movingPhoneSurface ||
+        (identityRatio === 1 &&
+          (ratio === 1 || (quality === 'balanced' && zoom === 1 && ratio >= 0.85 && ratio < 1)))) &&
       deferGroundRefinement
     const returningToIdentityLayer = identityOnStage && !shareMovingSurface
     if (identityCanvas && identityOnStage !== shareMovingSurface) {
@@ -3145,6 +3152,7 @@ export function createMapRenderer(
     }
     const retainedIdentityContext = shareMovingSurface ? null : identityContext
     const personContext = retainedIdentityContext ?? ctx
+    const personRatio = movingPhoneSurface && shareMovingSurface ? ratio : identityRatio
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
@@ -4769,7 +4777,7 @@ export function createMapRenderer(
     ].sort((a, b) => a.y - b.y)
     const tokenScale = ferryFrame ? Math.max(0.35, tile / 48) : tile / 64
     const actorScaleFor = (self: boolean) => tokenScale * (self ? 1.53 : 1.36)
-    const radius = Math.round(34 * tokenScale * identityRatio) / identityRatio / 2
+    const radius = Math.round(34 * tokenScale * personRatio) / personRatio / 2
     const previousActorPositions = actorPositions
     actorPositions = new Map()
     let requestedActors = 0
@@ -4831,20 +4839,25 @@ export function createMapRenderer(
       const dx = previous ? wrappedMapX(point.x, previous.point.x) - previous.point.x : 0
       const dy = previous ? point.y - previous.point.y : 0
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
-      const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
-      let worldFacing = moving
-        ? asset.worldDiagonalMotionAtlas
-          ? authoredWorldWalkFacing(dx, dy)
-          : facing
-        : (previous?.worldFacing ?? facing)
-      if (self && moving && sample.moving && worldFacing !== facing) {
-        // A refresh can straddle two cardinal edges at a corner. Only show a
-        // diagonal when the presently travelled edge really is diagonal.
+      let headingX = dx,
+        headingY = dy
+      if (self && sample.moving) {
+        // A paint can straddle two edges at a corner. Face the edge we are
+        // currently walking, while phase still follows the painted distance.
         const from = mapPoint(sample.position, view.sectors, point)
         const to = mapPoint(motion.nextLanding(now), view.sectors, from)
-        if (from.x !== to.x || from.y !== to.y)
-          worldFacing = authoredWorldWalkFacing(to.x - from.x, to.y - from.y)
+        if (from.x !== to.x || from.y !== to.y) {
+          headingX = to.x - from.x
+          headingY = to.y - from.y
+        }
       }
+      const hasHeading = Math.abs(headingX) + Math.abs(headingY) > 0.001
+      const facing = hasHeading ? mapWalkFacing(headingX, headingY) : (previous?.facing ?? 'south')
+      const worldFacing = !hasHeading
+        ? (previous?.worldFacing ?? facing)
+        : asset.worldDiagonalMotionAtlas
+          ? authoredWorldWalkFacing(headingX, headingY)
+          : facing
       const diagonalSource =
         worldFacing !== facing && isWorldDiagonalFacing(worldFacing)
           ? asset.worldDiagonalMotionAtlas
@@ -4857,6 +4870,8 @@ export function createMapRenderer(
         !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
           ? visibleImage(asset.motionAtlas)
           : worldAtlas
+      if (self && atlas && !deferGroundRefinement && asset.worldDiagonalMotionAtlas)
+        loadMotion(asset.worldDiagonalMotionAtlas)
       const walking = self ? sample.moving : moving
       const walkPhase =
         !reduced && walking ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale()) : null
@@ -4885,12 +4900,12 @@ export function createMapRenderer(
     type Nameplate = { point: MapPoint; person: (typeof selfStack.people)[number] }
     const nameplates: Nameplate[] = []
     const identityPoint = (projected: MapPoint) => ({
-      x: Math.round((projected.x - radius) * identityRatio) / identityRatio + radius,
-      y: Math.round(projected.y * identityRatio) / identityRatio,
+      x: Math.round((projected.x - radius) * personRatio) / personRatio + radius,
+      y: Math.round(projected.y * personRatio) / personRatio,
     })
     let identityBounds: { left: number; top: number; right: number; bottom: number } | null = null
     const includeIdentityBounds = (left: number, top: number, right: number, bottom: number) => {
-      const padding = Math.max(2 / identityRatio, 1)
+      const padding = Math.max(2 / personRatio, 1)
       const bounds = {
         left: left - padding,
         top: top - padding,
@@ -4969,7 +4984,7 @@ export function createMapRenderer(
           point.x - anchorX * scale,
           point.y - anchorY * scale,
           scale,
-          identityRatio,
+          personRatio,
           ghost,
           !movementActive || (walkRasterPressure < 8 && performance.now() - start < 8),
         )
@@ -4983,7 +4998,7 @@ export function createMapRenderer(
         )
         ctx.fillStyle = ghost ? '#a6b1b0' : '#182e32'
         ctx.strokeStyle = person.self ? '#ead399' : '#c6cbc0'
-        ctx.lineWidth = Math.max(1 / identityRatio, Math.min(1, tokenScale))
+        ctx.lineWidth = Math.max(1 / personRatio, Math.min(1, tokenScale))
         ctx.shadowColor = 'rgba(0,0,0,.45)'
         ctx.shadowBlur = 10 * tokenScale
         ctx.shadowOffsetY = 5 * tokenScale
@@ -4998,7 +5013,7 @@ export function createMapRenderer(
         ctx.clip()
         const image = picture
         const drawPortrait = (picture: HTMLImageElement) => {
-          const crop = tile < 42 && compactPortraits.get(picture, radius * 2, identityRatio, ghost)
+          const crop = tile < 42 && compactPortraits.get(picture, radius * 2, personRatio, ghost)
           if (crop) {
             ctx.drawImage(crop, point.x - radius, point.y - radius * 2, radius * 2, radius * 2)
             return
@@ -5087,9 +5102,9 @@ export function createMapRenderer(
           nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
         nameplateMetrics.set(metricKey, metric)
       }
-      const nameWidth = Math.ceil(metric.width * identityRatio) / identityRatio
-      const left = Math.round((point.x - nameWidth / 2) * identityRatio) / identityRatio
-      const top = Math.round((point.y + 2 * tokenScale) * identityRatio) / identityRatio
+      const nameWidth = Math.ceil(metric.width * personRatio) / personRatio
+      const left = Math.round((point.x - nameWidth / 2) * personRatio) / personRatio
+      const top = Math.round((point.y + 2 * tokenScale) * personRatio) / personRatio
       const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
       if (
         dense &&
@@ -5109,7 +5124,7 @@ export function createMapRenderer(
         bounds,
         fontSize,
         person.self ? 'self' : person.npc ? 'npc' : 'player',
-        identityRatio,
+        personRatio,
       )
     }
     // Warm one ready scene surface in the direction of travel, before its
@@ -5907,7 +5922,7 @@ export function createMapRenderer(
     // Keep labels and portraits on the retained layer above the weather.
     const idlePoseChanges = new Map<number, LabelBounds>()
     const identity: (string | number | boolean | null)[] = [
-      identityRatio,
+      personRatio,
       width,
       height,
       tokenScale,
@@ -5951,8 +5966,8 @@ export function createMapRenderer(
       .sort((a, b) => a.point.y - b.point.y)
       .flatMap((stack) => {
         const p = screen(stack.point)
-        const x = Math.round((p.x - radius) * identityRatio) / identityRatio + radius
-        const y = Math.round(p.y * identityRatio) / identityRatio
+        const x = Math.round((p.x - radius) * personRatio) / personRatio + radius
+        const y = Math.round(p.y * personRatio) / personRatio
         if (x < -40 || x > width + 40 || y < -60 || y > height + 60) return []
         const deck = decks.find((candidate) => bridgeDeckContains(candidate, stack.point))
         const people = stack.people,
@@ -6051,7 +6066,7 @@ export function createMapRenderer(
           const anchorY = actor.frameScale === 2 ? 56.5 : APPEARANCE_FRAME.anchorY
           const actorScale = actorScaleFor(person.self)
           // Cover the filtered pose's shadow and its device-pixel rounding.
-          const pad = 8 / identityRatio
+          const pad = 8 / personRatio
           idlePoseChanges.set(poseIndex, {
             left: x - anchorX * actorScale - pad,
             top: y - anchorY * actorScale - pad,
@@ -6207,7 +6222,7 @@ export function createMapRenderer(
               continue
             occupied.push(bounds)
             includeIdentityBounds(left, bounds.top, bounds.right, bounds.bottom)
-            paintMapLabel(personContext, text, bounds, fontSize, 'location', identityRatio)
+            paintMapLabel(personContext, text, bounds, fontSize, 'location', personRatio)
             break
           }
         }

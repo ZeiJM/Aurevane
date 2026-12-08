@@ -2113,6 +2113,20 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect(known).toHaveLength(2)
   expect(before.anchors).toEqual([])
   await page.getByRole('button', { name: /Open world atlas/ }).click()
+  const mobile = info.project.name === 'mobile-chromium'
+  if (mobile) {
+    const header = page.locator('[data-world-map-header]')
+    const switchBox = (await header.locator('[data-world-map-switch]').boundingBox())!
+    const switchCenter = switchBox.y + switchBox.height / 2
+    for (const control of [
+      header.getByRole('button', { name: 'Maximize World map' }),
+      header.getByRole('tab', { name: 'Locations' }),
+      header.getByRole('button', { name: 'Map settings' }),
+    ]) {
+      const box = (await control.boundingBox())!
+      expect(Math.abs(box.y + box.height / 2 - switchCenter)).toBeLessThan(1)
+    }
+  }
   const locationPicker = page.locator('[data-world-key-locations]')
   if (!(await locationPicker.isVisible()))
     await page.getByRole('tab', { name: 'Locations', exact: true }).click()
@@ -2203,7 +2217,6 @@ test('alphabetical Key locations select a destination dot without submitting tra
   expect((await world(page)).position).toEqual(before.position)
   expect((await world(page)).route).toEqual(before.route)
   expect(commands).toEqual([])
-  const mobile = info.project.name === 'mobile-chromium'
   await expect(destinationCard).toContainText(known[0]!.name)
   await expect(travelControls.getByRole('tab', { name: 'Locations', exact: true })).toHaveCount(0)
   await expect(
@@ -2231,10 +2244,19 @@ test('alphabetical Key locations select a destination dot without submitting tra
     const scrolledToolbar = (await travelControls.boundingBox())!
     expect(scrolledToolbar.y).toBeCloseTo(toolbar.y, 0)
   }
-  await travelControls.getByRole('button', { name: 'Travel here', exact: true }).click()
+  const travelHere = travelControls.getByRole('button', { name: 'Travel here', exact: true })
+  const dockBox = (await travelControls.boundingBox())!
+  const dockCenter = dockBox.x + dockBox.width / 2
+  const travelBox = (await travelHere.boundingBox())!
+  expect(Math.abs(travelBox.x + travelBox.width / 2 - dockCenter)).toBeLessThan(1)
+  await travelHere.click()
   const confirm = travelControls.getByRole('button', { name: 'Confirm travel', exact: true })
   await expect(confirm).toBeInViewport()
   const cancel = travelControls.getByRole('button', { name: 'Cancel', exact: true })
+  const [confirmBox, cancelBox] = await Promise.all([confirm.boundingBox(), cancel.boundingBox()])
+  expect(Math.abs((confirmBox!.x + cancelBox!.x + cancelBox!.width) / 2 - dockCenter)).toBeLessThan(
+    1,
+  )
   for (const button of [confirm, cancel])
     expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
       true,

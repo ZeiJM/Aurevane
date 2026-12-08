@@ -357,11 +357,12 @@ export class WorldMotion {
       const cost =
         adjacent || centering
           ? (source?.stepMs ?? STEP_MS)
-          : source?.exits?.find(
+          : (loadedDiagonal(from, step.position, (id) => loaded.get(id))?.durationMs ??
+            source?.exits?.find(
               (exit) =>
                 positionKey(exit.from) === positionKey(from) &&
                 positionKey(exit.to) === positionKey(step.position),
-            )?.durationMs
+            )?.durationMs)
       const centre = mapPoint(from, sectors, visual.point)
       const target = mapPoint(step.position, sectors, visual.point)
       const edgeLength = Math.hypot(target.x - centre.x, target.y - centre.y) || 1
@@ -870,14 +871,15 @@ export class WorldMotion {
     if (distance < 0.8 && !beforeOrigin) {
       this.origin = visual.point
       this.standing = visual.position
-      const first = points[nearest]!
+      const first = points[nearest]!,
+        previous = points[nearest - 1]?.point ?? first.point
       const remaining = points.slice(nearest).map((step) => ({ ...step }))
-      if (remaining.length)
-        // Preserve the true remainder. A minimum interval stretches nearly
-        // completed steps on every receipt and inserts idle motion at arrival.
-        remaining[0]!.duration =
-          Math.hypot(first.point.x - visual.point.x, first.point.y - visual.point.y) *
-          first.duration
+      // The approved duration already accounts for edge length. A diagonal
+      // receipt shares the same cadence as its uninterrupted visual path.
+      const edgeLength = Math.hypot(first.point.x - previous.x, first.point.y - previous.y) || 1
+      remaining[0]!.duration =
+        (Math.hypot(first.point.x - visual.point.x, first.point.y - visual.point.y) / edgeLength) *
+        first.duration
       this.route = remaining
     } else {
       this.extendApprovedVisual = false

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { advanceWorldRoute, MOVEMENT_LAG_ALLOWANCE_MS, newWorldState } from '@/world/travel'
+import {
+  advanceWorldRoute,
+  diagonalTravelStep,
+  MOVEMENT_LAG_ALLOWANCE_MS,
+  newWorldState,
+} from '@/world/travel'
 import type { TravelStep, WorldSectorView, WorldView } from '@/world/types'
 import { localRoute, WorldMotion, worldApproachRoute } from './world-motion'
 const position = { sectorId: 'a', x: 1, y: 4 }
@@ -1184,6 +1189,42 @@ describe('world visual motion', () => {
     motion.reconcile({ ...view, route }, 250)
     expect(motion.sample(270).point.x).toBeGreaterThanOrEqual(before)
   })
+  it.each([false, true])('rechecks an active diagonal when a corner is blocked (%s)', (blocked) => {
+    const destination = { ...position, x: 2, y: 3 }
+    const step = diagonalTravelStep(sectors[0]!, position, destination)!
+    const motion = new WorldMotion(view)
+    motion.plan([step], sectors, 0)
+    const midpoint = step.durationMs / 2
+    const before = motion.sample(midpoint).point
+    const refreshed = sectors.map((sector) => ({
+      ...sector,
+      cells: sector.cells!.map((cell) =>
+        cell.x === destination.x && cell.y === position.y ? { ...cell, walkable: !blocked } : cell,
+      ),
+    }))
+    motion.updateScene(refreshed, midpoint)
+    expect(motion.sample(midpoint).point).toEqual(before)
+    if (blocked) {
+      expect(motion.sample(step.durationMs)).toMatchObject({ point: before, moving: false })
+    } else {
+      expect(motion.sample(step.durationMs)).toMatchObject({ position: destination, moving: false })
+    }
+  })
+  it.each([false, true])(
+    'holds the diagonal cadence after a receipt (with scene refresh %s)',
+    (refresh) => {
+      const destination = { ...position, x: 2, y: 3 }
+      const step = diagonalTravelStep(sectors[0]!, position, destination)!
+      const motion = new WorldMotion(view)
+      motion.plan([step], sectors, 0)
+      const midpoint = step.durationMs / 2
+      const before = motion.sample(midpoint).point
+      motion.reconcile(receipt([step], { nextStepAt: 1000 + step.durationMs }), midpoint)
+      expect(motion.sample(midpoint).point).toEqual(before)
+      if (refresh) motion.updateScene(sectors, midpoint)
+      expect(motion.sample(step.durationMs)).toMatchObject({ position: destination, moving: false })
+    },
+  )
   it('replans from the interpolated position instead of the old tile', () => {
     const motion = new WorldMotion(view)
     motion.plan(route, view.sectors, 0)
