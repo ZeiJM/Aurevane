@@ -6055,6 +6055,51 @@ it('reduces phone cloud compositing by default and keeps Low identity sharp', ()
   }
 })
 
+it('keeps a smaller Balanced desktop stage stable during travel and restores native identity paint', () => {
+  const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
+  const s = scene(false, projectWorld({ ...newWorldState(), position }, [], 1000))
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    Object.assign(s.canvas, { clientWidth: 1280, clientHeight: 720 })
+    window.devicePixelRatio = 1
+    s.resize()
+    s.frame(40)
+    const [width, height] = [s.canvas.width, s.canvas.height]
+    expect(width * height).toBeLessThan(700_000)
+    expect([s.identityCanvas.width, s.identityCanvas.height]).toEqual([1280, 720])
+
+    s.motion.plan(
+      [{ position: { ...position, x: position.x + 1 }, durationMs: 200 }],
+      s.view.sectors,
+      40,
+    )
+    s.frame(80)
+    s.frame(180)
+    expect([s.canvas.width, s.canvas.height]).toEqual([width, height])
+    expect(s.identityCanvas.style.visibility).toBe('hidden')
+
+    clock.mockReturnValue(800)
+    s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM })
+    s.frame(1000)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+    s.frame(1140)
+    s.frame(1180)
+    expect(s.identityCanvas.style.visibility).not.toBe('hidden')
+    clock.mockReturnValue(1200)
+    s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
+    s.frame(1400)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+
+    s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
+    s.frame(1800)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+  } finally {
+    clock.mockRestore()
+    s.renderer.dispose()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('transfers reusable native canopy crops and closes them when density changes', () => {
   const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
   const s = scene(false, projectWorld({ ...newWorldState(), position }, [], 1000))

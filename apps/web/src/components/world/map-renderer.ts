@@ -1805,7 +1805,15 @@ export function createMapRenderer(
       : selectedQuality === 'high'
         ? 6_000_000
         : 4_000_000
-    return Math.min(window.devicePixelRatio || 1, maxSceneRatio, Math.sqrt(pixels / area))
+    const deviceRatio = window.devicePixelRatio || 1
+    // Large standard-density desktop scenes can spend much longer submitting
+    // the stage canvas than painting it. Size it once per viewport, so two
+    // travelling players submit fewer pixels without resizing mid-walk.
+    const desktopSubmissionRatio =
+      selectedQuality === 'balanced' && width >= 600 && deviceRatio === 1 && zoom === 1
+        ? Math.max(0.85, Math.sqrt(680_000 / area))
+        : Infinity
+    return Math.min(deviceRatio, maxSceneRatio, Math.sqrt(pixels / area), desktopSubmissionRatio)
   }
   // The native-density identity surface can be much larger than the terrain
   // raster on a phone. A lone traveller does not need a viewport of transparent
@@ -2736,8 +2744,10 @@ export function createMapRenderer(
     // the supplied width, height, root anchor and canopy transform stay exact.
     const desktopOverview = tile < 32 && width >= 600
     const bucket = tile >= 32 ? 32 : desktopOverview ? 16 : 1
-    const pixelWidth = Math.ceil((item.width * ratio) / bucket) * bucket
-    const pixelHeight = Math.ceil((item.height * ratio) / bucket) * bucket
+    // Keep these reusable source crops sharp even when the stage submits below 1×.
+    const cropRatio = Math.max(1, ratio)
+    const pixelWidth = Math.ceil((item.width * cropRatio) / bucket) * bucket
+    const pixelHeight = Math.ceil((item.height * cropRatio) / bucket) * bucket
     const pixels = pixelWidth * pixelHeight
     const biomeRasterPixelLimit = compactStage ? 2_000_000 : BIOME_RASTER_PIXEL_LIMIT
     if (pixels > biomeRasterPixelLimit) return null
@@ -3123,7 +3133,10 @@ export function createMapRenderer(
     // The moving stage already paints the whole viewport. Submit its identities
     // with that frame instead of making Chromium flush a second full-size canvas.
     const shareMovingSurface =
-      Boolean(identityContext) && ratio === 1 && identityRatio === 1 && deferGroundRefinement
+      Boolean(identityContext) &&
+      identityRatio === 1 &&
+      (ratio === 1 || (quality === 'balanced' && zoom === 1 && ratio >= 0.85 && ratio < 1)) &&
+      deferGroundRefinement
     const returningToIdentityLayer = identityOnStage && !shareMovingSurface
     if (identityCanvas && identityOnStage !== shareMovingSurface) {
       identityCanvas.style.visibility = shareMovingSurface ? 'hidden' : ''
@@ -6305,6 +6318,9 @@ export function createMapRenderer(
       clearCache()
       dirty = true
     }
+    // Resize together with a settled zoom repaint, never during a walk frame or
+    // while preserving the previous raster for a pinch or wheel gesture.
+    if (rasterZoomAt === null && ratio !== sceneBackingRatio(quality)) resize()
     const sample = motion.sample(now),
       remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
