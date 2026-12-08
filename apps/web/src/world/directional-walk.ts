@@ -104,11 +104,13 @@ export function directionalWalk(
     if (corner) {
       const landing = worldPoint(corner, underway.position, origin.x)
       const edge = { x: landing.x - origin.x, y: landing.y - origin.y }
+      // A mid-edge turn can target the landing lane even when the new
+      // heading undoes one component of the old diagonal. Keep that approved
+      // edge and turn at its landing, as the client does when steering.
       if (
         Math.max(Math.abs(edge.x), Math.abs(edge.y)) === 1 &&
         walkLane(offset, landing) !== walkLane(offset, origin) &&
-        walkLane(offset, landing) === walkLane(offset, goal) &&
-        walkProgress(offset, edge) >= 0
+        walkLane(offset, landing) === walkLane(offset, goal)
       ) {
         route.push(underway)
         from = underway.position

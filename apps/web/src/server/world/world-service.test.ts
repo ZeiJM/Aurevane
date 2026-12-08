@@ -181,7 +181,7 @@ describe('world authority and spoiler projection', () => {
     expect(advanceWorldRoute(north, 1400).position).toEqual({ ...corner, y: corner.y - 1 })
   })
 
-  it('keeps a diagonal through authority revalidation, then lands and turns onto a cardinal edge', () => {
+  it.each(['east', 'west'] as const)('keeps an approved diagonal before a %s turn', (direction) => {
     const state = newWorldState()
     const start = { ...state, position: { sectorId: 'atlas:58:28', x: 6, y: 4 } }
     const corner = { ...start.position, x: 7, y: 3 }
@@ -197,10 +197,10 @@ describe('world authority and spoiler projection', () => {
     expect(pending.position).toEqual(start.position)
     expect(pending.route).toEqual(diagonal.route)
 
-    const arrival = { ...corner, x: 8 }
+    const arrival = { ...corner, x: direction === 'east' ? 8 : 6 }
     const turned = resolveWorldIntent(
       pending,
-      { kind: 'walk', direction: 'east', destination: arrival },
+      { kind: 'walk', direction, destination: arrival },
       1000 + interval - 1,
     )
     expect(turned.nextStepAt).toBe(diagonal.nextStepAt)
@@ -209,6 +209,17 @@ describe('world authority and spoiler projection', () => {
     expect(
       resolveWorldIntent(turned, { kind: 'tick' }, 1000 + interval + STEP_MS).position,
     ).toEqual(arrival)
+
+    const motion = new WorldMotion(projectWorld(diagonal, [], 1000), 0)
+    const receipt = projectWorld(turned, [], 1000 + interval - 1)
+    const turnAt = interval - 1
+    const before = motion.sample(turnAt).point
+    motion.planDirectional(arrival, direction, receipt.sectors, turnAt)
+    motion.reconcile(receipt, turnAt)
+    motion.updateScene(receipt.sectors, turnAt)
+    expect(motion.sample(turnAt).point).toEqual(before)
+    expect(motion.sample(interval).position).toEqual(corner)
+    expect(motion.sample(interval + STEP_MS).position).toEqual(arrival)
   })
 
   it('retains authored deadlines and private approved peer routes when held replacements arrive late', () => {
