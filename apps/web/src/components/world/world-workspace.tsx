@@ -215,6 +215,7 @@ export function WorldWorkspace({
     [mode, setMode] = useState<'local' | 'global'>('local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
+  const [chatExpanded, setChatExpanded] = useState(false)
   const [worldExpanded, setWorldExpanded] = useState(false)
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
@@ -252,6 +253,7 @@ export function WorldWorkspace({
   }, [mode, refreshChatInbox])
   const chatUnread = (chatInbox?.unreadTotal ?? 0) + (chatInbox?.publicUnread ?? 0)
   const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !detailsExpanded
+  const expandedChat = chatVisible && chatExpanded
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -328,9 +330,14 @@ export function WorldWorkspace({
       )
         return
       setDrawer(null)
+      setChatExpanded(false)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (expandedChat) {
+        setChatExpanded(false)
+        return
+      }
       const tabId = drawer === 'chat' ? 'chat-tab' : mode === 'global' ? 'atlas-tab' : `${tab}-tab`
       setDrawer(null)
       document.getElementById(tabId)?.focus()
@@ -341,7 +348,7 @@ export function WorldWorkspace({
       document.removeEventListener('pointerdown', closeOnOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [conversation, drawer, drawerLayout, mode, settings, tab])
+  }, [conversation, drawer, drawerLayout, expandedChat, mode, settings, tab])
   useEffect(() => {
     localViewActive.current = mode === 'local'
     if (controller.current)
@@ -1339,6 +1346,7 @@ export function WorldWorkspace({
               setSettings(false)
               setConfirmDestinationId(null)
               setDetailsExpanded(false)
+              setChatExpanded(false)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1395,7 +1403,7 @@ export function WorldWorkspace({
         data-world-drawer={drawer ?? undefined}
         data-world-details-expanded={detailsExpanded || undefined}
       >
-        <div className={styles.detailsRail}>
+        <div className={styles.detailsRail} hidden={expandedChat}>
           {mode === 'local' ? (
             <div
               className={styles.tabs}
@@ -1694,7 +1702,11 @@ export function WorldWorkspace({
             ) : null}
           </aside>
         </div>
-        <div className={styles.stageArea} id="world-map-content">
+        <div
+          className={styles.stageArea}
+          id="world-map-content"
+          inert={drawerLayout && expandedChat}
+        >
           {mode === 'local' ? (
             <WorldMap
               view={mapView}
@@ -1827,9 +1839,10 @@ export function WorldWorkspace({
           id="world-chat"
           className={styles.chatHost}
           data-world-chat
-          role={drawerLayout ? 'tabpanel' : 'region'}
-          aria-labelledby={drawerLayout ? 'chat-tab' : undefined}
-          aria-label={drawerLayout ? undefined : 'World chat'}
+          data-world-chat-expanded={expandedChat || undefined}
+          role={drawerLayout && !expandedChat ? 'tabpanel' : 'region'}
+          aria-labelledby={drawerLayout && !expandedChat ? 'chat-tab' : undefined}
+          aria-label={drawerLayout && !expandedChat ? undefined : 'World chat'}
           hidden={!chatVisible}
         >
           {(!drawerLayout || openedChat) && (
@@ -1847,6 +1860,11 @@ export function WorldWorkspace({
                 active={chatVisible}
                 sharedInbox={chatInbox}
                 refreshSharedInbox={refreshChatInbox}
+                sizeControl={{
+                  expanded: expandedChat,
+                  controls: 'world-chat',
+                  onToggle: () => setChatExpanded((current) => !current),
+                }}
                 docked
               />
             </Suspense>

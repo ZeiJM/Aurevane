@@ -344,6 +344,24 @@ export async function verifyWorldPresentation(
     expect((await panel.boundingBox())!.height).toBeCloseTo(normalBounds.height, 0)
   }
   if (initialChat) await expect(worldChat).toBeVisible()
+  if (drawer) await openWorldTab(page, /^Chat/)
+  const standardChat = (await worldChat.boundingBox())!
+  const composer = worldChat.getByRole('textbox')
+  const draft = 'Still here after maximizing'
+  await composer.fill(draft)
+  await worldChat.getByRole('button', { name: 'Maximize chat', exact: true }).click()
+  const minimizeChat = worldChat.getByRole('button', { name: 'Minimize chat', exact: true })
+  await expect(minimizeChat).toHaveAttribute('aria-expanded', 'true')
+  expect((await worldChat.boundingBox())!.height).toBeGreaterThan(standardChat.height)
+  await expect(panel).toBeHidden()
+  await expect(composer).toHaveValue(draft)
+  await minimizeChat.click()
+  await expect(worldChat.getByRole('button', { name: 'Maximize chat', exact: true })).toBeFocused()
+  expect((await worldChat.boundingBox())!.height).toBeCloseTo(standardChat.height, 0)
+  await expect(composer).toHaveValue(draft)
+  await composer.clear()
+  if (drawer) await openWorldTab(page, /^Nearby/)
+  await expect(panel).toBeVisible()
   const conditions = workspace.locator('[data-world-day-phase]').locator('..')
   await expect(conditions).toBeVisible()
   const { background, ratios } = await conditions.evaluate((badge) => {

@@ -1841,6 +1841,10 @@
   .workspace[data-world-view]:not([data-world-drawer-layout]) .chatHost {
     grid-area: 3 / 2;
   }
+  .workspace[data-world-view]:not([data-world-drawer-layout]) .chatHost[data-world-chat-expanded] {
+    grid-row: 1 / -1;
+    margin-block-start: 0;
+  }
   .workspace[data-world-view]:not([data-world-drawer-layout])
     .body[data-world-details-expanded]
     .detailsRail {
@@ -1981,10 +1985,18 @@
     height: calc(100% - 4.82rem);
     max-height: calc(100% - 4.82rem);
   }
+  .workspace .chatHost[data-world-chat-expanded] {
+    inset: 0.4rem;
+    height: auto;
+  }
   .workspace .detailsResize {
     width: 2.65rem;
     height: 2.65rem;
   }
+}
+
+.workspace[data-world-view] .detailsRail[hidden] {
+  display: none;
 }
 
 .workspace .tabs .mobileChatTab .chatUnread {

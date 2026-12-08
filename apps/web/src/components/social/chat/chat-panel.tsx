@@ -84,6 +84,7 @@ export function ChatPanel({
   docked = false,
   sharedInbox,
   refreshSharedInbox,
+  sizeControl,
 }: {
   selfName: string
   /** Lobby chat pins the panel to one channel and hides the switcher. */
@@ -93,6 +94,7 @@ export function ChatPanel({
   docked?: boolean
   sharedInbox?: ChatInbox | null
   refreshSharedInbox?: () => Promise<void>
+  sizeControl?: { expanded: boolean; controls: string; onToggle: () => void }
 }) {
   const [settings, setSettings] = useState<ChatSettings | null>(null)
   const [channel, setChannel] = useState<ChannelId>(
@@ -111,6 +113,7 @@ export function ChatPanel({
   const [candidates, setCandidates] = useState<MentionCandidate[]>([])
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
   const [sending, setSending] = useState(false)
+  const expanded = sizeControl?.expanded ?? false
   const feedRef = useRef<HTMLDivElement>(null)
   const switcherRef = useRef<HTMLButtonElement>(null)
   const channelMenuRef = useRef<HTMLDivElement>(null)
@@ -268,7 +271,7 @@ export function ChatPanel({
   useEffect(() => {
     const feed = feedRef.current
     if (feed && stickToBottom.current) feed.scrollTop = feed.scrollHeight
-  }, [active, messages, view])
+  }, [active, expanded, messages, view])
 
   const visible = useMemo(
     () => (feedOnly ? messages.filter((m) => m.kind !== 'chat') : messages),
@@ -376,6 +379,7 @@ export function ChatPanel({
         ? 'Friends'
         : 'Settings'
   const roomScope = docked && view === 'chat' ? channelScope(channel, inbox) : undefined
+  const sizeLabel = expanded ? 'Minimize chat' : 'Maximize chat'
 
   return (
     <div className={styles.panel} data-chat-panel data-chat-layout={docked ? 'docked' : undefined}>
@@ -435,6 +439,19 @@ export function ChatPanel({
             </button>
           </>
         )}
+        {sizeControl ? (
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label={sizeLabel}
+            title={sizeLabel}
+            aria-controls={sizeControl.controls}
+            aria-expanded={expanded}
+            onClick={sizeControl.onToggle}
+          >
+            <InterfaceIcon name={expanded ? 'minimize' : 'maximize'} />
+          </button>
+        ) : null}
       </div>
 
       {menuOpen && !lockedChannel ? (
