@@ -2429,7 +2429,9 @@ test('shows the coast terminal and keeps its Ferryman in Nearby outside boarding
     Math.abs(position.x - FERRY_MAINLAND_DOCK.x) + Math.abs(position.y - FERRY_MAINLAND_DOCK.y),
   ).toBe(1)
   await expect(dialogue.locator('img')).toHaveAttribute('src', /appearance.*neutral\.svg$/)
-  await expect(dialogue.locator('img')).toHaveCSS('object-fit', 'contain')
+  await expect(dialogue.locator('img')).toHaveCSS('object-fit', 'cover')
+  const portraitFrame = (await dialogue.locator('img').locator('..').boundingBox())!
+  expect(Math.abs(portraitFrame.width - portraitFrame.height)).toBeLessThan(1)
   await expect
     .poll(() => dialogue.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0)

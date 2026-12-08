@@ -3,6 +3,7 @@ import { waitForWorldArt } from './world-art-readiness'
 import {
   openMapSettings,
   closeMapSettings,
+  closeWorldDrawer,
   openKeyLocations,
   selectKeyLocation,
 } from './world-map-settings-helpers'
@@ -366,7 +367,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await expect(travel).toBeEnabled()
     await capture(page, info, 'accurate-globe-main-towns')
     const atlasTab = page.getByRole('tab', { name: 'Locations', exact: true })
-    if (await towns.isVisible()) await atlasTab.click()
+    await closeWorldDrawer(page)
     const verdant = page.getByRole('button', { name: 'Select Verdant Expanse town', exact: true })
     const marker = await verdant.boundingBox()
     expect(marker).not.toBeNull()
@@ -379,7 +380,7 @@ export function registerWorldLandscapeCases(helpers: Helpers) {
     await page.mouse.up()
     if (!(await towns.isVisible())) await atlasTab.click()
     await expect(towns.locator('summary')).toHaveAttribute('data-selected-location', 'frostmere')
-    if (await towns.isVisible()) await atlasTab.click()
+    await closeWorldDrawer(page)
     const currentCoordinates = await page.locator('[data-world-coordinates] span').allTextContents()
     await verdant.click()
     await expect(page.locator('[data-world-coordinates] span')).toHaveText(currentCoordinates)
