@@ -6233,7 +6233,7 @@ it('bounds a high-density desktop High stage while identities retain native deta
   }
 })
 
-it('keeps a smaller Balanced desktop stage stable during travel and restores native identity paint', () => {
+it('keeps bounded desktop stages stable during travel and restores native identity paint', () => {
   const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
   const s = scene(false, projectWorld({ ...newWorldState(), position }, [], 1000))
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
@@ -6270,7 +6270,23 @@ it('keeps a smaller Balanced desktop stage stable during travel and restores nat
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
     s.frame(1800)
-    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+    const highBacking = [s.canvas.width, s.canvas.height]
+    expect(s.canvas.width * s.canvas.height).toBeLessThan(700_000)
+    expect([s.identityCanvas.width, s.identityCanvas.height]).toEqual([1280, 720])
+    s.motion.plan([{ position, durationMs: 200 }], s.view.sectors, 1800)
+    clock.mockReturnValue(1840)
+    s.frame(1840)
+    expect([s.canvas.width, s.canvas.height]).toEqual(highBacking)
+    expect(s.identityCanvas.style.visibility).toBe('hidden')
+
+    clock.mockReturnValue(2400)
+    s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM, quality: 'high' })
+    s.frame(2400)
+    expect([s.canvas.width, s.canvas.height]).toEqual(highBacking)
+    clock.mockReturnValue(2800)
+    s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM, quality: 'high' })
+    s.frame(2800)
+    expect([s.canvas.width, s.canvas.height]).toEqual(highBacking)
   } finally {
     clock.mockRestore()
     s.renderer.dispose()

@@ -1812,10 +1812,13 @@ export function createMapRenderer(
     // Large standard-density desktop scenes can spend much longer submitting
     // the stage canvas than painting it. Size it once per viewport, so two
     // travelling players submit fewer pixels without resizing mid-walk.
-    const desktopSubmissionRatio =
-      selectedQuality === 'balanced' && width >= 600 && deviceRatio === 1 && zoom === 1
-        ? Math.max(0.85, Math.sqrt(680_000 / area))
-        : Infinity
+    const boundedDesktopSubmission =
+      width >= 600 &&
+      deviceRatio === 1 &&
+      (selectedQuality === 'high' || (selectedQuality === 'balanced' && zoom === 1))
+    const desktopSubmissionRatio = boundedDesktopSubmission
+      ? Math.max(0.85, Math.sqrt(680_000 / area))
+      : Infinity
     return Math.min(deviceRatio, maxSceneRatio, Math.sqrt(pixels / area), desktopSubmissionRatio)
   }
   // The native-density identity surface can be much larger than the terrain
@@ -3144,7 +3147,10 @@ export function createMapRenderer(
       Boolean(identityContext) &&
       (movingSharedSurface ||
         (identityRatio === 1 &&
-          (ratio === 1 || (quality === 'balanced' && zoom === 1 && ratio >= 0.85 && ratio < 1)))) &&
+          (ratio === 1 ||
+            ((quality === 'high' || (quality === 'balanced' && zoom === 1)) &&
+              ratio >= 0.85 &&
+              ratio < 1)))) &&
       deferGroundRefinement
     const returningToIdentityLayer = identityOnStage && !shareMovingSurface
     if (identityCanvas && identityOnStage !== shareMovingSurface) {

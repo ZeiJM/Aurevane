@@ -400,7 +400,7 @@ export async function verifyWorldPresentation(
   await composer.clear()
   if (drawer) await openWorldTab(page, /^Nearby/)
   await expect(panel).toBeVisible()
-  const conditions = workspace.locator('[data-world-day-phase]').locator('..')
+  const conditions = workspace.locator('[data-world-environment]')
   await expect(conditions).toBeVisible()
   const { background, ratios } = await conditions.evaluate((badge) => {
     const luminance = (color: string) => {
