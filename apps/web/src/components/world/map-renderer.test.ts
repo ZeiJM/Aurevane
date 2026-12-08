@@ -4346,6 +4346,47 @@ describe('native map input and bounded lifecycle', () => {
     s.renderer.dispose()
     vi.unstubAllGlobals()
   })
+  it('greys a full-body traveller behind scenery and restores colour when exposed', () => {
+    const s = scene()
+    const sector = s.view.sectors.find((candidate) => candidate.id === s.view.position.sectorId)!
+    const building = sector.buildings![0]!
+    const look = compileAppearanceManifest(APPEARANCE_PRESETS[0]!.blueprint)
+    const view = {
+      ...s.view,
+      players: [
+        {
+          characterId: 'occluded-sprite',
+          name: 'Traveller',
+          level: 1,
+          portraitRef: '',
+          imageUrl: look.portraits.neutral,
+          online: true,
+          attackable: false,
+          position: { sectorId: sector.id, x: building.x, y: building.y },
+        },
+      ],
+    }
+    const poses = () => s.draws.filter(({ src }) => src === look.worldMotionAtlas)
+    try {
+      s.renderer.update(view)
+      s.frame(40)
+      expect(poses().length).toBeGreaterThan(0)
+      expect(poses().every(({ filter }) => filter.includes('grayscale(1)'))).toBe(true)
+      expect(s.texts.some(({ text }) => text === 'Traveller')).toBe(true)
+
+      s.draws.length = 0
+      s.renderer.update({
+        ...view,
+        sectors: view.sectors.map((visible) => ({ ...visible, buildings: [] })),
+      })
+      s.frame(80)
+      expect(poses().length).toBeGreaterThan(0)
+      expect(poses().every(({ filter }) => !filter.includes('grayscale'))).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
   it('redraws late art and a resized canvas while otherwise idle', () => {
     const s = scene()
     s.renderer.settings({ animate: false, zoom: 1 })

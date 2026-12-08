@@ -21,7 +21,7 @@ const padding = 4
 
 const actorFilter = (ghost: boolean) =>
   ghost
-    ? 'brightness(1.28) contrast(1.08) saturate(.76) drop-shadow(0 1px 1px #101a20)'
+    ? 'grayscale(1) brightness(1.28) contrast(1.08) drop-shadow(0 1px 1px #101a20)'
     : 'brightness(1.16) contrast(1.08) drop-shadow(0 1px 1px #101a20)'
 
 function drawBody(
