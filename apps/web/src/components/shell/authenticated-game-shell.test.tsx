@@ -16,7 +16,7 @@ vi.mock('@/server/auth/actor', () => ({
   getAuthenticatedActor: async () => ({ userId: 'user-1' }),
 }))
 vi.mock('@/server/account/active-game-session', () => ({
-  getActiveBattleForUser: async () => null,
+  getActiveBattleForUser: vi.fn(async () => null),
   getActiveSpectatingForUser: async () => null,
 }))
 vi.mock('@/server/character/selected-character', () => ({
@@ -38,6 +38,7 @@ vi.mock('./authenticated-shell-presentation', () => ({
 }))
 
 import { AuthenticatedShellFrame } from './authenticated-game-shell'
+import { getActiveBattleForUser } from '@/server/account/active-game-session'
 import { loadCharacterProfileDisplay } from '@/server/character/character-profile-display-service'
 
 import { loadCharacterIdentityRailContext } from '@/server/character/character-identity-rail-context'
@@ -88,6 +89,50 @@ describe('portrait loading in the authenticated shell', () => {
     expect(renderToStaticMarkup(shell.props.characterPortrait as ReactElement)).toContain(
       'https://portraits.example/zei.webp',
     )
+  })
+
+  it('overlaps the character identity read with the active session lookup', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(getActiveBattleForUser).mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        return {
+          battleSessionId: 'session-1',
+          battleId: 'battle-1',
+          lifecycle: 'active',
+          updatedAt: '2026-12-08T00:00:00Z',
+          isPvp: false,
+        }
+      })
+      vi.mocked(loadCharacterIdentityRailContext).mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80))
+        return {
+          imageUrl: 'https://portraits.example/zei.webp',
+          maxHp: 103,
+          maxMp: 73,
+        } as Awaited<ReturnType<typeof loadCharacterIdentityRailContext>>
+      })
+
+      let rendered: Awaited<ReturnType<typeof AuthenticatedShellFrame>> | undefined
+      const render = AuthenticatedShellFrame({ children: null }).then((frame) => {
+        rendered = frame
+      })
+      try {
+        await vi.advanceTimersByTimeAsync(119)
+        expect(rendered).toBeUndefined()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(rendered?.props).toMatchObject({
+          activeSessionHref: '/game/battle/session-1',
+          activeSessionLabel: 'Return to Active Battle',
+          characterResources: { maxHp: 103, maxMp: 73 },
+        })
+      } finally {
+        await vi.runAllTimersAsync()
+        await render
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('uses the authored starter portrait after cosmetic data is unavailable', async () => {

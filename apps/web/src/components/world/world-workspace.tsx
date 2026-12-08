@@ -68,6 +68,7 @@ import { WorldMap } from './world-map'
 import { WorldShifter } from './world-shifter'
 import { GLOBE_FOCUS_EVENT, warmWorldGlobeArtwork, WorldGlobe } from './world-globe'
 import { worldKeyLocations, worldReachableTravelDestination } from './world-travel-points'
+import { worldHeaderScenery } from './world-header-scenery'
 import { WorldNearbyNpc } from './world-nearby-npc'
 import { WorldMissions } from './world-missions'
 import { dialogueSpeakerId, WorldDialogue, type NarrativeReply } from './world-dialogue'
@@ -1260,6 +1261,7 @@ export function WorldWorkspace({
   const time = worldTimeLabel(view.environment.minuteOfDay)
   const dayPhase = worldDayPhase(view.environment.minuteOfDay)
   const weatherLabel = regionalWeatherLabel(view.environment.weather, local.regionId)
+  const headerScenery = worldHeaderScenery(mode, local, approvedPosition.sectorId)
   const headerLight =
     dayPhase === 'Night' || dayPhase === 'Dusk'
       ? 'twilight'
@@ -1292,10 +1294,13 @@ export function WorldWorkspace({
     >
       <header className={styles.header} inert={expandedMobileActivity} data-world-map-header>
         <span
-          key={`${mode}:${local.regionId}:${headerLight}`}
+          key={`${headerScenery.scene}:${headerScenery.place}`}
           className={styles.headerScenery}
-          data-world-scene={mode === 'global' ? 'atlas' : local.regionId}
+          data-world-scene={headerScenery.scene}
+          data-world-place={headerScenery.place}
           data-world-light={headerLight}
+          data-world-day-phase={dayPhase.toLowerCase()}
+          data-world-weather={view.environment.weather}
           aria-hidden="true"
         />
         <div className={styles.headerLocation}>

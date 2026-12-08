@@ -1725,24 +1725,110 @@
   background: var(--av-iris-quiet);
 }
 .headerScenery {
+  --world-header-art: var(--av-aether-pasture);
+  --world-header-position: 50% 50%;
+  --world-header-daylight: linear-gradient(90deg, #f5f2f0e6, #ece9f1b8 52%, #a9a2c55c);
+  --world-header-weather: linear-gradient(90deg, transparent, transparent);
   position: absolute;
   z-index: -1;
   inset: 0;
+  contain: paint;
   border-radius: inherit;
   background:
-    var(--av-scenic-wash),
-    var(--av-aether-pasture) 56% 50% / cover;
+    linear-gradient(90deg, #f4f1f4f4 0%, #f0edf2cf 36%, #ebe7ef91 67%, #ddd8e675 100%),
+    var(--world-header-weather),
+    var(--world-header-daylight),
+    var(--world-header-art) var(--world-header-position) / cover no-repeat;
+  box-shadow: inset 0 -1px 0 #9189aa2e;
+}
+.headerScenery[data-world-scene='aureth-crown'] {
+  --world-header-art: url('/media/art/world/aureth-crown-panorama-v01.webp');
+  --world-header-position: 48% 48%;
+}
+.headerScenery[data-world-scene='emberreach'] {
+  --world-header-art: url('/media/art/world/emberreach-panorama-v01.webp');
+  --world-header-position: 50% 52%;
+}
+.headerScenery[data-world-scene='frostmere'] {
+  --world-header-art: url('/media/art/world/frostmere-panorama-v01.webp');
+  --world-header-position: 50% 46%;
+}
+.headerScenery[data-world-scene='glasswind-desert'] {
+  --world-header-art: url('/media/art/world/glasswind-desert-panorama-v01.webp');
+  --world-header-position: 50% 55%;
+}
+.headerScenery[data-world-scene='hollow-coast'] {
+  --world-header-art: url('/media/art/world/hollow-coast-panorama-v01.webp');
+  --world-header-position: 50% 48%;
+}
+.headerScenery[data-world-scene='starfall-highlands'] {
+  --world-header-art: url('/media/art/world/starfall-highlands-panorama-v01.webp');
+  --world-header-position: 50% 48%;
+}
+.headerScenery[data-world-scene='umbral-march'] {
+  --world-header-art: url('/media/art/world/umbral-march-panorama-v01.webp');
+  --world-header-position: 50% 48%;
 }
 .headerScenery[data-world-scene='verdant-expanse'] {
-  background-image: var(--av-scenic-wash), var(--av-spellwater-terrain);
+  --world-header-art: url('/media/art/world/verdant-expanse-panorama-v01.webp');
+  --world-header-position: 50% 54%;
 }
-.headerScenery[data-world-scene='atlas'],
-.headerScenery[data-world-light='day'] {
-  background-image: var(--av-scenic-wash), var(--av-mist-flats);
+.headerScenery[data-world-scene='asterwake'] {
+  --world-header-art: url('/media/art/world/coastal-road-panorama-v01.webp');
+  --world-header-position: 62% 46%;
 }
-.headerScenery[data-world-light='twilight'] {
-  background-image:
-    linear-gradient(90deg, #e6e3f4f8, #e2def0bc 50%, #8f85bd4a), var(--av-whisper-coast);
+.headerScenery[data-world-scene='atlas'] {
+  --world-header-art: url('/media/art/world/archipelago/isola-globe-v04.webp');
+  --world-header-position: 62% 47%;
+}
+.headerScenery[data-world-scene='sea'] {
+  --world-header-art: url('/media/art/world/coastal-road-panorama-v01.webp');
+  --world-header-position: 68% 53%;
+}
+.headerScenery[data-world-scene='uncharted'] {
+  --world-header-art: url('/media/art/world/archipelago/uncharted-slate-plateaus-v02.webp');
+  --world-header-position: 52% 48%;
+}
+.headerScenery[data-world-place='settlement'] {
+  --world-header-position: 28% 52%;
+}
+.headerScenery[data-world-place='passage'] {
+  --world-header-position: 68% 49%;
+}
+.headerScenery[data-world-day-phase='dawn'] {
+  --world-header-daylight: linear-gradient(90deg, #f7e9dc9c, #efbe8b4f 62%, #9f769e38);
+}
+.headerScenery[data-world-day-phase='day'] {
+  --world-header-daylight: linear-gradient(90deg, #fff6df45, #ffffff0d 62%, #9db3d328);
+}
+.headerScenery[data-world-day-phase='dusk'] {
+  --world-header-daylight: linear-gradient(90deg, #eee5eee8, #d1847b65 58%, #4f416e99);
+}
+.headerScenery[data-world-day-phase='night'] {
+  --world-header-daylight: linear-gradient(90deg, #e5e3edf0, #384263a6 58%, #121b3ac9);
+}
+.headerScenery[data-world-weather='overcast'] {
+  --world-header-weather: linear-gradient(180deg, #6c72816e, #bcc0c53b 58%, #666b7b52);
+}
+.headerScenery[data-world-weather='rain'] {
+  --world-header-weather:
+    repeating-linear-gradient(108deg, transparent 0 11px, #c7d8e758 12px, transparent 13px 24px),
+    linear-gradient(180deg, #536b8263, #839bae42);
+}
+.headerScenery[data-world-weather='storm'] {
+  --world-header-weather:
+    radial-gradient(circle at 72% 8%, #edf1ffd6 0 1%, #aeb8d45c 5%, transparent 17%),
+    linear-gradient(180deg, #222c46a8, #53607685 62%, #27334d8f);
+}
+.headerScenery[data-world-weather='fog'] {
+  --world-header-weather:
+    radial-gradient(ellipse at 62% 70%, #f0f1f0c7, #d9dcdf82 38%, transparent 70%),
+    linear-gradient(180deg, #cbd0d391, #eef0ef73);
+}
+.headerScenery[data-world-weather='wind'] {
+  --world-header-weather:
+    repeating-linear-gradient(166deg, transparent 0 21px, #eef3f16b 22px, transparent 25px 48px),
+    linear-gradient(180deg, #a9b7c34f, transparent 72%);
 }
 @media (prefers-reduced-motion: no-preference) {
   .headerScenery {
@@ -1893,22 +1979,38 @@
 }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    align-content: center;
+    row-gap: 0.12rem;
     min-height: 4rem;
     padding: 0.25rem 0.42rem;
+  }
+  .workspace .header > .headerLocation {
+    display: grid;
+    grid-area: 1 / 1 / -1;
+    grid-template-rows: subgrid;
+    align-self: stretch;
   }
   .workspace .header .location {
     display: grid;
     grid-template-columns: minmax(0, max-content) auto;
-    grid-template-rows: auto minmax(2rem, auto);
+    grid-template-rows: subgrid;
+    grid-row: 1 / -1;
     justify-content: start;
     width: 100%;
     overflow: visible;
-    gap: 0.32rem;
+    column-gap: 0.32rem;
+    row-gap: inherit;
     font-size: clamp(0.8rem, 3vw, 1rem);
     line-height: 1.13;
   }
   .header .locationCopy {
     grid-column: 1 / -1;
+    grid-row: 1;
   }
   .header .headerCoordinates {
     grid-column: 1;
@@ -1920,8 +2022,8 @@
     grid-column: 2;
     grid-row: 2;
   }
-  .header > :is(.headerLocation, .worldSizeToggle, .headerControl, [role='tablist']) {
-    align-self: end;
+  .header > :is(.worldSizeToggle, .headerControl, [role='tablist'], .environment) {
+    grid-row: 2;
   }
   .header .environment {
     flex-direction: column;
@@ -2370,7 +2472,7 @@
 
 @media (max-width: 760px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) {
   .workspace[data-world-mobile-size] > .header {
-    gap: 0.26rem;
+    column-gap: 0.26rem;
   }
   .workspace .header .worldSizeToggle {
     display: grid;

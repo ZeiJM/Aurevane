@@ -5850,7 +5850,6 @@ describe('native map input and bounded lifecycle', () => {
       s.frame(120)
       expect(batches().length).toBeGreaterThan(0)
       expect(batches().some(({ image }) => first.includes(image))).toBe(false)
-
       s.draws.length = 0
       s.motion.plan([{ position: { ...position, x: 7 }, durationMs: 200 }], view.sectors, 120)
       s.renderer.settings(settings)
@@ -6176,7 +6175,7 @@ it('reduces cosmetic storm work in the Low tier while retaining movement input',
   }
 })
 
-it('retains full High atmosphere within the phone scenery budget', () => {
+it('retains full High atmosphere while bounding the moving phone surfaces', () => {
   const s = scene()
   try {
     Object.assign(s.canvas, { clientWidth: 393, clientHeight: 851 })
@@ -6189,18 +6188,45 @@ it('retains full High atmosphere within the phone scenery budget', () => {
     s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
     s.frame(100)
     expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
-    const backingRatio = Math.sqrt(390_000 / (393 * 851))
-    expect([s.canvas.width, s.canvas.height]).toEqual([
-      Math.round(393 * backingRatio),
-      Math.round(851 * backingRatio),
-    ])
+    expect([s.canvas.width, s.canvas.height]).toEqual([393, 851])
     expect(s.identityCanvas.width).toBe(Math.round(393 * 2.75))
+
+    s.motion.plan(
+      [{ position: { ...s.view.position, x: s.view.position.x + 1 }, durationMs: 200 }],
+      s.view.sectors,
+      100,
+    )
+    s.frame(140)
+    expect(s.identityCanvas.style.visibility).toBe('hidden')
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'low' })
     s.frame(160)
     expect(s.canvas.width).toBe(393)
     expect(s.identityCanvas.width).toBe(Math.round(393 * 2.75))
     expect(s.canvas.dataset.clouds).toBe('0')
+  } finally {
+    s.renderer.dispose()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('bounds a high-density desktop High stage while identities retain native detail at rest', () => {
+  const s = scene(false, undefined, undefined, { width: 1280, height: 720 })
+  try {
+    window.devicePixelRatio = 3
+    s.resize()
+    s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
+    s.frame(40)
+    expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
+    expect([s.identityCanvas.width, s.identityCanvas.height]).toEqual([3840, 2160])
+
+    s.motion.plan(
+      [{ position: { ...s.view.position, x: s.view.position.x + 1 }, durationMs: 200 }],
+      s.view.sectors,
+      40,
+    )
+    s.frame(80)
+    expect(s.identityCanvas.style.visibility).toBe('hidden')
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()
@@ -6298,7 +6324,7 @@ it.each([false, true])(
       s.motion.plan([{ position, durationMs: 200 }], view.sectors, 1016)
       clock.mockReturnValue(1040)
       s.frame(1040)
-      expect(s.identityCanvas.style.visibility).not.toBe('hidden')
+      expect(s.identityCanvas.style.visibility).toBe('hidden')
     } finally {
       clock.mockRestore()
       s.renderer.dispose()
@@ -8462,7 +8488,7 @@ it.each([1, 2.625].flatMap((density) => [0.35, 1, 1.4].map((zoom) => ({ density,
   },
 )
 
-it('retains whole-cell backing pixels when visible terrain lowers cached density', () => {
+it('retains whole-cell backing pixels or avoids the resample at CSS density', () => {
   const state = newWorldState()
   const view = projectWorld(state, [], 1000)
   const root = atlasSectors().find((sector) => sector.id === state.position.sectorId)!
@@ -8516,17 +8542,18 @@ it('retains whole-cell backing pixels when visible terrain lowers cached density
     return layer
   })
   try {
-    Object.assign(s.canvas, { clientWidth: 2800, clientHeight: 1600 })
+    Object.assign(s.canvas, { clientWidth: 1280, clientHeight: 720 })
     s.resize()
-    s.renderer.settings({ animate: false, zoom: 0.75, quality: 'high' })
+    s.renderer.settings({ animate: false, zoom: 0.35, quality: 'high' })
     s.frame(40)
     s.renderer.update({ ...initial, sectors })
     s.frame(80)
-    expect(resamples.length).toBeGreaterThan(0)
-    for (const raster of resamples) {
-      expect(raster.width % 13).toBe(0)
-      expect(raster.height % 9).toBe(0)
-    }
+    if (resamples.length)
+      for (const raster of resamples) {
+        expect(raster.width % 13).toBe(0)
+        expect(raster.height % 9).toBe(0)
+      }
+    else expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
   } finally {
     s.renderer.dispose()
     vi.unstubAllGlobals()

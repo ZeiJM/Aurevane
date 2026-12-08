@@ -1796,17 +1796,17 @@ export function createMapRenderer(
     // The scenery canvas is submitted in full while the camera moves.
     // Bound its pixel area separately from the native portrait and label layer.
     const maxSceneRatio =
-      selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
+      selectedQuality === 'low' ? 1 : selectedQuality === 'high' ? 1 : width < 600 ? 1.25 : 1.5
     // A large desktop viewport can exceed the scenery budget even at 1×.
     // Bound the display raster independently of the CSS viewport and input.
     const area = Math.max(1, width * height)
     const pixels =
       width < 600 && selectedQuality === 'high'
-        ? Math.max(area, 390_000)
+        ? Math.max(area, 300_000)
         : expandedMobile && selectedQuality === 'balanced'
           ? Math.max(area, 460_000)
           : selectedQuality === 'high'
-            ? 6_000_000
+            ? Math.max(area, 1_500_000)
             : 4_000_000
     const deviceRatio = window.devicePixelRatio || 1
     // Large standard-density desktop scenes can spend much longer submitting
@@ -3135,15 +3135,14 @@ export function createMapRenderer(
     const deferGroundRefinement = localMotion || remoteMoving || wasRemoteMoving
     // The moving stage already paints the whole viewport. Submit its identities
     // with that frame instead of making Chromium flush a second full-size canvas.
-    const movingPhoneSurface =
-      compactStage &&
-      quality === 'balanced' &&
+    const movingSharedSurface =
+      (quality === 'high' || (compactStage && quality === 'balanced')) &&
       identityRatio > ratio &&
       !identitySurface.compact &&
       identitySurface.w * identitySurface.h >= 1_000_000
     const shareMovingSurface =
       Boolean(identityContext) &&
-      (movingPhoneSurface ||
+      (movingSharedSurface ||
         (identityRatio === 1 &&
           (ratio === 1 || (quality === 'balanced' && zoom === 1 && ratio >= 0.85 && ratio < 1)))) &&
       deferGroundRefinement
@@ -3154,7 +3153,7 @@ export function createMapRenderer(
     }
     const retainedIdentityContext = shareMovingSurface ? null : identityContext
     const personContext = retainedIdentityContext ?? ctx
-    const personRatio = movingPhoneSurface && shareMovingSurface ? ratio : identityRatio
+    const personRatio = movingSharedSurface && shareMovingSurface ? ratio : identityRatio
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.

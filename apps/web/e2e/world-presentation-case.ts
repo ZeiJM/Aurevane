@@ -1819,10 +1819,17 @@ export function registerWorldInputCases({
     await expect(rail).toBeVisible()
     const original = (await stage.boundingBox())!
     const weather = page.locator('[data-world-environment]')
+    const sector = page.locator('[data-world-header-coordinates]')
+    const switchLabel = page.locator('[data-world-map-switch]')
     const expectInline = async (toggle: Locator) => {
       const button = (await toggle.boundingBox())!
       const badge = (await weather.boundingBox())!
-      expect(Math.abs(button.y + button.height / 2 - badge.y - badge.height / 2)).toBeLessThan(2)
+      const label = (await switchLabel.boundingBox())!
+      const coordinates = (await sector.boundingBox())!
+      for (const item of [button, label, coordinates]) {
+        expect(Math.abs(item.y + item.height / 2 - badge.y - badge.height / 2)).toBeLessThan(2)
+      }
+      expect(coordinates.x + coordinates.width).toBeLessThanOrEqual(label.x)
       expect(button.x + button.width).toBeLessThanOrEqual(badge.x)
     }
     await expectInline(expand)
