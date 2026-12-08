@@ -1,0 +1,17 @@
+{
+  "crown-to-starfall": { "hull": "v07", "sail": 267, "pennant": 47 },
+  "starfall-to-frostmere": { "hull": "v07", "sail": 208, "pennant": 182 },
+  "frostmere-to-emberreach": { "hull": "v06", "sail": 12, "pennant": 37 },
+  "emberreach-to-verdant": { "hull": "v06", "sail": 31, "pennant": 140 },
+  "crown-to-glasswind": { "hull": "v07", "sail": 37, "pennant": 253 },
+  "verdant-to-hollow": { "hull": "v05", "sail": 141, "pennant": 62 },
+  "hollow-to-umbral": { "hull": "v07", "sail": 305, "pennant": 200 },
+  "starfall-to-asterwake": { "hull": "v05", "sail": 196, "pennant": 340 },
+  "starfall-to-greywake": { "hull": "v06", "sail": 201, "pennant": 40 },
+  "gildtide-to-morrow": { "hull": "v06", "sail": 346, "pennant": 288 },
+  "gildtide-to-kestrel": { "hull": "v05", "sail": 49, "pennant": 15 },
+  "gildtide-to-copperwake": { "hull": "v05", "sail": 27, "pennant": 168 },
+  "umbral-to-lanternward": { "hull": "v06", "sail": 274, "pennant": 53 },
+  "asterwake": { "hull": "v05", "sail": 172, "pennant": 211 },
+  "uncharted": { "hull": "v07", "sail": 228, "pennant": 355 }
+}

@@ -8,6 +8,7 @@ import {
   WORLD_DIAGONAL_MOTION_FILENAME,
 } from '../../src/appearance/appearance-world-motion-layout.ts'
 import { turnPaintedSprite } from './world-diagonal-art.mjs'
+import { bakeFerryFleet } from './build-ferry-fleet.mjs'
 import { cardinalGait, diagonalGait, worldBootPose } from './world-walk-gait.mjs'
 
 const catalogue = fileURLToPath(
@@ -167,14 +168,16 @@ function gaitRig(source, centre, profile) {
 
 function moveBoot(foot, pose, side, forwardX, forwardY, bounce, profile) {
   const shin = 105 - foot.top
-  const reach = Math.min(profile ? 9.5 : 8, (foot.sole - foot.top) * 0.58)
+  const reach = Math.min(profile ? 7 : 8, (foot.sole - foot.top) * 0.58)
   const horizontal = pose.reach * reach * forwardX
   const depth = pose.reach * 3.1 * forwardY
-  const lift = pose.lift * Math.min(5.5, 2 + shin * 0.26)
-  const track = profile ? side * 1.2 : side * 0.45
+  const lift =
+    pose.lift * (profile ? Math.min(2.8, 1.5 + shin * 0.15) : Math.min(5.5, 2 + shin * 0.26))
+  const track = profile ? side * 0.6 : side * 0.45
   const rootX = foot.rootX + track + horizontal * 0.12
   const rootY = foot.top - bounce
-  const kneeX = foot.rootX + track + horizontal * 0.43 + forwardX * pose.bend * 1.75
+  const kneeX =
+    foot.rootX + track + horizontal * 0.43 + forwardX * pose.bend * (profile ? 1.25 : 1.75)
   const ankleX = foot.ankleX + track + horizontal
   // A short exposed shin can run out of room under a long coat. Keep the
   // ankle below its root and the knee between them throughout the swing.
@@ -226,32 +229,46 @@ function paintFrame(source, facing, frame, centre, rig, forwardX, forwardY) {
   const output = Buffer.alloc(width * height * 4)
   const time = frame === null ? 0 : frame / frames + 0.14
   const walking = frame !== null
+  const profile = forwardY === 0
   const gait = walking ? Math.cos(time * Math.PI * 2) : 0
   // A small rise on each passing step. The head, shoulder width, and costume
   // retain their proportions. Only the lower hem and sleeves follow the legs.
-  const bounce = walking ? 0.54 * Math.sin(time * Math.PI * 2) ** 2 : 0
+  const bounce = walking && !profile ? 0.54 * Math.sin(time * Math.PI * 2) ** 2 : 0
   if (walking && rig) {
-    const profile = forwardY === 0
     const legs = rig.feet.map((foot, i) =>
-      moveBoot(foot, worldBootPose(time + i / 2), i ? 1 : -1, forwardX, forwardY, bounce, profile),
+      moveBoot(
+        foot,
+        worldBootPose(time + i / 2, profile),
+        i ? 1 : -1,
+        forwardX,
+        forwardY,
+        bounce,
+        profile,
+      ),
     )
     // Feet heading toward the camera can pass in front of their companions.
     // In profile the visible side stays near instead of exchanging boot ink.
     if (forwardY !== 0) legs.sort((a, b) => a.depth - b.depth)
-    paintBoot(source, output, legs[0], 0.88, profile ? 0.75 : 1)
+    paintBoot(source, output, legs[0], profile ? 0.78 : 0.88, profile ? 0.86 : 1)
     paintBoot(source, output, legs[1], 1.03)
   }
   const body = walking && rig ? rig.body : source
   for (let y = 1; y < height - 1; y++) {
     const torsoY = y + bounce * (1 - ease((y - 80) / 23))
-    const sleeve = walking ? ease((y - 43) / 15) * (1 - ease((y - 68) / 12)) : 0
+    // The profile's central chest stays registered. Give the lower sleeve
+    // room to follow the cadence without stretching the shoulder or face.
+    const sleeve = walking
+      ? profile
+        ? 0.28 * ease((y - 62) / 9) * (1 - ease((y - 74) / 8))
+        : ease((y - 43) / 15) * (1 - ease((y - 68) / 12))
+      : 0
     const hem = walking ? ease((y - 76) / 16) * (1 - ease((y - 94) / 9)) : 0
     const face = facing === 2 ? 0 : Math.max(0, 1 - Math.abs(y - 27) / 17)
     for (let x = 1; x < width - 1; x++) {
       const light = 1.025 + (1 - x / width) * 0.045 + (1 - y / height) * 0.035 + face * 0.06
       const outer = ease((Math.abs(x - centre) - 7) / 9)
       const side = x < centre ? -1 : 1
-      const armSwing = sleeve * gait * (forwardY === 0 ? 1 - outer : side * outer)
+      const armSwing = sleeve * gait * (profile ? 1 - outer : side * outer)
       paintPixel(
         body,
         output,
@@ -357,5 +374,6 @@ if (import.meta.main) {
     .flatMap(({ name }) => [1, 2].map((variant) => join(catalogue, name, `variant-${variant}`)))
   if (!folders.length) throw new Error('The authored appearance source catalogue is missing')
   for (const folder of folders) await bake(folder)
+  await bakeFerryFleet()
   console.log(`Prepared ${folders.length} authored World motion atlases`)
 }

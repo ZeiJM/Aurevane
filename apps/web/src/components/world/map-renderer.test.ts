@@ -6176,7 +6176,7 @@ it('reduces cosmetic storm work in the Low tier while retaining movement input',
   }
 })
 
-it('reduces phone cloud compositing by default and keeps Low identity sharp', () => {
+it('retains full High atmosphere within the phone scenery budget', () => {
   const s = scene()
   try {
     Object.assign(s.canvas, { clientWidth: 393, clientHeight: 851 })
@@ -6189,7 +6189,12 @@ it('reduces phone cloud compositing by default and keeps Low identity sharp', ()
     s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
     s.frame(100)
     expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
-    expect(s.canvas.width).toBe(Math.round(393 * 1.5))
+    const backingRatio = Math.sqrt(390_000 / (393 * 851))
+    expect([s.canvas.width, s.canvas.height]).toEqual([
+      Math.round(393 * backingRatio),
+      Math.round(851 * backingRatio),
+    ])
+    expect(s.identityCanvas.width).toBe(Math.round(393 * 2.75))
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'low' })
     s.frame(160)

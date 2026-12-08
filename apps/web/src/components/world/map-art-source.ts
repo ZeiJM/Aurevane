@@ -1,4 +1,5 @@
 import animeAssets from './map-anime-assets.json'
+import fleet from '@/world/ferry-fleet.json'
 
 const base = '/media/art/world/runtime/'
 
@@ -35,6 +36,10 @@ const anime = new Set([
   'ferry-travel-hull-v05.webp',
   'ferry-travel-hull-v06.webp',
   'ferry-travel-hull-v07.webp',
+  ...Object.keys(fleet).flatMap((service) => [
+    `ferry-passenger-hull-${service}-v01.webp`,
+    `ferry-travel-hull-${service}-v01.webp`,
+  ]),
   'ferry-deck-planks-v02.webp',
   'ferry-deck-planks-v03.webp',
   'ferry-water-v01.webp',

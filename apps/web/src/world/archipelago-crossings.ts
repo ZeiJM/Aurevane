@@ -124,36 +124,69 @@ function coastalPort(land: Uint8Array, port: (typeof ports)[PortId]) {
   return { ...port, ...berth, terminal: berth.shore }
 }
 
-/** Water-only tile path. Every lane may be sailed in either direction. */
-export function archipelagoSeaLane(land: Uint8Array, from: ArchipelagoTile, to: ArchipelagoTile) {
-  const start = archipelagoTileIndex(from)
-  const finish = archipelagoTileIndex(to)
-  if (!onMap(from) || !onMap(to) || land[start] !== 0 || land[finish] !== 0)
-    throw new Error('Sea lanes must start and end in water')
+function createSeaRouter(land: Uint8Array) {
+  // Allow room for the full traveling sprite and a tile of visible water.
+  // Dilate the coast in two passes, including across the longitude seam.
+  const margin = 4
+  const horizontal = new Uint8Array(land.length)
+  const coast = new Uint8Array(land.length)
+  for (let y = 0; y < ARCHIPELAGO_ROWS; y++)
+    for (let x = 0; x < ARCHIPELAGO_COLUMNS; x++) {
+      const row = y * ARCHIPELAGO_COLUMNS
+      for (let dx = -margin; dx <= margin; dx++)
+        if (land[archipelagoTileIndex({ x: x + dx, y })]) {
+          horizontal[row + x] = 1
+          break
+        }
+    }
+  for (let y = 0; y < ARCHIPELAGO_ROWS; y++)
+    for (let x = 0; x < ARCHIPELAGO_COLUMNS; x++)
+      for (let dy = -margin; dy <= margin; dy++)
+        if (horizontal[(y + dy) * ARCHIPELAGO_COLUMNS + x]) {
+          coast[y * ARCHIPELAGO_COLUMNS + x] = 1
+          break
+        }
   const previous = new Int32Array(land.length)
   const queue = new Int32Array(land.length)
-  previous[start] = -1
-  queue[0] = start
-  let end = 1
-  for (let head = 0; head < end && !previous[finish]; head++) {
-    const cell = queue[head]!
-    const x = cell % ARCHIPELAGO_COLUMNS
-    const y = Math.floor(cell / ARCHIPELAGO_COLUMNS)
-    for (const [dx, dy] of directions) {
-      const next = { x: x + dx, y: y + dy }
-      if (!onMap(next)) continue
-      const index = archipelagoTileIndex(next)
-      if (land[index] !== 0 || previous[index] !== 0) continue
-      previous[index] = cell + 1
-      queue[end++] = index
+  const find = (from: ArchipelagoTile, blocked: Uint8Array, reached: (cell: number) => boolean) => {
+    const start = archipelagoTileIndex(from)
+    if (!onMap(from) || blocked[start]) throw new Error('A ferry waypoint has no water clearance')
+    previous.fill(0)
+    previous[start] = -1
+    queue[0] = start
+    let end = 1
+    for (let head = 0; head < end; head++) {
+      const cell = queue[head]!
+      if (reached(cell)) {
+        const lane: ArchipelagoTile[] = []
+        for (let index = cell; index !== start; index = previous[index]! - 1)
+          lane.push({
+            x: index % ARCHIPELAGO_COLUMNS,
+            y: Math.floor(index / ARCHIPELAGO_COLUMNS),
+          })
+        return [from, ...lane.reverse()]
+      }
+      const x = cell % ARCHIPELAGO_COLUMNS
+      const y = Math.floor(cell / ARCHIPELAGO_COLUMNS)
+      for (const [dx, dy] of directions) {
+        const next = { x: x + dx, y: y + dy }
+        if (!onMap(next)) continue
+        const index = archipelagoTileIndex(next)
+        if (blocked[index] || previous[index]) continue
+        previous[index] = cell + 1
+        queue[end++] = index
+      }
     }
+    throw new Error('No continuous sea lane with clearance between these berths')
   }
-  if (!previous[finish]) throw new Error('No continuous sea lane between these berths')
-  const lane: ArchipelagoTile[] = []
-  for (let cell = finish; cell !== start; cell = previous[cell]! - 1) {
-    lane.push({ x: cell % ARCHIPELAGO_COLUMNS, y: Math.floor(cell / ARCHIPELAGO_COLUMNS) })
+  return {
+    harbor: (from: ArchipelagoTile) => find(from, land, (cell) => coast[cell] === 0),
+    openSea: (from: ArchipelagoTile, to: ArchipelagoTile) => {
+      const finish = archipelagoTileIndex(to)
+      if (!onMap(to) || coast[finish]) throw new Error('A ferry waypoint has no water clearance')
+      return find(from, coast, (cell) => cell === finish)
+    },
   }
-  return [from, ...lane.reverse()]
 }
 
 export function buildArchipelagoFerries(land: Uint8Array) {
@@ -163,18 +196,23 @@ export function buildArchipelagoFerries(land: Uint8Array) {
       coastalPort(land, port),
     ]),
   )
+  const router = createSeaRouter(land)
+  const approaches = new Map([...terminals].map(([id, { sea }]) => [id, router.harbor(sea)]))
   const crossings = ARCHIPELAGO_CROSSINGS.map((crossing) => {
     const bridge = ARCHIPELAGO_BRIDGES.find(({ ferryService }) => ferryService === crossing.id)
-    const from = terminals.get(crossing.ports[0])!.sea
+    const outward = approaches.get(crossing.ports[0])!
+    const inward = approaches.get(crossing.ports[1])!
     const stops = [
-      from,
+      outward.at(-1)!,
       ...(bridge ? archipelagoFerryUnderpass(bridge) : []),
-      terminals.get(crossing.ports[1])!.sea,
+      inward.at(-1)!,
     ]
-    const lane = [from]
+    const lane = [...outward]
     for (let i = 1; i < stops.length; i++)
-      lane.push(...archipelagoSeaLane(land, stops[i - 1]!, stops[i]!).slice(1))
-    return { ...crossing, lane }
+      lane.push(...router.openSea(stops[i - 1]!, stops[i]!).slice(1))
+    lane.push(...inward.slice(0, -1).reverse())
+    const approachTiles = [outward.length - 1, inward.length - 1] as const
+    return { ...crossing, lane, approachTiles }
   })
   return { terminals, crossings }
 }

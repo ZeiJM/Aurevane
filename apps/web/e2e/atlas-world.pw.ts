@@ -2118,6 +2118,9 @@ test('alphabetical Key locations select a destination dot without submitting tra
     const header = page.locator('[data-world-map-header]')
     const switchBox = (await header.locator('[data-world-map-switch]').boundingBox())!
     const switchCenter = switchBox.y + switchBox.height / 2
+    const sectorBox = (await header.locator('[data-world-header-coordinates]').boundingBox())!
+    expect(Math.abs(sectorBox.y + sectorBox.height / 2 - switchCenter)).toBeLessThan(1)
+    expect(switchBox.x).toBeGreaterThanOrEqual(sectorBox.x + sectorBox.width)
     for (const control of [
       header.getByRole('button', { name: 'Maximize World map' }),
       header.getByRole('tab', { name: 'Locations' }),

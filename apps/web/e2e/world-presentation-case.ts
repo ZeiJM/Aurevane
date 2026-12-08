@@ -415,7 +415,10 @@ export async function verifyWorldPresentation(
   })
   await expect(settingsButton).toBeVisible()
   await expect(labelsToggle).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-map-quality', 'high')
   await openMapSettings(page)
+  await expect(workspace.getByRole('combobox', { name: 'Map detail' })).toHaveCount(0)
+  await expect(workspace.getByRole('checkbox', { name: 'Ambient animation' })).toBeVisible()
   await expect(labelsToggle).toBeChecked()
   await labelsToggle.uncheck()
   await closeMapSettings(page)
@@ -2089,6 +2092,11 @@ export function registerWorldInputCases({
       await expect(pad).not.toHaveAttribute('data-resizing', '')
       const resized = (await pad.boundingBox())!
       expect(resized.width).toBeGreaterThan(original.width + 20)
+      const resizedGrip = (await grip.boundingBox())!
+      expect((resizedGrip.x + resizedGrip.width / 2 - resized.x) / resized.width).toBeCloseTo(
+        0.15,
+        2,
+      )
       expect((await world(page)).position).toEqual(start.position)
       await page.reload()
       await expect(pad).toBeVisible()

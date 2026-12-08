@@ -1,4 +1,5 @@
 import type { FerryPassage } from '@/world/ferry'
+import fleet from '@/world/ferry-fleet.json'
 import { hashString, seeded } from '@/world/terrain-gen'
 import type { WorldWind } from './map-weather'
 
@@ -46,8 +47,19 @@ export function ferryWaterFrame(
 }
 
 const ferryVesselVersions = ['v05', 'v06', 'v07'] as const
+export const SAILING_FERRY_WIDTH_TILES = 5.3
 
 export function ferryVesselVersion(sectorId: string) {
+  const [, crossing, service] = sectorId.split(':')
+  const livery =
+    crossing === 'isola'
+      ? service
+      : crossing === 'outbound' || crossing === 'return'
+        ? 'uncharted'
+        : crossing === 'asterwake-outbound' || crossing === 'asterwake-return'
+          ? 'asterwake'
+          : undefined
+  if (livery && Object.hasOwn(fleet, livery)) return `${livery}-v01`
   return ferryVesselVersions[hashString(sectorId) % ferryVesselVersions.length]!
 }
 

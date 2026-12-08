@@ -361,4 +361,21 @@ describe('Isola archipelago migration candidate', () => {
       for (const neighbor of links.get(island) ?? []) reached.add(neighbor)
     expect(reached).toEqual(new Set([...ferries.terminals.values()].map((port) => port.island)))
   })
+
+  it('leaves room around the larger sailing hull outside the two harbor approaches', () => {
+    for (const crossing of ferries.crossings) {
+      const [departure, arrival] = crossing.approachTiles
+      const openWater = crossing.lane.slice(departure, crossing.lane.length - arrival)
+      expect(openWater.length, crossing.id).toBeGreaterThan(1)
+      for (const { x, y } of openWater) {
+        for (let dy = -4; dy <= 4; dy++) {
+          if (y + dy < 0 || y + dy >= ARCHIPELAGO_ROWS) continue
+          for (let dx = -4; dx <= 4; dx++) {
+            if (land[archipelagoTileIndex({ x: x + dx, y: y + dy })] !== 0)
+              throw new Error(`${crossing.id} hugs the shore at ${x},${y}`)
+          }
+        }
+      }
+    }
+  })
 })

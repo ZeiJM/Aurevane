@@ -28,13 +28,6 @@ import { positionLabel, sectorLabel } from '@/world/coordinate-label'
 import { parseVoidSectorId, VOID_REALMS } from '@/world/void-realms'
 import { regionalWeatherLabel } from './map-weather'
 import {
-  defaultMapQuality,
-  readMapQuality,
-  saveMapQuality,
-  subscribeMapQuality,
-  type MapQuality,
-} from './map-quality'
-import {
   canAutoPath,
   remainingTravelMs,
   samePosition,
@@ -267,7 +260,6 @@ export function WorldWorkspace({
   const [npcInteractionPosition, setNpcInteractionPosition] = useState(initialView.position)
   const updateLanding = useRef<(() => void) | null>(null)
   const zoomLocked = useSyncExternalStore(subscribeZoomLock, readZoomLock, () => false)
-  const mapQuality = useSyncExternalStore(subscribeMapQuality, readMapQuality, defaultMapQuality)
   const maxZoom = mode === 'global' ? GLOBE_MAX_ZOOM : WORLD_MAX_ZOOM
   const zoomPercent = worldZoomPercent(mode === 'global' ? globeZoom : zoom, maxZoom)
   const changeZoom = (value: number) => (mode === 'global' ? setGlobeZoom : setZoom)(value)
@@ -1694,7 +1686,7 @@ export function WorldWorkspace({
               characterName={character.name}
               animate={animate && !settings}
               showLocationLabels={showLocationLabels}
-              quality={mapQuality}
+              quality="high"
               paused={false}
               zoom={zoom}
               zoomLocked={zoomLocked}
@@ -1953,17 +1945,6 @@ export function WorldWorkspace({
                 onChange={(event) => setAnimate(event.target.checked)}
               />{' '}
               Ambient animation
-            </label>
-            <label className={styles.mapQuality}>
-              Map detail
-              <select
-                value={mapQuality}
-                onChange={(event) => saveMapQuality(event.target.value as MapQuality)}
-              >
-                <option value="high">High</option>
-                <option value="balanced">Balanced</option>
-                <option value="low">Low · Battery-friendly</option>
-              </select>
             </label>
             <p>Reduced motion follows your device preference.</p>
             <button onClick={() => setSettings(false)}>Done</button>

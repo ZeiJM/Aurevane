@@ -112,6 +112,7 @@ if (mode === 'globe' || mode === 'uncharted') {
               id: crossing.id,
               skipper: crossing.skipper,
               offset,
+              approachTiles: crossing.approachTiles,
               tiles: crossing.lane
                 .map((tile) => archipelagoTileIndex(tile).toString(36).padStart(4, '0'))
                 .join(''),

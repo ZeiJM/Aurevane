@@ -841,6 +841,24 @@ export class WorldMotion {
       this.startedAt = now
       return
     }
+    // Authority can land just before the painted avatar reaches the same
+    // corner. Finish the legal edge already on screen, then follow the
+    // approved turn. A new point-to-point correction can replace that
+    // diagonal with two cardinal steps or pull back toward the old tile.
+    if (visual.moving && route.length && samePosition(this.nextLanding(now), view.position)) {
+      const edge = turnRoute(view, visual.position, view.position)
+      if (edge?.length === 1) {
+        const joining = knownWalkableRoute({
+          position: visual.position,
+          sectors: view.sectors,
+          route: [...edge, ...view.route],
+        })
+        if (joining.length > 1) {
+          this.plan(joining, view.sectors, now, 'destination')
+          return
+        }
+      }
+    }
     // Find the visual point on the confirmed forward path. Late confirmations must not
     // rewind an already interpolated step, including at sector boundaries.
     const points = [{ point: authoritative, position: view.position, duration: 0 }, ...route]

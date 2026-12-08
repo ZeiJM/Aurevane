@@ -210,6 +210,7 @@ import {
   paintFerryHull,
   paintFerrySea,
   paintTravelingFerry,
+  SAILING_FERRY_WIDTH_TILES,
 } from './map-ferry-deck'
 import {
   buildWarpedTerrainEdges,
@@ -968,7 +969,7 @@ export function createMapRenderer(
     frame = 0,
     last = 0,
     lastPaintRaf = -Infinity,
-    nextBalancedWalkPaint = -Infinity,
+    nextWalkPaint = -Infinity,
     priorWalkRaf: number | null = null,
     walkRasterPressure = 0,
     nextSeaPaint = -Infinity,
@@ -1792,20 +1793,21 @@ export function createMapRenderer(
       : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
   let expandedMobile = false
   const sceneBackingRatio = (selectedQuality: MapQuality) => {
-    // The scenery canvas is submitted in full while the camera moves. Keep
-    // mobile Balanced below the cost of the HiDPI High path while the separate
-    // portrait and label layer continues to use the device's native density.
+    // The scenery canvas is submitted in full while the camera moves.
+    // Bound its pixel area separately from the native portrait and label layer.
     const maxSceneRatio =
       selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
     // A large desktop viewport can exceed the scenery budget even at 1×.
     // Bound the display raster independently of the CSS viewport and input.
     const area = Math.max(1, width * height)
-    const expandedBudget = expandedMobile && selectedQuality === 'balanced'
-    const pixels = expandedBudget
-      ? Math.max(area, 460_000)
-      : selectedQuality === 'high'
-        ? 6_000_000
-        : 4_000_000
+    const pixels =
+      width < 600 && selectedQuality === 'high'
+        ? Math.max(area, 390_000)
+        : expandedMobile && selectedQuality === 'balanced'
+          ? Math.max(area, 460_000)
+          : selectedQuality === 'high'
+            ? 6_000_000
+            : 4_000_000
     const deviceRatio = window.devicePixelRatio || 1
     // Large standard-density desktop scenes can spend much longer submitting
     // the stage canvas than painting it. Size it once per viewport, so two
@@ -4569,24 +4571,32 @@ export function createMapRenderer(
         ctx.drawImage(vessel, x, y, vesselWidth, vesselHeight)
     }
     if (view.geography === 'isola-archipelago-v1') {
+      const vesselWidth = tile * SAILING_FERRY_WIDTH_TILES
       for (const lane of view.isolaFerryLanes ?? []) {
         const passage = projectIsolaVessel(lane, ferryTime)
         if (!passage) continue
         const routePoint = { x: wrappedMapX(passage.x, camera.x), y: passage.y }
-        const point = screen(ferryMooringApproach(routePoint, piers))
+        const point = screen(
+          passage.berthing ? ferryMooringApproach(routePoint, piers) : routePoint,
+        )
         if (
-          point.x < -tile * 3 ||
-          point.x > width + tile * 3 ||
-          point.y < -tile ||
-          point.y > height + tile * 3
+          point.x < -vesselWidth ||
+          point.x > width + vesselWidth ||
+          point.y < -vesselWidth ||
+          point.y > height + vesselWidth
         )
           continue
         const vessel = loadFerryVessel(passage.trip, 'ferry-travel-hull')
         if (!vessel?.complete || !vessel.naturalWidth) continue
         if (!images.has('ferry-wake')) load('ferry-wake', 'v01')
-        const vesselWidth = tile * 3.5
         const vesselHeight = (vesselWidth * vessel.naturalHeight) / vessel.naturalWidth
-        const hull = keepFerryHullClear(point, vesselWidth, vesselHeight, piers, tile * 0.1)
+        const hull = keepFerryHullClear(
+          point,
+          vesselWidth,
+          vesselHeight,
+          passage.berthing ? piers : [],
+          tile * 0.1,
+        )
         paintTravelingFerry(
           ctx,
           vessel,
@@ -6345,8 +6355,8 @@ export function createMapRenderer(
     // Longer motion earns a bounded refinement slot after its first few frames.
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
-    const balancedWalking = quality === 'balanced' && cameraMoving
-    if (quality === 'balanced' && groundBusy) {
+    const pacedWalking = quality !== 'low' && (cameraMoving || (quality === 'high' && remoteMoving))
+    if (quality !== 'low' && groundBusy) {
       // Canvas submission can run late even when draw() returned quickly. It
       // can miss the refresh after a skipped paint or delay callback entry
       // without changing the timestamp of the scheduled refresh.
@@ -6379,7 +6389,7 @@ export function createMapRenderer(
     // late refreshes accumulate, give the queued frame room to finish.
     // Motion and ambient effects still sample the same monotonic clock.
     const constrainedWalk = paintCost > 13 || walkRasterPressure >= 16
-    const balancedWalkFps = constrainedWalk ? 40 : 60
+    const pacedWalkFps = constrainedWalk ? 40 : 60
     const // Fill the gaps in water motion only when the visible scene fits the budget.
       smoothSea =
         openSeaVisible &&
@@ -6391,7 +6401,7 @@ export function createMapRenderer(
         paintCost < 12,
       interval =
         cameraMoving || remoteMoving
-          ? 1000 / (balancedWalking ? balancedWalkFps : 60)
+          ? 1000 / (pacedWalking ? pacedWalkFps : 60)
           : animate && !reduced
             ? 1000 /
               (smoothSea ? (quality === 'high' ? 45 : 40) : mapQualityBudgets[quality].idleFps)
@@ -6400,17 +6410,17 @@ export function createMapRenderer(
     // budget even when its original refresh timestamp falls before the target.
     const walkingPaintDue = constrainedWalk
       ? now - last >= interval - 1
-      : rafAt >= nextBalancedWalkPaint - 1 || now - last >= interval
+      : rafAt >= nextWalkPaint - 1 || now - last >= interval
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
-      (dirty && !balancedWalking) ||
+      (dirty && !pacedWalking) ||
       ((pendingGroundRefinement || waitingForGroundLayer || (groundBlend && now - last >= 16)) &&
         !groundBusy) ||
       (clickedDestination !== null && now - last >= 16) ||
       (identityOnStage && !groundBusy) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
-      (balancedWalking
+      (pacedWalking
         ? walkingPaintDue
         : smoothSea
           ? rafAt >= nextSeaPaint - 1
@@ -6419,9 +6429,9 @@ export function createMapRenderer(
       draw(now, rafAt, remoteMoving)
       // Keep healthy movement on the refresh clock. A late callback must
       // not also postpone the next refresh if the renderer still has headroom.
-      nextBalancedWalkPaint = balancedWalking
+      nextWalkPaint = pacedWalking
         ? Math.max(
-            nextBalancedWalkPaint + interval,
+            nextWalkPaint + interval,
             (constrainedWalk ? now : rafAt) + Math.min(interval, 1000 / 60),
           )
         : -Infinity
@@ -6476,7 +6486,7 @@ export function createMapRenderer(
     ) {
       last = 0
       lastPaintRaf = -Infinity
-      nextBalancedWalkPaint = -Infinity
+      nextWalkPaint = -Infinity
       priorWalkRaf = null
       walkRasterPressure = 0
       wasGroundBusy = false

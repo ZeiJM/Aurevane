@@ -94,6 +94,7 @@ it.each(
         const lowerSilhouette: number[] = []
         let upperDifferences = 0
         let lowerDifferences = 0
+        let profileTorsoDifferences = 0
         let idleArea = 0
         let walkArea = 0
         let upperIdleArea = 0
@@ -126,12 +127,17 @@ it.each(
               }
             }
             if (still !== moving) {
+              if (y <= 62) profileTorsoDifferences++
               if (y <= 77) upperDifferences++
               else lowerDifferences++
             }
           }
         }
         expect(upperDifferences / upperIdleArea).toBeLessThan(0.09)
+        if (atlas === 'cardinal' && facing % 2 === 1) {
+          expect(profileTorsoDifferences).toBe(0)
+          expect(Math.abs(walkContact - idleContact)).toBeLessThanOrEqual(1)
+        }
         expect(Math.abs(walkArea - idleArea) / idleArea).toBeLessThan(0.1)
         expect(Math.abs(walkContact - idleContact)).toBeLessThanOrEqual(5)
         // The passing foot can leave the idle footprint. Keep the apparent

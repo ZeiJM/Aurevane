@@ -1030,6 +1030,24 @@ describe('world visual motion', () => {
     expect(motion.sample(400).point.x).toBeCloseTo(2.5)
     expect(motion.sample(800).point.x).toBeCloseTo(3.5)
   })
+  it.each([-1, 1])('joins the approved diagonal from a partly painted east step (dy %s)', (dy) => {
+    const landing = forward[0]!
+    const destination = { ...landing.position, x: 3, y: position.y + dy }
+    const diagonal = diagonalTravelStep(sectors[0]!, landing.position, destination)!
+    const motion = new WorldMotion(view)
+    motion.plan([landing], sectors, 0)
+    motion.planDirectional(destination, dy < 0 ? 'northeast' : 'southeast', sectors, 50)
+    const before = motion.sample(50).point
+    motion.reconcile(receipt([diagonal], { position: landing.position }), 50, true)
+    motion.updateScene(sectors, 50)
+    expect(motion.sample(50).point).toEqual(before)
+    expect(motion.sample(100).point).toEqual({ x: 2, y: 4.5 })
+    expect(motion.sample(200).position).toEqual(landing.position)
+    const halfway = motion.sample(200 + diagonal.durationMs / 2)
+    expect(halfway.point.x).toBeCloseTo(3, 8)
+    expect(halfway.point.y).toBeCloseTo(4.5 + dy / 2, 8)
+    expect(motion.sample(200 + diagonal.durationMs).position).toEqual(destination)
+  })
   it('settles a delayed receipt along known walkable terrain around a water tile', () => {
     const waterView = {
       ...view,
