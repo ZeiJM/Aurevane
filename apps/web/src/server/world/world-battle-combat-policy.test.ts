@@ -149,6 +149,8 @@ it('captures both map participants and atomically persists real startup costs an
   const state = args!.p_snapshot as BattleAuthoritativeEncounterState
   expect(state.capturedAbilitySources).toHaveLength(2)
   expect(state.battlefieldScenery).toBe('frostmere-shelf')
+  expect(state).toHaveProperty('battlefieldWeather', 'storm')
+  expect(args!.p_start_snapshot).toHaveProperty('battlefieldWeather', 'storm')
   expect(state).not.toHaveProperty('worldPosition')
   for (const actor of state.tactical.battle.combatants) expect(actor.mp).toBe(actor.maxMp - 1)
   expect(
@@ -351,6 +353,8 @@ it.each([undefined, 'independent-highest'] as const)(
 )
 
 function successfulAttackRpc(name: string) {
+  if (name === 'read_world_environment_v1')
+    return { data: { version: 2, timeOffsetMinutes: 0, weatherOverride: 'storm' }, error: null }
   if (name === 'read_world_encounter_pair_v1')
     return { data: { attacker: {}, target: { version: 3 }, targetUserId: 'opponent' }, error: null }
   if (name === 'read_battlefield_elevation_policy_v1')

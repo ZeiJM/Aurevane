@@ -3354,6 +3354,7 @@ function BattleExperienceContent({
           <section
             id="battlefield"
             data-battlefield-scenery={scenery}
+            data-battlefield-weather={initialBattle.snapshot.battlefieldWeather}
             style={sceneryStyle}
             onClickCapture={(event) => {
               if (!mobileReading) return

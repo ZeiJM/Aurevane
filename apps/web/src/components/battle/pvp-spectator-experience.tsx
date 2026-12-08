@@ -453,6 +453,7 @@ function PvpSpectatorExperienceContent({
           <section
             id="battlefield"
             data-battlefield-scenery={scenery}
+            data-battlefield-weather={initialSpectator.battle.snapshot.battlefieldWeather}
             style={battlefieldSceneryStyle(scenery)}
             className={styles.battlefieldWrap}
             aria-label="Live battlefield"

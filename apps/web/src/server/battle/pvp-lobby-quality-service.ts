@@ -4,6 +4,7 @@ import { createBattleUsageProvenance } from './usage-balance-provenance'
 import { assertPreparedBattleSource } from '@/server/battle/battle-source-authority'
 import { readBattlefieldElevationPolicy } from '@/server/master/battlefield-elevation-policy-store'
 import { readCombatEffectTimingPolicy } from '@/server/master/combat-effect-timing-policy-store'
+import { readBattlefieldWeather } from '@/server/world/world-environment-store'
 import 'server-only'
 
 import { randomInt, randomUUID } from 'node:crypto'
@@ -363,14 +364,15 @@ export async function startPvpLobbyWithQuality(
     })),
     combatContentResolver,
   )
-  const elevationPolicy = parseBattlefieldElevationPolicy(await readBattlefieldElevationPolicy())
-  const encounter = createPvpEncounter(
-    roster,
-    lobby.teamSizes,
-    settings,
-    buildAuthority,
-    elevationPolicy,
-  )
+  const [elevation, weather] = await Promise.all([
+    readBattlefieldElevationPolicy(),
+    readBattlefieldWeather(),
+  ])
+  const elevationPolicy = parseBattlefieldElevationPolicy(elevation)
+  const encounter = {
+    ...createPvpEncounter(roster, lobby.teamSizes, settings, buildAuthority, elevationPolicy),
+    battlefieldWeather: weather,
+  }
   encounter.battlefieldElevationPolicy = elevationPolicy
   encounter.effectTimingPolicy = catalogue?.policy ?? (await readCombatEffectTimingPolicy())
   encounter.effectStackingPolicyVersion = 1

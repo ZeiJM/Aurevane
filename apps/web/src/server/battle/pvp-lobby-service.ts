@@ -5,6 +5,7 @@ import { assertPreparedBattleSource } from '@/server/battle/battle-source-author
 import { projectPublicCombat } from '@aurevane/game-core/combat/public-combat-presentation'
 import { readBattlefieldElevationPolicy } from '@/server/master/battlefield-elevation-policy-store'
 import { readCombatEffectTimingPolicy } from '@/server/master/combat-effect-timing-policy-store'
+import { readBattlefieldWeather } from '@/server/world/world-environment-store'
 import { omitPendingBattlePayloads } from './battle-live-viewer-projection'
 import 'server-only'
 
@@ -656,9 +657,14 @@ export async function startPvpLobby(
     })),
     combatContentResolver,
   )
-  const elevationPolicy = parseBattlefieldElevationPolicy(await readBattlefieldElevationPolicy())
+  const [elevation, weather] = await Promise.all([
+    readBattlefieldElevationPolicy(),
+    readBattlefieldWeather(),
+  ])
+  const elevationPolicy = parseBattlefieldElevationPolicy(elevation)
   let encounter = createPvpEncounter(roster, lobby.teamSizes, buildAuthority, elevationPolicy)
   encounter.battlefieldElevationPolicy = elevationPolicy
+  encounter.battlefieldWeather = weather
   encounter.effectTimingPolicy = catalogue?.policy ?? (await readCombatEffectTimingPolicy())
   encounter.effectStackingPolicyVersion = 1
   encounter.percentageDotPolicyVersion = 1

@@ -19,6 +19,7 @@ import type { WorldCommand, WorldPosition } from '@/world/types'
 import { isWalkable } from '@/world/travel'
 import { resolveSector } from './world-content'
 import { worldBattlefieldScenery } from '@/media/battlefield-scenery'
+import { readBattlefieldWeather } from './world-environment-store'
 import { worldRpcError } from './world-repository'
 
 export function startWorldNpcBattle(
@@ -124,6 +125,7 @@ async function startWorldEncounterBattle(
     combatContentResolver: createServerCombatContentResolver(),
     readEffectTimingPolicy: readCombatEffectTimingPolicy,
     readElevationPolicy: readBattlefieldElevationPolicy,
+    readWeather: readBattlefieldWeather,
     readArenaNpc: async (id) => (id === opponent.id ? opponent : null),
   }).createSession({
     userId,

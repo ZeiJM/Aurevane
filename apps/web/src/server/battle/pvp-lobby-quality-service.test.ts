@@ -278,6 +278,8 @@ vi.mock('@/lib/supabase/admin', () => ({
         }
       if (name === 'read_battlefield_elevation_policy_v1')
         return { data: mocks.elevationPolicy, error: null }
+      if (name === 'read_world_environment_v1')
+        return { data: { version: 3, timeOffsetMinutes: 0, weatherOverride: 'fog' }, error: null }
       if (name === 'read_combat_effect_timing_policy_v1') {
         mocks.timingReads++
         return {
@@ -394,6 +396,8 @@ describe('P3.7 direct PvP committed build snapshots', () => {
       await (entry === 'quality' ? startPvpLobbyWithQuality : startPvpLobby)(hostUserId, lobbyId)
       const saved = mocks.createdBattleArgs!.p_initial_snapshot as BattleAuthoritativeEncounterState
       expect(saved.effectTimingPolicy).toEqual({ version: 8, tagAuthority: 'global', modes: {} })
+      expect(saved).toHaveProperty('battlefieldWeather', 'fog')
+      expect(mocks.createdBattleArgs!.p_start_snapshot).toHaveProperty('battlefieldWeather', 'fog')
       expect(saved.modularSkillPolicyVersion).toBe(1)
       expect(saved.capturedAbilitySources).toContainEqual(
         expect.objectContaining({ contentVersion: 77 }),

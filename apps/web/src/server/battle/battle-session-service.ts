@@ -139,6 +139,7 @@ import {
   type BattleViewerEntitlement,
 } from './battle-viewer-entitlement'
 import type { BattlefieldSceneryId } from '@/media/battlefield-scenery'
+import type { WorldWeather } from '@aurevane/game-core/world/weather'
 import type { BattleWalkReceipt } from './battle-walk-receipts'
 
 const PV1F_RULES_VERSION = 3
@@ -162,6 +163,7 @@ export type BattleAuthoritativeEncounterState = StatDrivenCombatEncounterState &
   arenaNpc?: ArenaNpcIdentity
   worldBattleOrigin?: 'npc' | 'realm'
   battlefieldScenery?: BattlefieldSceneryId
+  battlefieldWeather?: WorldWeather
 }
 
 type ProjectedBattleState = Omit<BattleAuthoritativeEncounterState['tactical']['battle'], 'rng'>
@@ -245,6 +247,7 @@ interface Dependencies {
   combatContentResolver?: CombatContentResolver
   readEffectTimingPolicy?: () => Promise<CombatEffectTimingPolicy>
   readElevationPolicy?: () => Promise<BattlefieldElevationPolicy>
+  readWeather?: () => Promise<WorldWeather>
   readArenaNpc?: (id: string) => Promise<ArenaNpc | null>
   readUsageProvenance?: typeof createBattleUsageProvenance
 }
@@ -864,6 +867,7 @@ export function createBattleSessionService({
   combatContentResolver,
   readEffectTimingPolicy,
   readElevationPolicy,
+  readWeather,
   readArenaNpc,
   readUsageProvenance = createBattleUsageProvenance,
 }: Dependencies): BattleSessionService {
@@ -1028,9 +1032,11 @@ export function createBattleSessionService({
       if (committedBuildSnapshot)
         assertPreparedBattleSource(character, committedBuildSnapshot, committedBuild?.buildVersion)
 
-      const elevationPolicy = parseBattlefieldElevationPolicy(
-        readElevationPolicy ? await readElevationPolicy() : defaultBattlefieldElevationPolicy(),
-      )
+      const [elevation, battlefieldWeather] = await Promise.all([
+        readElevationPolicy ? readElevationPolicy() : defaultBattlefieldElevationPolicy(),
+        command.realmRunId ? undefined : readWeather?.(),
+      ])
+      const elevationPolicy = parseBattlefieldElevationPolicy(elevation)
       const catalogue = await combatContentResolver?.captureCurrentCatalogue?.()
       const admissionResolver = catalogue?.resolver ?? combatContentResolver
       const baseEncounter = createVerticalSliceEncounter(
@@ -1078,7 +1084,10 @@ export function createBattleSessionService({
       baseEncounter.pierceCriticalPolicyVersion = 1
       baseEncounter.summonPotencyPolicyVersion = 1
       baseEncounter.ruinPolicyVersion = 1
-      let encounter: BattleAuthoritativeEncounterState = baseEncounter
+      let encounter: BattleAuthoritativeEncounterState = {
+        ...baseEncounter,
+        ...(battlefieldWeather ? { battlefieldWeather } : {}),
+      }
       if (builds) {
         if (!committedBuildSnapshot) {
           throw new AurevaneError(
@@ -1087,7 +1096,7 @@ export function createBattleSessionService({
           )
         }
         encounter = {
-          ...baseEncounter,
+          ...encounter,
           buildAuthority: admissionResolver
             ? await createResolvedBattleBuildAuthoritySnapshot(
                 'pve',

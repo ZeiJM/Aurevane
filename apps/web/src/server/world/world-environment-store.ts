@@ -10,6 +10,7 @@ import {
   DEFAULT_WARPED_SHIFT_MINUTES,
   MAX_WARPED_SHIFT_MINUTES,
   isWorldWeather,
+  resolveWorldEnvironment,
   type WorldEnvironmentSettings,
 } from '@/world/environment'
 
@@ -86,4 +87,10 @@ export async function readWorldEnvironmentSettings(): Promise<WorldEnvironmentSe
   } catch {
     return DEFAULT_WORLD_ENVIRONMENT_SETTINGS
   }
+}
+
+/** Capture the same weather as World without carrying location or settings into combat. */
+export async function readBattlefieldWeather() {
+  const settings = await readWorldEnvironmentSettings()
+  return resolveWorldEnvironment(Date.now(), settings).weather
 }

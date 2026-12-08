@@ -531,6 +531,144 @@
   }
 }
 
+/* A captured forecast uses the existing backdrop layers, behind terrain and tokens. */
+:global(section#battlefield[data-battlefield-weather] > [data-battlefield-backdrop])::before {
+  inset: 0;
+  background: var(--battlefield-sky, none);
+  mask-image: none;
+  opacity: 1;
+  animation: none;
+}
+:global(section#battlefield[data-battlefield-weather] > [data-battlefield-backdrop])::after {
+  inset: 0;
+  background: var(--battlefield-air, none);
+  background-size: var(--battlefield-air-size, auto);
+  mask-image: none;
+  opacity: var(--battlefield-air-opacity, 1);
+  animation: none;
+}
+:global(section#battlefield[data-battlefield-weather='overcast']) {
+  --battlefield-sky: linear-gradient(176deg, #56678173, #2e4b6626 49%, transparent 76%);
+}
+:global(section#battlefield[data-battlefield-weather='fog']) {
+  --battlefield-sky: linear-gradient(180deg, #a6b6bf44, transparent 62%);
+  --battlefield-air:
+    radial-gradient(ellipse at 25% 71%, #dce7e88c, transparent 61%),
+    radial-gradient(ellipse at 84% 88%, #abc3c580, transparent 54%);
+}
+:global(section#battlefield[data-battlefield-weather='wind']) {
+  --battlefield-air:
+    radial-gradient(ellipse 49% 9% at 34% 47%, #c8d9e865, transparent),
+    radial-gradient(ellipse 48% 12% at 76% 74%, #c8d9e851, transparent);
+}
+:global(
+  section#battlefield[data-battlefield-scenery='glasswind-flats'][data-battlefield-weather='wind']
+) {
+  --battlefield-air:
+    radial-gradient(ellipse 49% 9% at 34% 47%, #e5bc886b, transparent),
+    radial-gradient(ellipse 48% 12% at 76% 74%, #d79e5d66, transparent);
+}
+:global(
+  section#battlefield:is([data-battlefield-weather='rain'], [data-battlefield-weather='storm'])
+) {
+  --battlefield-sky: linear-gradient(173deg, #213c5780, #274a643a 53%, transparent);
+  --battlefield-air:
+    radial-gradient(ellipse 1px 7px at 16px 24px, #ccedf18c, transparent),
+    radial-gradient(ellipse 1px 5px at 56px 77px, #c5eaff6b, transparent),
+    radial-gradient(ellipse 1.1px 8px at 102px 106px, #b7dcf582, transparent);
+  --battlefield-air-size: 112px 132px;
+  --battlefield-air-opacity: 0.64;
+}
+:global(section#battlefield[data-battlefield-weather='storm']) {
+  --battlefield-sky: linear-gradient(173deg, #17243cac, #203b645e 62%, #2c4f702b);
+  --battlefield-air-size: 76px 132px;
+  --battlefield-air:
+    radial-gradient(ellipse 1px 9px at 10px 24px, #d6eeffb3, transparent),
+    radial-gradient(ellipse 1px 6px at 36px 77px, #badfff87, transparent),
+    radial-gradient(ellipse 1.2px 10px at 58px 106px, #b7dcf5a0, transparent),
+    radial-gradient(ellipse 1px 7px at 64px 50px, #cde9ffa0, transparent);
+  --battlefield-air-opacity: 0.82;
+}
+:global(
+  section#battlefield[data-battlefield-scenery='frostmere-shelf']:is(
+      [data-battlefield-weather='rain'],
+      [data-battlefield-weather='storm']
+    )
+) {
+  --battlefield-air:
+    radial-gradient(circle at 13px 24px, #f1f9ffbb 0 1px, transparent 2px),
+    radial-gradient(circle at 38px 76px, #e3f3ff8c 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 64px 106px, #eaf2ffad 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 53px 49px, #e6f3ff8a 0 0.8px, transparent 1.8px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(
+    section#battlefield:is([data-battlefield-weather='fog'], [data-battlefield-weather='wind'])
+      > [data-battlefield-backdrop]
+  )::after {
+    animation: battlefieldAirDrift 13s ease-in-out infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-weather='wind'] > [data-battlefield-backdrop]
+  )::after {
+    animation-duration: 5s;
+  }
+  :global(
+    section#battlefield:is([data-battlefield-weather='rain'], [data-battlefield-weather='storm'])
+      > [data-battlefield-backdrop]
+  )::after {
+    inset: -132px -15% 0;
+    animation: battlefieldRain 630ms linear infinite;
+  }
+  :global(
+    section#battlefield[data-battlefield-weather='storm'] > [data-battlefield-backdrop]
+  )::after {
+    animation-duration: 385ms;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='frostmere-shelf']:is(
+        [data-battlefield-weather='rain'],
+        [data-battlefield-weather='storm']
+      )
+      > [data-battlefield-backdrop]
+  )::after {
+    inset: -42px -10% -24px;
+    animation: battlefieldSnow 5s linear infinite alternate;
+  }
+  :global(
+    section#battlefield[data-battlefield-scenery='frostmere-shelf'][data-battlefield-weather='storm']
+      > [data-battlefield-backdrop]
+  )::after {
+    animation-duration: 2.4s;
+  }
+}
+
+@keyframes battlefieldAirDrift {
+  from {
+    transform: translateX(-7%);
+  }
+  to {
+    transform: translateX(7%);
+  }
+}
+@keyframes battlefieldRain {
+  from {
+    transform: skewX(-10deg) translateY(0);
+  }
+  to {
+    transform: skewX(-10deg) translateY(132px);
+  }
+}
+@keyframes battlefieldSnow {
+  from {
+    transform: translate(-3%, -24px);
+  }
+  to {
+    transform: translate(5%, 42px);
+  }
+}
+
 :global(#battlefield [data-terrace-relief='rough']) {
   filter: drop-shadow(0 1px 1px #2a180bd9);
 }
