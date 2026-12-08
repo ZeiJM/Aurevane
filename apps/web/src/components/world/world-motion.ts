@@ -766,16 +766,49 @@ export class WorldMotion {
       positionKey(route.at(-1)!.position) ===
         positionKey(this.approvedRawRoute.at(-1)?.position ?? this.approvedOrigin)
   }
-  reconcile(view: WorldView, now: number) {
+  reconcile(view: WorldView, now: number, held = false) {
     const visual = this.sample(now)
     this.approve(view, now)
-    this.reconcileVisual(view, now, visual)
+    this.reconcileVisual(view, now, visual, held)
   }
   /** Confirm the latest plan against authority already received through hydration. */
-  confirmApproved(view: WorldView, now: number) {
-    this.reconcileVisual(view, now, this.sample(now))
+  confirmApproved(view: WorldView, now: number, held = false) {
+    this.reconcileVisual(view, now, this.sample(now), held)
   }
-  private reconcileVisual(view: WorldView, now: number, visual: ReturnType<WorldMotion['sample']>) {
+  private reconcileVisual(
+    view: WorldView,
+    now: number,
+    visual: ReturnType<WorldMotion['sample']>,
+    held = false,
+  ) {
+    // A key or thumbstick tap authorizes one tile. A still-held input has
+    // already planned a short visual continuation. Don't stop at the first
+    // receipt while awaiting the next held write, provided the entire
+    // existing preview still follows supplied legal edges.
+    if (
+      held &&
+      this.suspendedAt === null &&
+      !this.movementFrozen &&
+      !view.movementBlocked &&
+      !view.battleSessionId &&
+      !this.pendingTurn &&
+      view.route.length === 1 &&
+      this.approvedRoute.length === 1 &&
+      this.route.length > 1 &&
+      this.route.length <= KEY_LOOKAHEAD_STEPS &&
+      samePosition(view.position, this.standing) &&
+      samePosition(view.route[0]!.position, this.route[0]!.position) &&
+      knownWalkableRoute({
+        position: view.position,
+        sectors: view.sectors,
+        route: this.route.map(({ position, duration }, index) =>
+          index === 0 ? view.route[0]! : { position, durationMs: duration },
+        ),
+      }).length === this.route.length
+    ) {
+      this.extendApprovedVisual = false
+      return
+    }
     this.previewEndsAt = null
     now = this.suspendedAt ?? now
     this.extendApprovedVisual = this.approvedFirstAt !== null
@@ -907,15 +940,16 @@ export class WorldMotion {
   /** Keep a tap's in-progress edge and remove its unpainted keyboard lookahead. */
   endPreviewAt(position: WorldPosition, now: number) {
     const landing = this.route.findIndex((step) => samePosition(step.position, position))
-    if (landing < 0) return
+    if (landing < 0) return true
     const prefix = this.route.slice(0, landing + 1)
     if (
       this.visualElapsed(this.suspendedAt ?? now) >
       prefix.reduce((ms, step) => ms + step.duration, 0)
     )
-      return
+      return false
     this.route = prefix
     this.extendApprovedVisual = false
+    return true
   }
   /** Hide any unpainted part of the next edge once the visible landing has been reached. */
   finishPaintedLanding(position: WorldPosition, sectors: readonly WorldSectorView[], now: number) {

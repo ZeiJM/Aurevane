@@ -2331,43 +2331,61 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  it('keeps held motion advancing while the next key timer is dispatched late', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const s = scene()
-    s.select.mockImplementation((destination, _direction, preview = destination) => {
-      const now = performance.now()
-      const route = localRoute(s.view, s.motion.sample(now).position, preview)
-      if (route) s.motion.plan(route, s.view.sectors, now)
-    })
-    try {
-      s.listeners.get('keydown')!({ key: 'd', preventDefault() {} } as unknown as Event)
-      let previous = s.motion.sample(200).point.x
-      // The event loop dispatches the scheduled200ms callback at260ms.
-      // Frames in that window must still traverse the already supplied route.
-      for (const now of [208, 224, 240, 256]) {
-        clock.mockReturnValue(now)
-        const sample = s.motion.sample(now)
-        expect(sample.moving).toBe(true)
-        expect(sample.point.x).toBeGreaterThan(previous)
-        previous = sample.point.x
+  it.each(['keyboard', 'thumbstick'])(
+    'keeps %s motion advancing after the first receipt while a held timer is late',
+    (input) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+      const s = scene()
+      s.select.mockImplementation((destination, _direction, preview = destination) => {
+        const now = performance.now()
+        const route = localRoute(s.view, s.motion.sample(now).position, preview)
+        if (route) s.motion.plan(route, s.view.sectors, now)
+      })
+      try {
+        const key = { key: 'd', preventDefault() {} } as unknown as Event
+        if (input === 'keyboard') s.listeners.get('keydown')!(key)
+        else s.renderer.setShifterDirection('east')
+        const first = s.select.mock.calls[0]![0]
+        const receipt = {
+          ...s.view,
+          route: [{ position: first, durationMs: STEP_MS }],
+          version: s.view.version + 1,
+          serverNow: 1050,
+          nextStepAt: 1200,
+        }
+        clock.mockReturnValue(50)
+        s.motion.reconcile(receipt, 50, true)
+        s.renderer.update(receipt)
+        let previous = s.motion.sample(200).point.x
+        // The event loop dispatches the scheduled 200 ms callback at 260 ms.
+        // Frames in that window must still traverse the already supplied route.
+        for (const now of [208, 224, 240, 256]) {
+          clock.mockReturnValue(now)
+          const sample = s.motion.sample(now)
+          expect(sample.moving).toBe(true)
+          expect(sample.point.x).toBeGreaterThan(previous)
+          previous = sample.point.x
+        }
+        clock.mockReturnValue(260)
+        expect(s.motion.approvedPosition(260)).toEqual(first)
+        const before = s.motion.sample(260).point
+        vi.advanceTimersByTime(200)
+        expect(s.motion.sample(260).point).toEqual(before)
+        expect(s.motion.sample(276).moving).toBe(true)
+        if (input === 'keyboard') s.listeners.get('document:keyup')!(key)
+        else s.renderer.setShifterDirection(null)
+        const calls = s.select.mock.calls.length
+        vi.advanceTimersByTime(1000)
+        expect(s.select).toHaveBeenCalledTimes(calls)
+      } finally {
+        s.renderer.dispose()
+        clock.mockRestore()
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
       }
-      clock.mockReturnValue(260)
-      const before = s.motion.sample(260).point
-      vi.advanceTimersByTime(200)
-      expect(s.motion.sample(260).point).toEqual(before)
-      expect(s.motion.sample(276).moving).toBe(true)
-      s.listeners.get('document:keyup')!({ key: 'd' } as unknown as Event)
-      const calls = s.select.mock.calls.length
-      vi.advanceTimersByTime(1000)
-      expect(s.select).toHaveBeenCalledTimes(calls)
-    } finally {
-      s.renderer.dispose()
-      clock.mockRestore()
-      vi.useRealTimers()
-      vi.unstubAllGlobals()
-    }
-  })
+    },
+  )
   it.each(['attack', 'approach'])(
     'does not enqueue a held-key release write before focusing %s',
     (action) => {
@@ -2780,8 +2798,10 @@ describe('native map input and bounded lifecycle', () => {
     try {
       key('keydown', 'w')
       key('keydown', 'd')
+      const calls = s.select.mock.calls.length
       key('keydown', 'w', true)
-      expect(s.select.mock.calls.at(-1)?.[1]).toBe('east')
+      expect(s.select).toHaveBeenCalledTimes(calls)
+      expect(s.select.mock.calls.at(-1)?.[1]).toBe('northeast')
       key('keyup', 'd')
       expect(s.select.mock.calls.at(-1)?.[1]).toBe('north')
       key('keydown', 's')
@@ -3688,6 +3708,53 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it.each([
+    { keys: ['W', 'd'], direction: 'northeast', dx: 1, dy: -1 },
+    { keys: ['a', 'w'], direction: 'northwest', dx: -1, dy: -1 },
+    { keys: ['s', 'D'], direction: 'southeast', dx: 1, dy: 1 },
+    { keys: ['a', 's'], direction: 'southwest', dx: -1, dy: 1 },
+  ])(
+    'uses $keys as one $direction heading until a key is released',
+    ({ keys, direction, dx, dy }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      const origin = { sectorId: 'atlas:58:28', x: 6, y: 4 }
+      const view = projectWorld({ ...newWorldState(), position: origin }, [], 1000)
+      const s = scene(false, {
+        ...view,
+        sectors: view.sectors.map((sector) => ({
+          ...sector,
+          cells: sector.cells.map((cell) => ({ ...cell, terrain: '.', walkable: true })),
+        })),
+      })
+      const press = (key: string, repeat = false) =>
+        s.listeners.get('keydown')!({ key, repeat, preventDefault() {} } as unknown as Event)
+      const release = (key: string) =>
+        s.listeners.get('document:keyup')!({ key } as unknown as Event)
+      try {
+        press(keys[0]!)
+        press(keys[1]!)
+        expect(s.select.mock.calls.at(-1)?.slice(0, 2)).toEqual([
+          { ...origin, x: origin.x + dx, y: origin.y + dy },
+          direction,
+        ])
+        const calls = s.select.mock.calls.length
+        press(keys[0]!, true)
+        press(keys[1]!, true)
+        expect(s.select).toHaveBeenCalledTimes(calls)
+        const originalHeading = s.select.mock.calls[0]?.[1]
+        release(keys[1]!)
+        expect(s.select.mock.calls.at(-1)?.[1]).toBe(originalHeading)
+        release(keys[0]!)
+        const stopped = s.select.mock.calls.length
+        vi.advanceTimersByTime(STEP_MS * 8)
+        expect(s.select).toHaveBeenCalledTimes(stopped)
+      } finally {
+        s.renderer.dispose()
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('keeps the held heading when an equivalent movement key is pressed and released', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const s = scene()

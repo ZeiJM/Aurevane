@@ -385,7 +385,7 @@ export function WorldWorkspace({
         return
       }
       acceptedAt.current = Date.now()
-      if (reconcile) motion.reconcile(next, performance.now())
+      if (reconcile) motion.reconcile(next, performance.now(), keyboardHeld.current)
       else motion.approveReceipt(next, performance.now())
       scheduleArrival()
       // The controller and motion authority are already current. Keep the
@@ -456,7 +456,7 @@ export function WorldWorkspace({
       accept,
       confirmMovement: (next) => {
         if (!mounted) return
-        motion.confirmApproved(next, performance.now())
+        motion.confirmApproved(next, performance.now(), keyboardHeld.current)
         scheduleArrival()
         schedule()
       },

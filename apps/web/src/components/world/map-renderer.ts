@@ -1061,8 +1061,9 @@ export function createMapRenderer(
         requestDraw()
       } else if (initialKeyStep) {
         // Keydown already requested this one-tile tap. Shorten only its
-        // speculative lookahead, without another movement write.
-        motion.endPreviewAt(released, now)
+        // speculative lookahead. If a delayed repeat let the preview pass
+        // that edge, reconcile the release through the authority queue.
+        if (!motion.endPreviewAt(released, now)) select(released, direction, undefined, 'release')
         requestDraw()
       }
     }
@@ -6610,9 +6611,32 @@ export function createMapRenderer(
     s: 'south',
     d: 'east',
   }
+  const diagonalHeadings = {
+    '-1:-1': 'northwest',
+    '1:-1': 'northeast',
+    '-1:1': 'southwest',
+    '1:1': 'southeast',
+  } as const
+  function heldHeading(): WorldWalkDirection | undefined {
+    let direction: WorldWalkDirection | undefined
+    let shifter = false
+    let x = 0
+    let y = 0
+    for (const [input, heading] of heldKeys) {
+      direction = heading
+      shifter = input === shifterInput
+      if (shifter) continue
+      const offset = walkOffset[heading]
+      // The most recently pressed key on each axis wins an opposing pair.
+      if (offset.x) x = offset.x
+      if (offset.y) y = offset.y
+    }
+    if (shifter || !x || !y) return direction
+    return diagonalHeadings[`${x}:${y}` as keyof typeof diagonalHeadings]
+  }
   function walkHeldKey(initial = false) {
     keyTimer = null
-    const direction = [...heldKeys.values()].at(-1)
+    const direction = heldHeading()
     if (!direction || disposed || paused || document.visibilityState !== 'visible') return
     const offset = walkOffset[direction]
     if (view.movementBlocked || view.battleSessionId) {
@@ -6763,19 +6787,19 @@ export function createMapRenderer(
       heldKeys.get(input) === direction
     )
       return
-    const previous = [...heldKeys.values()].at(-1)
+    const previous = heldHeading()
     heldKeys.delete(input)
     heldKeys.set(input, direction)
     if (!previous) onHeldMovementChange?.(true)
-    if (previous === direction) return
+    if (previous === heldHeading()) return
     paintedHeldStep = null
     if (keyTimer !== null) clearTimeout(keyTimer)
     walkHeldKey(true)
   }
   function releaseDirection(input: string | symbol) {
-    const previous = [...heldKeys.values()].at(-1)
+    const previous = heldHeading()
     if (!heldKeys.delete(input)) return
-    const direction = [...heldKeys.values()].at(-1)
+    const direction = heldHeading()
     if (!direction) releaseHeldKeys()
     else if (direction !== previous) {
       paintedHeldStep = null
