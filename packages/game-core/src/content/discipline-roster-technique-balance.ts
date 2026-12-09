@@ -1,4 +1,15 @@
 import { validateMatureSkillDefinition, type MatureSkillDefinition } from '../combat/mature-skills'
+import type { CombatTagPayload } from '../combat/combat-tag-registry'
+
+const CRIPPLING_CUT = 'shadehand.crippling-cut'
+const cutReach = {
+  type: 'apply-status',
+  statusId: 'range-down',
+  stacks: 1,
+  recipient: 'primary-unit',
+  durationTurns: 1,
+  rangeTiles: 1,
+} as const satisfies CombatTagPayload
 
 type Budget = 'ap' | 'mp' | 'hp' | 'cooldown'
 type Adjustment = readonly [
@@ -157,12 +168,12 @@ export const DISCIPLINE_TECHNIQUE_ADJUSTMENTS = {
     50,
     'Make the short-range recovery seal easier to time into a healing window. Keep one-turn duration and four-turn cooldown.',
   ],
-  'shadehand.crippling-cut': [
+  [CRIPPLING_CUT]: [
     6,
     'ap',
     45,
     40,
-    'Price the low damage and brief Slow as a setup alongside Feint’s longer vulnerability.',
+    'Give the skirmisher a way to constrain ranged retaliation, alongside Feint’s longer vulnerability for damage setups.',
   ],
   'skyknife.kite-rise': [
     1,
@@ -252,7 +263,7 @@ export function prepareRosterTechniqueBalance(rows: readonly CurrentRosterTechni
     )
       throw new Error(`Technique changed. Review ${id} before preparing its adjustment.`)
 
-    const definition: MatureSkillDefinition = {
+    let definition: MatureSkillDefinition = {
       ...skill,
       contentVersion: version + 1,
       ...(budget === 'ap' && skill.apCost === before ? { apCost: after } : {}),
@@ -274,6 +285,35 @@ export function prepareRosterTechniqueBalance(rows: readonly CurrentRosterTechni
               },
         ],
       },
+    }
+    if (id === CRIPPLING_CUT) {
+      const [hit, status] = behavior.effects
+      const editedAbility = definition.ability!
+      if (
+        behavior.effects.length !== 2 ||
+        hit?.payload.type !== 'damage' ||
+        status?.payload.type !== 'apply-status' ||
+        status.payload.statusId !== 'slow' ||
+        !skill.tags.includes('expose') ||
+        skill.tags.includes('control')
+      )
+        throw new Error(`Technique changed. Review ${id} before preparing its tag adjustment.`)
+      definition = {
+        ...definition,
+        description:
+          'Deal physical damage and reduce the enemy’s Skill range by one tile for one turn.',
+        tags: skill.tags.map((tag) => (tag === 'expose' ? 'control' : tag)),
+        effects: [hit.payload, cutReach],
+        ability: {
+          ...editedAbility,
+          behaviors: [
+            {
+              ...editedAbility.behaviors[0]!,
+              effects: [hit, { ...status, payload: cutReach }],
+            },
+          ],
+        },
+      }
     }
     const issues = validateMatureSkillDefinition(definition)
     if (issues.length) throw new Error(`${id}: ${issues.join(', ')}`)

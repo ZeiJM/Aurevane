@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { capturedResonanceAbilitySource } from '../combat/combat-action-source'
+import {
+  capturedMatureSkillAbilitySource,
+  capturedResonanceAbilitySource,
+} from '../combat/combat-action-source'
 import { commitCombatAbilityCommand } from '../combat/combat-ability-command'
 import { captureCombatAbilitySource } from '../combat/combat-behavior-capture'
 import {
@@ -9,6 +12,7 @@ import {
 } from '../combat/combat-behavior-runtime'
 import { source } from '../combat/combat-behavior.test-utils'
 import { percentageDotEncounter } from '../combat/combat-percentage-dots.test-utils'
+import { combatRangeTarget } from '../combat/combat-range'
 import { PV1F_COMBAT_CONTENT, preparePv1fTurnEconomy } from '../combat/pv1f-action-economy'
 import { validateAbilityDefinition } from '../combat/combat-definition'
 import { seedWitness } from '../combat/essence-resonance-identity.test-utils'
@@ -97,12 +101,14 @@ describe('Discipline catalogue additions', () => {
         (row) => row.definition.id === definition.id,
       )!.definition
       expect(definition.contentVersion).toBe(current.contentVersion + 1)
-      expect(definition.tags).toEqual(current.tags)
       expect(definition.media).toEqual(current.media)
       expect(definition.unlockRequirement).toEqual(current.unlockRequirement)
-      expect(definition.ability?.behaviors[0]?.effects).toEqual(
-        current.ability?.behaviors[0]?.effects,
-      )
+      if (definition.id !== 'shadehand.crippling-cut') {
+        expect(definition.tags).toEqual(current.tags)
+        expect(definition.ability?.behaviors[0]?.effects).toEqual(
+          current.ability?.behaviors[0]?.effects,
+        )
+      }
       expect(definition.ability?.behaviors[0]?.requirements).toEqual(
         current.ability?.behaviors[0]?.requirements,
       )
@@ -111,6 +117,69 @@ describe('Discipline catalogue additions', () => {
       )
     }
     expect(plan.firmament.definition.contentVersion).toBe(2)
+  })
+
+  it('gives Crippling Cut a distinct close-range disengagement tool', () => {
+    const plan = prepareDisciplineRosterPublication(snapshot)
+    const candidate = plan.techniques.find(
+      (row) => row.contentKey === 'shadehand.crippling-cut',
+    )!.definition
+    const before = snapshot.techniques.find((row) => row.definition.id === candidate.id)!.definition
+    const effect = candidate.ability!.behaviors[0]!.effects[1]!.payload
+    expect(effect).toMatchObject({ statusId: 'range-down', rangeTiles: 1, durationTurns: 1 })
+    expect(candidate.effects[1]).toEqual(effect)
+    expect(candidate.tags).toEqual(before.tags.map((tag) => (tag === 'expose' ? 'control' : tag)))
+    expect(candidate.ability!.behaviors[0]!.effects[0]).toEqual(
+      before.ability!.behaviors[0]!.effects[0],
+    )
+    const base = preparePv1fTurnEconomy({
+      ...percentageDotEncounter(),
+      rangeModifierPolicyVersion: 1,
+      effectTimingPolicy: { version: 1, modes: { 'range-down': 'instant', slow: 'instant' } },
+    })
+    const enemySkill = {
+      id: 'test.enemy-reply',
+      version: 1,
+      sourceType: 'discipline-skill' as const,
+      tags: [],
+      requirements: [],
+      effects: [],
+      cost: { spendsAction: false, mp: 0 },
+      target: { ...candidate.target, maximumRange: 4 },
+    }
+    const outcomes = [before, candidate].map((definition) => {
+      const root = capturedMatureSkillAbilitySource(base, definition, 'actor')!
+      const state = reconcileCombatAbilitySources(base, [root])
+      return commitCombatAbilityCommand({
+        state,
+        actorId: 'actor',
+        root: { kind: 'canonical', source: root },
+        selection: { kind: 'unit', combatantId: 'enemy' },
+        content: PV1F_COMBAT_CONTENT,
+        context: combatAbilityCommandContext(state, root),
+      })
+    })
+    expect(combatRangeTarget(outcomes[0]!.state, 'enemy', enemySkill).maximumRange).toBe(4)
+    expect(combatRangeTarget(outcomes[1]!.state, 'enemy', enemySkill).maximumRange).toBe(3)
+    expect(
+      combatRangeTarget(outcomes[1]!.state, 'enemy', {
+        ...enemySkill,
+        target: candidate.target,
+      }).maximumRange,
+    ).toBe(1)
+    expect(outcomes[1]!.events).toContainEqual(
+      expect.objectContaining({
+        event: 'status_applied',
+        statusId: 'range-down',
+        targetCombatantId: 'enemy',
+      }),
+    )
+    expect(outcomes[1]!.events).not.toContainEqual(
+      expect.objectContaining({
+        event: 'status_applied',
+        statusId: 'slow',
+      }),
+    )
   })
 
   it('fails closed if a draft is in progress or a new pair identity is already registered', () => {
