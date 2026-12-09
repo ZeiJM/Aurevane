@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   controlled:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -33,9 +33,7 @@ jobs:
           corepack prepare pnpm@11.17.0 --activate
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium
-        run: |
-          printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          pnpm --filter @aurevane/web exec playwright install --with-deps chromium
+        run: pnpm --filter @aurevane/web exec playwright install --with-deps chromium
       - name: Verify Controlled commands and readiness across shared modes
         env:
           AV_CANONICAL_CONTROLLED: '1'
