@@ -1453,6 +1453,64 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps one nearby player and the traveller off the stage filter path during a late walk frame', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const view = legacyTownView('verdant-expanse', 5, 4)
+    const looks = [
+      compileAppearanceManifest({ v: 7, character: 'human-f-0001', variant: 1 }),
+      compileAppearanceManifest({ v: 7, character: 'human-m-0001', variant: 1 }),
+      compileAppearanceManifest({ v: 7, character: 'human-f-0001', variant: 2 }),
+    ]
+    const s = scene(false, view)
+    try {
+      const [self, ...peers] = looks
+      s.canvas.dataset.portrait = self!.neutralUrl
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
+      s.motion.plan([{ position: { ...view.position, x: 6 }, durationMs: 200 }], view.sectors, 0)
+      clock.mockReturnValue(20)
+      s.frame(20)
+      s.renderer.update({
+        ...view,
+        players: peers.map((look, index) => ({
+          characterId: `peer-${index}`,
+          name: `Peer ${index}`,
+          level: 1,
+          portraitRef: '',
+          imageUrl: look.neutralUrl,
+          online: true,
+          attackable: false,
+          position: { ...view.position, x: 7 + index },
+        })),
+      })
+      s.draws.length = 0
+      clock.mockReturnValue(70)
+      s.frame(70)
+      expect(JSON.parse(s.canvas.dataset.renderTiming!).walkRasterPressure).toBeGreaterThanOrEqual(
+        8,
+      )
+      const atlasSources = new Set<string>(looks.map((look) => look.worldMotionAtlas))
+      const usedAtlasSources = new Set<string>()
+      const filteredStagePoses = []
+      for (const { src, image, filter } of s.spriteDraws) {
+        if (atlasSources.has(src)) {
+          usedAtlasSources.add(src)
+          if (filter.includes('drop-shadow')) filteredStagePoses.push(src)
+        }
+        for (const part of s.composites.get(image) ?? []) {
+          if ('src' in part && atlasSources.has(String(part.src)))
+            usedAtlasSources.add(String(part.src))
+        }
+      }
+      expect(usedAtlasSources).toEqual(atlasSources)
+      expect(filteredStagePoses).toHaveLength(1)
+      expect(filteredStagePoses[0]).not.toBe(self!.worldMotionAtlas)
+    } finally {
+      s.renderer.dispose()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('gives a wide buffered stage time to submit after repeated late refreshes', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, undefined, undefined, { width: 1440, height: 900 })
@@ -6176,17 +6234,22 @@ it('reduces cosmetic storm work in the Low tier while retaining movement input',
 })
 
 it('retains full High atmosphere while bounding the moving phone surfaces', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const s = scene()
   try {
+    const frame = (now: number) => {
+      clock.mockReturnValue(now)
+      s.frame(now)
+    }
     Object.assign(s.canvas, { clientWidth: 393, clientHeight: 851 })
     window.devicePixelRatio = 2.75
     s.resize()
-    s.frame(40)
+    frame(40)
     expect(s.canvas.dataset.clouds).toBe('0')
     expect(s.canvas.width).toBe(Math.round(393 * 1.25))
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'high' })
-    s.frame(100)
+    frame(100)
     expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
     expect([s.canvas.width, s.canvas.height]).toEqual([393, 851])
     expect(s.identityCanvas.width).toBe(Math.round(393 * 2.75))
@@ -6196,16 +6259,17 @@ it('retains full High atmosphere while bounding the moving phone surfaces', () =
       s.view.sectors,
       100,
     )
-    s.frame(140)
+    frame(140)
     expect(s.identityCanvas.style.visibility).toBe('hidden')
 
     s.renderer.settings({ animate: true, zoom: 1, quality: 'low' })
-    s.frame(160)
+    frame(160)
     expect(s.canvas.width).toBe(393)
     expect(s.identityCanvas.width).toBe(Math.round(393 * 2.75))
     expect(s.canvas.dataset.clouds).toBe('0')
   } finally {
     s.renderer.dispose()
+    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })

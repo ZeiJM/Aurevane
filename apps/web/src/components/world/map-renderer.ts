@@ -4914,6 +4914,12 @@ export function createMapRenderer(
     }
     type Nameplate = { point: MapPoint; person: (typeof selfStack.people)[number] }
     const nameplates: Nameplate[] = []
+    let nearbyPosePreparationAvailable = true
+    const prepareNearbyPose = () => {
+      if (!nearbyPosePreparationAvailable) return false
+      nearbyPosePreparationAvailable = false
+      return true
+    }
     const identityPoint = (projected: MapPoint) => ({
       x: Math.round((projected.x - radius) * personRatio) / personRatio + radius,
       y: Math.round(projected.y * personRatio) / personRatio,
@@ -4993,6 +4999,16 @@ export function createMapRenderer(
           point.x + Math.max((width - anchorX) * scale, 12 * scale),
           point.y + Math.max((height - anchorY) * scale, 4 * scale),
         )
+        // Filtering a cold authored pose on the viewport canvas can cost more
+        // than preparing its small raster. During High movement, retain a slot
+        // for the traveller and one peer cache miss even under raster pressure.
+        const preparePose =
+          !movementActive ||
+          (walkRasterPressure < 8 && performance.now() - start < 8) ||
+          (quality === 'high' &&
+            actor.frameScale === 2 &&
+            !person.npc &&
+            (person.self || prepareNearbyPose))
         actorFrames.draw(
           ctx,
           actor,
@@ -5001,7 +5017,7 @@ export function createMapRenderer(
           scale,
           personRatio,
           ghost,
-          !movementActive || (walkRasterPressure < 8 && performance.now() - start < 8),
+          preparePose,
         )
       } else {
         const shadow = 10 * tokenScale
