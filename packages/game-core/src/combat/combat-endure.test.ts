@@ -17,6 +17,8 @@ import { percentageDotEncounter } from './combat-percentage-dots.test-utils'
 import { PV1F_COMBAT_CONTENT } from './pv1f-action-economy'
 import { selectCurrentFinalFacing } from './board'
 import { projectPublicCombat } from './public-combat-presentation'
+import { DISCIPLINE_EXPANSION } from '../content/discipline-expansion'
+import { FIRMAMENT_ID, prepareFirmamentRevision } from '../content/discipline-roster-firmament'
 
 function action(effects: readonly CombatEffectDefinition[], self = true): CombatActionDefinition {
   return {
@@ -172,6 +174,48 @@ function release(state: CombatEncounterState) {
   while (state.tactical.battle.currentTurn!.combatantId !== 'actor') state = finish(state).state
   return finish(state)
 }
+
+it('makes Firmament retaliate one full turn sooner and reach an enemy three tiles away', () => {
+  const current = DISCIPLINE_EXPANSION.find(
+    ({ essence }) => essence.essenceId === FIRMAMENT_ID,
+  )!.essence
+  const candidate = prepareFirmamentRevision(current)
+  expect(candidate.skill.apCost).toBe(60)
+  expect(candidate.skill.ability!.behaviors[0]!.costs).toEqual([{ resource: 'ap', amount: 60 }])
+  expect(candidate.skill.ability!.behaviors[0]!.cooldown).toEqual(
+    current.skill.ability!.behaviors[0]!.cooldown,
+  )
+  for (const essence of [current, candidate]) {
+    const payload = essence.skill.ability!.behaviors[0]!.effects[0]!.payload
+    if (payload.type !== 'endure') throw new Error('Firmament must install Endure')
+    const fixture = percentageDotEncounter()
+    const state = {
+      ...fixture,
+      tactical: {
+        ...fixture.tactical,
+        placements: fixture.tactical.placements.map((row) =>
+          row.combatantId === 'other' ? { ...row, position: { x: 4, y: 1 } } : row,
+        ),
+      },
+    }
+    const charged = incoming(cast(payload, state))
+    const next = release(charged)
+    if (essence === candidate) {
+      expect(hp(next.state, 'enemy')).toBe(990)
+      expect(hp(next.state, 'other')).toBe(990)
+      expect(hp(next.state, 'ally')).toBe(1000)
+      expect(release(next.state).events).not.toContainEqual(
+        expect.objectContaining({ actionId: 'status.endure.release' }),
+      )
+    } else {
+      expect(next.state.endureState?.applications).toHaveLength(1)
+      expect(hp(next.state, 'other')).toBe(1000)
+      const later = release(next.state)
+      expect(hp(later.state, 'enemy')).toBe(995)
+      expect(hp(later.state, 'other')).toBe(1000)
+    }
+  }
+})
 const received = (state: CombatEncounterState) =>
   state.endureState?.applications.find((row) => row.combatantId === 'actor')?.receivedDamage
 

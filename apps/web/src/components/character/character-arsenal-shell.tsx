@@ -101,7 +101,13 @@ function ResonanceHoverPreview({
   )
 }
 
-function LockedAttunementCard({ label }: { label: 'Essence' | 'Resonance' }) {
+function LockedAttunementCard({
+  label,
+  reason,
+}: {
+  label: 'Essence' | 'Resonance'
+  reason: string
+}) {
   return (
     <article className={styles.attunementCard} data-active="false">
       <span
@@ -113,7 +119,7 @@ function LockedAttunementCard({ label }: { label: 'Essence' | 'Resonance' }) {
       </span>
       <div>
         <strong>{label}</strong>
-        <p>Not yet attuned.</p>
+        <p>{reason}</p>
         <b>▣ Locked</b>
       </div>
     </article>
@@ -144,6 +150,7 @@ export function CharacterArsenalShell({
   ].join(':')
   const resonance = disciplineBuild.disciplineSkills.extensions.resonance
   const essence = disciplineBuild.disciplineSkills.extensions.essence
+  const secondary = disciplineBuild.currentSecondary
   const supportActionId = disciplineBuild.supportActionId ?? DEFAULT_SUPPORT_ACTION_ID
   const supportAction = pv1fSkillByActionId(supportActionId)!
   const supportSelection = itemsView?.selectedSupport
@@ -359,7 +366,14 @@ export function CharacterArsenalShell({
                   </div>
                 </article>
               ) : (
-                <LockedAttunementCard label="Essence" />
+                <LockedAttunementCard
+                  label="Essence"
+                  reason={
+                    secondary
+                      ? 'Essence is active only with a single Discipline equipped.'
+                      : 'This Discipline has no current Essence.'
+                  }
+                />
               )}
 
               {resonance ? (
@@ -383,7 +397,14 @@ export function CharacterArsenalShell({
                   </div>
                 </article>
               ) : (
-                <LockedAttunementCard label="Resonance" />
+                <LockedAttunementCard
+                  label="Resonance"
+                  reason={
+                    secondary
+                      ? 'This Discipline pair has no current Resonance.'
+                      : 'Equip a Secondary Discipline to use Resonance.'
+                  }
+                />
               )}
             </div>
           </section>
