@@ -288,6 +288,23 @@ describe('Arsenal renders current published artwork through the validated public
     )
     expect(missing).toContain('src="/media/skills/missing-art.svg"')
   })
+
+  it('explains why a mixed build shows Resonance in place of a pure Essence', async () => {
+    const mixed = await resolveCurrentCharacterSkillDetails(loadout(true), resolver)
+    const html = renderToStaticMarkup(<CharacterArsenalShell {...workspace(mixed, true)} />)
+    expect(html).toContain('Essence is active only with a single Discipline equipped.')
+    expect(html).toMatch(/aria-label="Preview Resonance:/u)
+  })
+
+  it('distinguishes a missing mixed pairing from a pure build', async () => {
+    const mixed = await resolveCurrentCharacterSkillDetails(loadout(true), resolver)
+    const missing = { ...mixed, extensions: { ...mixed.extensions, resonance: null } }
+    const mixedHtml = renderToStaticMarkup(<CharacterArsenalShell {...workspace(missing, true)} />)
+    expect(mixedHtml).toContain('This Discipline pair has no current Resonance.')
+    const pure = await resolveCurrentCharacterSkillDetails(loadout(), resolver)
+    const pureHtml = renderToStaticMarkup(<CharacterArsenalShell {...workspace(pure)} />)
+    expect(pureHtml).toContain('Equip a Secondary Discipline to use Resonance.')
+  })
 })
 
 it.each(['pve', 'pvp'] as const)(
