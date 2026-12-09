@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { bakeFerryFleet } from './world-sprites/build-ferry-fleet.mjs'
 
 const require = createRequire(import.meta.url)
 const { createServer } = await import(
@@ -14,6 +15,7 @@ const web = resolve(import.meta.dirname, '..')
 const evidence =
   process.env.AV_ARCHIPELAGO_EVIDENCE_DIR || resolve(tmpdir(), 'isola-archipelago-browser')
 await mkdir(evidence, { recursive: true })
+await bakeFerryFleet()
 
 const server = await createServer({
   root: web,
@@ -84,7 +86,8 @@ try {
           : null
       const vessel = ['harbor', 'bridge', 'moontide'].includes(scene)
         ? page.waitForResponse(
-            (response) => /ferry-travel-hull-v0[567]\.webp$/.test(response.url()) && response.ok(),
+            (response) =>
+              /ferry-travel-hull-[a-z-]+-v01\.webp$/.test(response.url()) && response.ok(),
           )
         : null
       await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=${scene}`)

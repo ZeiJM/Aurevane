@@ -19,6 +19,7 @@ import { createServerCombatContentResolver } from '@/server/combat/combat-conten
 import type { WorldState } from '@/world/types'
 import { worldBattlefieldScenery } from '@/media/battlefield-scenery'
 import { resolveSector } from './world-content'
+import { readBattlefieldWeather } from './world-environment-store'
 import type { WorldAttackReceipt } from '@/world/attack-receipt'
 import { assertEncounterRange } from './world-service'
 import { settleWorldAttackAuthority, worldRpcError } from './world-repository'
@@ -115,10 +116,11 @@ export async function attackWorldPlayer(
     )
     return { roster, authority }
   })
-  const [{ roster, authority }, elevationPolicy, timingPolicy] = await Promise.all([
+  const [{ roster, authority }, elevationPolicy, timingPolicy, weather] = await Promise.all([
     preparation,
     readBattlefieldElevationPolicy(),
     readCombatEffectTimingPolicy(),
+    readBattlefieldWeather(),
   ])
   const encounter = createPvpEncounter(roster, [1, 1, 0], authority, elevationPolicy)
   const originSectorId = (pair.attacker as WorldState).position?.sectorId
@@ -126,6 +128,7 @@ export async function attackWorldPlayer(
     originSectorId ? resolveSector(originSectorId) : null,
   )
   encounter.effectTimingPolicy = timingPolicy
+  encounter.battlefieldWeather = weather
   encounter.effectStackingPolicyVersion = 1
   encounter.abilityCooldownScopeVersion = 1
   encounter.reflectBarrierPolicyVersion = 1

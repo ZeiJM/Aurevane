@@ -24,7 +24,7 @@ const PAGES: { name: string; path: string; prep?: (page: Page) => Promise<void> 
     name: 'world-chat',
     path: '/game/world',
     prep: async (page) => {
-      await page.getByRole('tab', { name: /Chat/ }).click()
+      await openWorldTab(page, /^Activity/)
     },
   },
   { name: 'character', path: '/game/character' },

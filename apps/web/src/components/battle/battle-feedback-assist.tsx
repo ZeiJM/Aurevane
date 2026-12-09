@@ -459,12 +459,19 @@ export function BattleFeedbackAssist({
     let frame = 0
     const refresh = () => {
       frame = 0
-      updateAttackRange(playerName)
-      syncTargetSemantics(playerName)
+      // The refined board renders current target relations and token portraits itself.
+      // Avoid querying all its tiles whenever this legacy observer sees a DOM update.
+      const legacyBoard = !document
+        .querySelector('#battlefield')
+        ?.closest('[data-battle-layout="refined"]')
+      if (legacyBoard) {
+        updateAttackRange(playerName)
+        syncTargetSemantics(playerName)
+      }
       syncTargetLegend()
       syncActionEconomyBar()
       applyCustomPortrait(playerName, playerProfileImageUrl)
-      syncMapPortraits(playerName, playerProfileImageUrl)
+      if (legacyBoard) syncMapPortraits(playerName, playerProfileImageUrl)
       enhanceChat(playerName)
       syncCombatantDetailDismissal()
     }

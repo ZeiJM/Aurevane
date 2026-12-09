@@ -28,13 +28,6 @@ import { positionLabel, sectorLabel } from '@/world/coordinate-label'
 import { parseVoidSectorId, VOID_REALMS } from '@/world/void-realms'
 import { regionalWeatherLabel } from './map-weather'
 import {
-  defaultMapQuality,
-  readMapQuality,
-  saveMapQuality,
-  subscribeMapQuality,
-  type MapQuality,
-} from './map-quality'
-import {
   canAutoPath,
   remainingTravelMs,
   samePosition,
@@ -75,6 +68,7 @@ import { WorldMap } from './world-map'
 import { WorldShifter } from './world-shifter'
 import { GLOBE_FOCUS_EVENT, warmWorldGlobeArtwork, WorldGlobe } from './world-globe'
 import { worldKeyLocations, worldReachableTravelDestination } from './world-travel-points'
+import { worldHeaderScenery } from './world-header-scenery'
 import { WorldNearbyNpc } from './world-nearby-npc'
 import { WorldMissions } from './world-missions'
 import { dialogueSpeakerId, WorldDialogue, type NarrativeReply } from './world-dialogue'
@@ -167,7 +161,7 @@ const subscribeZoomLock = (changed: () => void) => {
   }
 }
 type WorldDetailsTab = 'nearby' | 'places' | 'missions'
-type WorldDrawer = 'details' | 'chat'
+type WorldDrawer = 'details' | 'activity' | 'activity-expanded'
 
 const WORLD_DRAWER_QUERY = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
 const readWorldDrawerLayout = () => window.matchMedia(WORLD_DRAWER_QUERY).matches
@@ -197,7 +191,7 @@ export function WorldWorkspace({
     [mode, setMode] = useState<'local' | 'global'>('local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
-  const [chatExpanded, setChatExpanded] = useState(false)
+  const [desktopActivityExpanded, setDesktopActivityExpanded] = useState(false)
   const [worldExpanded, setWorldExpanded] = useState(false)
   const [drawer, setDrawer] = useState<WorldDrawer | null>(null)
   const [openedChat, setOpenedChat] = useState(false)
@@ -234,8 +228,11 @@ export function WorldWorkspace({
     return startVisibleChatPolling(refreshChatInbox, 10_000)
   }, [mode, refreshChatInbox])
   const chatUnread = (chatInbox?.unreadTotal ?? 0) + (chatInbox?.publicUnread ?? 0)
-  const chatVisible = drawerLayout ? mode === 'local' && drawer === 'chat' : !detailsExpanded
-  const expandedChat = chatVisible && chatExpanded
+  const activityDrawer = drawer === 'activity' || drawer === 'activity-expanded'
+  const activityVisible = drawerLayout ? mode === 'local' && activityDrawer : !detailsExpanded
+  const expandedMobileActivity = drawerLayout && activityVisible && drawer === 'activity-expanded'
+  const expandedActivity =
+    expandedMobileActivity || (!drawerLayout && activityVisible && desktopActivityExpanded)
 
   function selectDetails(next: WorldDetailsTab) {
     setTab(next)
@@ -267,7 +264,6 @@ export function WorldWorkspace({
   const [npcInteractionPosition, setNpcInteractionPosition] = useState(initialView.position)
   const updateLanding = useRef<(() => void) | null>(null)
   const zoomLocked = useSyncExternalStore(subscribeZoomLock, readZoomLock, () => false)
-  const mapQuality = useSyncExternalStore(subscribeMapQuality, readMapQuality, defaultMapQuality)
   const maxZoom = mode === 'global' ? GLOBE_MAX_ZOOM : WORLD_MAX_ZOOM
   const zoomPercent = worldZoomPercent(mode === 'global' ? globeZoom : zoom, maxZoom)
   const changeZoom = (value: number) => (mode === 'global' ? setGlobeZoom : setZoom)(value)
@@ -312,15 +308,15 @@ export function WorldWorkspace({
       )
         return
       setDrawer(null)
-      setChatExpanded(false)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (expandedChat) {
-        setChatExpanded(false)
+      if (drawer === 'activity-expanded') {
+        setDrawer('activity')
         return
       }
-      const tabId = drawer === 'chat' ? 'chat-tab' : mode === 'global' ? 'atlas-tab' : `${tab}-tab`
+      const tabId =
+        drawer === 'activity' ? 'activity-tab' : mode === 'global' ? 'atlas-tab' : `${tab}-tab`
       setDrawer(null)
       document.getElementById(tabId)?.focus()
     }
@@ -330,7 +326,7 @@ export function WorldWorkspace({
       document.removeEventListener('pointerdown', closeOnOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [conversation, drawer, drawerLayout, expandedChat, mode, settings, tab])
+  }, [conversation, drawer, drawerLayout, mode, settings, tab])
   useEffect(() => {
     localViewActive.current = mode === 'local'
     if (controller.current)
@@ -785,7 +781,7 @@ export function WorldWorkspace({
       return
     setWhisper({ characterId, name: latest.name })
     setOpenedChat(true)
-    if (drawerLayout) setDrawer('chat')
+    if (drawerLayout) setDrawer('activity')
   }
   const openConversation = async (speakerId: string, opener: HTMLElement, topicId?: string) => {
     const instance = controller.current
@@ -879,7 +875,8 @@ export function WorldWorkspace({
       }
       const focusReturn =
         drawerLayout && drawer
-          ? (document.getElementById(drawer === 'chat' ? 'chat-tab' : `${tab}-tab`) ?? opener)
+          ? (document.getElementById(drawer === 'details' ? `${tab}-tab` : 'activity-tab') ??
+            opener)
           : opener.dataset.worldQuickAction
             ? (locationButton.current ?? opener)
             : opener
@@ -1264,6 +1261,7 @@ export function WorldWorkspace({
   const time = worldTimeLabel(view.environment.minuteOfDay)
   const dayPhase = worldDayPhase(view.environment.minuteOfDay)
   const weatherLabel = regionalWeatherLabel(view.environment.weather, local.regionId)
+  const headerScenery = worldHeaderScenery(mode, local, approvedPosition.sectorId)
   const headerLight =
     dayPhase === 'Night' || dayPhase === 'Dusk'
       ? 'twilight'
@@ -1291,14 +1289,18 @@ export function WorldWorkspace({
       data-world-view={mode === 'local' ? 'sector' : 'globe'}
       data-world-drawer-layout={drawerLayout || undefined}
       data-world-mobile-size={canExpandWorld ? (expandedWorld ? 'expanded' : 'normal') : undefined}
+      data-world-activity-overlay={expandedMobileActivity || undefined}
       data-av-surface="moonstone"
     >
-      <header className={styles.header} data-world-map-header>
+      <header className={styles.header} inert={expandedMobileActivity} data-world-map-header>
         <span
-          key={`${mode}:${local.regionId}:${headerLight}`}
+          key={`${headerScenery.scene}:${headerScenery.place}`}
           className={styles.headerScenery}
-          data-world-scene={mode === 'global' ? 'atlas' : local.regionId}
+          data-world-scene={headerScenery.scene}
+          data-world-place={headerScenery.place}
           data-world-light={headerLight}
+          data-world-day-phase={dayPhase.toLowerCase()}
+          data-world-weather={view.environment.weather}
           aria-hidden="true"
         />
         <div className={styles.headerLocation}>
@@ -1318,7 +1320,7 @@ export function WorldWorkspace({
               setSettings(false)
               setConfirmDestinationId(null)
               setDetailsExpanded(false)
-              setChatExpanded(false)
+              setDesktopActivityExpanded(false)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1404,7 +1406,7 @@ export function WorldWorkspace({
         data-world-drawer={drawer ?? undefined}
         data-world-details-expanded={detailsExpanded || undefined}
       >
-        <div className={styles.detailsRail} hidden={expandedChat}>
+        <div className={styles.detailsRail} hidden={expandedActivity}>
           {mode === 'local' ? (
             <div
               className={styles.tabs}
@@ -1454,21 +1456,21 @@ export function WorldWorkspace({
                 ) : null}
               </button>
               <button
-                id="chat-tab"
+                id="activity-tab"
                 role="tab"
                 className={styles.mobileChatTab}
-                aria-selected={drawer === 'chat'}
+                aria-selected={activityDrawer}
                 aria-controls="world-chat"
                 onClick={() => {
-                  if (drawer !== 'chat') setWhisper(null)
+                  if (!activityDrawer) setWhisper(null)
                   setOpenedChat(true)
-                  setDrawer((current) => (current === 'chat' ? null : 'chat'))
+                  setDrawer(activityDrawer ? null : 'activity')
                 }}
               >
                 <span className={styles.tabIcon}>
-                  <InterfaceIcon name="tavern" />
+                  <InterfaceIcon name="activity" />
                 </span>
-                <span>Chat</span>
+                <span>Activity</span>
                 {chatUnread > 0 ? (
                   <i className={styles.chatUnread} aria-label={`${chatUnread} unread messages`}>
                     {chatUnread > 99 ? '99+' : chatUnread}
@@ -1681,11 +1683,7 @@ export function WorldWorkspace({
             ) : null}
           </aside>
         </div>
-        <div
-          className={styles.stageArea}
-          id="world-map-content"
-          inert={drawerLayout && expandedChat}
-        >
+        <div className={styles.stageArea} id="world-map-content" inert={expandedMobileActivity}>
           {mode === 'local' ? (
             <WorldMap
               view={mapView}
@@ -1694,8 +1692,8 @@ export function WorldWorkspace({
               characterName={character.name}
               animate={animate && !settings}
               showLocationLabels={showLocationLabels}
-              quality={mapQuality}
-              paused={false}
+              quality="high"
+              paused={expandedMobileActivity}
               zoom={zoom}
               zoomLocked={zoomLocked}
               onZoom={setZoom}
@@ -1810,17 +1808,17 @@ export function WorldWorkspace({
           id="world-chat"
           className={styles.chatHost}
           data-world-chat
-          data-world-chat-expanded={expandedChat || undefined}
-          role={drawerLayout && !expandedChat ? 'tabpanel' : 'region'}
-          aria-labelledby={drawerLayout && !expandedChat ? 'chat-tab' : undefined}
-          aria-label={drawerLayout && !expandedChat ? undefined : 'World chat'}
-          hidden={!chatVisible}
+          data-world-chat-expanded={expandedActivity || undefined}
+          role={drawerLayout && !expandedActivity ? 'tabpanel' : 'region'}
+          aria-labelledby={drawerLayout && !expandedActivity ? 'activity-tab' : undefined}
+          aria-label={drawerLayout && !expandedActivity ? undefined : 'World activity'}
+          hidden={!activityVisible}
         >
           {(!drawerLayout || openedChat) && (
             <Suspense
               fallback={
                 <p className={styles.chatLoading} role="status">
-                  Opening chat…
+                  Opening activity…
                 </p>
               }
             >
@@ -1828,13 +1826,20 @@ export function WorldWorkspace({
                 key={whisper?.characterId ?? 'world-tavern'}
                 selfName={character.name}
                 initialWhisper={whisper ?? undefined}
-                active={chatVisible}
+                active={activityVisible}
                 sharedInbox={chatInbox}
                 refreshSharedInbox={refreshChatInbox}
                 sizeControl={{
-                  expanded: expandedChat,
+                  label: 'Activity',
+                  expanded: expandedActivity,
                   controls: 'world-chat',
-                  onToggle: () => setChatExpanded((current) => !current),
+                  onToggle: () => {
+                    if (drawerLayout)
+                      setDrawer((current) =>
+                        current === 'activity-expanded' ? 'activity' : 'activity-expanded',
+                      )
+                    else setDesktopActivityExpanded((current) => !current)
+                  },
                 }}
                 docked
               />
@@ -1953,17 +1958,6 @@ export function WorldWorkspace({
                 onChange={(event) => setAnimate(event.target.checked)}
               />{' '}
               Ambient animation
-            </label>
-            <label className={styles.mapQuality}>
-              Map detail
-              <select
-                value={mapQuality}
-                onChange={(event) => saveMapQuality(event.target.value as MapQuality)}
-              >
-                <option value="high">High</option>
-                <option value="balanced">Balanced</option>
-                <option value="low">Low · Battery-friendly</option>
-              </select>
             </label>
             <p>Reduced motion follows your device preference.</p>
             <button onClick={() => setSettings(false)}>Done</button>

@@ -41,12 +41,15 @@ const portIds: Record<FerryPort, string> = {
 export function publicIsolaFerryLanes() {
   const atlas = isolaAtlas()
   if (!atlas) return
-  return (chartLanes ??= atlas.ferries.crossings.map(({ id, skipper, lane }, index) => ({
-    id,
-    skipper,
-    offset: isolaFerryOffset(index),
-    tiles: lane.map((tile) => archipelagoTileIndex(tile).toString(36).padStart(4, '0')).join(''),
-  })))
+  return (chartLanes ??= atlas.ferries.crossings.map(
+    ({ id, skipper, lane, approachTiles }, index) => ({
+      id,
+      skipper,
+      offset: isolaFerryOffset(index),
+      tiles: lane.map((tile) => archipelagoTileIndex(tile).toString(36).padStart(4, '0')).join(''),
+      approachTiles,
+    }),
+  ))
 }
 function buildRegionalNetwork() {
   const atlas = isolaAtlas()

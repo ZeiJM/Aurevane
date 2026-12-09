@@ -59,7 +59,7 @@ export function createMapActorFrames() {
       scale: number,
       ratio: number,
       ghost: boolean,
-      prepareMissing = true,
+      prepareMissing: boolean | (() => boolean) = true,
     ) {
       const density = scale * ratio
       const key = JSON.stringify([
@@ -75,7 +75,7 @@ export function createMapActorFrames() {
       if (frame) {
         frames.delete(key)
         frames.set(key, frame)
-      } else if (prepareMissing) {
+      } else if (typeof prepareMissing === 'function' ? prepareMissing() : prepareMissing) {
         const w = Math.ceil(width * density) + 2 * padding
         const h = Math.ceil(height * density) + 2 * padding
         const area = w * h

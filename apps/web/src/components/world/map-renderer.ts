@@ -210,6 +210,7 @@ import {
   paintFerryHull,
   paintFerrySea,
   paintTravelingFerry,
+  SAILING_FERRY_WIDTH_TILES,
 } from './map-ferry-deck'
 import {
   buildWarpedTerrainEdges,
@@ -968,7 +969,7 @@ export function createMapRenderer(
     frame = 0,
     last = 0,
     lastPaintRaf = -Infinity,
-    nextBalancedWalkPaint = -Infinity,
+    nextWalkPaint = -Infinity,
     priorWalkRaf: number | null = null,
     walkRasterPressure = 0,
     nextSeaPaint = -Infinity,
@@ -1792,28 +1793,32 @@ export function createMapRenderer(
       : (width < 600 ? PHONE_TILE_SIZE : 64) * zoom
   let expandedMobile = false
   const sceneBackingRatio = (selectedQuality: MapQuality) => {
-    // The scenery canvas is submitted in full while the camera moves. Keep
-    // mobile Balanced below the cost of the HiDPI High path while the separate
-    // portrait and label layer continues to use the device's native density.
+    // The scenery canvas is submitted in full while the camera moves.
+    // Bound its pixel area separately from the native portrait and label layer.
     const maxSceneRatio =
-      selectedQuality === 'low' ? 1 : selectedQuality === 'balanced' && width < 600 ? 1.25 : 1.5
+      selectedQuality === 'low' ? 1 : selectedQuality === 'high' ? 1 : width < 600 ? 1.25 : 1.5
     // A large desktop viewport can exceed the scenery budget even at 1×.
     // Bound the display raster independently of the CSS viewport and input.
     const area = Math.max(1, width * height)
-    const expandedBudget = expandedMobile && selectedQuality === 'balanced'
-    const pixels = expandedBudget
-      ? Math.max(area, 460_000)
-      : selectedQuality === 'high'
-        ? 6_000_000
-        : 4_000_000
+    const pixels =
+      width < 600 && selectedQuality === 'high'
+        ? Math.max(area, 300_000)
+        : expandedMobile && selectedQuality === 'balanced'
+          ? Math.max(area, 460_000)
+          : selectedQuality === 'high'
+            ? Math.max(area, 1_500_000)
+            : 4_000_000
     const deviceRatio = window.devicePixelRatio || 1
     // Large standard-density desktop scenes can spend much longer submitting
     // the stage canvas than painting it. Size it once per viewport, so two
     // travelling players submit fewer pixels without resizing mid-walk.
-    const desktopSubmissionRatio =
-      selectedQuality === 'balanced' && width >= 600 && deviceRatio === 1 && zoom === 1
-        ? Math.max(0.85, Math.sqrt(680_000 / area))
-        : Infinity
+    const boundedDesktopSubmission =
+      width >= 600 &&
+      deviceRatio === 1 &&
+      (selectedQuality === 'high' || (selectedQuality === 'balanced' && zoom === 1))
+    const desktopSubmissionRatio = boundedDesktopSubmission
+      ? Math.max(0.85, Math.sqrt(680_000 / area))
+      : Infinity
     return Math.min(deviceRatio, maxSceneRatio, Math.sqrt(pixels / area), desktopSubmissionRatio)
   }
   // The native-density identity surface can be much larger than the terrain
@@ -3133,10 +3138,19 @@ export function createMapRenderer(
     const deferGroundRefinement = localMotion || remoteMoving || wasRemoteMoving
     // The moving stage already paints the whole viewport. Submit its identities
     // with that frame instead of making Chromium flush a second full-size canvas.
+    const movingSharedSurface =
+      (quality === 'high' || (compactStage && quality === 'balanced')) &&
+      identityRatio > ratio &&
+      !identitySurface.compact &&
+      identitySurface.w * identitySurface.h >= 1_000_000
     const shareMovingSurface =
       Boolean(identityContext) &&
-      identityRatio === 1 &&
-      (ratio === 1 || (quality === 'balanced' && zoom === 1 && ratio >= 0.85 && ratio < 1)) &&
+      (movingSharedSurface ||
+        (identityRatio === 1 &&
+          (ratio === 1 ||
+            ((quality === 'high' || (quality === 'balanced' && zoom === 1)) &&
+              ratio >= 0.85 &&
+              ratio < 1)))) &&
       deferGroundRefinement
     const returningToIdentityLayer = identityOnStage && !shareMovingSurface
     if (identityCanvas && identityOnStage !== shareMovingSurface) {
@@ -3145,6 +3159,7 @@ export function createMapRenderer(
     }
     const retainedIdentityContext = shareMovingSurface ? null : identityContext
     const personContext = retainedIdentityContext ?? ctx
+    const personRatio = movingSharedSurface && shareMovingSurface ? ratio : identityRatio
     const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
@@ -4561,24 +4576,32 @@ export function createMapRenderer(
         ctx.drawImage(vessel, x, y, vesselWidth, vesselHeight)
     }
     if (view.geography === 'isola-archipelago-v1') {
+      const vesselWidth = tile * SAILING_FERRY_WIDTH_TILES
       for (const lane of view.isolaFerryLanes ?? []) {
         const passage = projectIsolaVessel(lane, ferryTime)
         if (!passage) continue
         const routePoint = { x: wrappedMapX(passage.x, camera.x), y: passage.y }
-        const point = screen(ferryMooringApproach(routePoint, piers))
+        const point = screen(
+          passage.berthing ? ferryMooringApproach(routePoint, piers) : routePoint,
+        )
         if (
-          point.x < -tile * 3 ||
-          point.x > width + tile * 3 ||
-          point.y < -tile ||
-          point.y > height + tile * 3
+          point.x < -vesselWidth ||
+          point.x > width + vesselWidth ||
+          point.y < -vesselWidth ||
+          point.y > height + vesselWidth
         )
           continue
         const vessel = loadFerryVessel(passage.trip, 'ferry-travel-hull')
         if (!vessel?.complete || !vessel.naturalWidth) continue
         if (!images.has('ferry-wake')) load('ferry-wake', 'v01')
-        const vesselWidth = tile * 3.5
         const vesselHeight = (vesselWidth * vessel.naturalHeight) / vessel.naturalWidth
-        const hull = keepFerryHullClear(point, vesselWidth, vesselHeight, piers, tile * 0.1)
+        const hull = keepFerryHullClear(
+          point,
+          vesselWidth,
+          vesselHeight,
+          passage.berthing ? piers : [],
+          tile * 0.1,
+        )
         paintTravelingFerry(
           ctx,
           vessel,
@@ -4769,7 +4792,7 @@ export function createMapRenderer(
     ].sort((a, b) => a.y - b.y)
     const tokenScale = ferryFrame ? Math.max(0.35, tile / 48) : tile / 64
     const actorScaleFor = (self: boolean) => tokenScale * (self ? 1.53 : 1.36)
-    const radius = Math.round(34 * tokenScale * identityRatio) / identityRatio / 2
+    const radius = Math.round(34 * tokenScale * personRatio) / personRatio / 2
     const previousActorPositions = actorPositions
     actorPositions = new Map()
     let requestedActors = 0
@@ -4831,20 +4854,25 @@ export function createMapRenderer(
       const dx = previous ? wrappedMapX(point.x, previous.point.x) - previous.point.x : 0
       const dy = previous ? point.y - previous.point.y : 0
       const moving = Math.abs(dx) + Math.abs(dy) > 0.001
-      const facing = moving ? mapWalkFacing(dx, dy) : (previous?.facing ?? 'south')
-      let worldFacing = moving
-        ? asset.worldDiagonalMotionAtlas
-          ? authoredWorldWalkFacing(dx, dy)
-          : facing
-        : (previous?.worldFacing ?? facing)
-      if (self && moving && sample.moving && worldFacing !== facing) {
-        // A refresh can straddle two cardinal edges at a corner. Only show a
-        // diagonal when the presently travelled edge really is diagonal.
+      let headingX = dx,
+        headingY = dy
+      if (self && sample.moving) {
+        // A paint can straddle two edges at a corner. Face the edge we are
+        // currently walking, while phase still follows the painted distance.
         const from = mapPoint(sample.position, view.sectors, point)
         const to = mapPoint(motion.nextLanding(now), view.sectors, from)
-        if (from.x !== to.x || from.y !== to.y)
-          worldFacing = authoredWorldWalkFacing(to.x - from.x, to.y - from.y)
+        if (from.x !== to.x || from.y !== to.y) {
+          headingX = to.x - from.x
+          headingY = to.y - from.y
+        }
       }
+      const hasHeading = Math.abs(headingX) + Math.abs(headingY) > 0.001
+      const facing = hasHeading ? mapWalkFacing(headingX, headingY) : (previous?.facing ?? 'south')
+      const worldFacing = !hasHeading
+        ? (previous?.worldFacing ?? facing)
+        : asset.worldDiagonalMotionAtlas
+          ? authoredWorldWalkFacing(headingX, headingY)
+          : facing
       const diagonalSource =
         worldFacing !== facing && isWorldDiagonalFacing(worldFacing)
           ? asset.worldDiagonalMotionAtlas
@@ -4857,6 +4885,8 @@ export function createMapRenderer(
         !worldAtlas && failedAtlas?.complete && !failedAtlas.naturalWidth
           ? visibleImage(asset.motionAtlas)
           : worldAtlas
+      if (self && atlas && !deferGroundRefinement && asset.worldDiagonalMotionAtlas)
+        loadMotion(asset.worldDiagonalMotionAtlas)
       const walking = self ? sample.moving : moving
       const walkPhase =
         !reduced && walking ? worldWalkPhase(previous?.walkPhase, dx, dy, deckRowScale()) : null
@@ -4884,13 +4914,19 @@ export function createMapRenderer(
     }
     type Nameplate = { point: MapPoint; person: (typeof selfStack.people)[number] }
     const nameplates: Nameplate[] = []
+    let nearbyPosePreparationAvailable = true
+    const prepareNearbyPose = () => {
+      if (!nearbyPosePreparationAvailable) return false
+      nearbyPosePreparationAvailable = false
+      return true
+    }
     const identityPoint = (projected: MapPoint) => ({
-      x: Math.round((projected.x - radius) * identityRatio) / identityRatio + radius,
-      y: Math.round(projected.y * identityRatio) / identityRatio,
+      x: Math.round((projected.x - radius) * personRatio) / personRatio + radius,
+      y: Math.round(projected.y * personRatio) / personRatio,
     })
     let identityBounds: { left: number; top: number; right: number; bottom: number } | null = null
     const includeIdentityBounds = (left: number, top: number, right: number, bottom: number) => {
-      const padding = Math.max(2 / identityRatio, 1)
+      const padding = Math.max(2 / personRatio, 1)
       const bounds = {
         left: left - padding,
         top: top - padding,
@@ -4963,15 +4999,25 @@ export function createMapRenderer(
           point.x + Math.max((width - anchorX) * scale, 12 * scale),
           point.y + Math.max((height - anchorY) * scale, 4 * scale),
         )
+        // Filtering a cold authored pose on the viewport canvas can cost more
+        // than preparing its small raster. During High movement, retain a slot
+        // for the traveller and one peer cache miss even under raster pressure.
+        const preparePose =
+          !movementActive ||
+          (walkRasterPressure < 8 && performance.now() - start < 8) ||
+          (quality === 'high' &&
+            actor.frameScale === 2 &&
+            !person.npc &&
+            (person.self || prepareNearbyPose))
         actorFrames.draw(
           ctx,
           actor,
           point.x - anchorX * scale,
           point.y - anchorY * scale,
           scale,
-          identityRatio,
+          personRatio,
           ghost,
-          !movementActive || (walkRasterPressure < 8 && performance.now() - start < 8),
+          preparePose,
         )
       } else {
         const shadow = 10 * tokenScale
@@ -4983,7 +5029,7 @@ export function createMapRenderer(
         )
         ctx.fillStyle = ghost ? '#a6b1b0' : '#182e32'
         ctx.strokeStyle = person.self ? '#ead399' : '#c6cbc0'
-        ctx.lineWidth = Math.max(1 / identityRatio, Math.min(1, tokenScale))
+        ctx.lineWidth = Math.max(1 / personRatio, Math.min(1, tokenScale))
         ctx.shadowColor = 'rgba(0,0,0,.45)'
         ctx.shadowBlur = 10 * tokenScale
         ctx.shadowOffsetY = 5 * tokenScale
@@ -4998,7 +5044,7 @@ export function createMapRenderer(
         ctx.clip()
         const image = picture
         const drawPortrait = (picture: HTMLImageElement) => {
-          const crop = tile < 42 && compactPortraits.get(picture, radius * 2, identityRatio, ghost)
+          const crop = tile < 42 && compactPortraits.get(picture, radius * 2, personRatio, ghost)
           if (crop) {
             ctx.drawImage(crop, point.x - radius, point.y - radius * 2, radius * 2, radius * 2)
             return
@@ -5087,9 +5133,9 @@ export function createMapRenderer(
           nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
         nameplateMetrics.set(metricKey, metric)
       }
-      const nameWidth = Math.ceil(metric.width * identityRatio) / identityRatio
-      const left = Math.round((point.x - nameWidth / 2) * identityRatio) / identityRatio
-      const top = Math.round((point.y + 2 * tokenScale) * identityRatio) / identityRatio
+      const nameWidth = Math.ceil(metric.width * personRatio) / personRatio
+      const left = Math.round((point.x - nameWidth / 2) * personRatio) / personRatio
+      const top = Math.round((point.y + 2 * tokenScale) * personRatio) / personRatio
       const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
       if (
         dense &&
@@ -5109,7 +5155,7 @@ export function createMapRenderer(
         bounds,
         fontSize,
         person.self ? 'self' : person.npc ? 'npc' : 'player',
-        identityRatio,
+        personRatio,
       )
     }
     // Warm one ready scene surface in the direction of travel, before its
@@ -5907,7 +5953,7 @@ export function createMapRenderer(
     // Keep labels and portraits on the retained layer above the weather.
     const idlePoseChanges = new Map<number, LabelBounds>()
     const identity: (string | number | boolean | null)[] = [
-      identityRatio,
+      personRatio,
       width,
       height,
       tokenScale,
@@ -5951,8 +5997,8 @@ export function createMapRenderer(
       .sort((a, b) => a.point.y - b.point.y)
       .flatMap((stack) => {
         const p = screen(stack.point)
-        const x = Math.round((p.x - radius) * identityRatio) / identityRatio + radius
-        const y = Math.round(p.y * identityRatio) / identityRatio
+        const x = Math.round((p.x - radius) * personRatio) / personRatio + radius
+        const y = Math.round(p.y * personRatio) / personRatio
         if (x < -40 || x > width + 40 || y < -60 || y > height + 60) return []
         const deck = decks.find((candidate) => bridgeDeckContains(candidate, stack.point))
         const people = stack.people,
@@ -6051,7 +6097,7 @@ export function createMapRenderer(
           const anchorY = actor.frameScale === 2 ? 56.5 : APPEARANCE_FRAME.anchorY
           const actorScale = actorScaleFor(person.self)
           // Cover the filtered pose's shadow and its device-pixel rounding.
-          const pad = 8 / identityRatio
+          const pad = 8 / personRatio
           idlePoseChanges.set(poseIndex, {
             left: x - anchorX * actorScale - pad,
             top: y - anchorY * actorScale - pad,
@@ -6207,7 +6253,7 @@ export function createMapRenderer(
               continue
             occupied.push(bounds)
             includeIdentityBounds(left, bounds.top, bounds.right, bounds.bottom)
-            paintMapLabel(personContext, text, bounds, fontSize, 'location', identityRatio)
+            paintMapLabel(personContext, text, bounds, fontSize, 'location', personRatio)
             break
           }
         }
@@ -6330,8 +6376,8 @@ export function createMapRenderer(
     // Longer motion earns a bounded refinement slot after its first few frames.
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
-    const balancedWalking = quality === 'balanced' && cameraMoving
-    if (quality === 'balanced' && groundBusy) {
+    const pacedWalking = quality !== 'low' && (cameraMoving || (quality === 'high' && remoteMoving))
+    if (quality !== 'low' && groundBusy) {
       // Canvas submission can run late even when draw() returned quickly. It
       // can miss the refresh after a skipped paint or delay callback entry
       // without changing the timestamp of the scheduled refresh.
@@ -6364,7 +6410,7 @@ export function createMapRenderer(
     // late refreshes accumulate, give the queued frame room to finish.
     // Motion and ambient effects still sample the same monotonic clock.
     const constrainedWalk = paintCost > 13 || walkRasterPressure >= 16
-    const balancedWalkFps = constrainedWalk ? 40 : 60
+    const pacedWalkFps = constrainedWalk ? 40 : 60
     const // Fill the gaps in water motion only when the visible scene fits the budget.
       smoothSea =
         openSeaVisible &&
@@ -6376,7 +6422,7 @@ export function createMapRenderer(
         paintCost < 12,
       interval =
         cameraMoving || remoteMoving
-          ? 1000 / (balancedWalking ? balancedWalkFps : 60)
+          ? 1000 / (pacedWalking ? pacedWalkFps : 60)
           : animate && !reduced
             ? 1000 /
               (smoothSea ? (quality === 'high' ? 45 : 40) : mapQualityBudgets[quality].idleFps)
@@ -6385,17 +6431,17 @@ export function createMapRenderer(
     // budget even when its original refresh timestamp falls before the target.
     const walkingPaintDue = constrainedWalk
       ? now - last >= interval - 1
-      : rafAt >= nextBalancedWalkPaint - 1 || now - last >= interval
+      : rafAt >= nextWalkPaint - 1 || now - last >= interval
     // Finishing motion must paint its endpoint before switching to the idle cadence.
     if (
-      (dirty && !balancedWalking) ||
+      (dirty && !pacedWalking) ||
       ((pendingGroundRefinement || waitingForGroundLayer || (groundBlend && now - last >= 16)) &&
         !groundBusy) ||
       (clickedDestination !== null && now - last >= 16) ||
       (identityOnStage && !groundBusy) ||
       (wasMoving && !sample.moving) ||
       (wasRemoteMoving && !remoteMoving) ||
-      (balancedWalking
+      (pacedWalking
         ? walkingPaintDue
         : smoothSea
           ? rafAt >= nextSeaPaint - 1
@@ -6404,9 +6450,9 @@ export function createMapRenderer(
       draw(now, rafAt, remoteMoving)
       // Keep healthy movement on the refresh clock. A late callback must
       // not also postpone the next refresh if the renderer still has headroom.
-      nextBalancedWalkPaint = balancedWalking
+      nextWalkPaint = pacedWalking
         ? Math.max(
-            nextBalancedWalkPaint + interval,
+            nextWalkPaint + interval,
             (constrainedWalk ? now : rafAt) + Math.min(interval, 1000 / 60),
           )
         : -Infinity
@@ -6461,7 +6507,7 @@ export function createMapRenderer(
     ) {
       last = 0
       lastPaintRaf = -Infinity
-      nextBalancedWalkPaint = -Infinity
+      nextWalkPaint = -Infinity
       priorWalkRaf = null
       walkRasterPressure = 0
       wasGroundBusy = false

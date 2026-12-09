@@ -167,6 +167,42 @@ async function createPersistedFixture(character = characterRecord()) {
 }
 
 describe('P2.4 battle session service', () => {
+  it('stores the starting outdoor weather and returns it on reload without reading live weather again', async () => {
+    const battles = createBattleRepository()
+    const readWeather = vi.fn().mockResolvedValue('rain')
+    const service = createBattleSessionService({
+      characters: createCharacterRepository().repository,
+      battles: battles.repository,
+      readWeather,
+    })
+    const created = await service.createSession({
+      userId: USER_ID,
+      characterId: CHARACTER_ID,
+      idempotencyKey: IDEMPOTENCY_KEY,
+    })
+    expect(created.snapshot).toHaveProperty('battlefieldWeather', 'rain')
+    const snapshot = battles.createBattleSession.mock.calls[0]![0]
+      .initialSnapshot as StatDrivenCombatEncounterState
+    const { battle } = snapshot.tactical
+    battles.findBattleSession.mockResolvedValue({
+      battleSessionId: SESSION_ID,
+      battleId: battle.battleId,
+      battleVersion: 1,
+      rulesVersion: battle.rulesVersion,
+      contentVersion: battle.contentVersion,
+      lifecycle: battle.lifecycle,
+      snapshot,
+      controlledCombatantIds: [`character:${CHARACTER_ID}`],
+      updatedAt: CREATED_AT,
+    })
+    readWeather.mockResolvedValue('clear')
+    expect((await service.getSession(USER_ID, SESSION_ID)).snapshot).toHaveProperty(
+      'battlefieldWeather',
+      'rain',
+    )
+    expect(readWeather).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['duel-yard', 'crossroads-court', 'terraced-yard'] as const)(
     'gives a fresh standard %s sparring battle a new mostly neutral map',
     async (arenaId) => {

@@ -130,7 +130,7 @@ describe('committed battle audio', () => {
       '/media/art/essence-skills/bastion-last-bastion-anime-v01.webp',
     )
     expect(phase4SkillArtwork('bastion.fortress')).toBe(
-      '/media/art/discipline-skills/bastion-fortress-anime-v01.webp',
+      '/media/art/discipline-skills/bastion-fortress-painted-v02.webp',
     )
   })
   it('routes Ironfist regular and three-hit Essence actions to their own media family', () => {
@@ -151,7 +151,7 @@ describe('committed battle audio', () => {
       '/media/art/essence-skills/ironfist-hundredfold-rush-anime-v01.webp',
     )
     expect(phase4SkillArtwork('ironfist.breakfall')).toBe(
-      '/media/art/discipline-skills/ironfist-breakfall-anime-v01.webp',
+      '/media/art/discipline-skills/ironfist-breakfall-painted-v02.webp',
     )
     expect(phase4SkillArtwork('essence.ironfist.unknown')).toBeNull()
     expect(

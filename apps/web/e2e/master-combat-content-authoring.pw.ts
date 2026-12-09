@@ -622,7 +622,7 @@ test('Master combat authoring publishes and pins versioned content, rejects reti
     const artworkPreview = page.getByRole('img', { name: 'Current artwork', exact: true })
     await expect(artworkPreview).toHaveAttribute(
       'src',
-      '/media/art/discipline-skills/vanguard-forceful-strike-anime-v01.webp',
+      '/media/art/discipline-skills/vanguard-forceful-strike-painted-v02.webp',
     )
     await expect
       .poll(() => artworkPreview.evaluate((image: HTMLImageElement) => image.naturalWidth))
@@ -670,7 +670,7 @@ test('Master combat authoring publishes and pins versioned content, rejects reti
     const publishedSkillArtwork = publishedSkillButton.locator('img')
     await expect(publishedSkillArtwork).toHaveAttribute(
       'src',
-      '/media/art/discipline-skills/vanguard-forceful-strike-anime-v01.webp',
+      '/media/art/discipline-skills/vanguard-forceful-strike-painted-v02.webp',
     )
     await expect
       .poll(() => publishedSkillArtwork.evaluate((image: HTMLImageElement) => image.naturalWidth))

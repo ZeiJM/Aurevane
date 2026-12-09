@@ -99,6 +99,87 @@ try {
     args: ['--no-sandbox'],
     headless: true,
   })
+  if (controlledOnly) {
+    const allForecasts = [
+      ['clear', 'frostmere-shelf', 'none', false, false],
+      ['overcast', 'arcane-lake', 'none', true, false],
+      ['fog', 'arcane-lake', 'battlefieldAirDrift', true, true],
+      ['wind', 'glasswind-flats', 'battlefieldAirDrift', false, true],
+      ['rain', 'arcane-lake', 'battlefieldRain', true, true],
+      ['storm', 'arcane-lake', 'battlefieldRain', true, true],
+      ['storm', 'frostmere-shelf', 'battlefieldSnow', true, true],
+    ]
+    for (const mode of ['pve', 'pvp', 'spectator']) {
+      for (const width of [1366, 390]) {
+        const page = await browser.newPage({
+          viewport: { width, height: width < 821 ? 844 : 768 },
+          isMobile: width < 821,
+          hasTouch: width < 821,
+        })
+        page.on('pageerror', (error) => errors.push(error.message))
+        const board = page.locator('#battlefield')
+        const backdrop = board.locator('[data-battlefield-backdrop]')
+        const atmosphere = () =>
+          backdrop.evaluate((node) => {
+            const sky = getComputedStyle(node, '::before')
+            const air = getComputedStyle(node, '::after')
+            return {
+              sky: sky.backgroundImage,
+              air: air.backgroundImage,
+              airAnimation: air.animationName,
+              duration: parseFloat(air.animationDuration),
+              airOpacity: Number(air.opacity),
+              pointerEvents: air.pointerEvents,
+              belowBoard:
+                Number(air.zIndex) <
+                Number(getComputedStyle(node.querySelector('[data-board-auto-fit]')).zIndex),
+            }
+          })
+        let rainDuration
+        const forecasts =
+          mode === 'pve' && width === 1366
+            ? allForecasts
+            : allForecasts.filter(
+                ([weather, scenery]) =>
+                  weather === 'rain' || (weather === 'storm' && scenery === 'frostmere-shelf'),
+              )
+        for (const [weather, scenery, animation, hasSky, hasAir] of forecasts) {
+          const params = new URLSearchParams({
+            mode,
+            terrace: '1',
+            scenery,
+            'battlefield-weather': weather,
+          })
+          await page.emulateMedia({ reducedMotion: 'no-preference' })
+          await page.goto(server.resolvedUrls.local[0] + '?' + params)
+          await backdrop.waitFor()
+          const label = `${mode} ${width}px ${scenery} ${weather}`
+          assert.equal(await board.getAttribute('data-battlefield-weather'), weather, label)
+          const active = await atmosphere()
+          assert.equal(active.sky !== 'none', hasSky, label)
+          assert.equal(active.air !== 'none', hasAir, label)
+          assert.ok(active.airAnimation.includes(animation), `${label}: ${active.airAnimation}`)
+          assert.equal(active.pointerEvents, 'none', label)
+          assert.equal(active.belowBoard, true, label)
+          if (weather === 'rain') rainDuration = active.duration
+          if (weather === 'storm' && scenery === 'arcane-lake')
+            assert.ok(active.duration < rainDuration, label)
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          const staticWeather = await atmosphere()
+          assert.equal(staticWeather.airAnimation, 'none', label)
+          assert.equal(staticWeather.air, active.air, label)
+          assert.equal(staticWeather.sky, active.sky, label)
+          if (hasAir) assert.ok(staticWeather.airOpacity > 0, label)
+          if (weather === 'storm' && scenery === 'frostmere-shelf') {
+            await board.screenshot({ path: resolve(output, `${mode}-${width}px-battle-snow.png`) })
+          }
+          cases++
+        }
+        await page.close()
+      }
+    }
+    console.log(`${cases} weather cases passed across PvE, PvP, and spectators`)
+  }
   if (glowOnly || (!moveOnly && !controlledOnly && !modifiersOnly)) {
     for (const mode of ['pve', 'pvp'])
       for (const width of [1366, 390]) {

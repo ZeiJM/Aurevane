@@ -39,7 +39,7 @@ it('round trips both authored variants and serves their own expression and sprit
       expect(appearance.appearanceManifestFromImageUrl(manifest.neutralUrl)).toEqual(manifest)
       const folder = `/media/art/character-catalogue/${character.key}/variant-${variant}`
       expect(manifest.motionAtlas).toBe(`${folder}/sprites.webp`)
-      expect(manifest.worldMotionAtlas).toBe(`${folder}/world-motion-v8.webp`)
+      expect(manifest.worldMotionAtlas).toBe(`${folder}/${AUTHORED_WORLD_MOTION.filename}`)
       expect(manifest.worldDiagonalMotionAtlas).toBe(`${folder}/${WORLD_DIAGONAL_MOTION_FILENAME}`)
       const motionFile = fileURLToPath(
         new URL(`../../public${manifest.motionAtlas}`, import.meta.url),
@@ -94,11 +94,16 @@ it.each(
         const lowerSilhouette: number[] = []
         let upperDifferences = 0
         let lowerDifferences = 0
+        let profileTorsoDifferences = 0
         let idleArea = 0
         let walkArea = 0
         let upperIdleArea = 0
         let idleContact = 0
         let walkContact = 0
+        let idleLeft: number = frameWidth
+        let idleRight = 0
+        let walkLeft: number = frameWidth
+        let walkRight = 0
         for (let y = 0; y < frameHeight; y++) {
           for (let x = 0; x < frameWidth; x++) {
             const still = alpha(0, facing, x, y)! >= 128
@@ -106,20 +111,40 @@ it.each(
             idleArea += Number(still)
             walkArea += Number(moving)
             if (y <= 77) upperIdleArea += Number(still)
-            if (still) idleContact = y
+            if (still) {
+              idleContact = y
+              if (y >= 96) {
+                idleLeft = Math.min(idleLeft, x)
+                idleRight = Math.max(idleRight, x)
+              }
+            }
             if (moving) {
               walkContact = y
               if (y > 88) lowerSilhouette.push(y * frameWidth + x)
+              if (y >= 96) {
+                walkLeft = Math.min(walkLeft, x)
+                walkRight = Math.max(walkRight, x)
+              }
             }
             if (still !== moving) {
+              if (y <= 62) profileTorsoDifferences++
               if (y <= 77) upperDifferences++
               else lowerDifferences++
             }
           }
         }
         expect(upperDifferences / upperIdleArea).toBeLessThan(0.09)
+        if (atlas === 'cardinal' && facing % 2 === 1) {
+          expect(profileTorsoDifferences).toBe(0)
+          expect(Math.abs(walkContact - idleContact)).toBeLessThanOrEqual(1)
+        }
         expect(Math.abs(walkArea - idleArea) / idleArea).toBeLessThan(0.1)
         expect(Math.abs(walkContact - idleContact)).toBeLessThanOrEqual(5)
+        // The passing foot can leave the idle footprint. Keep the apparent
+        // stride proportional to the painted figure in profiles and turns.
+        expect(Math.max(idleLeft - walkLeft, walkRight - idleRight)).toBeLessThanOrEqual(
+          atlas === 'diagonal' ? 8 : 12,
+        )
         if (frame === 0) expect(lowerDifferences).toBeGreaterThan(0)
         silhouettes.add(lowerSilhouette.join(','))
       }

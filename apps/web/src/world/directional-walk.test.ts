@@ -79,6 +79,18 @@ it('can finish a diagonal before steering cardinally onto its landing lane', () 
   ])
 })
 
+it('can reverse a diagonal immediately when staying on the same lane', () => {
+  const corner = { ...origin, x: origin.x + 1, y: origin.y - 1 }
+  const destination = { ...origin, x: origin.x - 1, y: origin.y + 1 }
+  const durationMs = Math.ceil(STEP_MS * Math.SQRT2)
+  expect(
+    directionalWalk(origin, destination, 'southwest', () => plain, undefined, {
+      position: corner,
+      durationMs,
+    }),
+  ).toEqual([{ position: destination, durationMs }])
+})
+
 it('uses only an aligned approved seam and stops at the first withheld cell', () => {
   const start = { ...origin, x: GRID_WIDTH - 1 }
   const arrival = { sectorId: 'beyond', x: 0, y: start.y }

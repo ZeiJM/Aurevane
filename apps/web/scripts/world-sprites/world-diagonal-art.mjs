@@ -36,9 +36,17 @@ export function turnPaintedSprite(axial, profile, width, height, sign, axialPivo
     const sideRow = rowContour(profile, y, width)
     if (!frontRow && !sideRow) continue
     if (!frontRow || !sideRow) {
-      const start = y * width * 4
+      const row = frontRow ?? sideRow
       const source = frontRow ? axial : profile
-      source.copy(turned, start, start, start + width * 4)
+      const pivot = frontRow ? axialPivot : profilePivot
+      const shift = axialPivot + (row.centre - pivot) * angle - row.centre
+      for (let x = 0; x < width; x++) {
+        const sourceX = x - shift
+        if (sourceX < 0 || sourceX >= width) continue
+        sampleRow(source, y, sourceX, width, front)
+        const index = (y * width + x) * 4
+        for (let channel = 0; channel < 4; channel++) turned[index + channel] = front[channel]
+      }
       continue
     }
     const centre =

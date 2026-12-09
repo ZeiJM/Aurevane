@@ -344,25 +344,63 @@ export async function verifyWorldPresentation(
     expect((await panel.boundingBox())!.height).toBeCloseTo(normalBounds.height, 0)
   }
   if (initialChat) await expect(worldChat).toBeVisible()
-  if (drawer) await openWorldTab(page, /^Chat/)
+  if (drawer) await openWorldTab(page, /^Activity/)
   const standardChat = (await worldChat.boundingBox())!
   const composer = worldChat.getByRole('textbox')
   const draft = 'Still here after maximizing'
   await composer.fill(draft)
-  await worldChat.getByRole('button', { name: 'Maximize chat', exact: true }).click()
-  const minimizeChat = worldChat.getByRole('button', { name: 'Minimize chat', exact: true })
-  await expect(minimizeChat).toHaveAttribute('aria-expanded', 'true')
-  expect((await worldChat.boundingBox())!.height).toBeGreaterThan(standardChat.height)
+  const maximizeActivity = worldChat.getByRole('button', {
+    name: 'Maximize Activity',
+    exact: true,
+  })
+  const minimizeActivity = worldChat.getByRole('button', {
+    name: 'Minimize Activity',
+    exact: true,
+  })
+  if (drawer) await maximizeActivity.tap()
+  else await maximizeActivity.click()
+  await expect(minimizeActivity).toHaveAttribute('aria-expanded', 'true')
+  const expandedChat = (await worldChat.boundingBox())!
+  expect(expandedChat.height).toBeGreaterThan(standardChat.height)
+  const expectActivityFitsWorkspace = async () => {
+    const area = (await workspace.boundingBox())!
+    const activity = (await worldChat.boundingBox())!
+    expect(Math.abs(activity.x - area.x)).toBeLessThan(10)
+    expect(Math.abs(activity.y - area.y)).toBeLessThan(10)
+    expect(Math.abs(area.x + area.width - activity.x - activity.width)).toBeLessThan(10)
+    expect(Math.abs(area.y + area.height - activity.y - activity.height)).toBeLessThan(10)
+  }
+  if (drawer) {
+    await expectActivityFitsWorkspace()
+    await expect(workspace.locator('[data-world-map-header]')).toHaveAttribute('inert', '')
+  }
   await expect(panel).toBeHidden()
   await expect(composer).toHaveValue(draft)
-  await minimizeChat.click()
-  await expect(worldChat.getByRole('button', { name: 'Maximize chat', exact: true })).toBeFocused()
+  if (drawer) await minimizeActivity.tap()
+  else await minimizeActivity.click()
+  await expect(maximizeActivity).toBeFocused()
   expect((await worldChat.boundingBox())!.height).toBeCloseTo(standardChat.height, 0)
   await expect(composer).toHaveValue(draft)
+  if (drawer) {
+    await expect(workspace.locator('[data-world-map-header]')).not.toHaveAttribute('inert')
+    await expect(page.getByRole('tab', { name: /^Activity/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await maximizeActivity.tap()
+    const portrait = page.viewportSize()!
+    await page.setViewportSize({ width: portrait.height, height: portrait.width })
+    await expect(minimizeActivity).toBeInViewport()
+    await expectActivityFitsWorkspace()
+    await page.setViewportSize(portrait)
+    await page.keyboard.press('Escape')
+    await expect(maximizeActivity).toHaveAttribute('aria-expanded', 'false')
+    await expect(composer).toHaveValue(draft)
+  }
   await composer.clear()
   if (drawer) await openWorldTab(page, /^Nearby/)
   await expect(panel).toBeVisible()
-  const conditions = workspace.locator('[data-world-day-phase]').locator('..')
+  const conditions = workspace.locator('[data-world-environment]')
   await expect(conditions).toBeVisible()
   const { background, ratios } = await conditions.evaluate((badge) => {
     const luminance = (color: string) => {
@@ -415,7 +453,10 @@ export async function verifyWorldPresentation(
   })
   await expect(settingsButton).toBeVisible()
   await expect(labelsToggle).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-map-quality', 'high')
   await openMapSettings(page)
+  await expect(workspace.getByRole('combobox', { name: 'Map detail' })).toHaveCount(0)
+  await expect(workspace.getByRole('checkbox', { name: 'Ambient animation' })).toBeVisible()
   await expect(labelsToggle).toBeChecked()
   await labelsToggle.uncheck()
   await closeMapSettings(page)
@@ -427,7 +468,7 @@ export async function verifyWorldPresentation(
   await expect(panel.locator('[data-world-position] [data-world-coordinates]')).toHaveCount(1)
   await expect(panel.locator('[data-world-panel-foot] [data-world-coordinates]')).toHaveCount(0)
   if (await atlasTab.isVisible()) {
-    await expect(page.getByRole('tab', { name: 'Chat', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /^Activity/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Close details', exact: true })).toHaveCount(0)
     await atlasTab.click()
   }
@@ -1778,10 +1819,17 @@ export function registerWorldInputCases({
     await expect(rail).toBeVisible()
     const original = (await stage.boundingBox())!
     const weather = page.locator('[data-world-environment]')
+    const sector = page.locator('[data-world-header-coordinates]')
+    const switchLabel = page.locator('[data-world-map-switch]')
     const expectInline = async (toggle: Locator) => {
       const button = (await toggle.boundingBox())!
       const badge = (await weather.boundingBox())!
-      expect(Math.abs(button.y + button.height / 2 - badge.y - badge.height / 2)).toBeLessThan(2)
+      const label = (await switchLabel.boundingBox())!
+      const coordinates = (await sector.boundingBox())!
+      for (const item of [button, label, coordinates]) {
+        expect(Math.abs(item.y + item.height / 2 - badge.y - badge.height / 2)).toBeLessThan(2)
+      }
+      expect(coordinates.x + coordinates.width).toBeLessThanOrEqual(label.x)
       expect(button.x + button.width).toBeLessThanOrEqual(badge.x)
     }
     await expectInline(expand)
@@ -2089,6 +2137,11 @@ export function registerWorldInputCases({
       await expect(pad).not.toHaveAttribute('data-resizing', '')
       const resized = (await pad.boundingBox())!
       expect(resized.width).toBeGreaterThan(original.width + 20)
+      const resizedGrip = (await grip.boundingBox())!
+      expect((resizedGrip.x + resizedGrip.width / 2 - resized.x) / resized.width).toBeCloseTo(
+        0.15,
+        2,
+      )
       expect((await world(page)).position).toEqual(start.position)
       await page.reload()
       await expect(pad).toBeVisible()

@@ -1,6 +1,7 @@
 import { AccountBannedError } from '@aurevane/game-core/errors'
 import { redirect } from 'next/navigation'
 import type { PersistedCharacter } from '@aurevane/game-core/character/persistence'
+import type { AuthenticatedActor } from '@aurevane/game-core/command'
 import type { Route } from 'next'
 import type { ReactNode } from 'react'
 
@@ -81,6 +82,24 @@ export function AuthenticatedGameRecovery() {
   )
 }
 
+async function loadShellCharacter(
+  actor: AuthenticatedActor,
+  layout: NonNullable<AuthenticatedShellFrameProps['layout']>,
+) {
+  const character = await loadSelectedCharacter(actor)
+  if (!character) return null
+
+  // The roaming identity includes the portrait. The battlefield only needs its appearance.
+  const identity =
+    layout === 'standard'
+      ? await loadCharacterIdentityRailContext(actor, character).catch(() => null)
+      : null
+  const display = identity
+    ? null
+    : await loadCharacterProfileDisplay(actor.userId, character.id).catch(() => null)
+  return { character, identity, imageUrl: identity?.imageUrl ?? display?.imageUrl ?? null }
+}
+
 export async function AuthenticatedShellFrame({
   children,
   sessionLabel = 'Character Profile',
@@ -88,17 +107,15 @@ export async function AuthenticatedShellFrame({
   backLabel,
   layout = 'standard',
 }: AuthenticatedShellFrameProps) {
-  let activeCharacter: PersistedCharacter | null = null
-  let activeUserId: string | null = null
+  let selection: Awaited<ReturnType<typeof loadShellCharacter>> = null
   let activeBattleHref: Route | null = null
   let activeSpectatingHref: Route | null = null
   try {
     const actor = await getAuthenticatedActor()
-    activeUserId = actor.userId
     const [activeBattle, activeSpectating, selectedCharacter] = await Promise.all([
       getActiveBattleForUser(actor.userId).catch(() => null),
       getActiveSpectatingForUser(actor.userId).catch(() => null),
-      loadSelectedCharacter(actor),
+      loadShellCharacter(actor, layout),
     ])
     activeBattleHref = activeBattle
       ? (`/game/battle/${activeBattle.battleSessionId}` as Route)
@@ -107,11 +124,9 @@ export async function AuthenticatedShellFrame({
       !activeBattle && activeSpectating
         ? (`/game/battle/spectate/${activeSpectating.battleKey}` as Route)
         : null
-    activeCharacter = selectedCharacter
+    selection = selectedCharacter
   } catch (error) {
     if (error instanceof AccountBannedError) redirect('/account/banned')
-    activeCharacter = null
-    activeUserId = null
   }
 
   const activeSessionHref = activeBattleHref ?? activeSpectatingHref
@@ -121,19 +136,8 @@ export async function AuthenticatedShellFrame({
       ? 'Return to Spectated Battle'
       : null
 
-  // The standard identity already includes the selected portrait. The more
-  // compact battlefield frame needs only the appearance read.
-  const identity =
-    activeCharacter && activeUserId && layout === 'standard'
-      ? await loadCharacterIdentityRailContext({ userId: activeUserId }, activeCharacter).catch(
-          () => null,
-        )
-      : null
-  const display =
-    !identity && activeCharacter && activeUserId
-      ? await loadCharacterProfileDisplay(activeUserId, activeCharacter.id).catch(() => null)
-      : null
-  const imageUrl = identity?.imageUrl ?? display?.imageUrl ?? null
+  const activeCharacter = selection?.character
+  const identity = selection?.identity
 
   return (
     <AuthenticatedShellPresentation
@@ -147,8 +151,8 @@ export async function AuthenticatedShellFrame({
           : null
       }
       characterPortrait={
-        activeCharacter && activeUserId ? (
-          <ShellCharacterPortrait character={activeCharacter} imageUrl={imageUrl} />
+        selection ? (
+          <ShellCharacterPortrait character={selection.character} imageUrl={selection.imageUrl} />
         ) : null
       }
       characterResources={identity ? { maxHp: identity.maxHp, maxMp: identity.maxMp } : null}

@@ -156,6 +156,8 @@ export interface IsolaFerryLane {
   skipper: string
   offset: number
   tiles: string
+  /** Number of route edges inside the harbor at each end, in tile order. */
+  approachTiles?: readonly [number, number]
 }
 
 export function isolaFerryOffset(index: number, reverse = false) {
@@ -204,6 +206,10 @@ export function projectIsolaVessel(lane: IsolaFerryLane, now: number) {
     y,
     heading,
     progress: fraction,
+    berthing:
+      !lane.approachTiles ||
+      segment < lane.approachTiles[0] ||
+      segment > last - lane.approachTiles[1],
     trip: `ferry:isola:${lane.id}:${direction}:${departureAt}`,
   }
 }

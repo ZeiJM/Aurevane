@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { provisionAccountAndEnterCharacter } from './pv1f-test-helpers'
+import { openWorldTab } from './world-map-settings-helpers'
 
 function identity(prefix: string) {
   const seed = `${Date.now()}${Math.floor(Math.random() * 100000)}`
@@ -88,7 +89,7 @@ test('chat reactions, ephemeral typing and private Game feed work on a phone', a
     const sentMessage = (await posted.json()) as { message: { id: number } }
 
     await host.goto('/game/world')
-    await host.getByRole('tab', { name: /Chat/ }).click()
+    await openWorldTab(host, /^Activity/)
     const panel = host.locator('[data-chat-panel]')
     const row = panel.locator(`[data-chat-message-id="${sentMessage.message.id}"]`)
     await expect(row).toBeVisible()

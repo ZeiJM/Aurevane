@@ -1,4 +1,5 @@
 import { projectIsolaVessel, REGULAR_FERRY_TIMETABLE, type FerryPassage } from '@/world/ferry'
+import { ARCHIPELAGO_CROSSINGS } from '@/world/archipelago-crossings'
 import { WORLD_MAP_WIDTH } from '@/world/topology'
 import { expect, it, vi } from 'vitest'
 import {
@@ -38,6 +39,30 @@ it('looks along the crossing, including return trips and lanes that wrap the map
   expect(ferryTravelSprite(projectIsolaVessel(vertical, outbound)!.heading)).toBe(3)
   expect(ferryTravelSprite(projectIsolaVessel(vertical, inbound)!.heading)).toBe(2)
   expect(projectIsolaVessel(horizontal, durationMs)).toBeUndefined()
+})
+
+it('limits harbor adjustments to the surveyed approaches in either direction', () => {
+  const lane = {
+    id: 'test-to-harbor',
+    skipper: 'Test skipper',
+    offset: 0,
+    tiles: Array.from({ length: 11 }, (_, i) =>
+      (40 * WORLD_MAP_WIDTH + 20 + i).toString(36).padStart(4, '0'),
+    ).join(''),
+    approachTiles: [2, 3] as const,
+  }
+  const { durationMs, boardingMs } = REGULAR_FERRY_TIMETABLE
+  const at = (progress: number, returnTrip = false) =>
+    projectIsolaVessel(lane, durationMs * progress + (returnTrip ? durationMs + boardingMs : 0))
+      ?.berthing
+
+  expect([at(0.1), at(0.2), at(0.65), at(0.75)]).toEqual([true, false, false, true])
+  expect([at(0.25, true), at(0.35, true), at(0.75, true), at(0.9, true)]).toEqual([
+    true,
+    false,
+    false,
+    true,
+  ])
 })
 
 it('draws the selected facing and sends the wake behind the vessel', () => {
@@ -122,13 +147,19 @@ it('selects stable but varied wildlife per sailing and leaves both coasts clear'
   expect(first.slice(271).every((sighting) => sighting === null)).toBe(true)
 })
 
-it('keeps the vessel stable per sailing and uses the full fleet over time', () => {
-  const trips = Array.from(
-    { length: 24 },
-    (_, hour) => `ferry:outbound:${1_800_000_000_000 + hour * 3_600_000}`,
-  )
-  expect(trips.map(ferryVesselVersion)).toEqual(trips.map(ferryVesselVersion))
-  expect(new Set(trips.map(ferryVesselVersion))).toEqual(new Set(['v05', 'v06', 'v07']))
+it('keeps distinct ferry liveries by service across directions and sailings', () => {
+  const regional = ARCHIPELAGO_CROSSINGS.map(({ id }) => {
+    const outward = ferryVesselVersion(`ferry:isola:${id}:forward:1800000000000`)
+    const inward = ferryVesselVersion(`ferry:isola:${id}:reverse:1800000300000`)
+    expect(inward).toBe(outward)
+    expect(outward).toBe(`${id}-v01`)
+    return outward
+  })
+  const asterwake = ferryVesselVersion('ferry:asterwake-outbound:1800000000000')
+  const uncharted = ferryVesselVersion('ferry:outbound:1800000000000')
+  expect(asterwake).toBe(ferryVesselVersion('ferry:asterwake-return:1800000300000'))
+  expect(uncharted).toBe(ferryVesselVersion('ferry:return:1800000300000'))
+  expect(new Set([...regional, asterwake, uncharted]).size).toBe(regional.length + 2)
 })
 
 it('scales the coast and its deck-relative offset with the same zoom', () => {

@@ -12,6 +12,7 @@ import { createSupabaseCharacterBuildRepository } from '@/server/character/supab
 import { createSupabaseCharacterRepository } from '@/server/character/supabase-character-repository'
 import { createServerCombatContentResolver } from '@/server/combat/combat-content-resolver'
 import { toServerErrorResponse } from '@/server/http/error-response'
+import { readBattlefieldWeather } from '@/server/world/world-environment-store'
 import { createSupabaseWayfarersPracticeRepository } from '@/server/wayfarers-practice/supabase-wayfarers-practice-repository'
 import {
   isPassiveTrainingActive,
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
       combatContentResolver: createServerCombatContentResolver(),
       readEffectTimingPolicy: readCombatEffectTimingPolicy,
       readElevationPolicy: readBattlefieldElevationPolicy,
+      readWeather: readBattlefieldWeather,
       readArenaNpc: async (id) => (await readPublishedArenaNpcs(id))[0] ?? null,
     }).createSession({
       userId: actor.userId,
