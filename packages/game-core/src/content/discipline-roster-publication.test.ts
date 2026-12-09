@@ -34,6 +34,9 @@ const snapshot = JSON.parse(
     'utf8',
   ),
 ) as DisciplineRosterSnapshot
+const newReactions = DISCIPLINE_ROSTER_RESONANCES.filter(({ id }) =>
+  id.endsWith('.cross-discipline'),
+)
 
 describe('Discipline catalogue additions', () => {
   it('covers 29 eligible lore profiles and 258 distinct pair identities with legal native payoffs', () => {
@@ -199,20 +202,26 @@ describe('Discipline catalogue additions', () => {
     ).toThrow(id)
   })
 
-  it('settles every new reaction through native commands when the documented setup is present', () => {
-    const fresh = DISCIPLINE_ROSTER_RESONANCES.filter((row) => row.id.endsWith('.cross-discipline'))
+  it('uses distinct native mechanics for all 252 newly authored reactions', () => {
+    expect(newReactions).toHaveLength(252)
     const mechanics = new Set<string>()
-    for (const definition of fresh) {
+    for (const definition of newReactions) {
+      const { requirements, targeting, effects } = definition.ability!.behaviors[0]!
+      const fingerprint = JSON.stringify([requirements, targeting, effects])
+      expect(mechanics.has(fingerprint), definition.id).toBe(false)
+      mechanics.add(fingerprint)
+    }
+  })
+
+  it.each(newReactions)(
+    'settles $id through native commands when the documented setup is present',
+    (definition) => {
       const behavior = definition.ability!.behaviors[0]!
       const requirements = behavior.requirements
       if (requirements?.kind !== 'all') throw new Error(definition.id)
       const clauses = requirements.children
       const action = clauses.find((node) => node.kind === 'action')!
       const { classification, sourceDisciplineId } = action
-      const fingerprint = JSON.stringify([requirements, behavior.targeting, behavior.effects])
-      expect(mechanics.has(fingerprint), definition.id).toBe(false)
-      mechanics.add(fingerprint)
-
       const base = preparePv1fTurnEconomy(percentageDotEncounter())
       const reaction = capturedResonanceAbilitySource(
         base,
@@ -280,8 +289,8 @@ describe('Discipline catalogue additions', () => {
       expect(result.events, definition.id).toContainEqual(
         expect.objectContaining({ event: 'combat_action_used', actionId: definition.id }),
       )
-    }
-  })
+    },
+  )
 
   it('settles a matching damage reaction once and rejects absent setup and other schools', () => {
     const definition = DISCIPLINE_ROSTER_RESONANCES.find(
