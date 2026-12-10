@@ -1,5 +1,5 @@
 import { applyCombatIncarnation, combatIncarnationIssue } from './combat-incarnation'
-import { applyStarlessEffect, starlessEffectSelectionIssue } from './starless-crown'
+import { applyStarlessEffect, starlessEffectSelectionIssue } from './starless-crown-effects'
 import { starlessAbilityEffect } from './combat-starless-definition'
 import type { StarlessEffect } from './combat-exclusive-tags'
 import { captureStarlessEcho, starlessCooldown } from './starless-crown-state'
@@ -811,6 +811,7 @@ export function prepareCombatAbilityCommand(
       input.state as StatDrivenCombatEncounterState,
       starless,
       input.selection,
+      input.content,
     )
     if (issue) issues.push({ code: 'requirement-not-met', message: issue })
   }
@@ -1159,7 +1160,9 @@ export function commitCombatAbilityCommand(
         input.actorId,
         prepared.starless,
         input.selection,
+        input.content,
         { id: prepared.action.id, version: prepared.action.version },
+        createCombatNativeAbilityRuntime(native.state, input.content),
       )
       native = { ...native, state: result.state, events: [...native.events, ...result.events] }
     }
