@@ -63,7 +63,7 @@ function SkillControls({
   )
 }
 
-/** Four committed slots, followed by the exclusive Essence/Resonance and future path. */
+/** Four committed slots and the current build's special abilities. */
 export function BattleSelectedSkills({
   runtime,
   activeId,
@@ -79,6 +79,7 @@ export function BattleSelectedSkills({
   onSelect,
   onInspect,
   bindings = DEFAULT_COMBAT_KEYBINDS,
+  hasIncarnation = false,
 }: {
   runtime: BattleRuntime
   activeId?: string
@@ -92,6 +93,7 @@ export function BattleSelectedSkills({
   primeAvailableIds?: readonly string[]
   readyActionId?: string
   bindings?: CombatKeybindMap
+  hasIncarnation?: boolean
   onSelect: (skillId: string, category: 'attack' | 'defense' | 'heal') => void
   onInspect?: (skillId: string) => void
 }) {
@@ -430,19 +432,21 @@ export function BattleSelectedSkills({
           </>
         )}
       </article>
-      <article className={styles.future} data-battle-special="supernatural">
-        <span className={styles.artworkFrame} data-av-square-media="true" aria-hidden="true">
-          <Image src={SUPERNATURAL_ART.battleSlot} width={192} height={192} alt="" unoptimized />
-        </span>
-        <strong>Severance / Ascension</strong>
-        <SkillControls
-          title="Severance / Ascension"
-          shortcutAction="supernatural"
-          hotkey={formatCombatKeybind(bindings.supernatural)}
-        >
-          <p>This supernatural path is coming soon. No combat ability is equipped here yet.</p>
-        </SkillControls>
-      </article>
+      {!hasIncarnation ? (
+        <article className={styles.future} data-battle-special="supernatural">
+          <span className={styles.artworkFrame} data-av-square-media="true" aria-hidden="true">
+            <Image src={SUPERNATURAL_ART.battleSlot} width={192} height={192} alt="" unoptimized />
+          </span>
+          <strong>Incarnation</strong>
+          <SkillControls
+            title="Incarnation"
+            shortcutAction="supernatural"
+            hotkey={formatCombatKeybind(bindings.supernatural)}
+          >
+            <p>No Incarnation is bound to this character.</p>
+          </SkillControls>
+        </article>
+      ) : null}
     </div>
   )
 }

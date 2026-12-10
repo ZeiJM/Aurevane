@@ -128,10 +128,12 @@ export default async function CharacterNexusPage() {
   const incarnation = await readCharacterIncarnation(character.id)
   return (
     <SkillEffectTimingProvider policy={timingPolicyResult.value}>
-      {incarnation ? (
-        <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
-      ) : null}
       <CharacterArsenalShell
+        incarnation={
+          incarnation ? (
+            <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
+          ) : null
+        }
         itemsView={itemsResult.status === 'fulfilled' ? itemsResult.value : null}
         profile={{ characterId: character.id, attributes: character.attributes }}
         disciplineBuild={{

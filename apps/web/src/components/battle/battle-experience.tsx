@@ -2881,7 +2881,9 @@ function BattleExperienceContent({
           {
             openInfo: (selector) => {
               const trigger = document.querySelector<HTMLButtonElement>(selector)
-              trigger?.click()
+              if (trigger) trigger.click()
+              else if (selector === '[data-battle-reader-shortcut="supernatural"]')
+                document.querySelector<HTMLElement>('[data-incarnation-slot]')?.focus()
             },
             activate: (actionId, category) => {
               const nextMode =
@@ -4087,7 +4089,14 @@ function BattleExperienceContent({
                   />
                 </div>
                 {incarnation ? (
-                  <div className={styles.incarnationDock} data-soul-state={incarnation.soulState}>
+                  <div
+                    className={styles.incarnationDock}
+                    data-soul-state={incarnation.soulState}
+                    data-incarnation-slot="true"
+                    role="group"
+                    aria-label="Incarnation commands"
+                    tabIndex={-1}
+                  >
                     {incarnation.artwork ? (
                       <Image src={incarnation.artwork} width={48} height={48} alt="" />
                     ) : null}
@@ -4265,6 +4274,7 @@ function BattleExperienceContent({
                   </button>
                 ) : null}
                 <BattleSelectedSkills
+                  hasIncarnation={Boolean(incarnation)}
                   runtime={runtime}
                   activeId={inspectedAbility?.id ?? activeTechnique?.id}
                   disabled={planningDisabled}
