@@ -25,6 +25,7 @@ import {
 } from './combat-invoked-sovereignty'
 import { combatPlacementTiles, getLivingOccupantId } from './board'
 import { executePv1fMovement } from './pv1f-action-economy'
+import { applyCommittedAbsorbRecovery } from './combat-absorb-recovery'
 import {
   executeCombatAction,
   type CombatTargetSelection,
@@ -156,6 +157,54 @@ it('locks Fractured Mortality recovery to the separate HP and MP chambers', () =
   const hit = settleInvokedLoss(live, target, 'hp', 249, actor)
   expect(readInvokedResourceCeiling(hit.state, hit.unit, 'hp')).toBe(250)
   expect(readInvokedResourceCeiling(hit.state, hit.unit, 'mp')).toBe(20)
+  const absorb = PV1F_COMBAT_CONTENT.statuses.find((row) => row.id === 'absorb-hp')!
+  const wounded: State = {
+    ...live,
+    ...hit.state,
+    tactical: {
+      ...hit.state.tactical,
+      battle: {
+        ...hit.state.tactical.battle,
+        combatants: hit.state.tactical.battle.combatants.map((row) =>
+          row.id === 'enemy' ? hit.unit : row,
+        ),
+      },
+    },
+    statusState: hit.state.statusState.map((row) =>
+      row.combatantId === 'enemy'
+        ? {
+            ...row,
+            statuses: [
+              ...row.statuses,
+              {
+                statusId: absorb.id,
+                statusVersion: absorb.version,
+                sourceCombatantId: 'enemy',
+                stacks: 1,
+                remainingOwnerTurnStarts: 2,
+              },
+            ],
+          }
+        : row,
+    ),
+  }
+  const recovered = applyCommittedAbsorbRecovery(
+    wounded,
+    [
+      {
+        event: 'damage_applied',
+        actionId: 'test.hit',
+        sourceCombatantId: actor,
+        targetCombatantId: 'enemy',
+        amount: 751,
+        hpBefore: 1000,
+        hpAfter: 249,
+      },
+    ],
+    PV1F_COMBAT_CONTENT,
+    { sourceCombatantId: actor, actionId: 'test.hit' },
+  )
+  expect(recovered.state.tactical.battle.combatants.find((row) => row.id === 'enemy')?.hp).toBe(250)
 })
 
 it('Dispels the ordinary application alongside a Steady State protected Crown application', () => {
