@@ -8,6 +8,7 @@ import type {
 } from './actions'
 import { hasGameplayTag } from './gameplay-tags'
 import type { TacticalBattleState } from './board'
+import { hasInvokedEffect } from './combat-invoked-effects'
 
 import { AIRBORNE_JUMP, AIRBORNE_ATTACK_TARGET_ELEVATION } from './combat-airborne-description'
 export {
@@ -18,7 +19,7 @@ export {
 
 type AirborneMovementState = Pick<
   CombatEncounterState,
-  'statusState' | 'effectState' | 'airborneJumpPolicyVersion'
+  'statusState' | 'effectState' | 'airborneJumpPolicyVersion' | 'invokedEffects'
 >
 
 /** Effective values are derived from active status; saved movement/stat profiles stay unchanged. */
@@ -28,6 +29,7 @@ export function airborneJump(
   baseJump: number,
   content: CombatContentCatalog,
 ): number {
+  if (hasInvokedEffect(state, actorId, 'invoked-maximum-jump')) return AIRBORNE_JUMP
   const bonus =
     'capturedAbilitySources' in state && 'tactical' in state
       ? combatStatBonus(state as CombatEncounterState, actorId, 'jump')

@@ -286,6 +286,7 @@ jobs:
             e2e/phase4-mastery.pw.ts \
             e2e/p3-8-representative-buildcraft.pw.ts \
             e2e/mixed-build-battle-entry.pw.ts \
+            e2e/incarnation-ascension.pw.ts \
             --config=playwright.config.ts
 
       - name: Save browser evidence

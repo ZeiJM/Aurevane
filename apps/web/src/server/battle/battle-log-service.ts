@@ -81,7 +81,7 @@ export interface BattleLogEntry {
   effectStrength?: CombatEffectStrength
   effectOrigin?: CombatEffectOrigin
   actionContext?: {
-    family?: 'skill' | 'essence' | 'resonance'
+    family?: 'skill' | 'essence' | 'resonance' | 'ascension' | 'severence'
     contentId?: string
     skillId: string
     contentVersion: number

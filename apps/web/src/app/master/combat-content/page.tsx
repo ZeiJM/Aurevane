@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { SkillEffectTimingProvider } from '@/components/character/skill-effect-timing-context'
 import { CombatContentAuthoringWorkspace } from '@/components/master/combat-content/combat-content-authoring-workspace'
 import { DisciplineExpansionDrafts } from '@/components/master/combat-content/discipline-expansion-drafts'
@@ -79,7 +80,12 @@ export default async function MasterCombatContentPage({
         title="Game Content"
         description="Create, preview and publish complete content records."
       >
-        {access.roles.includes('game-owner') ? <DisciplineExpansionDrafts /> : null}
+        {access.roles.includes('game-owner') ? (
+          <>
+            <Link href="/master/incarnations">Incarnations</Link>
+            <DisciplineExpansionDrafts />
+          </>
+        ) : null}
         <CombatContentAuthoringWorkspace
           key={linkedRecord ? `${actor.userId}:linked:${linkedRecord.contentKey}` : actor.userId}
           recoveryScope={

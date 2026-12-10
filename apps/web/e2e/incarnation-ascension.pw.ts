@@ -1,0 +1,98 @@
+import { createClient } from '@supabase/supabase-js'
+import { expect, test } from '@playwright/test'
+import { defaultIncarnationAbility } from '@aurevane/game-core/combat/combat-incarnation-definitions'
+import { createAccountAndEnterCharacter } from './pv1f-test-helpers'
+import type { BattleSessionView } from '../src/server/battle/battle-session-service'
+
+test('uses bound Ascension artwork and commits Salvaged Time in a genuine battle', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'laptop-chromium', 'Cover the desktop and touch layouts.')
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SECRET_KEY
+  if (process.env.AUREVANE_ENV !== 'local' || !url || new URL(url).hostname !== '127.0.0.1' || !key)
+    throw new Error('This test requires the disposable local Supabase stack.')
+  const admin = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
+  const unique = Date.now().toString().slice(-9)
+  const email = `incarnation-${unique}@example.com`
+  const era = unique
+    .split('')
+    .map((digit) => String.fromCharCode(65 + Number(digit)))
+    .join('')
+  await createAccountAndEnterCharacter({
+    page,
+    email,
+    password: 'Aurevane-soul2026!',
+    characterName: `Vesper ${era}`,
+  })
+  const users = await admin.auth.admin.listUsers({ perPage: 1000 })
+  expect(users.error).toBeNull()
+  const user = users.data.users.find((row) => row.email === email)!
+  expect(user).toBeDefined()
+  const characters = await admin.from('characters').select('id').eq('user_id', user.id)
+  expect(characters.error).toBeNull()
+  const character = characters.data?.[0]?.id
+  expect(character).toBeTruthy()
+  const versions = await admin.rpc('list_incarnation_versions_v1')
+  expect(versions.error).toBeNull()
+  const current = (versions.data as Array<{ id: string; version: number }>)?.find(
+    (row) => row.id === 'timevault',
+  )
+  const publication = await admin.rpc('publish_incarnation_version_v1', {
+    p_author_user_id: user.id,
+    p_incarnation_id: 'timevault',
+    p_definition: defaultIncarnationAbility('timevault'),
+    p_enabled: true,
+    p_expected_version: current?.version ?? 0,
+  })
+  expect(publication.error).toBeNull()
+  const grant = await admin.rpc('assign_character_incarnation_v1', {
+    p_author_user_id: user.id,
+    p_character_id: character,
+    p_incarnation_id: 'timevault',
+    p_content_version: publication.data,
+  })
+  expect(grant.error).toBeNull()
+
+  await page.goto('/game/character')
+  const report = page.getByRole('region', { name: 'Incarnation', exact: true })
+  const ascension = report.getByText('Ascension · Salvaged Time', { exact: true })
+  const severence = report.getByText('Severence · Borrowed Time', { exact: true })
+  await ascension.click()
+  await severence.click()
+  for (const ability of ['Salvaged Time', 'Borrowed Time'])
+    await expect
+      .poll(() =>
+        report
+          .getByRole('img', { name: ability })
+          .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+      )
+      .toBeGreaterThan(0)
+  await expect(ascension.locator('..')).toHaveAttribute('data-soul-state', 'ascension')
+  await expect(severence.locator('..')).toHaveAttribute('data-soul-state', 'severence')
+
+  await page.goto('/game/battle')
+  await page.getByLabel('Battle mode').selectOption('guided-fundamentals')
+  await page.getByRole('button', { name: 'Enter Battle' }).click()
+  await expect(page).toHaveURL(/\/game\/battle\/[0-9a-f-]{36}$/)
+  await page.getByRole('button', { name: 'Continue training' }).click()
+  const id = new URL(page.url()).pathname.split('/').at(-1)!
+  const snapshot = async (): Promise<BattleSessionView> =>
+    (await (await page.request.get(`/api/battles/${id}`)).json()).battle
+  expect((await snapshot()).snapshot.incarnationCommands?.[0]).toMatchObject({
+    behaviorId: 'ascension',
+    canReverse: true,
+  })
+  const activate = page.getByRole('button', { name: 'Use · 100 AP', exact: true })
+  await expect(activate).toBeEnabled()
+  await activate.click()
+  await expect
+    .poll(async () => (await snapshot()).snapshot.incarnationCommands?.[0]?.activated)
+    .toBe(true)
+  await expect(activate).toBeDisabled()
+  await page.reload()
+  expect((await snapshot()).snapshot.incarnationCommands?.[0]).toMatchObject({
+    activated: true,
+    canReverse: false,
+  })
+})

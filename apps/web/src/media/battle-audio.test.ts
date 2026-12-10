@@ -117,9 +117,11 @@ describe('committed battle audio', () => {
     expect(cursor.advance(NaN)).toBe(false)
   })
   it('pairs the sound cues with the current artwork', () => {
-    expect([...audioAssetRegistry.values()].filter((asset) => asset.kind === 'sfx')).toHaveLength(
-      459,
-    )
+    expect(
+      [...audioAssetRegistry.values()].filter(
+        (asset) => asset.kind === 'sfx' && !asset.id.startsWith('incarnation.'),
+      ),
+    ).toHaveLength(459)
     expect([...audioAssetRegistry.keys()].some((key) => key.startsWith('audio.phase4.'))).toBe(
       false,
     )

@@ -88,7 +88,7 @@ export function absorbIndirectDamageWithBarrier(
           state,
           sourceCombatantId,
           targetCombatantId,
-          requested,
+          invokedSovereignDamage(state, sourceCombatantId, BigInt(requested)),
           capContext?.content,
           capContext?.commandId,
         )
@@ -532,3 +532,4 @@ function isIdentity(value: unknown): value is string {
 function assertIdentity(value: string, field: string): void {
   if (!isIdentity(value)) throw new TypeError(`${field} must be a non-empty trimmed string.`)
 }
+import { invokedSovereignDamage } from './combat-invoked-sovereignty'

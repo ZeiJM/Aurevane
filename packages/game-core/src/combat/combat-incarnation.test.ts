@@ -1,6 +1,31 @@
 import type { StatDrivenCombatEncounterState } from './stat-driven-combat'
 import { expect, it } from 'vitest'
-import { capturedTimevault, defaultTimevaultAbility } from './combat-incarnation'
+import {
+  activeInvokedTechnique,
+  capturedTimevault,
+  defaultTimevaultAbility,
+} from './combat-incarnation'
+import {
+  captureIncarnation,
+  defaultIncarnationAbility,
+  IMPLEMENTED_INCARNATIONS,
+  parseIncarnationAbility,
+} from './combat-incarnation-definitions'
+import {
+  invokedHorizonAllows,
+  invokedInterposeBlocks,
+  projectInvokedChambers,
+  readInvokedResourceCeiling,
+  settleInvokedLoss,
+} from './combat-invoked-effects'
+import {
+  claimInvokedSword,
+  invokedSovereignDamage,
+  invokedSwordObjectives,
+} from './combat-invoked-sovereignty'
+import { combatPlacementTiles, getLivingOccupantId } from './board'
+import { executePv1fMovement } from './pv1f-action-economy'
+import type { CombatTargetSelection } from './actions'
 import { parseAbilityDefinition } from './combat-definition'
 import {
   reconcileCombatAbilitySources,
@@ -17,11 +42,11 @@ import {
 } from './pv1f-action-economy'
 
 type State = StatDrivenCombatEncounterState
-function setup(percent: number) {
+function setup(percent: number, identity: (typeof IMPLEMENTED_INCARNATIONS)[number] = 'timevault') {
   const state = percentageDotEncounter()
   const battle = state.tactical.battle
   const actor = battle.currentTurn!.combatantId
-  const source = capturedTimevault(actor)
+  const source = captureIncarnation(identity, actor)
   return {
     actor,
     source,
@@ -46,12 +71,17 @@ function setup(percent: number) {
     ),
   }
 }
-function command(state: State, source: ReturnType<typeof capturedTimevault>, behaviorId: string) {
+function command(
+  state: State,
+  source: ReturnType<typeof capturedTimevault>,
+  behaviorId: string,
+  selection: CombatTargetSelection = { kind: 'self' },
+) {
   return {
     state,
     actorId: source.ownerCombatantId,
     root: { kind: 'canonical' as const, source, behaviorId },
-    selection: { kind: 'self' as const },
+    selection,
     content: PV1F_COMBAT_CONTENT,
     context: combatAbilityCommandContext(state, source),
   }
@@ -75,6 +105,208 @@ it('reserves Invoked tags for the captured Incarnation and requires HP strictly 
   expect(
     prepareCombatAbilityCommand(command(state, source, 'ascension')).evaluation.issues,
   ).toContainEqual(expect.objectContaining({ message: expect.stringContaining('below 90%') }))
+})
+
+const enemy = { kind: 'unit', combatantId: 'enemy' } as const
+const unit = (state: State, id: string) =>
+  state.tactical.battle.combatants.find((row) => row.id === id)!
+
+it('parses all eight canonical Incarnations and rejects their packets on ordinary sources', () => {
+  expect(IMPLEMENTED_INCARNATIONS).toHaveLength(8)
+  for (const identity of IMPLEMENTED_INCARNATIONS) {
+    const definition = defaultIncarnationAbility(identity)
+    expect(parseIncarnationAbility(definition, `incarnation.${identity}`)).toEqual(definition)
+    expect(() => parseAbilityDefinition(definition)).toThrow(/exclusive-tag-source/)
+  }
+})
+
+it('settles independent hostile chamber boundaries and MP-to-HP conversion', () => {
+  const fourfold = setup(82, 'fourfold-soul')
+  const active = commitCombatAbilityCommand(command(fourfold.state, fourfold.source, 'ascension'))
+    .state as State
+  const actor = unit(active, fourfold.actor)
+  expect(projectInvokedChambers(active, actor)?.hp?.chambers).toBe(4)
+  expect(settleInvokedLoss(active, actor, 'hp', 520, 'enemy').unit.hp).toBe(750)
+  expect(settleInvokedLoss(active, { ...actor, hp: 750 }, 'hp', 5, 'enemy').unit.hp).toBe(500)
+  expect(settleInvokedLoss(active, actor, 'mp', 1, 'enemy').unit.mp).toBe(15)
+  const life = setup(85, 'forsaken-boundary')
+  const live = commitCombatAbilityCommand(command(life.state, life.source, 'ascension'))
+    .state as State
+  const rescued = settleInvokedLoss(live, unit(live, life.actor), 'hp', 0, 'enemy')
+  expect(rescued.unit).toMatchObject({ hp: 20, mp: 0 })
+  expect(settleInvokedLoss(rescued.state, rescued.unit, 'hp', 0, 'enemy').unit.hp).toBe(0)
+})
+
+it('locks Fractured Mortality recovery to the separate HP and MP chambers', () => {
+  const { state, source, actor } = setup(85, 'fourfold-soul')
+  const reversed = commitCombatAbilityCommand(command(state, source, 'soul-reversal'))
+    .state as State
+  const live = commitCombatAbilityCommand(
+    command(nextOwnerTurn(reversed, actor), source, 'severence', enemy),
+  ).state as State
+  const target = unit(live, 'enemy')
+  const hit = settleInvokedLoss(live, target, 'hp', 249, actor)
+  expect(readInvokedResourceCeiling(hit.state, hit.unit, 'hp')).toBe(250)
+  expect(readInvokedResourceCeiling(hit.state, hit.unit, 'mp')).toBe(20)
+})
+
+it('applies Interpose on a real hit and rotates Split Moment with one shared cooldown', () => {
+  const { state, source, actor } = setup(85, 'the-interstice')
+  const control = commitCombatAbilityCommand(command(state, source, 'ascension', enemy))
+  expect(control.events).toContainEqual(
+    expect.objectContaining({ event: 'combat_accuracy_resolved', hit: true }),
+  )
+  expect(invokedInterposeBlocks(control.state, 'enemy')).toBe(true)
+  const reversed = commitCombatAbilityCommand(command(state, source, 'soul-reversal'))
+    .state as State
+  const heaven = nextOwnerTurn(reversed, actor)
+  const cast = commitCombatAbilityCommand(command(heaven, source, 'severence', enemy))
+    .state as State
+  const earth = nextOwnerTurn(cast, actor)
+  expect(earth.incarnations?.[actor]?.splitMoment).toBe('severence-earth')
+  expect(
+    prepareCombatAbilityCommand(command(earth, source, 'severence-earth', enemy)).evaluation.issues,
+  ).toContainEqual(expect.objectContaining({ code: 'cooldown-active' }))
+})
+
+it('claims the selected enemy’s Sovereign Swords through occupied objectives', () => {
+  const { state, source, actor } = setup(85, 'sovereign-trial')
+  let live = commitCombatAbilityCommand(command(state, source, 'ascension', enemy)).state as State
+  const swords = invokedSwordObjectives(live)
+  expect(swords).toHaveLength(3)
+  expect(invokedSovereignDamage(live, 'enemy', 100)).toBe(100)
+  live = nextOwnerTurn(live, actor)
+  live = {
+    ...live,
+    tactical: {
+      ...live.tactical,
+      placements: live.tactical.placements.map((row) =>
+        row.combatantId === actor ? { ...row, position: swords[0]!.position } : row,
+      ),
+    },
+  }
+  live = claimInvokedSword(live, actor).state as State
+  expect(readPv1fActionEconomy(live)?.current).toBe(70)
+  expect(invokedSovereignDamage(live, 'enemy', 100)).toBe(70)
+  expect(invokedSovereignDamage(live, 'other', 100)).toBe(100)
+})
+
+it('uses three successful 50 AP strikes to execute only the judged opponent', () => {
+  const { state, source, actor } = setup(85, 'sovereign-trial')
+  let live = commitCombatAbilityCommand(command(state, source, 'soul-reversal')).state as State
+  live = commitCombatAbilityCommand(command(nextOwnerTurn(live, actor), source, 'severence'))
+    .state as State
+  live = nextOwnerTurn(live, actor)
+  for (let strike = 1; strike <= 3; strike++) {
+    const resolution = commitCombatAbilityCommand(command(live, source, 'severence-strike', enemy))
+    live = resolution.state as State
+    expect(readPv1fActionEconomy(live)?.current).toBe(50)
+    expect(
+      live.invokedEffects?.enemy?.filter((row) => row.payload.type === 'invoked-judgement'),
+    ).toHaveLength(strike)
+    if (strike < 3) live = nextOwnerTurn(nextOwnerTurn(live, actor), actor)
+  }
+  expect(unit(live, 'enemy').hp).toBe(0)
+  expect(unit(live, 'other').hp).toBe(1000)
+  expect(live.tactical.battle.lifecycle).toBe('active')
+})
+
+it('selects and rotates a captured Discipline Skill without a repeat after reconnect', () => {
+  const { state, source, actor } = setup(85, 'the-unwritten')
+  const granted = (name: string): ReturnType<typeof capturedTimevault> => ({
+    schemaVersion: 1,
+    sourceInstanceId: `grant.${name}`,
+    ownerCombatantId: actor,
+    abilityId: `skill.${name}`,
+    sourceKind: 'discipline-skill',
+    sourceDisciplineId: 'vanguard',
+    contentVersion: 1,
+    tags: [],
+    definition: {
+      schemaVersion: 1,
+      behaviors: [
+        {
+          id: 'cast',
+          activation: 'manual',
+          mode: 'action',
+          classification: 'utility',
+          costs: [
+            { resource: 'ap', amount: 28 },
+            { resource: 'mp', amount: 4 },
+          ],
+          cooldown: { key: `grant.${name}`, ownerTurns: 2 },
+          requirements: null,
+          targeting: source.definition.behaviors.find((row) => row.id === 'ascension')!.targeting,
+          effects: [
+            {
+              id: 'heal',
+              timing: 'instant',
+              payload: { type: 'healing', recipient: 'actor', amount: 1 },
+            },
+          ],
+        },
+      ],
+    },
+  })
+  const incarnation = {
+    ...source,
+    invocationPool: { ascension: [granted('first'), granted('second')], severence: [] },
+  }
+  const snapshot = reconcileCombatAbilitySources({ ...state, capturedAbilitySources: [] }, [
+    incarnation,
+  ]) as State
+  const live = commitCombatAbilityCommand(command(snapshot, incarnation, 'ascension'))
+    .state as State
+  const first = activeInvokedTechnique(live, actor)
+  expect(first?.sourceKind).toBe('discipline-skill')
+  expect(activeInvokedTechnique(JSON.parse(JSON.stringify(live)) as State, actor)).toEqual(first)
+  const rotated = nextOwnerTurn(live, actor)
+  const second = activeInvokedTechnique(rotated, actor)!
+  expect(second.abilityId).not.toBe(first?.abilityId)
+  const action = commitCombatAbilityCommand(command(rotated, second, 'cast')).state as State
+  expect(readPv1fActionEconomy(action)?.current).toBe(72)
+  expect(unit(action, actor).mp).toBe(16)
+})
+
+it('uses one Titan combatant across four tiles and allows Hollow to wrap into a legal destination', () => {
+  const { state, source, actor } = setup(85, 'anima')
+  const titan = commitCombatAbilityCommand(command(state, source, 'ascension')).state as State
+  expect(unit(titan, actor)).toMatchObject({ maxHp: 2000, hp: 1700, maxMp: 10, mp: 10 })
+  const placement = titan.tactical.placements.find((row) => row.combatantId === actor)!
+  expect(combatPlacementTiles(placement)).toHaveLength(4)
+  for (const tile of combatPlacementTiles(placement))
+    expect(getLivingOccupantId(titan.tactical, tile)).toBe(actor)
+  const reversed = commitCombatAbilityCommand(command(state, source, 'soul-reversal'))
+    .state as State
+  const transformed = commitCombatAbilityCommand(
+    command(nextOwnerTurn(reversed, actor), source, 'severence'),
+  ).state as State
+  const hollow = nextOwnerTurn(transformed, actor)
+  const moved = executePv1fMovement(hollow, [
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+    { x: 4, y: 1 },
+  ]).state
+  expect(moved.tactical.placements.find((row) => row.combatantId === actor)?.position).toEqual({
+    x: 4,
+    y: 1,
+  })
+})
+
+it('changes Discipline target domains when a vertical Horizon is inverted', () => {
+  const { state, source, actor } = setup(85, 'endless-horizon')
+  const same = commitCombatAbilityCommand(command(state, source, 'ascension-vertical'))
+    .state as State
+  expect(invokedHorizonAllows(same, actor, 'enemy')).toBe(true)
+  expect(invokedHorizonAllows(same, actor, 'other')).toBe(false)
+  const reversed = commitCombatAbilityCommand(command(state, source, 'soul-reversal'))
+    .state as State
+  const opposite = commitCombatAbilityCommand(
+    command(nextOwnerTurn(reversed, actor), source, 'severence-vertical'),
+  ).state as State
+  expect(invokedHorizonAllows(opposite, actor, 'enemy')).toBe(false)
+  expect(invokedHorizonAllows(opposite, actor, 'other')).toBe(true)
+  expect(invokedHorizonAllows(opposite, actor, actor)).toBe(true)
 })
 
 it('commits Ascension and banks base AP without recycling the 40 AP after spending more than 100', () => {

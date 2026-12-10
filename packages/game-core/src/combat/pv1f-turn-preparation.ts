@@ -1,4 +1,4 @@
-import { prepareIncarnationEconomy } from './combat-incarnation'
+import { prepareIncarnationEconomy, rotateInvokedTechnique } from './combat-incarnation'
 import { captureCombatTurnMovementBonus } from './combat-stat-bonuses'
 import { PV1F_TURN_ACTIVITY_RESOURCE_KEY } from './pv1f-turn-activity'
 import type { CombatEncounterState, CombatResolutionTransition } from './actions-legacy'
@@ -67,21 +67,24 @@ export function prepareNativePv1fTurn<T extends CombatEncounterState>(
   ])
 
   return {
-    state: captureCombatTurnMovementBonus({
-      ...state,
-      tactical: {
-        ...state.tactical,
-        battle: {
-          ...battle,
-          combatants: battle.combatants.map((unit) =>
-            unit.id === actor.id
-              ? { ...cooldownTransition.combatant, temporaryResources: resources }
-              : unit,
-          ),
-          currentTurn: { ...turn, actionState: 'ready' },
+    state: rotateInvokedTechnique(
+      captureCombatTurnMovementBonus({
+        ...state,
+        tactical: {
+          ...state.tactical,
+          battle: {
+            ...battle,
+            combatants: battle.combatants.map((unit) =>
+              unit.id === actor.id
+                ? { ...cooldownTransition.combatant, temporaryResources: resources }
+                : unit,
+            ),
+            currentTurn: { ...turn, actionState: 'ready' },
+          },
         },
-      },
-    }),
+      }),
+      actorId,
+    ),
     events: cooldownTransition.events,
   }
 }

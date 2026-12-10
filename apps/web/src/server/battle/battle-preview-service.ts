@@ -284,6 +284,41 @@ async function previewIntent(
         buildAuthority?: BattleBuildAuthoritySnapshot
       }
     ).buildAuthority
+    if (intent.actionId === INVOKED_CLAIM_ACTION) {
+      const claim = actorId ? invokedSwordClaim(state, actorId) : undefined
+      const legal =
+        !!claim?.affordable &&
+        intent.target.kind === 'self' &&
+        !intent.behaviorId &&
+        !intent.movementPath &&
+        !intent.manualModifiers
+      const before = readPv1fActionEconomy(state)?.current ?? 0
+      const cost = claim?.sword.cost ?? 0
+      return {
+        kind: 'action',
+        legal,
+        actionId: intent.actionId,
+        actorId,
+        primaryCombatantId: null,
+        affectedTiles: claim ? [claim.sword.position] : [],
+        affectedCombatantIds: [],
+        projectedEffects: [],
+        projectedStatuses: [],
+        actionEconomyCost: cost,
+        actionEconomyBefore: before,
+        actionEconomyAfter: legal ? before - cost : before,
+        mpCost: 0,
+        hpCost: 0,
+        hitChanceBasisPoints: null,
+        defenseKind: null,
+        defenseRating: null,
+        mitigatedBaseDamage: null,
+        issues: legal
+          ? []
+          : [issue('requirement-not-met', 'Stand on a claimable sword tile and have enough AP.')],
+        spendsAction: false,
+      }
+    }
     if (intent.actionId === STARLESS_AP_COMMAND) {
       if (
         state.starlessCrownPolicyVersion !== 1 ||
@@ -589,3 +624,7 @@ export function createBattlePreviewService(
     },
   }
 }
+import {
+  invokedSwordClaim,
+  INVOKED_CLAIM_ACTION,
+} from '@aurevane/game-core/combat/combat-invoked-sovereignty'

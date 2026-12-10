@@ -163,7 +163,7 @@ export function combatAbilityBehavior(
 export function materializeCombatAbilityAction(
   source: CapturedCombatAbilitySource,
   behavior: AbilityBehavior,
-  state?: Pick<CombatEncounterState, 'abilityCooldownScopeVersion'>,
+  state?: Pick<CombatEncounterState, 'abilityCooldownScopeVersion' | 'invokedEffects'>,
 ): CombatActionDefinition {
   if (!behavior.targeting) throw new TypeError('ability-action-targeting-required')
   const target = behavior.targeting
@@ -202,7 +202,12 @@ export function materializeCombatAbilityAction(
       ...source.tags.filter((tag) => !['attack', 'mystic', 'physical'].includes(tag)),
       ...(behavior.classification === 'attack' ? ['attack', behavior.attackFamily!] : []),
     ],
-    target: canonicalAbilityTargetSpec(target),
+    target: {
+      ...canonicalAbilityTargetSpec(target),
+      ...(source.sourceKind === 'discipline-skill' && state?.invokedEffects
+        ? { invokedDomainRestriction: true as const }
+        : {}),
+    },
     cost: { spendsAction: false, mp: 0 },
     requirements: [],
     ...(behavior.cooldown

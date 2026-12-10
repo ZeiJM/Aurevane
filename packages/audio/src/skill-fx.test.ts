@@ -18,7 +18,8 @@ it('registers 153 neutral reusable groups and three lazy variants per group', ()
 
 it('contains no legacy sound-effect runtime entries', () => {
   const sounds = [...audioAssetRegistry.values()].filter(
-    (asset) => asset.kind === 'sfx' || asset.kind === 'ui',
+    (asset) =>
+      (asset.kind === 'sfx' || asset.kind === 'ui') && !asset.id.startsWith('incarnation.'),
   )
   expect(sounds).toHaveLength(459)
   expect(sounds.every((asset) => asset.id.startsWith('audio.skill-fx.v01.'))).toBe(true)

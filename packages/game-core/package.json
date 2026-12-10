@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./content/incarnation-roster": "./src/content/incarnation-roster.ts",
     "./content/starless-crown": "./src/content/starless-crown.ts",
+    "./combat/combat-incarnation": "./src/combat/combat-incarnation.ts",
+    "./combat/combat-incarnation-definitions": "./src/combat/combat-incarnation-definitions.ts",
+    "./combat/combat-invoked-effects": "./src/combat/combat-invoked-effects.ts",
+    "./combat/combat-invoked-sovereignty": "./src/combat/combat-invoked-sovereignty.ts",
     "./combat/combat-exclusive-tags": "./src/combat/combat-exclusive-tags.ts",
     "./combat/combat-starless-definition": "./src/combat/combat-starless-definition.ts",
     "./combat/starless-crown": "./src/combat/starless-crown.ts",

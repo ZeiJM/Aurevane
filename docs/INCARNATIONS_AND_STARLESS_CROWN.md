@@ -15,10 +15,32 @@ The shared definition parser checks the source identity independently of the edi
 
 New battles capture exact Eye definitions from the admitted Off Hand relics. The existing relic versions derive their initial definitions from the reviewed catalogue. An authored successor Item version carries its own Crown ability. Battles with a recorded legacy Eye and no canonical capture retain their legacy execution. Technique Echo keeps a battle-local record of the eligible command at cast time.
 
-## Implementation status
+## Incarnation catalogue
 
-Timevault's shared engine tests exercise both Soul States. Salvaged Time banks unused base AP. Borrowed Time sets AP to 180, then the next owner turn begins with 20 AP. Soul State selection and the repayment schedule persist through a battle reload. The core accepts Timevault from a captured source and bars unadmitted sources and summons. Character binding, Owner grants, the dedicated slot and public resource indicators are pending.
+| Incarnation | Ascension | Severence |
+| --- | --- | --- |
+| Timevault | Salvaged Time | Borrowed Time |
+| The Unwritten | Living Script | Forbidden Script |
+| Forsaken Boundary | Lifestream | Final Testament |
+| Fourfold Soul | Soul Chambers | Fractured Mortality |
+| The Interstice | Interpose | Split Moment · Heaven and Earth |
+| Sovereign Trial | Sovereign’s Blades | Executioner’s Blade |
+| Anima | Titan Form | Hollow Form |
+| Endless Horizon | Unending World | Inverted World |
 
 The eight Eyes have structured effect implementations and typed controls in the Item editor. Their ordinary Inspect, Appraisal and Anticipation path remains in use. The initial Eye effect packets resolve immediately. Their owner-turn and round clocks are governed by the authored parameters.
 
-The other seven Incarnations, complete source-aware Steady State handling, the Incarnations Master Panel, the Character and Nexus experiences, Crown and Incarnation AI, artwork, and integrated browser gameplay and multiplayer verification remain open. This draft requires the coordinated release gate in the implementation brief.
+The Owner can save an Incarnation draft, preview its Skill report, publish an immutable revision and bind an enabled revision through the Master Panel. Character and Nexus show the bound report. The battle admission service captures that definition and an eligible Skill pool where applicable. Existing battles retain their stored definitions and runtime state.
+
+Ascension illustrations use deep blue backgrounds. Severence illustrations use burgundy, including distinct compositions for both Split Moment variants. The two original Sovereign Trial and Endless Horizon illustrations appear as identity portraits. The battle audio registry supplies a cue for each ability variant and for Soul Reversal.
+
+## Playtest decisions
+
+- The Unwritten uses the character’s existing Discipline Skill availability records. A generated Skill keeps its source Discipline and costs. The equipped slots stay intact. Living Script draws immediately, then both Scripts refresh on owner-turn starts. A one-entry pool can leave a turn empty.
+- The Horizon boundary lies on the nearest whole-tile midpoint, with one active boundary at a time. A multi-tile combatant uses its anchor for domain membership. Committed walking can trigger crossing effects. Teleportation and initial field placement do not trigger a crossing.
+- Executioner’s Blade uses standard physical accuracy and Damage [1]. Execution ignores Barrier and chamber protection. Lifestream and Final Testament handle execution through their existing lethal-outcome rules.
+- Titan Form selects the first legal two-by-two footprint containing its original tile and preserves resource percentages when resizing. Hollow movement checks the whole path and applies Ground contact at its final landing.
+
+## Release gate
+
+Keep this implementation in the draft pull request until the integrated acceptance checks and independent review are recorded. The migration and content publications require a separately authorized coordinated rollout.

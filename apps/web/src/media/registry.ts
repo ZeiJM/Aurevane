@@ -1,3 +1,4 @@
+import { INCARNATION_ART } from './incarnation-art'
 import { ITEM_TECHNIQUE_ART } from './item-technique-art'
 import { ITEM_ART } from './item-art'
 import { EQUIPMENT_ART } from './equipment-art'
@@ -73,6 +74,7 @@ const legacySquareStarterPortraitAssetIds = [
 ] as const
 
 const IMAGE_ASSETS = [
+  ...INCARNATION_ART,
   ...EQUIPMENT_ART,
   ...(['additional', 'prestige'] as const).map((name) => ({
     id: `environment.entry.${name}-doorway` as const,

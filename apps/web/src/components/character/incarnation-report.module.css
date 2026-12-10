@@ -1,0 +1,49 @@
+.report {
+  display: grid;
+  gap: 0.65rem;
+  max-width: 56rem;
+  margin: 1rem auto;
+  padding: 0 1rem;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.identity img,
+.state img {
+  border-radius: 0.4rem;
+  object-fit: cover;
+}
+
+.identity h2,
+.identity p {
+  margin: 0.3rem 0;
+}
+
+.state {
+  border: 1px solid #365d86;
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  color: #e5f3ff;
+  background: linear-gradient(120deg, #142c4b, #141e31 70%);
+}
+
+.state[data-soul-state='severence'] {
+  border-color: #8b4655;
+  color: #ffe9e8;
+  background: linear-gradient(120deg, #48202c, #261820 70%);
+}
+
+.state summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.state img {
+  max-width: 100%;
+  height: auto;
+  margin: 0.75rem 0;
+}

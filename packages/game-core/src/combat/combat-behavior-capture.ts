@@ -40,6 +40,10 @@ export interface CapturedCombatAbilitySource {
     readonly unit: BattleEquipmentUnit
     readonly roles: Partial<Record<EquipmentActionRole, string>>
   }
+  /** Admitted Definitions for a battle-local grant. Only the current grant is executable. */
+  readonly invocationPool?: Readonly<
+    Record<'ascension' | 'severence', readonly CapturedCombatAbilitySource[]>
+  >
 }
 
 export function captureEquipmentAbilitySource(
@@ -99,6 +103,7 @@ export function captureCombatAbilitySource(
           'media',
           'audioCueKey',
           'equipment',
+          'invocationPool',
         ].includes(key),
     ) ||
     !Array.isArray(input.tags) ||
@@ -149,6 +154,39 @@ export function captureCombatAbilitySource(
     if (result.sourceDisciplineId || result.basic || result.equipment)
       throw new TypeError('Invalid Incarnation ability capture.')
     parseIncarnationAbility(result.definition, result.abilityId)
+  }
+  if (input.invocationPool !== undefined) {
+    if (
+      result.sourceKind !== 'incarnation' ||
+      result.abilityId !== 'incarnation.the-unwritten' ||
+      input.invocationPool === null ||
+      Object.keys(input.invocationPool).length !== 2
+    )
+      throw new TypeError('Invalid Incarnation Skill pool.')
+    const parsePool = (rows: readonly CapturedCombatAbilitySource[]) => {
+      if (!Array.isArray(rows) || rows.length > 256)
+        throw new TypeError('Invalid Incarnation Skill pool.')
+      const captures = rows.map((row) => {
+        if (
+          row?.invocationPool ||
+          row?.sourceKind !== 'discipline-skill' ||
+          row.ownerCombatantId !== result.ownerCombatantId ||
+          !row.sourceDisciplineId
+        )
+          throw new TypeError('Invalid Incarnation pool source.')
+        return captureCombatAbilitySource(row)
+      })
+      if (new Set(captures.map((row) => row.abilityId)).size !== captures.length)
+        throw new TypeError('Duplicate Incarnation pool Skill.')
+      return captures.sort((left, right) => left.abilityId.localeCompare(right.abilityId))
+    }
+    return {
+      ...result,
+      invocationPool: {
+        ascension: parsePool(input.invocationPool.ascension),
+        severence: parsePool(input.invocationPool.severence),
+      },
+    }
   }
   if (result.sourceKind === 'starless-crown') {
     const eye = STARLESS_EYE_IDS.find((entry) => starlessAbilityId(entry) === result.abilityId)

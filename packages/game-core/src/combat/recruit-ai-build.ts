@@ -108,6 +108,18 @@ export function chooseBuildAwareRecruitAiDecision(input: {
   const baseline = chooseRecruitAiDecision(input)
   const actorId = input.state.tactical.battle.currentTurn?.combatantId
   if (!actorId) return baseline
+  const claim = invokedSwordClaim(input.state, actorId)
+  if (
+    claim?.affordable &&
+    claim.sword.owner.teamId === claim.actor.teamId &&
+    claim.sword.cost <= 40
+  )
+    return {
+      ...baseline,
+      intent: { kind: 'action', actionId: INVOKED_CLAIM_ACTION, target: { kind: 'self' } },
+      utility: baseline.utility + 1,
+      candidateCount: baseline.candidateCount + 1,
+    }
 
   const committed =
     input.skillOptions?.committedSkills ?? committedMatureSkills(input.state, actorId)
@@ -489,6 +501,13 @@ export function executeBuildAwareRecruitAiAction(
 ): Pv1fTransition {
   const actorId = state.tactical.battle.currentTurn?.combatantId
   if (!actorId) throw new Error('Build-aware Recruit AI action requires an active turn.')
+  if (actionId === INVOKED_CLAIM_ACTION) {
+    const transition = claimInvokedSword(state, actorId)
+    return {
+      ...transition,
+      state: reattachStatDrivenCombatBridge(transition.state, state.statBridge),
+    }
+  }
   const source = activeCanonicalSources(state, actorId, skillOptions).find(
     (row) => canonicalSourceActionId(row) === actionId,
   )
@@ -559,16 +578,72 @@ function activeCanonicalSources(
   actorId: string,
   options?: BuildAwareRecruitAiSkillOptions,
 ): readonly CapturedCombatAbilitySource[] {
-  return (options?.canonicalSources ?? state.capturedAbilitySources ?? []).filter(
+  const runtime = state.capturedAbilitySources ?? []
+  const candidates = options?.canonicalSources
+    ? [
+        ...new Map(
+          [
+            ...options.canonicalSources,
+            ...runtime.filter(
+              (source) =>
+                ['incarnation', 'starless-crown'].includes(source.sourceKind) ||
+                state.incarnations?.[actorId]?.generatedSkillSourceId === source.sourceInstanceId,
+            ),
+          ].map((source) => [source.sourceInstanceId, source]),
+        ).values(),
+      ]
+    : runtime
+  return candidates.filter(
     (source) =>
       source.ownerCombatantId === actorId &&
-      ['discipline-skill', 'essence', 'resonance', 'basic'].includes(source.sourceKind) &&
+      [
+        'discipline-skill',
+        'essence',
+        'resonance',
+        'basic',
+        'incarnation',
+        'starless-crown',
+      ].includes(source.sourceKind) &&
       !(
         source.basic?.execution.kind === 'basic-move' &&
         source.basic.execution.costBasis === 'per-terrain-point'
       ) &&
       state.abilityRuntime?.activeSourceIds.includes(source.sourceInstanceId),
   )
+}
+
+function invokedAiUtility(
+  state: StatDrivenCombatEncounterState,
+  actorId: string,
+  behavior: AbilityBehavior,
+): number {
+  const actor = state.tactical.battle.combatants.find((unit) => unit.id === actorId)!
+  const active = new Set(behavior.effects.map(({ payload }) => payload.type))
+  if (active.has('invoked-soul-reversal'))
+    return actor.hp < actor.maxHp * 0.4 && actor.mp === 0 ? 35 : 0
+  if (active.has('invoked-death-prevention')) return actor.mp > 0 ? 160 : 0
+  if (active.has('invoked-deathless')) return actor.hp < actor.maxHp * 0.6 ? 130 : 30
+  if (active.has('invoked-execution') || active.has('invoked-executioners-stance')) return 90
+  if (
+    active.has('invoked-hp-recovery-seal') ||
+    active.has('invoked-threshold-protection') ||
+    active.has('invoked-resize')
+  )
+    return 110
+  if (
+    active.has('invoked-ap-reserve') ||
+    active.has('invoked-ap-refresh') ||
+    active.has('invoked-random-technique')
+  )
+    return 95
+  if (
+    active.has('invoked-interpose') ||
+    active.has('invoked-earthly-seal') ||
+    active.has('invoked-heavenly-seal')
+  )
+    return 72
+  if (active.has('invoked-manifest-sword') || active.has('invoked-boundary-traversal')) return 50
+  return 0
 }
 /** Bounded planning only: omission, singles, then stable breadth-first combinations.
  * Every selected bundle is re-quoted atomically; no explicit command is truncated. */
@@ -806,7 +881,10 @@ function canonicalSkillCandidates(
               const utility =
                 projectedCombatEffectUtility(command.evaluation, prepared, command.action.effects) +
                 terrainOverlayAiUtility(prepared, command.evaluation) +
-                rewindPositionUtility(command.evaluation, prepared)
+                rewindPositionUtility(command.evaluation, prepared) +
+                (source.sourceKind === 'incarnation'
+                  ? invokedAiUtility(prepared, actorId, behavior)
+                  : 0)
               const preparingReturn =
                 controlledOperation === 'prime' &&
                 baseline.reason === 'close-distance' &&
@@ -1186,3 +1264,8 @@ function copyTarget(target: CombatTargetSelection): CombatTargetSelection {
   if (target.kind === 'tile') return { kind: 'tile', position: { ...target.position } }
   return { ...target }
 }
+import {
+  claimInvokedSword,
+  invokedSwordClaim,
+  INVOKED_CLAIM_ACTION,
+} from './combat-invoked-sovereignty'

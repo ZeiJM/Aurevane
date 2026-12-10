@@ -1,3 +1,5 @@
+import { captureIncarnation } from '@aurevane/game-core/combat/combat-incarnation-definitions'
+import { activeInvokedTechnique } from '@aurevane/game-core/combat/combat-incarnation'
 import { starlessCapturedSource } from '@aurevane/game-core/combat/combat-starless-definition'
 import { starlessEyeId } from '@aurevane/game-core/content/starless-crown'
 import { PV1F_BASIC_ATTACK_ID } from '@aurevane/game-core/combat/pv1f-skills'
@@ -886,12 +888,68 @@ export async function captureBattleBuildAbilitySources(
       const sources: CapturedCombatAbilitySource[] = []
       // Independent immutable reads share one bounded wave rather than adding
       // per-Skill/owner round trips to the map and standard PvP entry paths.
-      const [regular, essence, resonance, definitions] = await Promise.all([
+      const [regular, essence, resonance, definitions, incarnation] = await Promise.all([
         resolveBattleDisciplineSkillDefinitions(authority, build.combatantId, resolver),
         resolvePinnedBattleEssenceDefinition(authority, build.combatantId, resolver),
         resolvePinnedBattleResonanceDefinition(authority, build.combatantId, resolver),
         basics,
+        resolver?.resolveCharacterIncarnation?.(build.characterId),
       ])
+      if (incarnation) {
+        const source = captureIncarnation(
+          incarnation.id,
+          build.combatantId,
+          incarnation.version,
+          incarnation.definition,
+        )
+        if (incarnation.id !== 'the-unwritten') sources.push(source)
+        else {
+          const entries =
+            (await resolver?.resolveIncarnationTechniquePool?.(build.characterId)) ?? []
+          const active = new Set([build.primary?.disciplineId, build.secondary?.disciplineId])
+          const equipped = new Set(build.disciplineSkills.map((row) => row.skillId))
+          const pool = {
+            ascension: new Map<string, CapturedCombatAbilitySource>(),
+            severence: new Map<string, CapturedCombatAbilitySource>(),
+          }
+          const pinned = new Map<string, Promise<MatureSkillDefinition | null>>()
+          for (const entry of entries) {
+            const key = `${entry.skillId}:${entry.contentVersion}`
+            if (!equipped.has(entry.skillId) && !pinned.has(key) && resolver)
+              pinned.set(
+                key,
+                resolver.resolvePinnedSkillDefinition(entry.skillId, entry.contentVersion),
+              )
+          }
+          await Promise.all(pinned.values())
+          const nativeActive = new Set(
+            entries.filter((row) => active.has(row.eligibilityId)).map((row) => row.skillId),
+          )
+          for (const entry of entries) {
+            const definition = await pinned.get(`${entry.skillId}:${entry.contentVersion}`)
+            if (!definition?.enabled) continue
+            const generated = capturedMatureSkillAbilitySource(state, definition, build.combatantId)
+            if (
+              generated?.sourceKind !== 'discipline-skill' ||
+              !generated.definition.behaviors.some(
+                (row) => row.activation === 'manual' && row.mode === 'action',
+              )
+            )
+              continue
+            const eligible = active.has(entry.eligibilityId)
+            if (eligible) pool.ascension.set(entry.skillId, generated)
+            else if (!nativeActive.has(entry.skillId) && !active.has(generated.sourceDisciplineId))
+              pool.severence.set(entry.skillId, generated)
+          }
+          sources.push({
+            ...source,
+            invocationPool: {
+              ascension: [...pool.ascension.values()],
+              severence: [...pool.severence.values()],
+            },
+          })
+        }
+      }
       const equipment = build.extensions.equipmentSkills?.[0]
       if (equipment && !definitions)
         throw new TypeError('Current equipment admission requires captured Basic actions.')
@@ -989,6 +1047,16 @@ export function capturedBattleActionSource(
 ): CapturedCombatAbilitySource | null {
   const build = battleBuildAuthorityForCombatant(authority, combatantId)
   if (!build) return null
+  const incarnation = state.capturedAbilitySources?.find(
+    (source) =>
+      source.ownerCombatantId === combatantId &&
+      source.sourceKind === 'incarnation' &&
+      source.abilityId === actionId &&
+      state.abilityRuntime?.activeSourceIds.includes(source.sourceInstanceId),
+  )
+  if (incarnation) return incarnation
+  const generated = activeInvokedTechnique(state, combatantId)
+  if (generated?.abilityId === actionId) return generated
   const equipment = build.extensions.equipmentSkills?.[0]
   if (equipment) {
     for (const unit of equipment.equipment) {

@@ -1,3 +1,5 @@
+import { IncarnationReport } from '@/components/character/incarnation-report'
+import { readCharacterIncarnation } from '@/server/character/incarnation-store'
 import { loadCharacterItems } from '@/server/character/character-items-service'
 import { createSupabaseCharacterItemsRepository } from '@/server/character/supabase-character-items-repository'
 import { AccountBannedError } from '@aurevane/game-core/errors'
@@ -123,8 +125,12 @@ export default async function CharacterNexusPage() {
   const disciplineBuild = disciplineBuildResult.value
   const currentDisciplineSkills = skillsResult.value
   const support = supportResult.value
+  const incarnation = await readCharacterIncarnation(character.id)
   return (
     <SkillEffectTimingProvider policy={timingPolicyResult.value}>
+      {incarnation ? (
+        <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
+      ) : null}
       <CharacterArsenalShell
         itemsView={itemsResult.status === 'fulfilled' ? itemsResult.value : null}
         profile={{ characterId: character.id, attributes: character.attributes }}

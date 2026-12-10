@@ -1,33 +1,22 @@
+import {
+  applyInvokedEffects,
+  hasInvokedEffect,
+  invokedHorizonBoundaries,
+  invokedTitanAnchor,
+} from './combat-invoked-effects'
 import type { CombatEncounterState } from './actions'
 import type { BattleCombatant } from './battle-state'
-import { defaultInvokedEffect, isInvokedEffect } from './combat-exclusive-tags'
-import {
-  parseAbilityDefinition,
-  type AbilityBehavior,
-  type AbilityDefinition,
-} from './combat-definition'
+import type { AbilityBehavior } from './combat-definition'
+import { isInvokedEffect } from './combat-exclusive-tags'
+import { captureIncarnation, defaultIncarnationAbility } from './combat-incarnation-definitions'
 import type { CapturedCombatAbilitySource } from './combat-behavior-capture'
+import { reconcileCombatAbilitySources } from './combat-behavior-runtime'
+import { advanceBattleRng } from './battle-state'
+import { combatAbilityCooldown, skillCooldownResourceKey } from './skill-cooldowns'
+import { invokedSwordLocations } from './combat-invoked-sovereignty'
 
-const SOUL_ACTIVATION_AP = 100
-const SOUL_REVERSAL_AP = 10
-const TIMEVAULT_ID = 'incarnation.timevault'
+export { parseIncarnationAbility } from './combat-incarnation-definitions'
 const AP_KEY = 'pv1f.action-economy'
-const ACTOR_TARGET = {
-  kind: 'self',
-  teamPolicy: 'self',
-  friendlyFire: 'allies-only',
-  shape: { kind: 'single' },
-  minimumRange: 0,
-  maximumRange: 0,
-  maximumSelections: 1,
-  requiresLineOfSight: false,
-  maximumElevationDifference: null,
-} as const
-const timevaultEffects = {
-  ascension: ['invoked-ap-reserve', 'invoked-steady-state'],
-  severence: ['invoked-ap-refresh', 'invoked-ap-debt', 'invoked-steady-state'],
-  'soul-reversal': ['invoked-soul-reversal'],
-} as const
 
 export interface CombatIncarnationState {
   readonly sourceInstanceId: string
@@ -35,6 +24,10 @@ export interface CombatIncarnationState {
   readonly reversedOnTurn?: number
   readonly committed: boolean
   readonly steadyStateTurns: number
+  readonly splitMoment?: 'severence' | 'severence-earth'
+  readonly splitMomentTurn?: number
+  readonly generatedSkillSourceId?: string
+  readonly lastGeneratedSkillId?: string
   readonly reserve?: {
     readonly maximum: number
     readonly remainingTurns: number
@@ -47,76 +40,92 @@ export interface CombatIncarnationState {
   }
 }
 
-export function defaultTimevaultAbility(): AbilityDefinition {
-  return {
-    schemaVersion: 1,
-    behaviors: (Object.keys(timevaultEffects) as (keyof typeof timevaultEffects)[]).map((id) => ({
-      id,
-      activation: 'manual',
-      mode: 'action',
-      classification: 'utility',
-      costs: [
-        { resource: 'ap', amount: id === 'soul-reversal' ? SOUL_REVERSAL_AP : SOUL_ACTIVATION_AP },
-      ],
-      cooldown:
-        id === 'soul-reversal' ? null : { key: id, ownerTurns: id === 'ascension' ? 99 : 10 },
-      requirements: null,
-      targeting: ACTOR_TARGET,
-      effects: timevaultEffects[id].map((tag) => ({
-        id: tag,
-        timing: 'instant',
-        payload:
-          tag === 'invoked-steady-state' && id === 'severence'
-            ? { type: tag, recipient: 'actor', durationTurns: 2 }
-            : defaultInvokedEffect(tag),
-      })),
-    })),
-  }
+export function defaultTimevaultAbility() {
+  return defaultIncarnationAbility('timevault')
 }
 
-export function parseIncarnationAbility(value: unknown, abilityId: string): AbilityDefinition {
-  if (abilityId !== TIMEVAULT_ID) throw new TypeError('Unsupported Incarnation identity.')
-  const definition = parseAbilityDefinition(value, { kind: 'incarnation', id: abilityId })
-  if (definition.behaviors.length !== 3)
-    throw new TypeError('An Incarnation requires both Soul States and Soul Reversal.')
-  for (const behavior of definition.behaviors) {
-    const id = behavior.id as keyof typeof timevaultEffects
-    const allowed = Object.hasOwn(timevaultEffects, id) ? timevaultEffects[id] : undefined
-    const activationAp = id === 'soul-reversal' ? SOUL_REVERSAL_AP : SOUL_ACTIVATION_AP
-    if (
-      !allowed ||
-      behavior.effects.length !== allowed.length ||
-      behavior.effects.some(
-        (effect, ordinal) =>
-          effect.payload.type !== allowed[ordinal] || effect.requirements != null,
-      ) ||
-      behavior.costs.find((entry) => entry.resource === 'ap')?.amount !== activationAp ||
-      behavior.targeting?.kind !== 'self' ||
-      behavior.targeting.maximumSelections !== 1 ||
-      behavior.groundArea ||
-      behavior.classification !== 'utility' ||
-      (id === 'soul-reversal' &&
-        (behavior.costs.length !== 1 || behavior.requirements || behavior.cooldown))
-    )
-      throw new TypeError('Invalid Incarnation Soul State or activation contract.')
-  }
-  return definition
+export function capturedTimevault(ownerCombatantId: string, contentVersion = 1) {
+  return captureIncarnation('timevault', ownerCombatantId, contentVersion)
 }
 
-export function capturedTimevault(
-  ownerCombatantId: string,
-  contentVersion = 1,
-): CapturedCombatAbilitySource {
-  return {
-    schemaVersion: 1,
-    sourceInstanceId: JSON.stringify([TIMEVAULT_ID, ownerCombatantId, contentVersion]),
-    ownerCombatantId,
-    abilityId: TIMEVAULT_ID,
-    contentVersion,
-    sourceKind: 'incarnation',
-    tags: ['incarnation'],
-    definition: defaultTimevaultAbility(),
+export function activeIncarnationBehavior(runtime: CombatIncarnationState | undefined) {
+  return runtime?.splitMoment ?? runtime?.soulState ?? 'ascension'
+}
+
+export function rotateInvokedTechnique<T extends CombatEncounterState>(
+  state: T,
+  actorId: string,
+): T {
+  const runtime = state.incarnations?.[actorId]
+  const abilityRuntime = state.abilityRuntime
+  if (!runtime || !abilityRuntime) return state
+  const sources = state.capturedAbilitySources ?? []
+  const invoking = sources.find((row) => row.sourceInstanceId === runtime.sourceInstanceId)
+  if (!invoking?.invocationPool) return state
+  const pool = hasInvokedEffect(state, actorId, 'invoked-random-technique')
+    ? invoking.invocationPool[runtime.soulState].filter(
+        (row) => row.abilityId !== runtime.lastGeneratedSkillId,
+      )
+    : []
+  const removing = runtime.generatedSkillSourceId
+  if (!pool.length && !removing) return state
+  const battle = state.tactical.battle
+  const draw = pool.length ? advanceBattleRng(battle.rng) : null
+  const generated = draw ? pool[draw.value % pool.length] : undefined
+  const cooldowns = new Set(
+    generated?.definition.behaviors.flatMap((behavior) => {
+      const cooldown = combatAbilityCooldown(state, generated, behavior.cooldown)
+      return cooldown ? [skillCooldownResourceKey(cooldown)] : []
+    }) ?? [],
+  )
+  const reset = Boolean(generated && hasInvokedEffect(state, actorId, 'invoked-cooldown-reset'))
+  const next: T = {
+    ...state,
+    tactical: {
+      ...state.tactical,
+      battle: {
+        ...battle,
+        rng: draw?.state ?? battle.rng,
+        combatants: reset
+          ? battle.combatants.map((unit) =>
+              unit.id === actorId
+                ? {
+                    ...unit,
+                    temporaryResources: unit.temporaryResources.filter(
+                      (row) => !cooldowns.has(row.key),
+                    ),
+                  }
+                : unit,
+            )
+          : battle.combatants,
+      },
+    },
+    incarnations: {
+      ...state.incarnations,
+      [actorId]: {
+        ...runtime,
+        generatedSkillSourceId: generated?.sourceInstanceId,
+        lastGeneratedSkillId: generated?.abilityId ?? runtime.lastGeneratedSkillId,
+      },
+    },
   }
+  return reconcileCombatAbilitySources(next, [
+    ...sources.filter(
+      (row) =>
+        row.sourceInstanceId !== removing &&
+        abilityRuntime.activeSourceIds.includes(row.sourceInstanceId),
+    ),
+    ...(generated ? [generated] : []),
+  ]) as T
+}
+
+export function activeInvokedTechnique(
+  state: Pick<CombatEncounterState, 'incarnations' | 'abilityRuntime' | 'capturedAbilitySources'>,
+  actorId: string,
+) {
+  const id = state.incarnations?.[actorId]?.generatedSkillSourceId
+  if (!id || !state.abilityRuntime?.activeSourceIds.includes(id)) return undefined
+  return state.capturedAbilitySources?.find((row) => row.sourceInstanceId === id)
 }
 
 export function combatIncarnationIssue(
@@ -143,20 +152,55 @@ export function combatIncarnationIssue(
     return 'This combatant has no available Incarnation.'
   if (behavior.id === 'soul-reversal')
     return runtime ? 'Your Soul State is already committed for this battle.' : undefined
-  if (behavior.id !== (runtime?.soulState ?? 'ascension'))
+  const available = activeIncarnationBehavior(runtime)
+  if (behavior.id === 'severence-strike')
+    return hasInvokedEffect(state, actorId, 'invoked-executioners-stance') &&
+      runtime?.soulState === 'severence'
+      ? undefined
+      : 'Activate Severence to draw Executioner’s Blade.'
+  if (
+    behavior.id !== available &&
+    !(
+      behavior.id === `${available}-vertical` &&
+      behavior.effects.some(
+        ({ payload }) =>
+          payload.type === 'invoked-world-division' || payload.type === 'invoked-world-inversion',
+      )
+    )
+  )
     return 'This Soul State is unavailable for this battle.'
   if (runtime?.reversedOnTurn === state.tactical.battle.turnNumber)
     return 'Severence can activate on your next turn.'
   if (BigInt(actor.hp) * 100n >= BigInt(actor.maxHp) * 90n)
     return 'Incarnation activation requires HP below 90%.'
-  if (runtime?.reserve || runtime?.debt)
+  if (runtime?.reserve || runtime?.debt || hasInvokedEffect(state, actorId, 'invoked-deathless'))
     return 'Finish the current Incarnation effect before activating again.'
+  if (
+    behavior.effects.some(
+      ({ payload }) =>
+        payload.type === 'invoked-world-division' || payload.type === 'invoked-world-inversion',
+    ) &&
+    invokedHorizonBoundaries(state).length
+  )
+    return 'A horizon boundary already divides this battlefield.'
+  if (
+    behavior.effects.some(({ payload }) => payload.type === 'invoked-resize') &&
+    (hasInvokedEffect(state, actorId, 'invoked-resize') || !invokedTitanAnchor(state, actorId))
+  )
+    return 'Titan Form requires an available four-tile footprint.'
+  if (
+    behavior.effects.some(({ payload }) => payload.type === 'invoked-random-technique') &&
+    !source.invocationPool?.[runtime?.soulState ?? 'ascension'].length
+  )
+    return 'No eligible Discipline Skills were available when this battle began.'
 }
 
 export function applyCombatIncarnation(
   state: CombatEncounterState,
   source: CapturedCombatAbilitySource,
   behavior: AbilityBehavior,
+  targetId: string | null = null,
+  landed = true,
 ): CombatEncounterState {
   if (combatIncarnationIssue(state, source, behavior)) return state
   const actorId = source.ownerCombatantId
@@ -205,18 +249,30 @@ export function applyCombatIncarnation(
         break
     }
   }
+  if (landed)
+    state = applyInvokedEffects(
+      state,
+      source,
+      behavior,
+      targetId,
+      invokedSwordLocations(state, behavior),
+    )
   const steadyStateTurns = Math.max(
     runtime.steadyStateTurns,
     runtime.reserve?.remainingTurns ?? 0,
     runtime.debt ? 2 : 0,
   )
-  return {
+  const result = {
     ...state,
     incarnations: {
       ...state.incarnations,
       [actorId]: { ...runtime, steadyStateTurns, committed: true },
     },
   }
+  return landed &&
+    behavior.effects.some(({ payload }) => payload.type === 'invoked-random-technique')
+    ? rotateInvokedTechnique(result, actorId)
+    : result
 }
 
 function withActionEconomy(
@@ -280,9 +336,26 @@ export function prepareIncarnationEconomy<T extends CombatEncounterState>(
   actorId: string,
   baseAp: number,
 ) {
-  const runtime = state.incarnations?.[actorId]
+  let runtime = state.incarnations?.[actorId]
   if (!runtime) return { state, allowance: baseAp }
   const turnNumber = state.tactical.battle.turnNumber
+  if (
+    runtime.soulState === 'severence' &&
+    runtime.reversedOnTurn !== turnNumber &&
+    runtime.splitMomentTurn !== turnNumber
+  ) {
+    const source = state.capturedAbilitySources?.find(
+      (row) => row.sourceInstanceId === runtime!.sourceInstanceId,
+    )
+    if (source?.definition.behaviors.some((behavior) => behavior.id === 'severence-earth')) {
+      runtime = {
+        ...runtime,
+        splitMoment: runtime.splitMoment === 'severence' ? 'severence-earth' : 'severence',
+        splitMomentTurn: turnNumber,
+      }
+      state = { ...state, incarnations: { ...state.incarnations, [actorId]: runtime } }
+    }
+  }
   const { debt, reserve } = runtime
   if (debt && debt.chargedOnTurn < turnNumber) {
     const next = { ...runtime, debt: { ...debt, activeOnTurn: turnNumber } }

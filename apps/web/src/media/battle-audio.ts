@@ -1,5 +1,6 @@
 import { isFinalizedContentMedia } from '@aurevane/game-core/combat/content-media'
 import { sharedSkillFxGroups } from '@aurevane/audio'
+import { incarnationPresentation } from '@aurevane/game-core/content/incarnation-roster'
 import type { BattleEventRecord } from '@aurevane/db/battle-session'
 
 import { resolveSkillAudioCueHook } from './skill-media-hooks'
@@ -40,6 +41,14 @@ export function selectBattleAudioCues(
     }
     const storedAction = typeof event.actionId === 'string' ? event.actionId : ''
     const action = storedAction
+    if (event.event === 'combat_action_used' && typeof event.incarnationBehaviorId === 'string') {
+      const identity = incarnationPresentation(action, event.incarnationBehaviorId)
+      if (identity) {
+        const assetId = `incarnation.${identity.id}.audio.v1`
+        selected.set(assetId, { assetId, priority: 95 })
+        continue
+      }
+    }
     let group: string | null = null
     let priority = 20
     if (event.event === 'combat_action_used' || event.event === 'resonance_activated') {

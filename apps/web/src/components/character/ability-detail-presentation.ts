@@ -326,7 +326,19 @@ function effectPresentation(
           ? `${payload.availableAp} AP`
           : 'maximumReserve' in payload
             ? `${payload.maximumReserve} AP`
-            : null,
+            : 'percentageBasisPoints' in payload
+              ? `${payload.percentageBasisPoints / 100}%`
+              : 'multiplierBasisPoints' in payload
+                ? `${payload.multiplierBasisPoints / 100}%`
+                : 'conversionBasisPoints' in payload
+                  ? `${payload.conversionBasisPoints / 100}%`
+                  : 'chambers' in payload
+                    ? `${payload.chambers} chambers`
+                    : 'actionPoints' in payload
+                      ? `${payload.actionPoints} AP`
+                      : 'stacks' in payload
+                        ? `${payload.stacks} stacks`
+                        : null,
       duration: 'durationTurns' in payload ? `${payload.durationTurns} Turns` : null,
       timing: 'Instant',
     }

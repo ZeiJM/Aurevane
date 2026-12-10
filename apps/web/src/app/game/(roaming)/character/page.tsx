@@ -1,3 +1,5 @@
+import { IncarnationReport } from '@/components/character/incarnation-report'
+import { readCharacterIncarnation } from '@/server/character/incarnation-store'
 import { AccountBannedError } from '@aurevane/game-core/errors'
 import { availableSupernaturalChoiceTransitions } from '@aurevane/game-core/character/supernatural-content'
 import { buildCharacterProfileReadModel } from '@aurevane/game-core/character/profile'
@@ -177,25 +179,31 @@ export default async function CharacterProfilePage() {
           : [],
       )
     : []
+  const incarnation = await readCharacterIncarnation(character.id)
   return (
-    <CharacterProfileShell
-      profile={buildCharacterProfileReadModel(character, levelCurve)}
-      attributeAllocation={attributeAllocation}
-      disciplineBuild={{
-        current: disciplineBuild.current,
-        currentSecondary: disciplineBuild.currentSecondary,
-      }}
-      personalTitle={personalTitle}
-      imageUrl={imageUrl}
-      equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
-      equipmentBonuses={
-        equipmentResult.status === 'fulfilled' &&
-        equipmentResult.value &&
-        !equipmentResult.value.equipmentIssue
-          ? (equipmentResult.value.statBonuses ?? null)
-          : null
-      }
-      supernatural={{ state: supernaturalState, choices: supernaturalChoices }}
-    />
+    <>
+      {incarnation ? (
+        <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
+      ) : null}
+      <CharacterProfileShell
+        profile={buildCharacterProfileReadModel(character, levelCurve)}
+        attributeAllocation={attributeAllocation}
+        disciplineBuild={{
+          current: disciplineBuild.current,
+          currentSecondary: disciplineBuild.currentSecondary,
+        }}
+        personalTitle={personalTitle}
+        imageUrl={imageUrl}
+        equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
+        equipmentBonuses={
+          equipmentResult.status === 'fulfilled' &&
+          equipmentResult.value &&
+          !equipmentResult.value.equipmentIssue
+            ? (equipmentResult.value.statBonuses ?? null)
+            : null
+        }
+        supernatural={{ state: supernaturalState, choices: supernaturalChoices }}
+      />
+    </>
   )
 }

@@ -208,12 +208,19 @@ export const COMBAT_TAG_REGISTRY: readonly CombatTagDefinition[] = Object.freeze
       id,
       parameters,
       Object.fromEntries(
-        parameters.map((name) => [name, name === 'durationTurns' ? 'turns' : 'resource']),
+        parameters.map((name) => [
+          name,
+          name.endsWith('BasisPoints')
+            ? 'basis-points'
+            : name === 'durationTurns'
+              ? 'turns'
+              : 'resource',
+        ]),
       ),
       details.description,
       {
         payloadFields: ['type', 'recipient', ...parameters],
-        recipients: ['actor'],
+        recipients: details.recipient === 'both' ? ['actor', 'primary-unit'] : [details.recipient],
         timing: ['instant'],
         combinations: [{ activation: 'manual', mode: 'action' }],
         stacking: 'source-owned',

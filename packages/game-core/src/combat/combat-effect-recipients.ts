@@ -7,7 +7,7 @@ import type {
   CombatTargetSpec,
   CombatTargetSelection,
 } from './actions'
-import type { GridPosition } from './board'
+import { combatPlacementTiles, type GridPosition } from './board'
 import { hasGameplayTag } from './gameplay-tags'
 
 export const COMBAT_EFFECT_TARGETS = [
@@ -128,9 +128,8 @@ function unfilteredCombatEffectRecipientIds(
         !state.tactical.placements.some(
           (placement) =>
             placement.combatantId === unit.id &&
-            affectedTiles.some(
-              (position) =>
-                position.x === placement.position.x && position.y === placement.position.y,
+            combatPlacementTiles(placement).some((body) =>
+              affectedTiles.some((position) => position.x === body.x && position.y === body.y),
             ),
         )
       )
@@ -183,7 +182,7 @@ export function combatEffectRecipientIds(
   content?: CombatContentCatalog,
   capturedRecipients = false,
 ): string[] {
-  const recipients = unfilteredCombatEffectRecipientIds(
+  const candidates = unfilteredCombatEffectRecipientIds(
     state,
     actorId,
     primaryCombatantId,
@@ -194,6 +193,10 @@ export function combatEffectRecipientIds(
     content,
     capturedRecipients,
   )
+  const recipients =
+    target.invokedDomainRestriction && !capturedRecipients
+      ? candidates.filter((id) => invokedHorizonAllows(state, actorId, id))
+      : candidates
   // Current native and captured packets can include their caster even without an authored target.
   // Finish the packet before actor defeat advances a turn or decides the battle.
   if (state.selfDamagePolicyVersion === 1 && effect.type === 'damage')
@@ -308,3 +311,4 @@ export function combatEvaluatedActionRecipientIds(
     ),
   ].sort()
 }
+import { invokedHorizonAllows } from './combat-invoked-effects'

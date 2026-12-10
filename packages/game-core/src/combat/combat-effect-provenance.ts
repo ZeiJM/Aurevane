@@ -308,7 +308,29 @@ export function attachCombatEffectProvenance(
             )
               return status
             updated = true
-            return { ...status, provenance }
+            const exclusive =
+              provenance.action.sourceKind === 'incarnation' ||
+              provenance.action.sourceKind === 'starless-crown'
+            const newest = exclusive
+              ? status.applicationModifiers
+                  ?.map((_, index) => index)
+                  .reverse()
+                  .find((index) => {
+                    const application = status.applicationModifiers![index]!
+                    return application.sourceCombatantId === actorId && !application.provenance
+                  })
+              : undefined
+            return {
+              ...status,
+              provenance,
+              ...(newest !== undefined && newest >= 0
+                ? {
+                    applicationModifiers: status.applicationModifiers!.map((application, index) =>
+                      index === newest ? { ...application, provenance } : application,
+                    ),
+                  }
+                : {}),
+            }
           })
           return updated ? { ...row, statuses } : row
         })

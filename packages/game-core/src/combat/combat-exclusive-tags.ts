@@ -109,7 +109,10 @@ export function exclusiveCombatTagSourceAllowed(
       source?.kind === 'starless-crown' && source.id === `starless-crown.${STARLESS_TAGS[type].eye}`
     )
   if (isInvokedTag(type))
-    return source?.kind === 'incarnation' && source.id === 'incarnation.timevault'
+    return (
+      source?.kind === 'incarnation' &&
+      (INVOKED_TAGS[type].owner === '*' || source.id === `incarnation.${INVOKED_TAGS[type].owner}`)
+    )
   return !type.startsWith('starless-') && !type.startsWith('invoked-')
 }
 
@@ -141,30 +144,308 @@ export function starlessEffectDescription(effect: StarlessEffect): string {
 
 export const INVOKED_TAGS = {
   'invoked-soul-reversal': {
+    owner: '*',
+    recipient: 'actor',
     label: 'Invoked Soul Reversal',
     description: 'Commit to Severence for this battle. Activate it on a subsequent owner turn.',
     parameters: {},
   },
   'invoked-steady-state': {
+    owner: '*',
+    recipient: 'both',
     label: 'Invoked Steady State',
     description:
       'Protect Incarnation and Starless Crown effects from Cleanse and Dispel during their active lifetime.',
     parameters: { durationTurns: 99 },
   },
   'invoked-ap-reserve': {
+    owner: 'timevault',
+    recipient: 'actor',
     label: 'Invoked AP Reserve',
     description: 'Carry unused base AP into the next owner turn, spending the carried AP first.',
     parameters: { durationTurns: 99, maximumReserve: 40 },
   },
   'invoked-ap-refresh': {
+    owner: 'timevault',
+    recipient: 'actor',
     label: 'Invoked AP Refresh',
     description: 'Set available AP to the authored allowance after paying activation.',
     parameters: { availableAp: 180 },
   },
   'invoked-ap-debt': {
+    owner: 'timevault',
+    recipient: 'actor',
     label: 'Invoked AP Debt',
     description: 'Set the next owner turn’s AP allowance to the authored repayment amount.',
     parameters: { availableAp: 20 },
+  },
+  'invoked-death-prevention': {
+    owner: 'forsaken-boundary',
+    recipient: 'actor',
+    label: 'Invoked Death Prevention',
+    description: 'Intercept the first qualifying lethal outcome.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-mp-conversion': {
+    owner: 'forsaken-boundary',
+    recipient: 'actor',
+    label: 'Invoked MP Conversion',
+    description: 'Spend all remaining MP to restore HP after a lethal outcome.',
+    parameters: { conversionBasisPoints: 10000 },
+  },
+  'invoked-deathless': {
+    owner: 'forsaken-boundary',
+    recipient: 'actor',
+    label: 'Invoked Deathless',
+    description: 'Hold at one HP through lethal outcomes while Final Testament is active.',
+    parameters: { durationTurns: 3 },
+  },
+  'invoked-absolute-demise': {
+    owner: 'forsaken-boundary',
+    recipient: 'actor',
+    label: 'Invoked Absolute Demise',
+    description: 'Die when Final Testament expires.',
+    parameters: {},
+  },
+  'invoked-hp-partition': {
+    owner: 'fourfold-soul',
+    recipient: 'both',
+    label: 'Invoked HP Partition',
+    description: 'Divide maximum HP into structural chambers.',
+    parameters: { chambers: 4 },
+  },
+  'invoked-mp-partition': {
+    owner: 'fourfold-soul',
+    recipient: 'both',
+    label: 'Invoked MP Partition',
+    description: 'Divide maximum MP into structural chambers.',
+    parameters: { chambers: 4 },
+  },
+  'invoked-threshold-protection': {
+    owner: 'fourfold-soul',
+    recipient: 'actor',
+    label: 'Invoked Threshold Protection',
+    description: 'Limit qualifying hostile loss to the first boundary crossed.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-hp-recovery-seal': {
+    owner: 'fourfold-soul',
+    recipient: 'primary-unit',
+    label: 'Invoked HP Recovery Seal',
+    description: 'Seal HP recovery above the lowest chamber reached.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-mp-recovery-seal': {
+    owner: 'fourfold-soul',
+    recipient: 'primary-unit',
+    label: 'Invoked MP Recovery Seal',
+    description: 'Seal MP recovery above the lowest chamber reached.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-hp-loss': {
+    owner: 'fourfold-soul',
+    recipient: 'primary-unit',
+    label: 'Invoked HP Loss',
+    description: 'Lose a share of maximum HP at the end of each affected turn.',
+    parameters: { percentageBasisPoints: 500 },
+  },
+  'invoked-mp-loss': {
+    owner: 'fourfold-soul',
+    recipient: 'primary-unit',
+    label: 'Invoked MP Loss',
+    description: 'Lose a share of maximum MP at the end of each affected turn.',
+    parameters: { percentageBasisPoints: 500 },
+  },
+  'invoked-interpose': {
+    owner: 'the-interstice',
+    recipient: 'primary-unit',
+    label: 'Invoked Interpose',
+    description: 'Complete a Basic Skill before each Discipline Skill during the affected turn.',
+    parameters: { durationTurns: 3 },
+  },
+  'invoked-random-technique': {
+    owner: 'the-unwritten',
+    recipient: 'actor',
+    label: 'Invoked Random Technique',
+    description:
+      'Offer a different eligible Discipline Skill in the Incarnation slot on each owner turn.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-cooldown-reset': {
+    owner: 'the-unwritten',
+    recipient: 'actor',
+    label: 'Invoked Cooldown Reset',
+    description: 'Reset the generated Skill’s cooldown when it appears.',
+    parameters: {},
+  },
+  'invoked-cooldown-nullification': {
+    owner: 'the-unwritten',
+    recipient: 'actor',
+    label: 'Invoked Cooldown Nullification',
+    description: 'The generated Skill has no cooldown while in the Incarnation slot.',
+    parameters: {},
+  },
+  'invoked-heavenly-seal': {
+    owner: 'the-interstice',
+    recipient: 'primary-unit',
+    label: 'Invoked Heavenly Seal',
+    description: 'Discipline Skills retain direct Damage and Pierce packets.',
+    parameters: { durationTurns: 1 },
+  },
+  'invoked-earthly-seal': {
+    owner: 'the-interstice',
+    recipient: 'primary-unit',
+    label: 'Invoked Earthly Seal',
+    description: 'Discipline Skills lose direct damage and effects that require a damage event.',
+    parameters: { durationTurns: 1 },
+  },
+  'invoked-skill-rotation': {
+    owner: 'the-interstice',
+    recipient: 'actor',
+    label: 'Invoked Skill Rotation',
+    description: 'Alternate between Heaven and Earth on each owner turn after Soul Reversal.',
+    parameters: {},
+  },
+  'invoked-world-division': {
+    owner: 'endless-horizon',
+    recipient: 'actor',
+    label: 'Invoked World Division',
+    description: 'Discipline Skills affect other units on the same side of the boundary.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-manifest-sword': {
+    owner: 'sovereign-trial',
+    recipient: 'primary-unit',
+    label: 'Invoked Manifest Sword',
+    description: 'Manifest three traversable sword objectives tied to the selected enemy.',
+    parameters: { durationTurns: 99, swords: 3 },
+  },
+  'invoked-claim': {
+    owner: 'sovereign-trial',
+    recipient: 'primary-unit',
+    label: 'Invoked Claim',
+    description: 'Pay AP while standing on a sword tile to claim it for your team.',
+    parameters: { actionPoints: 30 },
+  },
+  'invoked-sovereign-suppression': {
+    owner: 'sovereign-trial',
+    recipient: 'primary-unit',
+    label: 'Invoked Sovereign Suppression',
+    description: 'Each sword held by the caster’s team reduces the marked enemy’s outgoing damage.',
+    parameters: { percentageBasisPoints: 3000 },
+  },
+  'invoked-judgement': {
+    owner: 'sovereign-trial',
+    recipient: 'primary-unit',
+    label: 'Invoked Judgement',
+    description: 'A successful Executioner’s Blade strike adds one stack to the target.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-execution': {
+    owner: 'sovereign-trial',
+    recipient: 'primary-unit',
+    label: 'Invoked Execution',
+    description: 'Defeat the individual opponent when their Judgement reaches the threshold.',
+    parameters: { stacks: 3 },
+  },
+  'invoked-executioners-stance': {
+    owner: 'sovereign-trial',
+    recipient: 'actor',
+    label: 'Invoked Executioner’s Stance',
+    description: 'The Incarnation slot becomes Executioner’s Blade after activation.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-resize': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Resize',
+    description: 'Use a legal two-by-two battlefield footprint.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-hp-multiplier': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked HP Multiplier',
+    description: 'Scale maximum HP while preserving the current percentage.',
+    parameters: { multiplierBasisPoints: 20000 },
+  },
+  'invoked-mp-multiplier': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked MP Multiplier',
+    description: 'Scale maximum MP while preserving the current percentage.',
+    parameters: { multiplierBasisPoints: 5000 },
+  },
+  'invoked-maximum-jump': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Maximum Jump',
+    description: 'Use the maximum supported Jump while Titan Form is active.',
+    parameters: {},
+  },
+  'invoked-multiple-origins': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Multiple Origins',
+    description: 'Aim Skills from all four occupied tiles.',
+    parameters: {},
+  },
+  'invoked-ignore-line-of-sight': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Ignore Line of Sight',
+    description: 'Use Skills through ordinary line-of-sight blockers.',
+    parameters: {},
+  },
+  'invoked-boundary-traversal': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Boundary Traversal',
+    description: 'Wrap ordinary movement at open battlefield edges.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-intangible-traversal': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Intangible Traversal',
+    description: 'Traverse units on intermediate tiles.',
+    parameters: {},
+  },
+  'invoked-elevation-bypass': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Elevation Bypass',
+    description: 'Traverse inaccessible intermediate elevations.',
+    parameters: {},
+  },
+  'invoked-ground-bypass': {
+    owner: 'anima',
+    recipient: 'actor',
+    label: 'Invoked Ground Bypass',
+    description:
+      'Skip adverse intermediate Ground contact. The final tile keeps its normal effects.',
+    parameters: {},
+  },
+  'invoked-world-inversion': {
+    owner: 'endless-horizon',
+    recipient: 'actor',
+    label: 'Invoked World Inversion',
+    description: 'Discipline Skills affect other units on the opposite side of the boundary.',
+    parameters: { durationTurns: 99 },
+  },
+  'invoked-horizon-recovery': {
+    owner: 'endless-horizon',
+    recipient: 'actor',
+    label: 'Invoked Horizon Recovery',
+    description: 'Recover a share of maximum MP when crossing the boundary.',
+    parameters: { percentageBasisPoints: 1000, crossingsPerOwnerTurn: 1 },
+  },
+  'invoked-horizon-drain': {
+    owner: 'endless-horizon',
+    recipient: 'actor',
+    label: 'Invoked Horizon Drain',
+    description: 'An enemy crossing the boundary loses a share of maximum MP.',
+    parameters: { percentageBasisPoints: 1000, crossingsPerOwnerTurn: 1 },
   },
 } as const
 
@@ -172,7 +453,9 @@ export type InvokedTagId = keyof typeof INVOKED_TAGS
 export type InvokedEffect = {
   [Id in InvokedTagId]: {
     readonly type: Id
-    readonly recipient: 'actor'
+    readonly recipient: (typeof INVOKED_TAGS)[Id]['recipient'] extends 'both'
+      ? 'actor' | 'primary-unit'
+      : (typeof INVOKED_TAGS)[Id]['recipient']
   } & { readonly [Parameter in keyof (typeof INVOKED_TAGS)[Id]['parameters']]: number }
 }[InvokedTagId]
 
@@ -186,15 +469,37 @@ export function isInvokedEffect(payload: { readonly type: string }): payload is 
   return isInvokedTag(payload.type)
 }
 
-export function defaultInvokedEffect(type: InvokedTagId): InvokedEffect {
-  return { type, recipient: 'actor', ...INVOKED_TAGS[type].parameters } as InvokedEffect
+export function defaultInvokedEffect(
+  type: InvokedTagId,
+  delivery?: 'actor' | 'primary-unit',
+): InvokedEffect {
+  const { recipient, parameters } = INVOKED_TAGS[type]
+  return {
+    type,
+    recipient: recipient === 'both' ? (delivery ?? 'actor') : recipient,
+    ...parameters,
+  } as InvokedEffect
 }
 
 export function validateInvokedEffect(payload: Record<string, unknown>, type: InvokedTagId) {
   for (const parameter of Object.keys(INVOKED_TAGS[type].parameters)) {
     const value = payload[parameter]
-    const maximum = parameter === 'availableAp' && type === 'invoked-ap-refresh' ? 200 : 99
-    const minimum = parameter === 'availableAp' && type === 'invoked-ap-debt' ? 0 : 1
+    const maximum =
+      parameter === 'multiplierBasisPoints'
+        ? 30000
+        : parameter.endsWith('BasisPoints')
+          ? 10000
+          : parameter === 'chambers'
+            ? 8
+            : parameter === 'availableAp' && type === 'invoked-ap-refresh'
+              ? 200
+              : 99
+    const minimum =
+      parameter === 'chambers'
+        ? 2
+        : parameter === 'availableAp' && type === 'invoked-ap-debt'
+          ? 0
+          : 1
     if (
       typeof value !== 'number' ||
       !Number.isSafeInteger(value) ||

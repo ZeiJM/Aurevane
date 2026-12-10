@@ -47,7 +47,11 @@ it.each([
   ['discipline', discipline],
   [
     'tag',
-    { ...common, tagId: COMBAT_TAG_REGISTRY[0]!.id, explanation: 'Registry-owned behavior.' },
+    {
+      ...common,
+      tagId: COMBAT_TAG_REGISTRY.find((tag) => tag.id === 'damage')!.id,
+      explanation: 'Registry-owned behavior.',
+    },
   ],
   ['ascension', transformation('ascension')],
   ['severence', transformation('severence')],
