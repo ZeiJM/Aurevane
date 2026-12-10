@@ -1,5 +1,7 @@
 import { Children, isValidElement, type ReactNode } from 'react'
 import { defaultBasicSkills } from '@aurevane/game-core/combat/combat-basic-actions'
+import { defaultIncarnationAbility } from '@aurevane/game-core/combat/combat-incarnation-definitions'
+import { IncarnationReport } from '@/components/character/incarnation-report'
 import { CharacterArsenalShell } from '@/components/character/character-arsenal-shell'
 import { CharacterSkillBuildPanel } from '@/components/character/character-skill-build-panel'
 import CharacterNexusPage from '../nexus/page'
@@ -27,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   titleState: vi.fn(),
   displayState: vi.fn(),
   supernaturalState: vi.fn(),
+  incarnation: vi.fn(),
   testKit: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`redirect:${path}`)
@@ -80,6 +83,9 @@ vi.mock('@/server/character/character-profile-display-service', () => ({
 }))
 vi.mock('@/server/character/supernatural-story-state-service', () => ({
   findAuthoredSupernaturalStoryState: mocks.supernaturalState,
+}))
+vi.mock('@/server/character/incarnation-store', () => ({
+  readCharacterIncarnation: mocks.incarnation,
 }))
 vi.mock('@/server/character/pv2-buildcraft-test-kit', () => ({
   isPv2BuildcraftTestKitEnabled: mocks.testKit,
@@ -238,6 +244,7 @@ describe('Profile persistence recovery diagnostics', () => {
     mocks.titleState.mockResolvedValue({ personalTitle: null, personalTitleSetAt: null })
     mocks.displayState.mockResolvedValue({ imageUrl: null })
     mocks.supernaturalState.mockResolvedValue(null)
+    mocks.incarnation.mockResolvedValue(null)
     mocks.testKit.mockResolvedValue(false)
     mocks.items.mockResolvedValue({ statBonuses: [], equipmentIssue: null })
     mocks.itemsRepository.mockReturnValue({ profileEquipmentRepository: true })
@@ -354,6 +361,29 @@ describe('Profile persistence recovery diagnostics', () => {
     expect(page.type).toBe(CharacterProfileShell)
     expect(page.props.supernatural).toEqual({ state: null, choices: [] })
     expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it('renders the bound revision in Profile and Nexus', async () => {
+    const definition = defaultIncarnationAbility('the-interstice')
+    mocks.incarnation.mockResolvedValue({ id: 'the-interstice', version: 3, definition })
+    const profile = await CharacterProfilePage()
+    expect(profile.props.incarnation).toMatchObject({
+      type: IncarnationReport,
+      props: { incarnationId: 'the-interstice', definition },
+    })
+    const nexus = await CharacterNexusPage()
+    const shell = Children.toArray(nexus.props.children).find(
+      (child) => isValidElement(child) && child.type === CharacterArsenalShell,
+    )
+    expect(shell).toMatchObject({
+      props: {
+        incarnation: {
+          type: IncarnationReport,
+          props: { incarnationId: 'the-interstice', definition },
+        },
+      },
+    })
+    expect(mocks.incarnation).toHaveBeenCalledWith(character.id)
   })
 
   it('loads verified equipment for Profile without granting starter Items', async () => {

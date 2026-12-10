@@ -181,29 +181,29 @@ export default async function CharacterProfilePage() {
     : []
   const incarnation = await readCharacterIncarnation(character.id)
   return (
-    <>
-      {incarnation ? (
-        <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
-      ) : null}
-      <CharacterProfileShell
-        profile={buildCharacterProfileReadModel(character, levelCurve)}
-        attributeAllocation={attributeAllocation}
-        disciplineBuild={{
-          current: disciplineBuild.current,
-          currentSecondary: disciplineBuild.currentSecondary,
-        }}
-        personalTitle={personalTitle}
-        imageUrl={imageUrl}
-        equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
-        equipmentBonuses={
-          equipmentResult.status === 'fulfilled' &&
-          equipmentResult.value &&
-          !equipmentResult.value.equipmentIssue
-            ? (equipmentResult.value.statBonuses ?? null)
-            : null
-        }
-        supernatural={{ state: supernaturalState, choices: supernaturalChoices }}
-      />
-    </>
+    <CharacterProfileShell
+      incarnation={
+        incarnation ? (
+          <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
+        ) : null
+      }
+      profile={buildCharacterProfileReadModel(character, levelCurve)}
+      attributeAllocation={attributeAllocation}
+      disciplineBuild={{
+        current: disciplineBuild.current,
+        currentSecondary: disciplineBuild.currentSecondary,
+      }}
+      personalTitle={personalTitle}
+      imageUrl={imageUrl}
+      equipment={equipmentResult.status === 'fulfilled' ? equipmentResult.value : null}
+      equipmentBonuses={
+        equipmentResult.status === 'fulfilled' &&
+        equipmentResult.value &&
+        !equipmentResult.value.equipmentIssue
+          ? (equipmentResult.value.statBonuses ?? null)
+          : null
+      }
+      supernatural={{ state: supernaturalState, choices: supernaturalChoices }}
+    />
   )
 }
