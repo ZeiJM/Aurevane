@@ -1,3 +1,6 @@
+import { STARLESS_EYE_IDS, starlessEyeItems } from '@aurevane/game-core/content/starless-crown'
+import { defaultStarlessAbility } from '@aurevane/game-core/combat/combat-starless-definition'
+import { assertRuntimeItemPublication } from '@/server/combat/runtime-item-validation'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
@@ -222,3 +225,20 @@ it('offers explicit passive-only repair for retained armor actions without silen
   expect(html).not.toContain('Optional Support action')
   expect(JSON.stringify(draft)).toBe(before)
 })
+
+it.each(STARLESS_EYE_IDS)(
+  'validates and displays distinct equipment and combat costs for %s',
+  (eye) => {
+    const item = starlessEyeItems().find((item) => item.id === `starless-eye-${eye}`)!
+    const draft = { ...item, contentVersion: 4, crownAbility: defaultStarlessAbility(eye) }
+    expect(assertRuntimeItemPublication(draft)).toEqual(draft)
+    const editor = renderToStaticMarkup(
+      <ContentDefinitionFields kind="item" tab="Parameters" value={draft} onChange={() => {}} />,
+    )
+    expect(editor).toContain('AP cost')
+    const report = renderToStaticMarkup(<ItemDetails item={presentItem(draft)} />)
+    expect(report).toContain('<dt>Equip cost</dt><dd>15 QP</dd>')
+    expect(report).toContain('<dt>Cost</dt><dd>50 AP</dd>')
+    expect(report).toContain('Starless')
+  },
+)
