@@ -30,10 +30,10 @@ it('persists a pinned Incarnation revision through the real database migration',
     ])
     const saved = await db.query('select public.list_incarnation_drafts_v1($1) drafts', [user])
     expect(saved.rows[0]).toMatchObject({ drafts: [{ id, version: 0, enabled: true }] })
-    const publish = (expected: number, enabled = true) =>
+    const publish = (expected: number, enabled = true, data: object = definition) =>
       db.query<{ version: number }>(
         'select public.publish_incarnation_version_v1($1,$2,$3,$4,$5) version',
-        [user, id, JSON.stringify(definition), enabled, expected],
+        [user, id, JSON.stringify(data), enabled, expected],
       )
     await expect(publish(0)).resolves.toMatchObject({ rows: [{ version: 1 }] })
     await expect(
@@ -46,7 +46,10 @@ it('persists a pinned Incarnation revision through the real database migration',
       id,
       1,
     ])
-    await expect(publish(1)).resolves.toMatchObject({ rows: [{ version: 2 }] })
+    const presentation = { name: 'The Far Horizon', lore: 'A line seen from the far shore.' }
+    await expect(publish(1, true, { ...definition, presentation })).resolves.toMatchObject({
+      rows: [{ version: 2 }],
+    })
     const read = async () =>
       (
         await db.query<{ bound: { version: number; definition: unknown } | null }>(
@@ -57,6 +60,13 @@ it('persists a pinned Incarnation revision through the real database migration',
     const bound = await read()
     expect(bound?.version).toBe(1)
     expect(parseIncarnationAbility(bound?.definition, `incarnation.${id}`)).toEqual(definition)
+    await db.query('select public.assign_character_incarnation_v1($1,$2,$3,$4)', [
+      user,
+      character,
+      id,
+      2,
+    ])
+    expect(await read()).toMatchObject({ version: 2, definition: { presentation } })
     await expect(publish(2, false)).resolves.toMatchObject({ rows: [{ version: 3 }] })
     expect(await read()).toBeNull()
     expect(

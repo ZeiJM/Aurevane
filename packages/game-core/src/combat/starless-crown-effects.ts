@@ -21,13 +21,18 @@ import {
   type CombatResolutionEvent,
 } from './actions'
 import type { CombatNativeExecutionHooks } from './combat-native-mutations'
-import { getLivingOccupantId, movementTraversalCostAt, type GridPosition } from './board'
+import {
+  canOccupyCombatFootprint,
+  combatPlacementTiles,
+  getLivingOccupantId,
+  type GridPosition,
+} from './board'
 import { hasCombatStatus } from './covert-sensory-revealed'
 import { hasCombatTargetLineOfSight } from './combat-targeting-shapes'
 import { effectiveCombatStatProfile } from './combat-stat-bonuses'
 import { spawnCombatSummon } from './combat-summons'
 import { SKILL_COOLDOWN_RESOURCE_PREFIX } from './skill-cooldowns'
-import { setTerrainOverlay } from './terrain-overlays'
+import { setTerrainOverlay, terrainOverlayAt } from './terrain-overlays'
 import {
   reattachStatDrivenCombatBridge,
   type StatDrivenCombatEncounterState,
@@ -39,6 +44,7 @@ import {
   removeStarlessStatus,
   scaleStarlessEcho,
   starlessBoundPartner,
+  starlessEchoAction,
   starlessStatus,
   type StarlessWard,
 } from './starless-crown-state'
@@ -80,7 +86,11 @@ export function starlessCommand(
     cost: echo?.ap ?? (behavior ? cost('ap') : authority ? authority.cost : SCOUT_INSPECT.cost),
     target: echo ? ('echo' as const) : authority ? authority.target : ('enemy' as const),
     ...(echo
-      ? { targetSpec: echo.action.target, mpCost: echo.mp, hpCost: echo.hp }
+      ? {
+          targetSpec: (source ? starlessEchoAction(echo.action) : echo.action).target,
+          mpCost: echo.mp,
+          hpCost: echo.hp,
+        }
       : behavior
         ? { targetSpec: behavior.targeting!, mpCost: cost('mp'), hpCost: cost('hp') }
         : {}),
@@ -91,6 +101,46 @@ export function starlessCommand(
 const samePosition = (a: GridPosition, b: GridPosition) => a.x === b.x && a.y === b.y
 const getPlacement = (state: StatDrivenCombatEncounterState, id: string) =>
   state.tactical.placements.find((row) => row.combatantId === id)
+
+function starlessPositionExchange(
+  state: StatDrivenCombatEncounterState,
+  actorId: string,
+  targetId: string,
+) {
+  if (
+    actorId === targetId ||
+    [actorId, targetId].some(
+      (id) =>
+        hasCombatStatus(state, id, 'rooted') ||
+        state.effectState?.summons?.some(
+          (summon) => summon.combatantId === id && summon.profile.neverMoves,
+        ),
+    )
+  )
+    return null
+  const first = getPlacement(state, actorId)
+  const second = getPlacement(state, targetId)
+  if (!first || !second) return null
+  const movedFirst = { ...first, position: second.position }
+  const movedSecond = { ...second, position: first.position }
+  const tactical = {
+    ...state.tactical,
+    placements: state.tactical.placements.map((row) =>
+      row === first ? movedFirst : row === second ? movedSecond : row,
+    ),
+  }
+  if (
+    [movedFirst, movedSecond].some(
+      (placement) =>
+        !canOccupyCombatFootprint(tactical, placement) ||
+        combatPlacementTiles(placement).some(
+          (position) => terrainOverlayAt(state, position)?.kind === 'void',
+        ),
+    )
+  )
+    return null
+  return { first, second, tactical }
+}
 
 export const addStarlessStatus = (
   state: StatDrivenCombatEncounterState,
@@ -189,11 +239,19 @@ export function inspectStarlessSelection(
   )
   const target = battle.combatants.find((row) => row.id === combatants[0])
   const targetPosition = target ? getPlacement(state, target.id)?.position : undefined
+  const exchange =
+    opcode === 'starless-position-exchange' && target
+      ? starlessPositionExchange(state, actor.id, target.id)
+      : null
   const tile =
     selection.kind === 'tile'
       ? state.tactical.tiles.find((row) => samePosition(row.position, selection.position))
       : undefined
-  const echo = eye === 'vorathiel' ? state.starlessCrown?.echoes?.[actor.id] : undefined
+  const storedEcho = eye === 'vorathiel' ? state.starlessCrown?.echoes?.[actor.id] : undefined
+  const echo =
+    storedEcho && findStarlessSource(state, actor.id, eye)
+      ? { ...storedEcho, action: starlessEchoAction(storedEcho.action) }
+      : storedEcho
   const evaluation =
     echo && !effect ? evaluateCombatAction(state, echo.action, selection, content) : null
   const activeBond = (id: string) => starlessBoundPartner(state, id) !== null
@@ -273,19 +331,7 @@ export function inspectStarlessSelection(
     !Object.hasOwn(state.starlessCrown?.latest ?? {}, target.id)
   ) {
     error = 'This enemy has not used an eligible Skill yet.'
-  } else if (
-    opcode === 'starless-position-exchange' &&
-    (target.id === actor.id ||
-      [actor.id, target.id].some(
-        (id) =>
-          hasCombatStatus(state, id, 'rooted') ||
-          state.effectState?.summons?.some(
-            (summon) => summon.combatantId === id && summon.profile.neverMoves,
-          ),
-      ) ||
-      movementTraversalCostAt(state.tactical, actor.id, targetPosition) === null ||
-      movementTraversalCostAt(state.tactical, target.id, actorPosition) === null)
-  ) {
+  } else if (opcode === 'starless-position-exchange' && !exchange) {
     error = 'Choose another combatant able to exchange positions with you.'
   } else if (
     opcode &&
@@ -298,7 +344,19 @@ export function inspectStarlessSelection(
   ) {
     error = 'That effect is already active on this combatant.'
   }
-  return { state, actor, command, before, target, tile, combatants, evaluation, echo, error }
+  return {
+    state,
+    actor,
+    command,
+    before,
+    target,
+    tile,
+    combatants,
+    evaluation,
+    echo,
+    exchange,
+    error,
+  }
 }
 
 function phantomBlocked(state: StatDrivenCombatEncounterState, id: string) {
@@ -318,7 +376,7 @@ export function applyStarlessEffect(
   source?: { readonly id: string; readonly version: number },
   hooks?: CombatNativeExecutionHooks,
 ) {
-  const { actor, target, tile, combatants, error } = inspectStarlessSelection(
+  const { actor, target, tile, combatants, exchange, error } = inspectStarlessSelection(
     state,
     STARLESS_TAGS[effect.type].eye,
     selection,
@@ -381,21 +439,8 @@ export function applyStarlessEffect(
       break
     }
     case 'starless-position-exchange': {
-      const first = getPlacement(state, actor.id)!
-      const second = getPlacement(state, target!.id)!
-      state = {
-        ...state,
-        tactical: {
-          ...state.tactical,
-          placements: state.tactical.placements.map((row) =>
-            row === first
-              ? { ...row, position: second.position }
-              : row === second
-                ? { ...row, position: first.position }
-                : row,
-          ),
-        },
-      }
+      const { first, second, tactical } = exchange!
+      state = { ...state, tactical }
       events.push(
         {
           event: 'combatant_moved',
@@ -534,6 +579,7 @@ function spawnPhantom(
   const ownerSkills = activeSources.filter(
     (source) =>
       source.ownerCombatantId === actorId &&
+      source.sourceInstanceId !== state.incarnations?.[actorId]?.generatedSkillSourceId &&
       (source.sourceKind === 'discipline-skill' || source.sourceKind === 'basic'),
   )
   const abilities: SummonAbilityDefinition[] = [

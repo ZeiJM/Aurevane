@@ -4,7 +4,11 @@ import {
   type AbilityDefinition,
   type AbilityTargeting,
 } from './combat-definition'
-import { isIncarnationId, type IncarnationId } from '../content/incarnation-roster'
+import {
+  isIncarnationId,
+  type IncarnationId,
+  type AuthoredIncarnationPresentation,
+} from '../content/incarnation-roster'
 import type { CapturedCombatAbilitySource } from './combat-behavior-capture'
 
 export const SOUL_ACTIVATION_AP = 100
@@ -238,6 +242,7 @@ export function defaultIncarnationAbility(id: ImplementedIncarnationId): Ability
                   recipient:
                     targeting.kind === 'self' ? ('actor' as const) : ('primary-unit' as const),
                   durationTurns: soul.duration,
+                  minimumDurationTurns: 0,
                 },
               },
             ],
@@ -321,6 +326,7 @@ export function captureIncarnation(
   ownerCombatantId: string,
   contentVersion = 1,
   definition = defaultIncarnationAbility(id),
+  incarnationPresentation?: AuthoredIncarnationPresentation,
 ): CapturedCombatAbilitySource {
   const abilityId = `incarnation.${id}`
   return {
@@ -332,5 +338,6 @@ export function captureIncarnation(
     sourceKind: 'incarnation',
     tags: ['incarnation'],
     definition: parseIncarnationAbility(definition, abilityId),
+    ...(incarnationPresentation === undefined ? {} : { incarnationPresentation }),
   }
 }

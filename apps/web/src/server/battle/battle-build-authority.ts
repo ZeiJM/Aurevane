@@ -901,6 +901,7 @@ export async function captureBattleBuildAbilitySources(
           build.combatantId,
           incarnation.version,
           incarnation.definition,
+          incarnation.presentation,
         )
         if (incarnation.id !== 'the-unwritten') sources.push(source)
         else {

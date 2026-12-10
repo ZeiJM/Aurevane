@@ -183,11 +183,15 @@ export function combatIncarnationIssue(
     invokedHorizonBoundaries(state).length
   )
     return 'A horizon boundary already divides this battlefield.'
+  const resize = behavior.effects.find(({ payload }) => payload.type === 'invoked-resize')?.payload
   if (
-    behavior.effects.some(({ payload }) => payload.type === 'invoked-resize') &&
-    (hasInvokedEffect(state, actorId, 'invoked-resize') || !invokedTitanAnchor(state, actorId))
+    resize?.type === 'invoked-resize' &&
+    (hasInvokedEffect(state, actorId, 'invoked-resize') ||
+      !invokedTitanAnchor(state, actorId, resize.footprintWidth))
   )
-    return 'Titan Form requires an available four-tile footprint.'
+    return resize.footprintWidth === 3
+      ? 'Titan Form requires an available nine-tile footprint.'
+      : 'Titan Form requires an available four-tile footprint.'
   if (
     behavior.effects.some(({ payload }) => payload.type === 'invoked-random-technique') &&
     !source.invocationPool?.[runtime?.soulState ?? 'ascension'].length

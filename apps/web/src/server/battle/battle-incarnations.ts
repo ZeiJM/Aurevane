@@ -9,7 +9,11 @@ import {
   combatAbilityCooldown,
   readSkillCooldown,
 } from '@aurevane/game-core/combat/skill-cooldowns'
-import { INCARNATION_ROSTER, isIncarnationId } from '@aurevane/game-core/content/incarnation-roster'
+import {
+  INCARNATION_ROSTER,
+  incarnationPresentation,
+  isIncarnationId,
+} from '@aurevane/game-core/content/incarnation-roster'
 import { INVOKED_TAGS } from '@aurevane/game-core/combat/combat-exclusive-tags'
 import {
   hasInvokedEffect,
@@ -45,10 +49,11 @@ export function projectBattleIncarnationCommands(
     const behaviorId = hasInvokedEffect(state, actor.id, 'invoked-executioners-stance')
       ? 'severence-strike'
       : activeIncarnationBehavior(active)
-    const [artId, name] =
-      behaviorId === 'severence-earth' && 'alternate' in identity
-        ? identity.alternate
-        : identity[soulState]
+    const display = incarnationPresentation(
+      source.abilityId,
+      behaviorId,
+      source.incarnationPresentation,
+    )!
     const behavior = source.definition.behaviors.find((row) => row.id === behaviorId)!
     const cooldown = combatAbilityCooldown(state, source, behavior.cooldown)
     const remaining = cooldown
@@ -65,9 +70,9 @@ export function projectBattleIncarnationCommands(
       {
         combatantId: actor.id,
         actionId: source.abilityId,
-        name,
-        label: identity.name,
-        artwork: incarnationAbilityArt(artId),
+        name: display.name,
+        label: source.incarnationPresentation?.name ?? identity.name,
+        artwork: incarnationAbilityArt(display.artId),
         generated: generated
           ? {
               id: generated.abilityId,
@@ -90,7 +95,9 @@ export function projectBattleIncarnationCommands(
         cooldownTurns: remaining,
         reason: issue ?? (remaining > 0 ? `Available in ${remaining} owner turns.` : null),
         canReverse: !active && actor.hp > 0,
-        activated: !!active?.committed && (soulState === 'ascension' || remaining > 0),
+        activated:
+          !!active?.committed &&
+          (soulState === 'ascension' || behaviorId === 'severence-strike' || remaining > 0),
         reserve: active?.reserve?.banked ?? 0,
         debt: active?.debt
           ? {

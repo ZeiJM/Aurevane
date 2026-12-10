@@ -7,12 +7,17 @@ import {
   type ImplementedIncarnationId,
 } from '@aurevane/game-core/combat/combat-incarnation-definitions'
 import { AurevaneError } from '@aurevane/game-core/errors'
+import {
+  parseAuthoredIncarnationPresentation,
+  type AuthoredIncarnationPresentation,
+} from '@aurevane/game-core/content/incarnation-roster'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 export interface PublishedIncarnation {
   readonly id: ImplementedIncarnationId
   readonly version: number
   readonly definition: AbilityDefinition
+  readonly presentation?: AuthoredIncarnationPresentation
 }
 export interface IncarnationPublication extends PublishedIncarnation {
   readonly enabled: boolean
@@ -51,13 +56,19 @@ function parseRow(value: unknown, minimumVersion = 1): PublishedIncarnation {
     !isImplementedIncarnationId(row.id) ||
     typeof row.version !== 'number' ||
     !Number.isSafeInteger(row.version) ||
-    row.version < minimumVersion
+    row.version < minimumVersion ||
+    !row.definition ||
+    typeof row.definition !== 'object' ||
+    Array.isArray(row.definition)
   )
     throw new AurevaneError('PERSISTENCE_UNAVAILABLE', 'Invalid Incarnation identity or version.')
+  const { presentation, ...definition } = row.definition as Record<string, unknown>
+  const authored = parseAuthoredIncarnationPresentation(presentation, row.id)
   return {
     id: row.id,
     version: row.version,
-    definition: parseIncarnationAbility(row.definition, `incarnation.${row.id}`),
+    definition: parseIncarnationAbility(definition, `incarnation.${row.id}`),
+    ...(authored === undefined ? {} : { presentation: authored }),
   }
 }
 
@@ -91,12 +102,15 @@ export async function publishIncarnation(input: {
   authorId: string
   id: ImplementedIncarnationId
   definition: unknown
+  presentation?: unknown
   enabled: boolean
   expectedVersion: number
 }) {
   let definition: AbilityDefinition
+  let presentation: AuthoredIncarnationPresentation | undefined
   try {
     definition = parseIncarnationAbility(input.definition, `incarnation.${input.id}`)
+    presentation = parseAuthoredIncarnationPresentation(input.presentation, input.id)
   } catch (error) {
     throw new AurevaneError(
       'INVALID_REQUEST',
@@ -108,7 +122,7 @@ export async function publishIncarnation(input: {
     {
       p_author_user_id: input.authorId,
       p_incarnation_id: input.id,
-      p_definition: definition,
+      p_definition: presentation === undefined ? definition : { ...definition, presentation },
       p_enabled: input.enabled,
       p_expected_version: input.expectedVersion,
     },
@@ -123,6 +137,7 @@ export async function publishIncarnation(input: {
   return {
     id: input.id,
     definition,
+    ...(presentation === undefined ? {} : { presentation }),
     version: input.draft ? input.expectedVersion : Number(data),
     enabled: input.enabled,
   }

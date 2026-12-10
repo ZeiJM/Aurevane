@@ -14,6 +14,7 @@ import {
 import {
   invokedHorizonAllows,
   invokedInterposeBlocks,
+  hasInvokedEffect,
   projectInvokedChambers,
   readInvokedResourceCeiling,
   settleInvokedLoss,
@@ -26,6 +27,7 @@ import {
 import { combatPlacementTiles, getLivingOccupantId } from './board'
 import { executePv1fMovement } from './pv1f-action-economy'
 import { applyCommittedAbsorbRecovery } from './combat-absorb-recovery'
+import { applyCurrentPoisonState, currentPoisonEndTurnDamage } from './combat-dots'
 import {
   executeCombatAction,
   type CombatTargetSelection,
@@ -35,7 +37,11 @@ import {
   createCombatActionProvenance,
   createCombatEffectInstanceProvenance,
 } from './combat-kernel-types'
-import { parseAbilityDefinition } from './combat-definition'
+import { parseAbilityDefinition, type AbilityDefinition } from './combat-definition'
+import {
+  parseAuthoredIncarnationPresentation,
+  type AuthoredIncarnationPresentation,
+} from '../content/incarnation-roster'
 import {
   reconcileCombatAbilitySources,
   combatAbilityCommandContext,
@@ -51,11 +57,16 @@ import {
 } from './pv1f-action-economy'
 
 type State = StatDrivenCombatEncounterState
-function setup(percent: number, identity: (typeof IMPLEMENTED_INCARNATIONS)[number] = 'timevault') {
+function setup(
+  percent: number,
+  identity: (typeof IMPLEMENTED_INCARNATIONS)[number] = 'timevault',
+  definition?: AbilityDefinition,
+  presentation?: AuthoredIncarnationPresentation,
+) {
   const state = percentageDotEncounter()
   const battle = state.tactical.battle
   const actor = battle.currentTurn!.combatantId
-  const source = captureIncarnation(identity, actor)
+  const source = captureIncarnation(identity, actor, 1, definition, presentation)
   return {
     actor,
     source,
@@ -127,6 +138,30 @@ it('parses all eight canonical Incarnations and rejects their packets on ordinar
     expect(parseIncarnationAbility(definition, `incarnation.${identity}`)).toEqual(definition)
     expect(() => parseAbilityDefinition(definition)).toThrow(/exclusive-tag-source/)
   }
+})
+
+it('pins approved authored art and sound in the battle receipt with the Soul State palette enforced', () => {
+  expect(() =>
+    parseAuthoredIncarnationPresentation({ artwork: { ascension: 'borrowed-time' } }, 'timevault'),
+  ).toThrow(/registered/)
+  const presentation = {
+    name: 'Timekeeper',
+    lore: 'A careful keeper of used and unused time.',
+    artwork: { ascension: 'unending-world' },
+    sounds: { ascension: 'lifestream' },
+  }
+  const { state, source } = setup(85, 'timevault', undefined, presentation)
+  const restored = JSON.parse(JSON.stringify(state)) as State
+  expect(restored.capturedAbilitySources?.[0]?.incarnationPresentation).toEqual(presentation)
+  const active = commitCombatAbilityCommand(command(restored, source, 'ascension'))
+  expect(active.events).toContainEqual(
+    expect.objectContaining({
+      event: 'combat_action_used',
+      incarnationContentVersion: 1,
+      incarnationArtworkId: 'unending-world',
+      incarnationSoundId: 'lifestream',
+    }),
+  )
 })
 
 it('settles independent hostile chamber boundaries and MP-to-HP conversion', () => {
@@ -303,6 +338,26 @@ it('claims the selected enemy’s Sovereign Swords through occupied objectives',
   expect(readPv1fActionEconomy(live)?.current).toBe(70)
   expect(invokedSovereignDamage(live, 'enemy', 100)).toBe(70)
   expect(invokedSovereignDamage(live, 'other', 100)).toBe(100)
+  const poisoned = applyCurrentPoisonState(
+    live,
+    'enemy',
+    actor,
+    'test.invoked-poison',
+    true,
+    undefined,
+    3,
+    { capturedDamage: 100, profile: { kind: 'attack-percentage', basisPoints: 2000 } },
+  ) as State
+  const ended = finishPv1fTurn(poisoned, 'west')
+  expect(ended.events).toContainEqual(
+    expect.objectContaining({
+      event: 'damage_applied',
+      statusId: 'poison',
+      sourceCombatantId: 'enemy',
+      targetCombatantId: actor,
+      amount: Math.floor(currentPoisonEndTurnDamage(poisoned, actor) * 0.7),
+    }),
+  )
 })
 
 it('uses three successful 50 AP strikes to execute only the judged opponent', () => {
@@ -405,6 +460,121 @@ it('uses one Titan combatant across four tiles and allows Hollow to wrap into a 
     x: 4,
     y: 1,
   })
+})
+
+it('pushes a Titan through its own former tile and stops at a blocker in its trailing square', () => {
+  const { state, actor } = setup(85, 'anima')
+  const positions = {
+    actor: { x: 0, y: 0 },
+    enemy: { x: 1, y: 0 },
+    other: { x: 4, y: 1 },
+    ally: { x: 0, y: 2 },
+  }
+  const ready = {
+    ...state,
+    tactical: {
+      ...state.tactical,
+      placements: state.tactical.placements.map((row) => ({
+        ...row,
+        position: positions[row.combatantId as keyof typeof positions],
+        ...(row.combatantId === 'enemy' ? { footprint: 2 as const } : {}),
+      })),
+    },
+  }
+  const action: CombatActionDefinition = {
+    id: 'test.titan-push',
+    version: 1,
+    sourceType: 'test',
+    tags: [],
+    target: {
+      kind: 'unit',
+      teamPolicy: 'enemy',
+      shape: { kind: 'single' },
+      friendlyFire: 'enemies-only',
+      minimumRange: 1,
+      maximumRange: 2,
+      requiresLineOfSight: false,
+      maximumElevationDifference: null,
+    },
+    cost: { spendsAction: false, mp: 0 },
+    requirements: [],
+    effects: [{ type: 'displace', direction: 'push', distance: 2, recipient: 'primary-unit' }],
+  }
+  const result = executeCombatAction(ready, action, enemy, PV1F_COMBAT_CONTENT)
+  expect(result.events).toContainEqual(
+    expect.objectContaining({
+      event: 'combatant_displaced',
+      sourceCombatantId: actor,
+      combatantId: 'enemy',
+      to: { x: 2, y: 0 },
+    }),
+  )
+  expect(
+    result.state.tactical.placements.find((row) => row.combatantId === 'enemy')?.position,
+  ).toEqual({ x: 2, y: 0 })
+})
+
+it('expires all Titan Form abilities together after an authored nine-tile transformation', () => {
+  const definition = defaultIncarnationAbility('anima')
+  const { state, source, actor } = setup(85, 'anima', {
+    ...definition,
+    behaviors: definition.behaviors.map((behavior) => ({
+      ...behavior,
+      effects: behavior.effects.map((effect) =>
+        effect.payload.type === 'invoked-resize'
+          ? { ...effect, payload: { ...effect.payload, durationTurns: 1, footprintWidth: 3 } }
+          : effect,
+      ),
+    })),
+  })
+  const ready = {
+    ...state,
+    tactical: {
+      ...state.tactical,
+      placements: state.tactical.placements.map((row, index) =>
+        row.combatantId === actor ? row : { ...row, position: { x: 4, y: index - 1 } },
+      ),
+    },
+  }
+  const transformed = commitCombatAbilityCommand(command(ready, source, 'ascension')).state as State
+  expect(transformed.tactical.placements.find((row) => row.combatantId === actor)?.footprint).toBe(
+    3,
+  )
+  expect(hasInvokedEffect(transformed, actor, 'invoked-maximum-jump')).toBe(true)
+  expect(hasInvokedEffect(transformed, actor, 'invoked-ignore-line-of-sight')).toBe(true)
+  const expired = nextOwnerTurn(nextOwnerTurn(transformed, actor), actor)
+  expect(
+    expired.tactical.placements.find((row) => row.combatantId === actor)?.footprint,
+  ).toBeUndefined()
+  expect(unit(expired, actor).maxHp).toBe(1000)
+  expect(expired.invokedEffects?.[actor]).toEqual([])
+})
+
+it('keeps Deathless, Absolute Demise and Steady State on Final Testament’s controlling clock', () => {
+  const definition = defaultIncarnationAbility('forsaken-boundary')
+  const { state, source, actor } = setup(85, 'forsaken-boundary', {
+    ...definition,
+    behaviors: definition.behaviors.map((behavior) => ({
+      ...behavior,
+      effects: behavior.effects.map((effect) =>
+        effect.payload.type === 'invoked-steady-state'
+          ? { ...effect, payload: { ...effect.payload, durationTurns: 99 } }
+          : effect,
+      ),
+    })),
+  })
+  const reversed = commitCombatAbilityCommand(command(state, source, 'soul-reversal'))
+    .state as State
+  const active = commitCombatAbilityCommand(
+    command(nextOwnerTurn(reversed, actor), source, 'severence'),
+  ).state as State
+  expect(active.invokedEffects?.[actor]?.map((row) => row.remainingTurns)).toEqual([3, 3, 3])
+  const finalTurn = nextOwnerTurn(nextOwnerTurn(nextOwnerTurn(active, actor), actor), actor)
+  expect(unit(finalTurn, actor).hp).toBeGreaterThan(0)
+  const expired = finishPv1fTurn(finalTurn, 'west').state
+  expect(unit(expired, actor).hp).toBe(0)
+  expect(unit(expired, 'ally').hp).toBe(1000)
+  expect(expired.tactical.battle.lifecycle).toBe('active')
 })
 
 it('changes Discipline target domains when a vertical Horizon is inverted', () => {

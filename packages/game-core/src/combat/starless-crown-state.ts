@@ -49,6 +49,12 @@ export interface StarlessTechniqueEcho {
   readonly mp: number
   readonly hp: number
 }
+
+export function starlessEchoAction(action: CombatActionDefinition): CombatActionDefinition {
+  const { invokedDomainRestriction: _domain, ...target } = action.target
+  return { ...action, sourceType: 'scenario', target }
+}
+
 export interface StarlessCombatState {
   readonly effects?: readonly StarlessStatus[]
   readonly bonds?: readonly {

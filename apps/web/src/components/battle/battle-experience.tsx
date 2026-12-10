@@ -3602,8 +3602,8 @@ function BattleExperienceContent({
                       data-horizon-row={
                         southHorizon && (southHorizon.inverted ? 'inverted' : 'unending')
                       }
-                      data-titan-anchor={(placement?.footprint === 2 && tokenAnchor) || undefined}
-                      data-titan-footprint={placement?.footprint === 2 || undefined}
+                      data-titan-anchor={tokenAnchor ? placement?.footprint : undefined}
+                      data-titan-footprint={!!placement?.footprint || undefined}
                       data-elevation={tile.elevation > 0 || undefined}
                       data-terrace-height={tile.elevation > 0 ? tile.elevation : undefined}
                       data-reachable={reachable || undefined}

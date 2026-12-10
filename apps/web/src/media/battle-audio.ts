@@ -44,7 +44,9 @@ export function selectBattleAudioCues(
     if (event.event === 'combat_action_used' && typeof event.incarnationBehaviorId === 'string') {
       const identity = incarnationPresentation(action, event.incarnationBehaviorId)
       if (identity) {
-        const assetId = `incarnation.${identity.id}.audio.v1`
+        const soundId =
+          typeof event.incarnationSoundId === 'string' ? event.incarnationSoundId : identity.soundId
+        const assetId = `incarnation.${soundId}.audio.v1`
         selected.set(assetId, { assetId, priority: 95 })
         continue
       }

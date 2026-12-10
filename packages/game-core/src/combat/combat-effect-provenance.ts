@@ -8,6 +8,7 @@ import type {
   CombatContentCatalog,
   CombatEncounterState,
   CombatResolutionContext,
+  CombatResolutionEvent,
 } from './actions'
 import type { CombatActionEvaluation } from './actions-legacy'
 import { normalizeCombatEffectState } from './combat-effect-state'
@@ -60,6 +61,7 @@ export function attachCombatEffectProvenance(
   resistedEffectOrdinalsByTarget?: CombatResistedEffectOrdinals,
   settledEffectOrdinals?: ReadonlySet<number>,
   copySourceStates?: ReadonlyMap<number, CombatEncounterState>,
+  receipts?: readonly CombatResolutionEvent[],
 ): CombatEncounterState {
   if (!evaluation.actorId) return after
   let provenanceAfter = after
@@ -287,24 +289,51 @@ export function attachCombatEffectProvenance(
       continue
     }
 
-    for (const targetCombatantId of combatEvaluatedEffectRecipientIds(
+    const plannedRecipients = combatEvaluatedEffectRecipientIds(
       before,
       action,
       evaluation,
       effectOrdinal,
       content,
-    )) {
-      if (resistedEffectOrdinalsByTarget?.get(targetCombatantId)?.has(effectOrdinal)) continue
+    )
+    const crownStatusReceipts =
+      effect.type === 'apply-status' &&
+      context.provenance.sourceKind === 'starless-crown' &&
+      receipts
+        ? new Map(
+            receipts.flatMap((event) =>
+              event.event === 'status_applied' &&
+              event.actionId === action.id &&
+              event.statusId === effect.statusId &&
+              ((event.sourceCombatantId === actorId &&
+                plannedRecipients.includes(event.targetCombatantId)) ||
+                (event.targetCombatantId === actorId &&
+                  plannedRecipients.includes(event.sourceCombatantId)))
+                ? [[event.targetCombatantId, event.sourceCombatantId] as const]
+                : [],
+            ),
+          )
+        : undefined
+    const appliedRecipients = crownStatusReceipts
+      ? [...crownStatusReceipts.keys()]
+      : plannedRecipients
+    for (const targetCombatantId of appliedRecipients) {
+      if (
+        !crownStatusReceipts &&
+        resistedEffectOrdinalsByTarget?.get(targetCombatantId)?.has(effectOrdinal)
+      )
+        continue
       const provenance = provenanceFor(targetCombatantId, effectOrdinal)
 
       if (effect.type === 'apply-status') {
+        const applicationSource = crownStatusReceipts?.get(targetCombatantId) ?? actorId
         let updated = false
         statusState = statusState.map((row) => {
           if (row.combatantId !== targetCombatantId) return row
           const statuses = row.statuses.map((status) => {
             if (
               status.statusId !== effect.statusId ||
-              (status.sourceScopedMark === true && status.sourceCombatantId !== actorId)
+              (status.sourceScopedMark === true && status.sourceCombatantId !== applicationSource)
             )
               return status
             updated = true
@@ -317,7 +346,9 @@ export function attachCombatEffectProvenance(
                   .reverse()
                   .find((index) => {
                     const application = status.applicationModifiers![index]!
-                    return application.sourceCombatantId === actorId && !application.provenance
+                    return (
+                      application.sourceCombatantId === applicationSource && !application.provenance
+                    )
                   })
               : undefined
             return {

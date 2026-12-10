@@ -131,7 +131,11 @@ export default async function CharacterNexusPage() {
       <CharacterArsenalShell
         incarnation={
           incarnation ? (
-            <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
+            <IncarnationReport
+              incarnationId={incarnation.id}
+              definition={incarnation.definition}
+              presentation={incarnation.presentation}
+            />
           ) : null
         }
         itemsView={itemsResult.status === 'fulfilled' ? itemsResult.value : null}

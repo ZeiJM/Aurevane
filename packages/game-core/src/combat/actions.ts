@@ -569,6 +569,7 @@ export function executeCombatAction(
             resistance.resistedEffectOrdinalsByTarget,
             settledEffectOrdinals,
             copySourceStates,
+            resolved.events,
           ),
         }
       const reactions = resolveNativeCommittedReactions(
@@ -662,6 +663,7 @@ export function executeCombatAction(
           resistance.resistedEffectOrdinalsByTarget,
           settledEffectOrdinals,
           copySourceStates,
+          transition.events,
         ),
     events: transition.events,
     resolution: {

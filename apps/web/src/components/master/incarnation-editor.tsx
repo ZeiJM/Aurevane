@@ -1,7 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { INCARNATION_ROSTER } from '@aurevane/game-core/content/incarnation-roster'
+import {
+  INCARNATION_ASCENSION_VARIANTS,
+  INCARNATION_CUE_VARIANTS,
+  INCARNATION_PORTRAIT_VARIANTS,
+  INCARNATION_ROSTER,
+  INCARNATION_SEVERENCE_VARIANTS,
+  type AuthoredIncarnationPresentation,
+} from '@aurevane/game-core/content/incarnation-roster'
 import {
   defaultIncarnationAbility,
   IMPLEMENTED_INCARNATIONS,
@@ -35,7 +42,38 @@ async function submit(
   return result
 }
 function readableParameter(name: string) {
+  if (name === 'footprintWidth') return 'Footprint width (tiles)'
+  if (name === 'minimumDurationTurns') return 'Minimum coverage (owner turns)'
   return name.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
+}
+
+function IncarnationMediaSelect({
+  label,
+  value,
+  variants,
+  onChange,
+}: {
+  label: string
+  value: string | undefined
+  variants: readonly (readonly [string, string])[]
+  onChange(value: string | undefined): void
+}) {
+  return (
+    <label>
+      {label}{' '}
+      <select
+        value={value ?? ''}
+        onChange={(event) => onChange(event.currentTarget.value || undefined)}
+      >
+        <option value="">Original asset</option>
+        {variants.map(([key, title]) => (
+          <option key={key} value={key}>
+            {title}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 }
 
 export function IncarnationEditor({
@@ -62,6 +100,9 @@ export function IncarnationEditor({
     () => initial?.definition ?? defaultIncarnationAbility('timevault'),
   )
   const [enabled, setEnabled] = useState(initial?.enabled ?? true)
+  const [presentation, setPresentation] = useState<AuthoredIncarnationPresentation>(
+    initial?.presentation ?? {},
+  )
   const [characterId, setCharacterId] = useState('')
   const [grantVersion, setGrantVersion] = useState<number | null>(null)
   const [notice, setNotice] = useState('')
@@ -114,6 +155,7 @@ export function IncarnationEditor({
             setId(next)
             setEnabled(draft?.enabled ?? published?.enabled ?? true)
             setDraft(draft?.definition ?? published?.definition ?? defaultIncarnationAbility(next))
+            setPresentation(draft?.presentation ?? published?.presentation ?? {})
             setGrantVersion(null)
           }}
         >
@@ -124,6 +166,92 @@ export function IncarnationEditor({
           ))}
         </select>
       </label>
+      <fieldset className={styles.typedGroup} disabled={saving}>
+        <legend>Identity and media</legend>
+        <label>
+          Display name{' '}
+          <input
+            maxLength={80}
+            value={presentation.name ?? ''}
+            placeholder={INCARNATION_ROSTER[id].name}
+            onChange={(event) =>
+              setPresentation({ ...presentation, name: event.currentTarget.value || undefined })
+            }
+          />
+        </label>
+        <label>
+          Lore{' '}
+          <textarea
+            rows={3}
+            maxLength={800}
+            value={presentation.lore ?? ''}
+            placeholder={INCARNATION_ROSTER[id].lore}
+            onChange={(event) =>
+              setPresentation({ ...presentation, lore: event.currentTarget.value || undefined })
+            }
+          />
+        </label>
+        <IncarnationMediaSelect
+          label="Identity portrait"
+          value={presentation.portrait}
+          variants={INCARNATION_PORTRAIT_VARIANTS}
+          onChange={(portrait) => setPresentation({ ...presentation, portrait })}
+        />
+        {(
+          [
+            'ascension',
+            'severence',
+            ...('alternate' in INCARNATION_ROSTER[id] ? ['severence-earth' as const] : []),
+          ] as const
+        ).map((slot) => (
+          <fieldset key={slot}>
+            <legend>
+              {slot === 'ascension'
+                ? 'Ascension'
+                : slot === 'severence-earth'
+                  ? 'Severence · Earth'
+                  : 'Severence'}
+            </legend>
+            <IncarnationMediaSelect
+              label="Artwork"
+              value={presentation.artwork?.[slot]}
+              variants={
+                slot === 'ascension'
+                  ? INCARNATION_ASCENSION_VARIANTS
+                  : INCARNATION_SEVERENCE_VARIANTS
+              }
+              onChange={(artwork) =>
+                setPresentation({
+                  ...presentation,
+                  artwork: { ...presentation.artwork, [slot]: artwork },
+                })
+              }
+            />
+            <IncarnationMediaSelect
+              label="Sound cue"
+              value={presentation.sounds?.[slot]}
+              variants={INCARNATION_CUE_VARIANTS}
+              onChange={(sound) =>
+                setPresentation({
+                  ...presentation,
+                  sounds: { ...presentation.sounds, [slot]: sound },
+                })
+              }
+            />
+          </fieldset>
+        ))}
+        <IncarnationMediaSelect
+          label="Soul Reversal sound cue"
+          value={presentation.sounds?.['soul-reversal']}
+          variants={INCARNATION_CUE_VARIANTS}
+          onChange={(sound) =>
+            setPresentation({
+              ...presentation,
+              sounds: { ...presentation.sounds, 'soul-reversal': sound },
+            })
+          }
+        />
+      </fieldset>
       {draft.behaviors
         .filter((row) => row.id !== 'soul-reversal' && !row.id.endsWith('-vertical'))
         .map((behavior) => (
@@ -189,41 +317,51 @@ export function IncarnationEditor({
                 <fieldset key={effect.id}>
                   <legend>{INVOKED_TAGS[payload.type].label}</legend>
                   <p>{INVOKED_TAGS[payload.type].description}</p>
-                  {Object.keys(INVOKED_TAGS[payload.type].parameters).map((name) => (
-                    <AbilityNumber
-                      key={name}
-                      label={readableParameter(name)}
-                      value={(payload as unknown as Record<string, number>)[name]}
-                      min={
-                        name === 'chambers'
-                          ? 2
-                          : name === 'availableAp' && payload.type === 'invoked-ap-debt'
-                            ? 0
-                            : 1
-                      }
-                      max={
-                        name === 'multiplierBasisPoints'
-                          ? 30000
-                          : name.endsWith('BasisPoints')
-                            ? 10000
-                            : name === 'chambers'
-                              ? 8
-                              : name === 'availableAp' && payload.type === 'invoked-ap-refresh'
-                                ? 200
-                                : 99
-                      }
-                      onChange={(value) =>
-                        update({
-                          ...behavior,
-                          effects: behavior.effects.map((row) =>
-                            row.id === effect.id
-                              ? { ...row, payload: { ...payload, [name]: value } }
-                              : row,
-                          ),
-                        })
-                      }
-                    />
-                  ))}
+                  {Object.keys(INVOKED_TAGS[payload.type].parameters)
+                    .filter(
+                      (name) => payload.type !== 'invoked-steady-state' || name !== 'durationTurns',
+                    )
+                    .map((name) => (
+                      <AbilityNumber
+                        key={name}
+                        label={readableParameter(name)}
+                        value={
+                          (payload as unknown as Record<string, number>)[name] ??
+                          (name === 'footprintWidth' ? 2 : name === 'minimumDurationTurns' ? 0 : 1)
+                        }
+                        min={
+                          name === 'chambers' || name === 'footprintWidth'
+                            ? 2
+                            : name === 'minimumDurationTurns' ||
+                                (name === 'availableAp' && payload.type === 'invoked-ap-debt')
+                              ? 0
+                              : 1
+                        }
+                        max={
+                          name === 'footprintWidth'
+                            ? 3
+                            : name === 'multiplierBasisPoints'
+                              ? 30000
+                              : name.endsWith('BasisPoints')
+                                ? 10000
+                                : name === 'chambers'
+                                  ? 8
+                                  : name === 'availableAp' && payload.type === 'invoked-ap-refresh'
+                                    ? 200
+                                    : 99
+                        }
+                        onChange={(value) =>
+                          update({
+                            ...behavior,
+                            effects: behavior.effects.map((row) =>
+                              row.id === effect.id
+                                ? { ...row, payload: { ...payload, [name]: value } }
+                                : row,
+                            ),
+                          })
+                        }
+                      />
+                    ))}
                 </fieldset>
               )
             })}
@@ -240,12 +378,18 @@ export function IncarnationEditor({
       </label>
       <button
         type="button"
-        disabled={saving || (savedDraft?.definition === draft && savedDraft.enabled === enabled)}
+        disabled={
+          saving ||
+          (savedDraft?.definition === draft &&
+            savedDraft.presentation === presentation &&
+            savedDraft.enabled === enabled)
+        }
         onClick={() =>
           void run({
             kind: 'save-draft',
             id,
             definition: draft,
+            presentation,
             expectedVersion: current?.version ?? 0,
             enabled,
           })
@@ -261,6 +405,7 @@ export function IncarnationEditor({
             kind: 'publish',
             id,
             definition: draft,
+            presentation,
             expectedVersion: current?.version ?? 0,
             enabled,
           })
@@ -268,7 +413,7 @@ export function IncarnationEditor({
       >
         Publish version
       </button>
-      <IncarnationReport incarnationId={id} definition={draft} />
+      <IncarnationReport incarnationId={id} definition={draft} presentation={presentation} />
       <section aria-label="Published versions and test grants">
         <label>
           Published version{' '}

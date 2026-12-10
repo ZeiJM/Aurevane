@@ -1,6 +1,11 @@
 import type { CombatActionDefinition, CombatEncounterState, CombatResolutionEvent } from './actions'
 import type { BattleCombatant } from './battle-state'
-import { isInvokedEffect, type InvokedEffect, type InvokedTagId } from './combat-exclusive-tags'
+import {
+  invokedEffectDuration,
+  isInvokedEffect,
+  type InvokedEffect,
+  type InvokedTagId,
+} from './combat-exclusive-tags'
 import type { AbilityBehavior } from './combat-definition'
 import type { CapturedCombatAbilitySource } from './combat-behavior-capture'
 import { canOccupyCombatFootprint, combatPlacementTiles, type GridPosition } from './board'
@@ -159,27 +164,28 @@ function withRecords(
   return { ...state, invokedEffects: { ...state.invokedEffects, [actorId]: value } }
 }
 
-export function invokedTitanAnchor(state: CombatEncounterState, actorId: string) {
+export function invokedTitanAnchor(
+  state: CombatEncounterState,
+  actorId: string,
+  footprintWidth = 2,
+) {
   const existing = state.tactical.placements.find((row) => row.combatantId === actorId)
   if (!existing) return undefined
-  return [
-    [0, 0],
-    [-1, 0],
-    [0, -1],
-    [-1, -1],
-  ]
-    .map(([dx, dy]) => ({
-      ...existing,
-      footprint: 2 as const,
-      position: { x: existing.position.x + dx!, y: existing.position.y + dy! },
-    }))
-    .find(
-      (candidate) =>
-        canOccupyCombatFootprint(state.tactical, candidate) &&
-        combatPlacementTiles(candidate).every(
-          (position) => terrainOverlayAt(state, position)?.kind !== 'void',
-        ),
-    )
+  const footprint: 2 | 3 = footprintWidth === 3 ? 3 : 2
+  return Array.from({ length: footprint * footprint }, (_, index) => ({
+    ...existing,
+    footprint,
+    position: {
+      x: existing.position.x - (index % footprint),
+      y: existing.position.y - Math.floor(index / footprint),
+    },
+  })).find(
+    (candidate) =>
+      canOccupyCombatFootprint(state.tactical, candidate) &&
+      combatPlacementTiles(candidate).every(
+        (position) => terrainOverlayAt(state, position)?.kind !== 'void',
+      ),
+  )
 }
 
 function scaledMaximum(value: number, basis: number) {
@@ -415,10 +421,6 @@ export function applyInvokedEffects(
   swordPositions: readonly GridPosition[] = [],
 ): CombatEncounterState {
   const packets = behavior.effects.map((row) => row.payload).filter(isInvokedEffect)
-  const duration = packets.reduce(
-    (max, packet) => ('durationTurns' in packet ? Math.max(max, packet.durationTurns) : max),
-    1,
-  )
   for (const payload of packets) {
     if (
       [
@@ -430,6 +432,8 @@ export function applyInvokedEffects(
       ].includes(payload.type)
     )
       continue
+    const remainingTurns = invokedEffectDuration(payload, packets)
+    if (!remainingTurns) continue
     const id = payload.recipient === 'actor' ? source.ownerCombatantId : targetId
     const unit = state.tactical.battle.combatants.find((row) => row.id === id)
     if (!unit || unit.hp <= 0) continue
@@ -468,10 +472,7 @@ export function applyInvokedEffects(
         sourceInstanceId: source.sourceInstanceId,
         actionId: source.abilityId,
         appliedOnTurn: state.tactical.battle.turnNumber,
-        remainingTurns:
-          'durationTurns' in payload && payload.type !== 'invoked-steady-state'
-            ? payload.durationTurns
-            : duration,
+        remainingTurns,
         ...(resource && parts
           ? {
               chamberCeiling: Math.min(
@@ -485,9 +486,10 @@ export function applyInvokedEffects(
   }
   const hp = packets.find((row) => row.type === 'invoked-hp-multiplier')
   const mp = packets.find((row) => row.type === 'invoked-mp-multiplier')
-  if (hp?.type === 'invoked-hp-multiplier' && mp?.type === 'invoked-mp-multiplier') {
+  const resize = packets.find((row) => row.type === 'invoked-resize')
+  if (hp && mp && resize) {
     const unit = state.tactical.battle.combatants.find((row) => row.id === source.ownerCombatantId)!
-    const placement = invokedTitanAnchor(state, unit.id)
+    const placement = invokedTitanAnchor(state, unit.id, resize.footprintWidth)
     if (!placement) throw new Error('Titan Form requires a legal footprint.')
     state = withTitanResources(
       state,

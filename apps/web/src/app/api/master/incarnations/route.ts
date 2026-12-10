@@ -29,6 +29,7 @@ export async function POST(request: Request) {
         authorId: actor.userId,
         id: input.id,
         definition: input.definition,
+        presentation: input.presentation,
         expectedVersion: input.expectedVersion,
         enabled: input.enabled,
       })

@@ -103,11 +103,13 @@ export function executeStarlessCommand(
   if (quote.echo) {
     const echoes = { ...state.starlessCrown?.echoes }
     delete echoes[actor.id]
+    const source = findStarlessSource(state, actor.id, eye)
     const result = executeCombatAction(
       { ...state, starlessCrown: { ...state.starlessCrown, echoes } },
       quote.echo.action,
       selection,
       PV1F_COMBAT_CONTENT,
+      source ? combatAbilityCommandContext(state, source) : undefined,
     )
     return {
       state: result.state as StatDrivenCombatEncounterState,

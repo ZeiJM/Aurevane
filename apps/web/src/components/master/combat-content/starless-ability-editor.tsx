@@ -57,6 +57,18 @@ export function StarlessAbilityEditor({
         }
       />
       <AbilityNumber
+        label="Maximum uses per battle (0 for unlimited)"
+        value={behavior.maximumUsesPerBattle ?? 0}
+        max={99}
+        onChange={(maximumUsesPerBattle) => {
+          if (maximumUsesPerBattle) set({ maximumUsesPerBattle })
+          else {
+            const { maximumUsesPerBattle: _previous, ...unlimited } = behavior
+            onChange({ ...definition, behaviors: [unlimited] })
+          }
+        }}
+      />
+      <AbilityNumber
         label="Minimum range"
         value={targeting.minimumRange}
         max={targeting.maximumRange}

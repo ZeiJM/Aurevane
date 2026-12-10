@@ -11,7 +11,8 @@ import {
 export function chronicleActionArtwork(action: ChronicleAction): string {
   const id = action.contentId ?? action.sourceActionId
   if (id?.startsWith('incarnation.')) {
-    const image = incarnationAbilityArt(id.slice(12))
+    const artworkId = /^incarnation\.([a-z-]+)\.art\.v1$/u.exec(action.artworkKey ?? '')?.[1]
+    const image = incarnationAbilityArt(artworkId ?? id.slice(12))
     if (image) return image
   }
   if (id === 'battle.lowered-guard.apply' || id === 'lowered-guard')

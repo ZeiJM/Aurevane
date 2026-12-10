@@ -190,7 +190,7 @@ export async function attachRecordedBattleLogSkillContext(
                   ? event.incarnationContentVersion
                   : 1,
               name: display.name,
-              artworkKey: `incarnation.${display.id}.art.v1`,
+              artworkKey: `incarnation.${typeof event.incarnationArtworkId === 'string' ? event.incarnationArtworkId : display.artId}.art.v1`,
               description: '',
               flavor: null,
               battleText: '{actor} uses {ability}.',

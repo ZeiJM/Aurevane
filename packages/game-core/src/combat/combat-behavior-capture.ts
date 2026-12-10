@@ -1,4 +1,9 @@
-import { parseIncarnationAbility } from './combat-incarnation'
+import { parseIncarnationAbility } from './combat-incarnation-definitions'
+import {
+  isIncarnationId,
+  parseAuthoredIncarnationPresentation,
+  type AuthoredIncarnationPresentation,
+} from '../content/incarnation-roster'
 import { STARLESS_EYE_IDS } from '../content/starless-crown'
 import { parseStarlessAbility, starlessAbilityId } from './combat-starless-definition'
 import { parseRuntimeItemDefinition } from '../content/items'
@@ -32,6 +37,7 @@ export interface CapturedCombatAbilitySource {
   readonly sourceDisciplineId?: string
   readonly tags: readonly string[]
   readonly definition: AbilityDefinition
+  readonly incarnationPresentation?: AuthoredIncarnationPresentation
   readonly audioCueKey?: string | null
   readonly media?: FinalizedContentMediaSlots
   readonly basic?: BasicSkillDefinition
@@ -99,6 +105,7 @@ export function captureCombatAbilitySource(
           'sourceDisciplineId',
           'tags',
           'definition',
+          'incarnationPresentation',
           'basic',
           'media',
           'audioCueKey',
@@ -126,6 +133,18 @@ export function captureCombatAbilitySource(
       input.audioCueKey.length > 256)
   )
     throw new TypeError('invalid-captured-audio-cue')
+  const incarnationId =
+    typeof input.abilityId === 'string' && input.abilityId.startsWith('incarnation.')
+      ? input.abilityId.slice('incarnation.'.length)
+      : undefined
+  if (
+    input.incarnationPresentation !== undefined &&
+    (input.sourceKind !== 'incarnation' || !isIncarnationId(incarnationId))
+  )
+    throw new TypeError('Invalid Incarnation presentation source.')
+  const authoredPresentation = isIncarnationId(incarnationId)
+    ? parseAuthoredIncarnationPresentation(input.incarnationPresentation, incarnationId)
+    : undefined
   const result: CapturedCombatAbilitySource = {
     schemaVersion: 1,
     sourceInstanceId: actionDefinitionId(input.sourceInstanceId),
@@ -137,6 +156,9 @@ export function captureCombatAbilitySource(
       ? {}
       : { sourceDisciplineId: actionDefinitionId(input.sourceDisciplineId) }),
     tags: [...input.tags],
+    ...(authoredPresentation === undefined
+      ? {}
+      : { incarnationPresentation: authoredPresentation }),
     ...(input.audioCueKey === undefined ? {} : { audioCueKey: input.audioCueKey }),
     definition: parseAbilityDefinition(
       input.definition,

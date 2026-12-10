@@ -41,41 +41,46 @@ export interface CombatPlacement {
   position: GridPosition
   facing: BattleFacing
   movementProfileId: string
-  footprint?: 2
+  footprint?: 2 | 3
 }
 
 export function combatPlacementTiles(
   placement: Pick<CombatPlacement, 'position' | 'footprint'>,
 ): GridPosition[] {
   const { x, y } = placement.position
-  return placement.footprint === 2
-    ? [
-        { x, y },
-        { x: x + 1, y },
-        { x, y: y + 1 },
-        { x: x + 1, y: y + 1 },
-      ]
-    : [placement.position]
+  if (!placement.footprint) return [placement.position]
+  const width = placement.footprint === 3 ? 3 : 2
+  return Array.from({ length: width * width }, (_, index) => ({
+    x: x + (index % width),
+    y: y + Math.floor(index / width),
+  }))
 }
 
 export function canOccupyCombatFootprint(
   state: TacticalBattleState,
   placement: CombatPlacement,
 ): boolean {
+  return combatFootprintLandingIssue(state, placement) === null
+}
+
+export function combatFootprintLandingIssue(
+  state: TacticalBattleState,
+  placement: CombatPlacement,
+): 'out-of-bounds' | 'blocked-terrain' | 'occupied-tile' | null {
   const profile = getMovementProfile(state, placement.movementProfileId)
-  return combatPlacementTiles(placement).every((position) => {
-    if (
-      !isWithinBoard(state, position) ||
-      getTraversalCost(state, getTile(state, position).terrainId, profile) === null
-    )
-      return false
-    return !state.placements.some(
+  for (const position of combatPlacementTiles(placement)) {
+    if (!isWithinBoard(state, position)) return 'out-of-bounds'
+    if (getTraversalCost(state, getTile(state, position).terrainId, profile) === null)
+      return 'blocked-terrain'
+    const occupied = state.placements.some(
       (other) =>
         other.combatantId !== placement.combatantId &&
         state.battle.combatants.some((unit) => unit.id === other.combatantId && unit.hp > 0) &&
         combatPlacementTiles(other).some((tile) => positionsEqual(tile, position)),
     )
-  })
+    if (occupied) return 'occupied-tile'
+  }
+  return null
 }
 
 export interface TacticalBattleState {
@@ -297,7 +302,7 @@ export function evaluateCurrentMovementPath(
       const occupyingCombatant = getLivingOccupantId(state, current)
       if (
         (!intermediate && occupyingCombatant !== null && occupyingCombatant !== turn.combatantId) ||
-        (placement.footprint === 2 &&
+        (placement.footprint &&
           !canOccupyCombatFootprint(state, { ...placement, position: current }))
       ) {
         issues.push({
@@ -704,8 +709,11 @@ function collectPlacementIssues(issues: TacticalBoardIssue[], state: TacticalBat
     const combatant = state.battle.combatants.find(
       (candidate) => candidate.id === placement.combatantId,
     )
-    if (placement.footprint !== undefined && placement.footprint !== 2)
-      issues.push({ field: `${prefix}.footprint`, message: 'Footprint must be two tiles wide.' })
+    if (placement.footprint !== undefined && placement.footprint !== 2 && placement.footprint !== 3)
+      issues.push({
+        field: `${prefix}.footprint`,
+        message: 'Footprint must be two or three tiles wide.',
+      })
     if (combatant?.hp !== 0) {
       for (const position of combatPlacementTiles(placement)) {
         const key = positionKey(position)
@@ -714,7 +722,7 @@ function collectPlacementIssues(issues: TacticalBoardIssue[], state: TacticalBat
             field: `${prefix}.position`,
             message: 'Two combatants cannot share a tile.',
           })
-        if (!isWithinBoard(state, position) && placement.footprint === 2)
+        if (!isWithinBoard(state, position) && placement.footprint)
           issues.push({
             field: `${prefix}.footprint`,
             message: 'The footprint extends outside the board.',

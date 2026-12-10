@@ -14,6 +14,7 @@ import { rollCombatSkillAccuracyForTarget } from './combat-skill-accuracy'
 import { invokedSwordLocations, settleInvokedExecution } from './combat-invoked-sovereignty'
 import { applyStarlessEffect, starlessEffectSelectionIssue } from './starless-crown-effects'
 import { starlessAbilityEffect } from './combat-starless-definition'
+import { incarnationPresentation } from '../content/incarnation-roster'
 import type { StarlessEffect } from './combat-exclusive-tags'
 import { captureStarlessEcho, starlessCooldown } from './starless-crown-state'
 import type { DamageUpScope } from './combat-damage-up'
@@ -1160,6 +1161,11 @@ export function commitCombatAbilityCommand(
         ? input.root.source.audioCueKey
         : input.root.source.basic?.media.audioCueKey
       : undefined
+  const authored = rootParticipant.source?.incarnationPresentation
+  const presentation =
+    authored && rootParticipant.behavior
+      ? incarnationPresentation(prepared.action.id, rootParticipant.behavior.id, authored)
+      : undefined
   const attempt: CombatResolutionEvent = {
     event: 'combat_action_used',
     actionId: prepared.action.id,
@@ -1168,6 +1174,9 @@ export function commitCombatAbilityCommand(
       ? {
           incarnationBehaviorId: rootParticipant.behavior.id,
           incarnationContentVersion: rootParticipant.contentVersion,
+          ...(presentation
+            ? { incarnationArtworkId: presentation.artId, incarnationSoundId: presentation.soundId }
+            : {}),
         }
       : {}),
     ...(audioCueKey === undefined ? {} : { audioCueKey }),

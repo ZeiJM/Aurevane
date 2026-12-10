@@ -2,6 +2,8 @@ import Image from 'next/image'
 import type { AbilityDefinition } from '@aurevane/game-core/combat/combat-definition'
 import {
   INCARNATION_ROSTER,
+  incarnationPresentation,
+  type AuthoredIncarnationPresentation,
   type IncarnationId,
 } from '@aurevane/game-core/content/incarnation-roster'
 import { incarnationAbilityArt } from '@/media/incarnation-art'
@@ -12,19 +14,21 @@ import styles from './incarnation-report.module.css'
 export function IncarnationReport({
   incarnationId,
   definition,
+  presentation,
 }: {
   incarnationId: IncarnationId
   definition: AbilityDefinition
+  presentation?: AuthoredIncarnationPresentation
 }) {
   const identity = INCARNATION_ROSTER[incarnationId]
-  const portrait = incarnationAbilityArt(incarnationId)
+  const portrait = incarnationAbilityArt(presentation?.portrait ?? incarnationId)
   return (
     <section aria-label="Incarnation" className={styles.report}>
       <header className={styles.identity}>
         {portrait ? <Image src={portrait} width={80} height={80} alt="" /> : null}
         <div>
-          <h2>{identity.name}</h2>
-          <p>{identity.lore}</p>
+          <h2>{presentation?.name || identity.name}</h2>
+          <p>{presentation?.lore || identity.lore}</p>
           <p>
             {identity.authority}. Activate below 90% HP. Soul Reversal costs 10 AP and opens
             Severence on a later turn.
@@ -35,11 +39,13 @@ export function IncarnationReport({
         .filter((row) => ['ascension', 'severence', 'severence-earth'].includes(row.id))
         .map((behavior) => {
           const state = behavior.id === 'ascension' ? 'ascension' : 'severence'
-          const [artId, name] =
-            behavior.id === 'severence-earth' && 'alternate' in identity
-              ? identity.alternate
-              : identity[state]
-          const src = incarnationAbilityArt(artId)
+          const display = incarnationPresentation(
+            `incarnation.${incarnationId}`,
+            behavior.id,
+            presentation,
+          )!
+          const { name } = display
+          const src = incarnationAbilityArt(display.artId)
           return (
             <details key={behavior.id} className={styles.state} data-soul-state={state}>
               <summary>

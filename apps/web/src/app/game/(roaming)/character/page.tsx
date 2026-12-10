@@ -184,7 +184,11 @@ export default async function CharacterProfilePage() {
     <CharacterProfileShell
       incarnation={
         incarnation ? (
-          <IncarnationReport incarnationId={incarnation.id} definition={incarnation.definition} />
+          <IncarnationReport
+            incarnationId={incarnation.id}
+            definition={incarnation.definition}
+            presentation={incarnation.presentation}
+          />
         ) : null
       }
       profile={buildCharacterProfileReadModel(character, levelCurve)}

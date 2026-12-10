@@ -371,6 +371,7 @@ import {
 } from './battle-state'
 import {
   canEnterElevation,
+  combatFootprintLandingIssue,
   combatPlacementTiles,
   getMovementProfile,
   movementTraversalCostAt,
@@ -1013,6 +1014,8 @@ export type CombatResolutionEvent = (
       actorId: string
       incarnationBehaviorId?: string
       incarnationContentVersion?: number
+      incarnationArtworkId?: string
+      incarnationSoundId?: string
     }
   | {
       event: 'combat_action_interrupted'
@@ -3007,6 +3010,7 @@ export function endCombatTurn(
   let forecastUnit = outgoing
   const hpAfterTickDamage = (hp: number, damage: number, sourceId?: string) => {
     if (hp <= 0) return 0
+    if (sourceId) damage = invokedSovereignDamage(forecastState, sourceId, damage)
     if (linked) damage -= Math.floor(damage / 2)
     const absorbed = Math.min(outgoingBarrier, damage)
     outgoingBarrier -= absorbed
@@ -3039,36 +3043,37 @@ export function endCombatTurn(
   )
   const bleedEndTurn = advanceCurrentBleedEndTurn(state, outgoingId)
   const burnEndTurn = advanceCurrentBurnEndTurn(state, outgoingId)
-  const outgoingHpAfterTicks = guarded
-    ? [
-        ...currentPoisonEndTurnInstances(state, outgoingId).map((row) => ({
-          source: row.sourceCombatantId,
-          amount: currentPoisonTickDamage(row),
-        })),
-        ...bleedEndTurn.stacks.map((row) => ({
-          source: row.sourceCombatantId,
-          amount: currentBleedTickDamage(row),
-        })),
-        ...burnEndTurn.ticks.map(({ instance, damage }) => ({
-          source: instance.sourceCombatantId,
-          amount: damage,
-        })),
-      ].reduce(
-        (hp, row) => hpAfterTickDamage(hp, row.amount, row.source),
-        legacyOutgoingHpAfterTicks,
-      )
-    : linked
+  const outgoingHpAfterTicks =
+    guarded || !!state.invokedEffects
       ? [
-          ...currentPoisonEndTurnInstances(state, outgoingId).map(currentPoisonTickDamage),
-          ...bleedEndTurn.stacks.map(currentBleedTickDamage),
-          ...burnEndTurn.ticks.map((tick) => tick.damage),
-        ].reduce((hp, amount) => hpAfterTickDamage(hp, amount), legacyOutgoingHpAfterTicks)
-      : hpAfterTickDamage(
+          ...currentPoisonEndTurnInstances(state, outgoingId).map((row) => ({
+            source: row.sourceCombatantId,
+            amount: currentPoisonTickDamage(row),
+          })),
+          ...bleedEndTurn.stacks.map((row) => ({
+            source: row.sourceCombatantId,
+            amount: currentBleedTickDamage(row),
+          })),
+          ...burnEndTurn.ticks.map(({ instance, damage }) => ({
+            source: instance.sourceCombatantId,
+            amount: damage,
+          })),
+        ].reduce(
+          (hp, row) => hpAfterTickDamage(hp, row.amount, row.source),
           legacyOutgoingHpAfterTicks,
-          currentPoisonEndTurnDamage(state, outgoingId) +
-            bleedEndTurn.stacks.reduce((sum, row) => sum + currentBleedTickDamage(row), 0) +
-            burnEndTurn.damage,
         )
+      : linked
+        ? [
+            ...currentPoisonEndTurnInstances(state, outgoingId).map(currentPoisonTickDamage),
+            ...bleedEndTurn.stacks.map(currentBleedTickDamage),
+            ...burnEndTurn.ticks.map((tick) => tick.damage),
+          ].reduce((hp, amount) => hpAfterTickDamage(hp, amount), legacyOutgoingHpAfterTicks)
+        : hpAfterTickDamage(
+            legacyOutgoingHpAfterTicks,
+            currentPoisonEndTurnDamage(state, outgoingId) +
+              bleedEndTurn.stacks.reduce((sum, row) => sum + currentBleedTickDamage(row), 0) +
+              burnEndTurn.damage,
+          )
   const demise = invokedAbsoluteDemiseDue(state, outgoingId, state.tactical.battle.turnNumber)
   const invokedLoss = invokedTurnEndLoss(state, outgoing, 'hp', state.tactical.battle.turnNumber)
   const hpAfterInvokedLoss = invokedLoss.reduce((hp, effect) => {
@@ -7146,10 +7151,6 @@ function applyEffectNative(
     const removesCurrentBurn =
       resolvedCombatRemovalStatusIds(effect, content).includes('burn') &&
       hasCurrentBurn(state, recipientId)
-    if (removesCurrentPoison) removedStatusIds.push('poison')
-    if (removesCurrentBleed) removedStatusIds.push('bleed')
-    if (removesCurrentBurn) removedStatusIds.push('burn')
-
     let nextState: CombatEncounterState = {
       ...state,
       statusState: state.statusState.map((row) =>
@@ -7166,19 +7167,34 @@ function applyEffectNative(
       }) =>
         dot.targetCombatantId !== recipientId ||
         steadyStateProtects(state, recipientId, dot.provenance)
+      const poison = removesCurrentPoison ? dots.poison?.filter(retain) : dots.poison
+      const bleed = removesCurrentBleed ? dots.bleed?.filter(retain) : dots.bleed
+      const burn = removesCurrentBurn ? dots.burn?.filter(retain) : dots.burn
+      if (poison?.length !== dots.poison?.length) removedStatusIds.push('poison')
+      if (bleed?.length !== dots.bleed?.length) removedStatusIds.push('bleed')
+      if (burn?.length !== dots.burn?.length) removedStatusIds.push('burn')
       nextState = {
         ...nextState,
         effectState: {
           ...dots,
-          poison: removesCurrentPoison ? dots.poison?.filter(retain) : dots.poison,
-          bleed: removesCurrentBleed ? dots.bleed?.filter(retain) : dots.bleed,
-          burn: removesCurrentBurn ? dots.burn?.filter(retain) : dots.burn,
+          poison,
+          bleed,
+          burn,
         },
       }
     } else {
-      if (removesCurrentPoison) nextState = removeCurrentPoisonState(nextState, recipientId)
-      if (removesCurrentBleed) nextState = removeCurrentBleedState(nextState, recipientId)
-      if (removesCurrentBurn) nextState = removeCurrentBurnState(nextState, recipientId)
+      if (removesCurrentPoison) {
+        removedStatusIds.push('poison')
+        nextState = removeCurrentPoisonState(nextState, recipientId)
+      }
+      if (removesCurrentBleed) {
+        removedStatusIds.push('bleed')
+        nextState = removeCurrentBleedState(nextState, recipientId)
+      }
+      if (removesCurrentBurn) {
+        removedStatusIds.push('burn')
+        nextState = removeCurrentBurnState(nextState, recipientId)
+      }
     }
 
     return {
@@ -7360,9 +7376,11 @@ function rewindLandingBlockReason(
     )
   )
     return 'rooted'
-  const occupant = getLivingOccupantId(state.tactical, destination)
-  if (occupant !== null && occupant !== actorId) return 'occupied'
-  if (movementTraversalCostAt(state.tactical, actorId, destination) === null) return 'impassable'
+  const issue = combatFootprintLandingIssue(state.tactical, {
+    ...getPlacement(state.tactical, actorId),
+    position: destination,
+  })
+  if (issue) return issue === 'occupied-tile' ? 'occupied' : 'impassable'
   return canRewindIntoTile(state, actorId, destination, content) ? null : 'elevation'
 }
 
@@ -9175,24 +9193,15 @@ function applyDisplacement(
         (selfVector ? selfVector.y * selfMultiplier : horizontal ? 0 : Math.sign(dy)) *
           directionMultiplier,
     }
-    const tile = nextState.tactical.tiles.find((candidate) => samePosition(candidate.position, to))
-    const override =
-      tile && profile.terrainCostOverrides.find((row) => row.terrainId === tile.terrainId)
-    const terrainCost = tile
-      ? override
-        ? override.traversalCost
-        : nextState.tactical.terrains.find((row) => row.id === tile.terrainId)?.traversalCost
-      : null
-
     if (!groundAnchor && !selfVector && effect.direction === 'pull' && samePosition(to, source))
       stopReason = 'occupied-tile'
-    else if (!tile) stopReason = 'out-of-bounds'
-    else if (terrainCost == null) stopReason = 'blocked-terrain'
-    else if (getLivingOccupantId(nextState.tactical, to) !== null) stopReason = 'occupied-tile'
-    else if (
+    else
+      stopReason = combatFootprintLandingIssue(nextState.tactical, { ...placement, position: to })
+    if (
+      !stopReason &&
       !canEnterElevation(
         getTile(nextState.tactical, current).elevation,
-        tile.elevation,
+        getTile(nextState.tactical, to).elevation,
         airborneJump(nextState, recipientId, profile.maxElevationStep, content),
         nextState.statBalancePolicyVersion,
         nextState.airborneJumpPolicyVersion,

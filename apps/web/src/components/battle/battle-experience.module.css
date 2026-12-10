@@ -199,6 +199,11 @@
   pointer-events: none;
 }
 
+.tile[data-titan-anchor='3'] .unit {
+  width: calc(300% + 0.6rem);
+  height: calc(300% + 0.6rem);
+}
+
 .sovereignSword {
   position: absolute;
   left: 0.2rem;

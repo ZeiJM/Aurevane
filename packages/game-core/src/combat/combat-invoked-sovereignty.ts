@@ -3,6 +3,7 @@ import type { AbilityBehavior } from './combat-definition'
 import { getLivingOccupantId, type GridPosition } from './board'
 import { hasInvokedEffect, settleInvokedLoss } from './combat-invoked-effects'
 import { terrainOverlayAt } from './terrain-overlays'
+import { markPv1fTurnActivity } from './pv1f-turn-activity'
 
 export const INVOKED_CLAIM_ACTION = 'invoked.claim-sword'
 
@@ -101,8 +102,11 @@ export function invokedSwordClaim(state: CombatEncounterState, actorId: string) 
     state.tactical.battle.currentTurn?.combatantId !== actorId
   )
     return undefined
-  const sword = invokedSwordObjectives(state).find((row) => same(row.position, placement.position))
-  if (!sword || sword.claimantId === actorId) return undefined
+  const sword = invokedSwordObjectives(state).find(
+    (row) =>
+      row.claimantId !== actorId && getLivingOccupantId(state.tactical, row.position) === actorId,
+  )
+  if (!sword) return undefined
   const ap = actor.temporaryResources.find((row) => row.key === 'pv1f.action-economy')
   return { sword, actor, affordable: !!ap && ap.current >= sword.cost }
 }
@@ -118,39 +122,45 @@ export function claimInvokedSword(
   const remaining =
     actor.temporaryResources.find((row) => row.key === 'pv1f.action-economy')!.current - sword.cost
   return {
-    state: {
-      ...state,
-      tactical: {
-        ...state.tactical,
-        battle: {
-          ...battle,
-          combatants: battle.combatants.map((unit) =>
-            unit.id !== actorId
-              ? unit
+    state: markPv1fTurnActivity(
+      {
+        ...state,
+        tactical: {
+          ...state.tactical,
+          battle: {
+            ...battle,
+            combatants: battle.combatants.map((unit) =>
+              unit.id !== actorId
+                ? unit
+                : {
+                    ...unit,
+                    temporaryResources: unit.temporaryResources.map((row) =>
+                      row.key === 'pv1f.action-economy' ? { ...row, current: remaining } : row,
+                    ),
+                  },
+            ),
+          },
+        },
+        invokedEffects: {
+          ...state.invokedEffects,
+          [sword.targetId]: state.invokedEffects![sword.targetId]!.map((row) =>
+            row !== sword.record
+              ? row
               : {
-                  ...unit,
-                  temporaryResources: unit.temporaryResources.map((row) =>
-                    row.key === 'pv1f.action-economy' ? { ...row, current: remaining } : row,
+                  ...row,
+                  sovereignSwords: row.sovereignSwords!.map((item, index) =>
+                    index !== sword.index ? item : { ...item, claimantId: actorId },
                   ),
                 },
           ),
         },
       },
-      invokedEffects: {
-        ...state.invokedEffects,
-        [sword.targetId]: state.invokedEffects![sword.targetId]!.map((row) =>
-          row !== sword.record
-            ? row
-            : {
-                ...row,
-                sovereignSwords: row.sovereignSwords!.map((item, index) =>
-                  index !== sword.index ? item : { ...item, claimantId: actorId },
-                ),
-              },
-        ),
-      },
-    },
-    events: [{ event: 'ap_spent', combatantId: actorId, amount: sword.cost, remaining }],
+      actorId,
+    ),
+    events: [
+      { event: 'ap_spent', combatantId: actorId, amount: sword.cost, remaining },
+      { event: 'combat_action_used', actionId: INVOKED_CLAIM_ACTION, actorId },
+    ],
   }
 }
 

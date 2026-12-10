@@ -250,7 +250,7 @@ export function buildReachablePaths(
         )
       if (!landing && !hollow) continue
       if (
-        activePlacement.footprint === 2 &&
+        activePlacement.footprint &&
         !combatPlacementTiles({ ...activePlacement, position: neighbor }).every((position) => {
           const key = positionKey(position)
           const tile = tiles.get(key)

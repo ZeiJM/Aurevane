@@ -1,3 +1,4 @@
+import { addStarlessStatus } from './starless-crown-effects'
 import {
   defaultStarlessAbility,
   parseStarlessAbility,
@@ -15,7 +16,10 @@ import {
 import { commitCombatAbilityCommand } from './combat-ability-command'
 import { captureIncarnation, IMPLEMENTED_INCARNATIONS } from './combat-incarnation-definitions'
 import { removeCombatSummon } from './combat-summons'
-import { executeBuildAwareRecruitAiAction } from './recruit-ai-build'
+import {
+  chooseBuildAwareRecruitAiDecision,
+  executeBuildAwareRecruitAiAction,
+} from './recruit-ai-build'
 import { captureBasicSkillSources, defaultBasicSkills } from './combat-basic-actions'
 import type { AbilityBehavior } from './combat-definition'
 import { PV1F_COMBAT_CONTENT } from './pv1f-combat-content'
@@ -23,7 +27,12 @@ import { captureStarlessEcho, starlessBoundPartner } from './starless-crown-stat
 import { effectiveCombatStatProfile } from './combat-stat-bonuses'
 import { SKILL_COOLDOWN_RESOURCE_PREFIX } from './skill-cooldowns'
 import { percentageDotEncounter } from './combat-percentage-dots.test-utils'
-import { executePv1fAction, finishPv1fTurn, readPv1fActionEconomy } from './pv1f-action-economy'
+import {
+  executePv1fAction,
+  finishPv1fTurn,
+  preparePv1fTurnEconomy,
+  readPv1fActionEconomy,
+} from './pv1f-action-economy'
 import {
   createDuelBalancedCombatEncounterState,
   type StatDrivenCombatEncounterState,
@@ -34,9 +43,10 @@ import {
   starlessAppraisalBonus,
 } from './starless-crown'
 import { starlessStatus } from './starless-crown-state'
-import { terrainOverlayAt } from './terrain-overlays'
+import { setTerrainOverlay, terrainOverlayAt } from './terrain-overlays'
 import { movementTraversalCostAt } from './board'
 import { hasCombatTargetLineOfSight } from './combat-targeting-shapes'
+import { invokedHorizonAllows } from './combat-invoked-effects'
 
 function encounter(): StatDrivenCombatEncounterState {
   const base = percentageDotEncounter()
@@ -111,6 +121,59 @@ it('exchanges two positions atomically and blocks occupied Void Fracture targets
   ).toMatch(/unoccupied/)
 })
 
+it.each([
+  { titan: 'actor', obstacle: 'edge' },
+  { titan: 'enemy', obstacle: 'edge' },
+  { titan: 'actor', obstacle: 'combatant' },
+  { titan: 'actor', obstacle: 'void' },
+  { titan: 'actor', obstacle: null },
+  { titan: 'enemy', obstacle: null },
+])('checks an exchange of a $titan Titan with obstacle $obstacle', ({ titan, obstacle }) => {
+  const titanStart = { x: 0, y: 0 }
+  const ordinaryStart = obstacle === 'edge' ? { x: 4, y: 4 } : { x: 2, y: 2 }
+  const trailing = { x: 3, y: 3 }
+  const base = encounter()
+  const positioned = {
+    ...base,
+    tactical: {
+      ...base.tactical,
+      placements: base.tactical.placements.map((row) =>
+        row.combatantId === titan
+          ? { ...row, position: titanStart, footprint: 2 as const }
+          : row.combatantId === 'actor' || row.combatantId === 'enemy'
+            ? { ...row, position: ordinaryStart }
+            : row.combatantId === 'other'
+              ? { ...row, position: obstacle === 'combatant' ? trailing : { x: 4, y: 0 } }
+              : { ...row, position: { x: 4, y: 1 } },
+      ),
+    },
+  }
+  const terrain =
+    obstacle === 'void'
+      ? setTerrainOverlay(positioned, trailing, 'void', 'ally', 'test.void', undefined, 3).state
+      : positioned
+  const item = starlessEyeItems().find((row) => row.id === 'starless-eye-xaeroth')!
+  const source = starlessCapturedSource('xaeroth', item, 'actor')
+  const state = reconcileCombatAbilitySources(terrain, [source]) as typeof base
+  const aim = unit('enemy')
+  if (obstacle) {
+    expect(quoteStarlessCommand(state, 'xaeroth', aim).error).toMatch(/able to exchange/)
+    expect(() => executeStarlessCommand(state, 'xaeroth', aim)).toThrow(/able to exchange/)
+    return
+  }
+  expect(quoteStarlessCommand(state, 'xaeroth', aim).error).toBeUndefined()
+  const swapped = executeStarlessCommand(state, 'xaeroth', aim).state
+  expect(swapped.tactical.placements.find((row) => row.combatantId === titan)).toMatchObject({
+    footprint: 2,
+    position: ordinaryStart,
+  })
+  expect(
+    swapped.tactical.placements.find(
+      (row) => row.combatantId === (titan === 'actor' ? 'enemy' : 'actor'),
+    )?.position,
+  ).toEqual(titanStart)
+})
+
 it('blocks movement and sight through a Void Fracture and restores the original tile after three boundaries', () => {
   const position = { x: 2, y: 2 }
   const start = { x: 1, y: 2 }
@@ -170,6 +233,93 @@ it('captures a Technique Echo at half cost and potency and consumes only the suc
   )
 })
 
+it('replays a Discipline echo across a Horizon as a pinned Crown action', () => {
+  const baseline = encounter()
+  const ready = {
+    ...baseline,
+    tactical: {
+      ...baseline.tactical,
+      battle: {
+        ...baseline.tactical.battle,
+        combatants: baseline.tactical.battle.combatants.map((row) =>
+          row.id === 'actor' ? { ...row, hp: 800 } : row,
+        ),
+      },
+    },
+  }
+  const item = starlessEyeItems().find((row) => row.id === 'starless-eye-vorathiel')!
+  const eye = starlessCapturedSource('vorathiel', item, 'actor')
+  const horizon = captureIncarnation('endless-horizon', 'actor')
+  const admitted = preparePv1fTurnEconomy(
+    reconcileCombatAbilitySources(ready, [eye, horizon]) as typeof baseline,
+  )
+  const divided = commitCombatAbilityCommand({
+    state: admitted,
+    actorId: 'actor',
+    root: { kind: 'canonical', source: horizon, behaviorId: 'ascension-vertical' },
+    selection: { kind: 'self' },
+    content: PV1F_COMBAT_CONTENT,
+    context: combatAbilityCommandContext(admitted, horizon),
+  }).state as typeof baseline
+  const state = captureStarlessEcho(
+    advance(divided, 4),
+    'enemy',
+    {
+      ...sampleSkill,
+      target: { ...sampleSkill.target, maximumRange: 3, invokedDomainRestriction: true },
+    },
+    [{ resource: 'ap', amount: 40 }],
+  )
+  expect(invokedHorizonAllows(state, 'actor', 'other')).toBe(false)
+  const captured = executeStarlessCommand(state, 'vorathiel', unit('enemy')).state
+  expect(quoteStarlessCommand(captured, 'vorathiel', unit('other')).error).toBeUndefined()
+  const cast = executeStarlessCommand(captured, 'vorathiel', unit('other'))
+  expect(cast.events).toContainEqual(
+    expect.objectContaining({ event: 'damage_applied', targetCombatantId: 'other' }),
+  )
+  expect(cast.state.starlessCrown?.echoes?.actor).toBeUndefined()
+  expect(readPv1fActionEconomy(cast.state, 'actor')?.current).toBe(30)
+})
+
+it('attributes a reflected Echo to its actual application without recoloring an ordinary effect', () => {
+  const base = encounter()
+  const item = starlessEyeItems().find((row) => row.id === 'starless-eye-vorathiel')!
+  const eye = starlessCapturedSource('vorathiel', item, 'actor')
+  const state = preparePv1fTurnEconomy(reconcileCombatAbilitySources(base, [eye]) as typeof base)
+  const exposure: CombatActionDefinition = {
+    ...sampleSkill,
+    id: 'test.exposed',
+    effects: [
+      {
+        type: 'apply-status',
+        statusId: 'exposed',
+        recipient: 'primary-unit',
+        stacks: 1,
+        potencyBasisPoints: 1000,
+        durationTurns: 2,
+      },
+    ],
+  }
+  const applied = executeCombatAction(state, exposure, unit('enemy'), PV1F_COMBAT_CONTENT)
+    .state as typeof base
+  const warded = addStarlessStatus(applied, 'enemy', 'karmic-reversal', 2)
+  const ready = captureStarlessEcho(warded, 'enemy', exposure, [{ resource: 'ap', amount: 30 }])
+  const captured = executeStarlessCommand(ready, 'vorathiel', unit('enemy')).state
+  const reflected = executeStarlessCommand(captured, 'vorathiel', unit('enemy')).state
+  const exposed = (id: string) =>
+    reflected.statusState
+      .find((row) => row.combatantId === id)
+      ?.statuses.find((status) => status.statusId === 'exposed')
+  expect(exposed('enemy')?.provenance).toBeUndefined()
+  expect(exposed('actor')).toMatchObject({
+    potencyBasisPoints: 500,
+    sourceCombatantId: 'enemy',
+    provenance: {
+      action: { sourceKind: 'starless-crown', actionDefinitionId: 'starless-crown.vorathiel' },
+    },
+  })
+})
+
 it('summons a Phantom Body with unchanged HP and MP pools and halves the ownerâ€™s other stats', () => {
   const state = encounter()
   const result = executeStarlessCommand(state, 'ythara', { kind: 'tile', position: { x: 0, y: 1 } })
@@ -196,6 +346,33 @@ it('summons a Phantom Body with unchanged HP and MP pools and halves the ownerâ€
   expect(
     quoteStarlessCommand(result.state, 'ythara', { kind: 'tile', position: { x: 1, y: 0 } }).error,
   ).toMatch(/whole/)
+})
+
+it('lets an out-of-range AI use the equipped Phantom Body Eye through the shared command', () => {
+  const base = encounter()
+  const distant = {
+    ...base,
+    tactical: {
+      ...base.tactical,
+      placements: base.tactical.placements.map((row) =>
+        row.combatantId === 'enemy' ? { ...row, position: { x: 4, y: 4 } } : row,
+      ),
+    },
+  }
+  const item = starlessEyeItems().find((row) => row.id === 'starless-eye-ythara')!
+  const source = starlessCapturedSource('ythara', item, 'actor')
+  const state = preparePv1fTurnEconomy(
+    reconcileCombatAbilitySources(distant, [source]) as typeof base,
+  )
+  const choice = chooseBuildAwareRecruitAiDecision({ state, tieBreakSeed: 25 })
+  expect(choice.intent).toMatchObject({ kind: 'action', actionId: source.abilityId })
+  if (choice.intent.kind !== 'action') throw new Error('Expected an equipped Eye command.')
+  expect(
+    executeBuildAwareRecruitAiAction(state, choice.intent.actionId, choice.intent.target).state
+      .effectState?.summons,
+  ).toContainEqual(
+    expect.objectContaining({ ownerCombatantId: 'actor', sourceSkillId: source.abilityId }),
+  )
 })
 
 it('splits damage once through Soul Binding and ends after both linked targets take a turn', () => {
@@ -475,6 +652,7 @@ it('uses the frozen Eye definition for quote, AP and targeted cooldown extension
         {
           ...base,
           costs: [{ resource: 'ap' as const, amount: 42 }],
+          maximumUsesPerBattle: 1,
           effects: [
             {
               ...effect,
@@ -506,6 +684,7 @@ it('uses the frozen Eye definition for quote, AP and targeted cooldown extension
   expect(result.events).toContainEqual(
     expect.objectContaining({ event: 'status_applied', statusId: 'celestial-seal' }),
   )
+  expect(quoteStarlessCommand(result.state, eye, unit('other')).error).toMatch(/activation limit/i)
 })
 
 const canonicalEyeCases = [

@@ -4,7 +4,7 @@ import { defaultIncarnationAbility } from '@aurevane/game-core/combat/combat-inc
 import { createAccountAndEnterCharacter } from './pv1f-test-helpers'
 import type { BattleSessionView } from '../src/server/battle/battle-session-service'
 
-test('uses bound Ascension artwork and commits Salvaged Time in a genuine battle', async ({
+test('loads both Soul State artworks and commits Timevault in a genuine battle', async ({
   page,
 }, info) => {
   test.skip(info.project.name === 'laptop-chromium', 'Cover the desktop and touch layouts.')
@@ -84,7 +84,24 @@ test('uses bound Ascension artwork and commits Salvaged Time in a genuine battle
     behaviorId: 'ascension',
     canReverse: true,
   })
-  const activate = page.getByRole('button', { name: 'Use · 100 AP', exact: true })
+  const dock = page.getByRole('group', { name: 'Incarnation commands' })
+  const activate = dock.getByRole('button', { name: 'Use · 100 AP', exact: true })
+  const reverse = info.project.name === 'mobile-chromium'
+  if (reverse) {
+    await dock.getByRole('button', { name: 'Soul Reversal · 10 AP', exact: true }).click()
+    await expect(dock).toHaveAttribute('data-soul-state', 'severence')
+    await expect(activate).toBeDisabled()
+    const endTurn = page.getByRole('button', { name: /^End Turn, / })
+    await endTurn.click()
+    await endTurn.click()
+    await expect(page.locator('[data-unified-battle="true"]')).toHaveAttribute(
+      'data-local-turn',
+      'true',
+      { timeout: 15000 },
+    )
+  } else {
+    await expect(dock).toHaveAttribute('data-soul-state', 'ascension')
+  }
   await expect(activate).toBeEnabled()
   await activate.click()
   await expect
@@ -92,8 +109,20 @@ test('uses bound Ascension artwork and commits Salvaged Time in a genuine battle
     .toBe(true)
   await expect(activate).toBeDisabled()
   await page.reload()
-  expect((await snapshot()).snapshot.incarnationCommands?.[0]).toMatchObject({
+  const committed = (await snapshot()).snapshot
+  expect(committed.incarnationCommands?.[0]).toMatchObject({
     activated: true,
     canReverse: false,
+    soulState: reverse ? 'severence' : 'ascension',
   })
+  if (reverse) {
+    const command = committed.incarnationCommands?.[0]
+    expect(command?.debt).toEqual({ allowance: 20, active: false })
+    const combatant = committed.tactical.battle.combatants.find(
+      (row) => row.id === command?.combatantId,
+    )
+    expect(
+      combatant?.temporaryResources.find((row) => row.key === 'pv1f.action-economy')?.current,
+    ).toBe(180)
+  }
 })

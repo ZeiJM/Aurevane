@@ -26,12 +26,22 @@ import { combatEffectTimingMode } from './combat-effect-timing'
 import type { CapturedCombatAbilitySource } from './combat-behavior-capture'
 import { outgoingSuppressionBasisPoints } from './combat-suppress'
 import {
+  claimInvokedSword,
+  invokedSwordClaim,
+  invokedSwordObjectives,
+  INVOKED_CLAIM_ACTION,
+} from './combat-invoked-sovereignty'
+import {
   canonicalAbilitySupportsFireGroundIntent,
   enumerateCombatTargetSelections,
 } from './combat-targeting-shapes'
 import { buildCombatAiPluralSelection } from './combat-ai-plural-selection'
 import { terrainOverlayAiUtility, terrainOverlayAt } from './terrain-overlays'
 import { combatStatusDetails } from './status-content'
+import { starlessStatus } from './starless-crown-state'
+import { executeStarlessCommand, quoteStarlessCommand, starlessCommand } from './starless-crown'
+import { STARLESS_EYE_IDS } from '../content/starless-crown'
+import { starlessAbilityId } from './combat-starless-definition'
 import { hasGameplayTag } from './gameplay-tags'
 import { isMaterializedCombatEffect } from './summon-content'
 import { combatAbilityCooldown, readSkillCooldown } from './skill-cooldowns'
@@ -109,11 +119,7 @@ export function chooseBuildAwareRecruitAiDecision(input: {
   const actorId = input.state.tactical.battle.currentTurn?.combatantId
   if (!actorId) return baseline
   const claim = invokedSwordClaim(input.state, actorId)
-  if (
-    claim?.affordable &&
-    claim.sword.owner.teamId === claim.actor.teamId &&
-    claim.sword.cost <= 40
-  )
+  if (claim?.affordable && usefulSwordClaim(input.state, claim.sword, claim.actor.teamId))
     return {
       ...baseline,
       intent: { kind: 'action', actionId: INVOKED_CLAIM_ACTION, target: { kind: 'self' } },
@@ -206,7 +212,58 @@ export function chooseBuildAwareRecruitAiDecision(input: {
     baseline,
     immediate,
   )
-  return reposition ?? immediate
+  return reposition ?? seekSovereignSword(input.state, actorId, immediate) ?? immediate
+}
+
+function usefulSwordClaim(
+  state: StatDrivenCombatEncounterState,
+  sword: ReturnType<typeof invokedSwordObjectives>[number],
+  teamId: string,
+) {
+  if (sword.cost > 40) return false
+  const holder = state.tactical.battle.combatants.find((row) => row.id === sword.claimantId)
+  return holder ? holder.teamId !== teamId : sword.owner.teamId === teamId
+}
+
+function seekSovereignSword(
+  state: StatDrivenCombatEncounterState,
+  actorId: string,
+  immediate: RecruitAiDecision,
+): RecruitAiDecision | null {
+  if (!['close-distance', 'safe-end-turn', 'face-threat'].includes(immediate.reason)) return null
+  const actor = state.tactical.battle.combatants.find((row) => row.id === actorId)!
+  const swords = invokedSwordObjectives(state).filter((row) =>
+    usefulSwordClaim(state, row, actor.teamId),
+  )
+  if (!swords.length) return null
+  const prepared = preparePv1fTurnEconomy(state)
+  const ap = readPv1fActionEconomy(prepared)?.current ?? 0
+  const remaining = prepared.tactical.battle.currentTurn?.movementRemaining ?? 0
+  if (ap < Math.min(...swords.map((sword) => sword.cost)) || remaining < 1) return null
+  const paths = walkingPaths(prepared, remaining, 32, false)
+  for (const path of paths) {
+    const destination = path.at(-1)!
+    const sword = swords.find(
+      (row) => row.position.x === destination.x && row.position.y === destination.y,
+    )
+    if (!sword) continue
+    try {
+      const quote = evaluatePv1fMovement(prepared, path)
+      if (
+        quote.movement.legal &&
+        !quote.poisonForecast.willDefeat &&
+        ap >= quote.economyCost + sword.cost
+      )
+        return {
+          ...immediate,
+          intent: { kind: 'move', path: quote.movement.path },
+          reason: 'close-distance',
+        }
+    } catch {
+      // A flat authored Basic Move uses a different action target flow.
+    }
+  }
+  return null
 }
 
 /** A movement opportunity, never a promised attack or a simulation of future random rolls. */
@@ -511,6 +568,11 @@ export function executeBuildAwareRecruitAiAction(
   const source = activeCanonicalSources(state, actorId, skillOptions).find(
     (row) => canonicalSourceActionId(row) === actionId,
   )
+  const eye =
+    source?.sourceKind === 'starless-crown'
+      ? STARLESS_EYE_IDS.find((id) => starlessAbilityId(id) === actionId)
+      : undefined
+  if (eye) return executeStarlessCommand(state, eye, target)
   if (source) {
     if (commandOptions.controlledOperation) {
       const behavior = combatAbilityBehavior(
@@ -643,7 +705,103 @@ function invokedAiUtility(
   )
     return 72
   if (active.has('invoked-manifest-sword') || active.has('invoked-boundary-traversal')) return 50
+  if (active.has('invoked-world-division') || active.has('invoked-world-inversion')) {
+    const axis = behavior.id.endsWith('-vertical') ? 'x' : 'y'
+    const midpoint = Math.ceil((axis === 'x' ? state.tactical.width : state.tactical.height) / 2)
+    const side =
+      state.tactical.placements.find((row) => row.combatantId === actorId)!.position[axis] >=
+      midpoint
+    const reachable = state.tactical.placements.some((placement) => {
+      const unit = state.tactical.battle.combatants.find((row) => row.id === placement.combatantId)
+      return (
+        unit &&
+        unit.hp > 0 &&
+        unit.teamId !== actor.teamId &&
+        (placement.position[axis] >= midpoint !== side) === active.has('invoked-world-inversion')
+      )
+    })
+    return reachable ? 42 : 0
+  }
   return 0
+}
+
+function starlessAiUtility(
+  state: StatDrivenCombatEncounterState,
+  actorId: string,
+  behavior: AbilityBehavior,
+  evaluation: CombatActionEvaluation,
+) {
+  const target = evaluation.primaryCombatantId
+  switch (behavior.effects[0]?.payload.type) {
+    case 'starless-phantom-body':
+      return 58
+    case 'starless-technique-echo':
+      return target && state.starlessCrown?.latest?.[target] ? 35 : 0
+    case 'starless-soul-binding':
+      return 25
+    case 'starless-position-exchange':
+      return target && target !== actorId ? 12 : 0
+    case 'starless-cooldown-extension':
+      return target && !starlessStatus(state, target, 'karmic-reversal') ? 28 : 0
+    case 'starless-timing-override':
+      return target && !starlessStatus(state, target, 'karmic-reversal') ? 34 : 0
+    case 'starless-status-reflection':
+      return 28
+    case 'starless-terrain-fracture':
+      return 14
+    default:
+      return 0
+  }
+}
+
+function crownAiCandidates(
+  state: StatDrivenCombatEncounterState,
+  source: CapturedCombatAbilitySource,
+  behavior: AbilityBehavior,
+  profile: RecruitAiProfile,
+): BuildSkillCandidate[] {
+  const eye = STARLESS_EYE_IDS.find((id) => starlessAbilityId(id) === source.abilityId)
+  if (!eye || !behavior.targeting) return []
+  const actorId = source.ownerCombatantId
+  const command = starlessCommand(state, actorId, eye)
+  const spec = command.targetSpec ?? behavior.targeting
+  const selections = enumerateCombatTargetSelections(state, actorId, spec)
+  const origin = state.tactical.placements.find((row) => row.combatantId === actorId)?.position
+  const distance = (target: CombatTargetSelection) =>
+    origin && target.kind === 'tile'
+      ? Math.abs(target.position.x - origin.x) + Math.abs(target.position.y - origin.y)
+      : 0
+  const ranked = [...selections].sort((left, right) => distance(left) - distance(right))
+  const units = selections.filter((target) => target.kind === 'unit').slice(0, 12)
+  const targets: readonly CombatTargetSelection[] =
+    command.target === 'pair'
+      ? units.flatMap((first, index) =>
+          units.slice(index + 1).map((second) => ({
+            kind: 'selections' as const,
+            selections: [first, second],
+          })),
+        )
+      : ranked
+  return targets.slice(0, profile.maxCandidates).flatMap((target) => {
+    const quote = quoteStarlessCommand(state, eye, target)
+    if (quote.error || !quote.evaluation?.legal) return []
+    const effectUtility = quote.echo
+      ? projectedCombatEffectUtility(quote.evaluation, state, quote.echo.action.effects)
+      : starlessAiUtility(state, actorId, behavior, quote.evaluation)
+    return effectUtility > 0
+      ? [
+          {
+            actionId: source.abilityId,
+            target,
+            evaluation: quote.evaluation,
+            apCost: quote.command.cost,
+            effectUtility,
+            utility: (quote.echo ? profile.attackUtility : profile.guardUtility) + effectUtility,
+            stableKey: JSON.stringify([source.sourceInstanceId, targetKey(target)]),
+          },
+        ]
+      : []
+  })
 }
 /** Bounded planning only: omission, singles, then stable breadth-first combinations.
  * Every selected bundle is re-quoted atomically; no explicit command is truncated. */
@@ -735,6 +893,8 @@ function canonicalSkillCandidates(
       if (behavior.activation !== 'manual' || behavior.mode !== 'action' || !behavior.targeting)
         return []
       if (rangedBudget && (rangedBudget.remaining <= 0 || !rangedAction(behavior))) return []
+      if (source.sourceKind === 'starless-crown')
+        return crownAiCandidates(initial, source, behavior, profile)
       const targeting = combatRangeTarget(
         initial,
         actorId,
@@ -1264,8 +1424,3 @@ function copyTarget(target: CombatTargetSelection): CombatTargetSelection {
   if (target.kind === 'tile') return { kind: 'tile', position: { ...target.position } }
   return { ...target }
 }
-import {
-  claimInvokedSword,
-  invokedSwordClaim,
-  INVOKED_CLAIM_ACTION,
-} from './combat-invoked-sovereignty'

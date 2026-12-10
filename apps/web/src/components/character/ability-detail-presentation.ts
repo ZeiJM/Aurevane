@@ -1,6 +1,7 @@
 import {
   isStarlessEffect,
   isInvokedEffect,
+  invokedEffectDuration,
   INVOKED_TAGS,
   STARLESS_TAGS,
   starlessEffectDescription,
@@ -313,33 +314,38 @@ function effectPresentation(
   controlledAction = false,
   effectContext: AbilityEffectPresentationContext = {},
   requirementBehavior?: AbilityBehavior,
+  containingBehavior?: AbilityBehavior,
 ) {
   const payload = effect.payload
   let parts: CompactSkillEffectSummaryParts, description: string
   let explanationParts: readonly MechanicTextPart[] | undefined
   if (isInvokedEffect(payload)) {
     const details = INVOKED_TAGS[payload.type]
+    const packets = containingBehavior?.effects.map((row) => row.payload).filter(isInvokedEffect)
+    const duration = packets ? invokedEffectDuration(payload, packets) : 0
     parts = {
       label: details.label,
       magnitude:
-        'availableAp' in payload
-          ? `${payload.availableAp} AP`
-          : 'maximumReserve' in payload
-            ? `${payload.maximumReserve} AP`
-            : 'percentageBasisPoints' in payload
-              ? `${payload.percentageBasisPoints / 100}%`
-              : 'multiplierBasisPoints' in payload
-                ? `${payload.multiplierBasisPoints / 100}%`
-                : 'conversionBasisPoints' in payload
-                  ? `${payload.conversionBasisPoints / 100}%`
-                  : 'chambers' in payload
-                    ? `${payload.chambers} chambers`
-                    : 'actionPoints' in payload
-                      ? `${payload.actionPoints} AP`
-                      : 'stacks' in payload
-                        ? `${payload.stacks} stacks`
-                        : null,
-      duration: 'durationTurns' in payload ? `${payload.durationTurns} Turns` : null,
+        payload.type === 'invoked-resize'
+          ? `${payload.footprintWidth ?? 2} × ${payload.footprintWidth ?? 2} tiles`
+          : 'availableAp' in payload
+            ? `${payload.availableAp} AP`
+            : 'maximumReserve' in payload
+              ? `${payload.maximumReserve} AP`
+              : 'percentageBasisPoints' in payload
+                ? `${payload.percentageBasisPoints / 100}%`
+                : 'multiplierBasisPoints' in payload
+                  ? `${payload.multiplierBasisPoints / 100}%`
+                  : 'conversionBasisPoints' in payload
+                    ? `${payload.conversionBasisPoints / 100}%`
+                    : 'chambers' in payload
+                      ? `${payload.chambers} chambers`
+                      : 'actionPoints' in payload
+                        ? `${payload.actionPoints} AP`
+                        : 'stacks' in payload
+                          ? `${payload.stacks} stacks`
+                          : null,
+      duration: duration ? `${duration} Turns` : null,
       timing: 'Instant',
     }
     description = details.description
@@ -610,6 +616,7 @@ export function abilityBehaviorInformation(
       controlledAction,
       effectContext,
       behavior.requirementMode === 'simple' ? behavior : undefined,
+      behavior,
     )
     const capturedTag = resolvedCombatEffectTagPresentation(
       options.tagPresentation,

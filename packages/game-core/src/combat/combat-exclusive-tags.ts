@@ -156,7 +156,7 @@ export const INVOKED_TAGS = {
     label: 'Invoked Steady State',
     description:
       'Protect Incarnation and Starless Crown effects from Cleanse and Dispel during their active lifetime.',
-    parameters: { durationTurns: 99 },
+    parameters: { durationTurns: 99, minimumDurationTurns: 0 },
   },
   'invoked-ap-reserve': {
     owner: 'timevault',
@@ -359,8 +359,8 @@ export const INVOKED_TAGS = {
     owner: 'anima',
     recipient: 'actor',
     label: 'Invoked Resize',
-    description: 'Use a legal two-by-two battlefield footprint.',
-    parameters: { durationTurns: 99 },
+    description: 'Use a legal square battlefield footprint of the authored width.',
+    parameters: { durationTurns: 99, footprintWidth: 2 },
   },
   'invoked-hp-multiplier': {
     owner: 'anima',
@@ -387,7 +387,7 @@ export const INVOKED_TAGS = {
     owner: 'anima',
     recipient: 'actor',
     label: 'Invoked Multiple Origins',
-    description: 'Aim Skills from all four occupied tiles.',
+    description: 'Aim Skills from every occupied tile.',
     parameters: {},
   },
   'invoked-ignore-line-of-sight': {
@@ -481,9 +481,68 @@ export function defaultInvokedEffect(
   } as InvokedEffect
 }
 
+const durationOwners: Partial<Record<InvokedTagId, InvokedTagId>> = {
+  'invoked-mp-conversion': 'invoked-death-prevention',
+  'invoked-absolute-demise': 'invoked-deathless',
+  'invoked-hp-loss': 'invoked-hp-recovery-seal',
+  'invoked-mp-loss': 'invoked-mp-recovery-seal',
+  'invoked-cooldown-reset': 'invoked-random-technique',
+  'invoked-cooldown-nullification': 'invoked-random-technique',
+  'invoked-claim': 'invoked-manifest-sword',
+  'invoked-sovereign-suppression': 'invoked-manifest-sword',
+  'invoked-execution': 'invoked-judgement',
+  'invoked-hp-multiplier': 'invoked-resize',
+  'invoked-mp-multiplier': 'invoked-resize',
+  'invoked-maximum-jump': 'invoked-resize',
+  'invoked-multiple-origins': 'invoked-resize',
+  'invoked-ignore-line-of-sight': 'invoked-resize',
+  'invoked-intangible-traversal': 'invoked-boundary-traversal',
+  'invoked-elevation-bypass': 'invoked-boundary-traversal',
+  'invoked-ground-bypass': 'invoked-boundary-traversal',
+  'invoked-horizon-recovery': 'invoked-world-division',
+  'invoked-horizon-drain': 'invoked-world-inversion',
+}
+
+export function invokedEffectDuration(
+  payload: InvokedEffect,
+  packets: readonly InvokedEffect[],
+): number {
+  const durationOf = (type: InvokedTagId | undefined) => {
+    const owner = packets.find((candidate) => candidate.type === type)
+    return owner && 'durationTurns' in owner ? owner.durationTurns : 0
+  }
+  switch (payload.type) {
+    case 'invoked-steady-state':
+      return packets.reduce(
+        (longest, other) =>
+          other.type !== 'invoked-steady-state' && other.recipient === payload.recipient
+            ? Math.max(longest, invokedEffectDuration(other, packets))
+            : longest,
+        payload.minimumDurationTurns ?? 0,
+      )
+    case 'invoked-ap-debt':
+      return 1
+    case 'invoked-hp-partition':
+      return durationOf('invoked-threshold-protection') || durationOf('invoked-hp-recovery-seal')
+    case 'invoked-mp-partition':
+      return durationOf('invoked-threshold-protection') || durationOf('invoked-mp-recovery-seal')
+    default:
+      return 'durationTurns' in payload
+        ? payload.durationTurns
+        : durationOf(durationOwners[payload.type])
+  }
+}
+
 export function validateInvokedEffect(payload: Record<string, unknown>, type: InvokedTagId) {
   for (const parameter of Object.keys(INVOKED_TAGS[type].parameters)) {
     const value = payload[parameter]
+    if (parameter === 'minimumDurationTurns' && value === undefined) continue
+    // Earlier captures resolve Titan Form at its original two-tile width.
+    if (parameter === 'footprintWidth' && value === undefined) continue
+    if (parameter === 'footprintWidth') {
+      if (value !== 2 && value !== 3) throw new TypeError('Titan footprint width must be 2 or 3.')
+      continue
+    }
     const maximum =
       parameter === 'multiplierBasisPoints'
         ? 30000
@@ -497,7 +556,8 @@ export function validateInvokedEffect(payload: Record<string, unknown>, type: In
     const minimum =
       parameter === 'chambers'
         ? 2
-        : parameter === 'availableAp' && type === 'invoked-ap-debt'
+        : parameter === 'minimumDurationTurns' ||
+            (parameter === 'availableAp' && type === 'invoked-ap-debt')
           ? 0
           : 1
     if (
