@@ -126,3 +126,36 @@ test('loads both Soul State artworks and commits Timevault in a genuine battle',
     ).toBe(180)
   }
 })
+
+test('switches trial Incarnations in Nexus and keeps the choice on reload', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'laptop-chromium', 'Cover the desktop and touch layouts.')
+  test.setTimeout(60000)
+  const unique = Date.now().toString().slice(-9)
+  const letters = [...unique].map((digit) => String.fromCharCode(65 + Number(digit))).join('')
+  await createAccountAndEnterCharacter({
+    page,
+    email: `incarnation-trial-${unique}@example.com`,
+    password: 'Aurevane-soul2026!',
+    characterName: `Trial ${letters}`,
+  })
+  await page.goto('/game/nexus')
+  const selector = page.getByRole('button', { name: /^Incarnation:/ })
+  await selector.click()
+  const choices = page.locator('#nexus-incarnation-choices')
+  await expect(choices.getByRole('button')).toHaveCount(8)
+  await choices.getByRole('button', { name: 'Anima', exact: true }).click()
+  await expect(selector).toContainText('Incarnation: Anima')
+  const report = page.getByRole('region', { name: 'Incarnation', exact: true })
+  await expect(report.getByText('Ascension · Titan Form', { exact: true })).toBeVisible()
+  await expect(report.getByText('Severence · Hollow Form', { exact: true })).toBeVisible()
+
+  await selector.click()
+  await choices.getByRole('button', { name: 'Timevault', exact: true }).click()
+  await expect(selector).toContainText('Incarnation: Timevault')
+  await page.reload()
+  await expect(selector).toContainText('Incarnation: Timevault')
+  await expect(report.getByText('Ascension · Salvaged Time', { exact: true })).toBeVisible()
+  await expect(report.getByText('Severence · Borrowed Time', { exact: true })).toBeVisible()
+})

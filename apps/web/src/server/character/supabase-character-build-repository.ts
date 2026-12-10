@@ -1,3 +1,4 @@
+import { currentDisciplinePresentation } from '@/lib/discipline-display-name'
 import { setTimeout as delay } from 'node:timers/promises'
 import { throwItemRpcError } from './supabase-character-items-repository'
 import { parseBattleEquipmentCapture } from '@aurevane/game-core/combat/combat-equipment'
@@ -88,12 +89,13 @@ function parseCatalogEntry(row: unknown): DisciplineCatalogEntry | null {
   ) {
     return null
   }
+  const presentation = currentDisciplinePresentation(row.discipline_id, row.name)
   const definition = {
     ...(media ? { media } : {}),
     id: row.discipline_id,
     definitionVersion,
-    name: row.name,
-    summary: row.summary,
+    name: presentation?.name ?? row.name,
+    summary: presentation?.description ?? row.summary,
     enabledForPrimary: row.enabled_for_primary,
     enabledForSecondary: row.enabled_for_secondary,
   }
@@ -163,12 +165,16 @@ function parseActiveBuild(row: unknown): CharacterActiveBuildRecord | null {
     return null
   }
 
+  const primaryPresentation = currentDisciplinePresentation(
+    row.primary_discipline_id,
+    row.primary_name,
+  )
   const primaryDefinition = {
     ...(primaryMedia ? { media: primaryMedia } : {}),
     id: row.primary_discipline_id,
     definitionVersion: primaryDefinitionVersion,
-    name: row.primary_name,
-    summary: row.primary_summary,
+    name: primaryPresentation?.name ?? row.primary_name,
+    summary: primaryPresentation?.description ?? row.primary_summary,
     enabledForPrimary: row.primary_enabled_for_primary,
     enabledForSecondary: row.primary_enabled_for_secondary,
   }
@@ -214,13 +220,17 @@ function parseActiveBuild(row: unknown): CharacterActiveBuildRecord | null {
     return null
   }
 
+  const secondaryPresentation =
+    secondaryId && secondaryName
+      ? currentDisciplinePresentation(secondaryId, secondaryName)
+      : undefined
   const secondaryDefinition = hasSecondary
     ? {
         ...(secondaryMedia ? { media: secondaryMedia } : {}),
         id: secondaryId as string,
         definitionVersion: secondaryVersion as number,
-        name: secondaryName as string,
-        summary: secondarySummary as string,
+        name: secondaryPresentation?.name ?? (secondaryName as string),
+        summary: secondaryPresentation?.description ?? (secondarySummary as string),
         enabledForPrimary: secondaryEnabledForPrimary as boolean,
         enabledForSecondary: secondaryEnabledForSecondary as boolean,
       }

@@ -528,10 +528,7 @@
     font-size: 1.05rem;
   }
   .disciplineCard p {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 0.8125rem;
     line-height: 1.3;
   }

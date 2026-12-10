@@ -442,7 +442,7 @@ test('mixed Techniques shows every primary and secondary card without desktop sc
     .getByRole('button', { name: /Manage Disciplines/ })
     .click()
   const disciplineDialog = page.getByRole('dialog', { name: 'Discipline Management' })
-  await selectDiscipline(disciplineDialog, 'Secondary', 'Lifebinder')
+  await selectDiscipline(disciplineDialog, 'Secondary', 'Aura Weaver')
   await expect(page.getByRole('status')).toContainText('Discipline changes committed.')
   await disciplineDialog.getByRole('button', { name: 'Close' }).click()
   await assertDesktopOverviewGeometry(page, testInfo, 'mixed')

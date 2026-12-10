@@ -77,8 +77,8 @@ test('Ironfist provisions normally and Skill details preserve selection on phone
   await expect(management).toBeVisible()
   await page.reload()
   await expect(management).toBeVisible()
-  await selectDiscipline(management, 'Primary', 'Ironfist')
-  await expect(page.getByTestId('primary-discipline-chip')).toHaveText('Ironfist')
+  await selectDiscipline(management, 'Primary', 'Silverhand')
+  await expect(page.getByTestId('primary-discipline-chip')).toHaveText('Silverhand')
   await management.getByRole('button', { name: 'Close', exact: true }).click()
   const attunement = page.locator('[aria-labelledby="nexus-attunement-heading"]')
   const essenceCard = attunement.locator('article').filter({ hasText: 'Hundredfold Rush' })
@@ -285,12 +285,12 @@ test('Phase 4 preserves testing access and shows advanced Skills and descriptive
     exact: true,
   })
   await expect(
-    primary.getByRole('button', { name: 'Select Bastion as Primary Discipline', exact: true }),
+    primary.getByRole('button', { name: 'Select Steel Vigil as Primary Discipline', exact: true }),
   ).toHaveCount(1)
   // Existing Owner-authorized testing access covers all published Disciplines without fake Mastery.
   // Earned prerequisites and 4/2/2 acquisition are independently verified in database CI.
-  await selectDiscipline(management, 'Primary', 'Bastion')
-  await expect(page.getByTestId('primary-discipline-chip')).toHaveText('Bastion')
+  await selectDiscipline(management, 'Primary', 'Steel Vigil')
+  await expect(page.getByTestId('primary-discipline-chip')).toHaveText('Steel Vigil')
   await management.getByRole('button', { name: 'Close', exact: true }).click()
   const attunement = page.locator('[aria-labelledby="nexus-attunement-heading"]')
   const essenceCard = attunement.locator('article').filter({ hasText: 'Last Bastion' })

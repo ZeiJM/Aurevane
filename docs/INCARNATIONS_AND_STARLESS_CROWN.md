@@ -34,6 +34,12 @@ The Owner can save an Incarnation draft, preview its Skill report, publish an im
 
 Ascension illustrations use deep blue backgrounds. Severence illustrations use burgundy, including distinct compositions for both Split Moment variants. The two original Sovereign Trial and Endless Horizon illustrations appear as identity portraits. The battle audio registry supplies a cue for each ability variant and for Soul Reversal.
 
+## Nexus playtest access
+
+Every character in the local and staging environments can pick any of the eight standard Incarnations from the Nexus heading. Ascension and Severence appear under the selected name. Hover or focus a power to read its parameters on desktop, or tap it to expand the report on touch screens. The choice is saved per character and new battles capture its standard definition. A trial choice takes precedence during playtesting while Master Panel publications and bindings are retained.
+
+On phones, the Discipline library has an expandable lore entry for each candidate. The committed lore also appears in the selected-slot preview. The 23 updated Discipline names and lore use the original catalogue IDs and remain compatible with existing characters and loadouts.
+
 ## Playtest decisions
 
 - The Unwritten uses the character’s existing Discipline Skill availability records. A generated Skill keeps its source Discipline and costs. The equipped slots stay intact. Living Script draws immediately, then both Scripts refresh on owner-turn starts. A one-entry pool can leave a turn empty.

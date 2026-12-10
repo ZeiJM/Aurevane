@@ -231,7 +231,10 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
   const [itemSupportLoading, setItemSupportLoading] = useState(false)
   const equipmentSupportSelected = itemSupportView?.selectedSupport.kind === 'equipment'
   const [focusedEquipmentKey, setFocusedEquipmentKey] = useState<string | null>(null)
-  const equipmentOptions = itemSupportView ? itemSupportOptions(itemSupportView) : []
+  const equipmentOptions = useMemo(
+    () => (itemSupportView ? itemSupportOptions(itemSupportView) : []),
+    [itemSupportView],
+  )
   const focusedEquipment = equipmentOptions.find((option) => option.key === focusedEquipmentKey)
   const focusedEquipmentReport = focusedEquipment?.item.reports.find(
     (report) => report.behaviorId === focusedEquipment.selection.behaviorId,
@@ -322,22 +325,30 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
             props.disciplineNames?.[focusedSkill.definition.sourceDisciplineId],
           )
     : null
-  const focusedNativeDefinition = focusedSkill
-    ? currentGroundPresentation(
-        focusedSkill.definition,
-        groundRules.groundContactPolicyVersion,
-        timingPolicy,
-      ).view
-    : undefined
-  const focusedCharacteristics: readonly SkillCharacteristic[] =
-    focusedNativeDefinition && !focusedNativeDefinition.ability
-      ? skillParameterRows(
-          focusedNativeDefinition,
-          focusedNativeDefinition,
-          timingPolicy,
-          groundRules,
-        )
-      : []
+  const groundContactPolicyVersion = groundRules.groundContactPolicyVersion
+  const focusedNativeDefinition = useMemo(
+    () =>
+      focusedSkill
+        ? currentGroundPresentation(
+            focusedSkill.definition,
+            groundContactPolicyVersion,
+            timingPolicy,
+          ).view
+        : undefined,
+    [focusedSkill, groundContactPolicyVersion, timingPolicy],
+  )
+  const focusedCharacteristics: readonly SkillCharacteristic[] = useMemo(
+    () =>
+      focusedNativeDefinition && !focusedNativeDefinition.ability
+        ? skillParameterRows(
+            focusedNativeDefinition,
+            focusedNativeDefinition,
+            timingPolicy,
+            groundRules,
+          )
+        : [],
+    [focusedNativeDefinition, groundRules, timingPolicy],
+  )
 
   useEffect(() => {
     const media = window.matchMedia('(hover: none), (pointer: coarse)')
@@ -349,6 +360,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
 
   useEffect(() => {
     if (!open) return
+    if (itemSupportView) return
     let active = true
     const readVersion = supportReadVersionRef.current
     void fetch('/api/character/items', { cache: 'no-store' })
@@ -370,7 +382,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
     return () => {
       active = false
     }
-  }, [open])
+  }, [itemSupportView, open])
 
   useEffect(() => {
     if (!open) return

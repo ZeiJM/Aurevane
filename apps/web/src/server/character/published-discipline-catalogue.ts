@@ -1,3 +1,4 @@
+import { currentDisciplinePresentation } from '@/lib/discipline-display-name'
 import type { DisciplinePresentationMedia } from '@aurevane/game-core/character/discipline-build'
 import 'server-only'
 import {
@@ -78,6 +79,7 @@ function parsePublishedPrimaryDisciplines(data: unknown): PublishedPrimaryDiscip
         !authoredDefinition.atlas)
     )
       throw unavailable()
+    const presentation = currentDisciplinePresentation(row.discipline_id, row.name)
     return {
       ...(authoredDefinition ? { media: authoredDefinition.media } : {}),
       enabledForPrimary: row.enabled_for_primary,
@@ -85,8 +87,8 @@ function parsePublishedPrimaryDisciplines(data: unknown): PublishedPrimaryDiscip
       authoredDefinition,
       nativeUnlock: (row.native_unlock ?? null) as DisciplineUnlockRule | null,
       id: row.discipline_id,
-      name: row.name,
-      summary: row.summary,
+      name: presentation?.name ?? row.name,
+      summary: presentation?.description ?? row.summary,
       profileVersion: row.profile_version as number,
       definitionVersion: row.definition_version as number,
       baseAttributes: policy.baseAttributes,

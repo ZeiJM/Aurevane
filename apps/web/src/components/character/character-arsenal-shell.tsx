@@ -416,16 +416,12 @@ export function CharacterArsenalShell({
             data-arsenal-panel="power"
             aria-labelledby="nexus-power-heading"
           >
-            <header className={styles.sectionHeading}>
-              <div>
-                <span>✦</span>
-                <h2 id="nexus-power-heading" tabIndex={-1}>
-                  Incarnation
-                </h2>
-              </div>
-            </header>
-
-            {incarnation ?? <p>No Incarnation bound.</p>}
+            {incarnation ?? (
+              <>
+                <h2 id="nexus-power-heading">Incarnation</h2>
+                <p>No Incarnation bound.</p>
+              </>
+            )}
           </section>
         </div>
       </Surface>

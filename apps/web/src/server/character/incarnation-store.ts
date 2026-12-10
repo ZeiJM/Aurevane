@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { AbilityDefinition } from '@aurevane/game-core/combat/combat-definition'
 import {
+  defaultIncarnationAbility,
   isImplementedIncarnationId,
   parseIncarnationAbility,
   type ImplementedIncarnationId,
@@ -12,6 +13,7 @@ import {
   type AuthoredIncarnationPresentation,
 } from '@aurevane/game-core/content/incarnation-roster'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { getOptionalPublicSupabaseConfig } from '@/lib/supabase/config'
 
 export interface PublishedIncarnation {
   readonly id: ImplementedIncarnationId
@@ -72,12 +74,40 @@ function parseRow(value: unknown, minimumVersion = 1): PublishedIncarnation {
   }
 }
 
+export function incarnationTrialsEnabled() {
+  const environment = getOptionalPublicSupabaseConfig()?.environment
+  return environment === 'staging' || environment === 'local'
+}
+
+export async function selectCharacterIncarnationTrial(
+  userId: string,
+  characterId: string,
+  id: ImplementedIncarnationId,
+) {
+  const { error } = await createSupabaseAdminClient().rpc('select_character_incarnation_trial_v1', {
+    p_user_id: userId,
+    p_character_id: characterId,
+    p_incarnation_id: id,
+  })
+  if (error?.code === '42501')
+    throw new AurevaneError('INVALID_REQUEST', 'The selected character is unavailable.')
+  if (error) throw new AurevaneError('PERSISTENCE_UNAVAILABLE', 'Could not switch Incarnations.')
+}
+
 export async function readCharacterIncarnation(
   characterId: string,
 ): Promise<PublishedIncarnation | null> {
-  const { data, error } = await createSupabaseAdminClient().rpc('read_character_incarnation_v1', {
-    p_character_id: characterId,
-  })
+  const admin = createSupabaseAdminClient()
+  const [{ data, error }, trial] = await Promise.all([
+    admin.rpc('read_character_incarnation_v1', { p_character_id: characterId }),
+    incarnationTrialsEnabled()
+      ? admin.rpc('read_character_incarnation_trial_v1', { p_character_id: characterId })
+      : null,
+  ])
+  if (trial?.error && trial.error.code !== 'PGRST202')
+    throw new AurevaneError('PERSISTENCE_UNAVAILABLE', 'Incarnation selection is unavailable.')
+  if (isImplementedIncarnationId(trial?.data))
+    return { id: trial.data, version: 1, definition: defaultIncarnationAbility(trial.data) }
   if (error?.code === 'PGRST202') return null
   if (error)
     throw new AurevaneError('PERSISTENCE_UNAVAILABLE', 'Incarnation authority is unavailable.')

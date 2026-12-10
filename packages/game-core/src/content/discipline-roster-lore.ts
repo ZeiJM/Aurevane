@@ -1,9 +1,9 @@
 /** Reviewed roster copy for versioned Discipline publication. Keys are immutable IDs. */
 export const DISCIPLINE_ROSTER_LORE = {
   aetherist: {
-    name: 'Wickless',
+    name: 'Aetherist',
     description:
-      'Aureth Crown’s lamplighters tell of a pupil who lit the square after the last wick drowned. The Wickless still learn their first lesson in the dark: gather aether until it answers in light, then give it somewhere to go.',
+      'Aureth Crown’s lamplighters tell of a pupil who lit the square after the last wick drowned. Aetherists train first in the dark, drawing raw aether into light before shaping it into a spell.',
   },
   azureblade: {
     name: 'Blue Warden',
@@ -11,14 +11,14 @@ export const DISCIPLINE_ROSTER_LORE = {
       'Frostmere pass wardens judge a traveller’s reach by the blue ice reflected in their blades. Apprentices learn to catch a strike on sapphire steel and use the slip of a heel to change who holds the pass.',
   },
   bastion: {
-    name: 'Lastwall',
+    name: 'Steel Vigil',
     description:
-      'When an Aureth Crown watch post falls silent, the Lastwall stand at its narrowest door. They take their name from the promise that someone will still be holding the entrance when the last civilian gets through.',
+      'When an Aureth Crown watch post falls silent, the Steel Vigil take its narrowest door. Their oath is to hold the threshold until the last civilian has passed.',
   },
   chronist: {
-    name: 'Bellkeeper',
+    name: 'Chronist',
     description:
-      'Aureth Crown bellkeepers keep a separate ledger for chimes heard before the rope was pulled. They fight by that same odd measure, setting a threat aside for a later beat and using the interval to recover their footing.',
+      'Aureth Crown’s Chronists record bells heard before the rope was pulled. On the field they delay an incoming threat and use the borrowed beat to recover their footing.',
   },
   cinderweaver: {
     name: 'Ashwrit',
@@ -31,29 +31,29 @@ export const DISCIPLINE_ROSTER_LORE = {
       'The Umbral March’s Unclaimed Ledger names no ruler at the crossing, only a keeper who held it by starlight. The Crownless still stand watch there in story, turning a celestial veil into a seal and an attacker’s force into an answer.',
   },
   dawnshield: {
-    name: 'Dawnvigil',
+    name: 'Oathkeeper',
     description:
-      'Aureth Crown families leave a lamp at the door for those who keep watch until morning. The Dawnvigil take the last shift, bringing a shield, clean bandages, and enough light to call the wounded home.',
+      'Aureth Crown families leave a lamp for those who keep watch until morning. Oathkeepers carry shields, clean bandages, and enough light to bring the wounded home.',
   },
   edgedancer: {
-    name: 'Seventh Step',
+    name: 'Sword Saint',
     description:
-      'Old squares in Aureth Crown have witness marks worn into their stones. Duelists of the Seventh Step practice on those marks until a change of facing tells them exactly where the next cut belongs.',
+      'Sword Saints practise on witness marks worn into Aureth Crown’s old squares. They learn to read a change in an opponent’s facing and place each cut with deliberate precision.',
   },
   farstrider: {
-    name: 'Longwatch',
+    name: 'Farstrider',
     description:
-      'At Starfall’s Watch-Houses, an apprentice must follow a distant traveller with the eye until they can tell a halt from a stumble. The Longwatch bring that patience to the bow, sighting lanes an enemy has yet to cross.',
+      'At Starfall’s Watch-Houses, a Farstrider must observe a distant traveller until they can tell a halt from a stumble. They bring that patience to the bow and cover paths their foes have yet to cross.',
   },
   faultsmith: {
-    name: 'Underbrace',
+    name: 'Tectonist',
     description:
-      'Emberreach furnace crews mark the hairline cracks that return after every tremor. An Underbrace learns which seam is safe to stand over and which can carry a hammer’s force through the ground under an opponent.',
+      'Emberreach’s Tectonists study the cracks that return after every tremor. They know which seam will carry the force of a hammer blow beneath an opponent’s feet.',
   },
   frostweaver: {
-    name: 'Rimebound',
+    name: 'Winterbane',
     description:
-      'The oldest Frostmere stores carry their keepers’ marks beneath a season of rime. Rimebound learn to lay ice thin enough to hold a boot, then strike before the trapped foot can lift.',
+      'Winterbanes train in Frostmere where a season of rime can bury the marks on an old storehouse door. They lay ice thin enough to catch a boot and strike before it can lift.',
   },
   highrunner: {
     name: 'Ledgekin',
@@ -61,54 +61,54 @@ export const DISCIPLINE_ROSTER_LORE = {
       'Starfall’s cliff couriers tie a spare knot for whoever follows them through the fog. Ledgekin fight as they travel, carrying a rope and a short blade where a long step would take them over the edge.',
   },
   hourblade: {
-    name: 'Exile’s Blade',
+    name: 'Dawnblade',
     description:
-      'Aureth Crown surveyors still copy the dial said to have belonged to an exiled monarch. The Exile’s Blade uses its shifting measure to change the distance of a duel, then cuts along the line the defence leaves bare.',
+      'Aureth Crown surveyors still copy a dial that catches the first sunlight of the day. Dawnblades learn its shifting measure, changing the distance of a duel before cutting down the line their foe leaves bare.',
   },
   ironfist: {
-    name: 'Oathfist',
+    name: 'Silverhand',
     description:
-      'Emberreach forge crews once settled disputes outside the tool shed, with their hands empty and their neighbours watching. Oathfists keep the custom alive through footwork, clinches, and strikes that fall faster than a hammer.',
+      'Emberreach forge crews once settled disputes bare-handed with their neighbours watching. Silverhands keep that custom alive through precise footwork, close grapples and quick strikes.',
   },
   ivoryweaver: {
-    name: 'Sixfold',
+    name: 'Harmonist',
     description:
-      'Glasswind field scholars carry six ivory tablets so one cracked inscription never costs them the whole lesson. The Sixfold study how fire, water, wind, earth, ice, and lightning can prepare the way for one another.',
+      'Glasswind Harmonists keep six ivory tablets for fire, water, wind, earth, ice, and lightning. The order of their lessons teaches them how one element prepares the way for the next.',
   },
   lifebinder: {
-    name: 'Greenwake',
+    name: 'Aura Weaver',
     description:
-      'Verdant Groveholds plant a seedling where a healer teaches a successor. Greenwake carry the habit onto the battlefield, coaxing life back into wounds and setting recovery in motion even after they move on.',
+      'In the Verdant Groveholds a healer plants a seedling when their apprentice first works alone. Aura Weavers restore life in the same patient way, sustaining recovery after they have moved on.',
   },
   mirrorwrit: {
-    name: 'Oathmirror',
+    name: 'Mirage Knight',
     description:
-      'In Aureth Crown, a witness can press a copy of a seal into a blank tablet before the record leaves the square. Oathmirrors work from that impression, borrowing a narrow protection or catching an enemy halfway through a promise.',
+      'Aureth Crown witnesses copy a seal into a blank tablet before the record leaves the square. Mirage Knights use the same discipline to echo a protection or catch an enemy midway through a commitment.',
   },
   ravager: {
-    name: 'Red Reckoner',
+    name: 'Scarscourge',
     description:
-      'Emberreach crews count the cost of every breach aloud before walking through it. The Red Reckoners learned to make the same bargain in combat, committing to a dangerous blow that leaves a wound their foe has to answer.',
+      'Emberreach breach crews call out the cost of every charge before they step through. Scarscourges take the same risk in combat, delivering a single dangerous blow and leaving a wound the enemy must answer.',
   },
   runeblade: {
-    name: 'Glyphwright',
+    name: 'Runeblade',
     description:
-      'Glasswind salvagers trace buried inscriptions twice before drawing steel near them. Glyphwrights cut those lessons into weapons, binding mystic pressure to a blade and making an opponent spend power to stay in the fight.',
+      'Glasswind salvagers trace buried inscriptions twice before they draw steel. Runeblades engrave those lessons into their weapons, using each cut to tax the power of a foe’s defence.',
   },
   sablevein: {
-    name: 'Garnet Vein',
+    name: 'Sanguinist',
     description:
-      'At Hollow Coast night vigils, apothecaries set a coral garnet beside the cup of the living. Garnet Vein fighters hold to that stubborn ritual, turning a survived wound into time to recover and hold their ground.',
+      'At Hollow Coast vigils, Sanguinist apothecaries place a coral garnet beside the cup of the living. Their fighters learn to use the time after a survived wound to recover and hold their ground.',
   },
   saltvow: {
-    name: 'Quaybound',
+    name: 'Mist Strider',
     description:
-      'On the Hollow Coast, a ration dispute once ran the length of a quay only one duelist wide. Quaybound still train there in story, spoiling an enemy’s chance to recover before stepping into the opening.',
+      'Hollow Coast Mist Striders train on quays so narrow that two fighters can barely pass in the fog. They learn to deny an enemy time to recover and step into the opening.',
   },
   shadehand: {
-    name: 'Blackstep',
+    name: 'Shadehand',
     description:
-      'Umbral March guides say the safest trail is the one a pursuer thinks they already checked. Blacksteps learn that rule in the brush, slipping past a foe’s facing and striking from the gap they left behind.',
+      'Umbral March guides favour trails a pursuer thinks they have already searched. Shadehands learn to slip past a foe’s line of sight and strike from the flank they leave open.',
   },
   skyknife: {
     name: 'Kitesworn',
@@ -116,19 +116,19 @@ export const DISCIPLINE_ROSTER_LORE = {
       'Glasswind scouts test a promising road by flying a narrow kite over it. The Kitesworn read the tug of that line in battle, using height and wind to make a lane the ground alone would never offer.',
   },
   slagfang: {
-    name: 'Obsidian Fang',
+    name: 'Titanbreaker',
     description:
-      'Emberreach siege smiths set obsidian against ruined plate to find where the metal wants to split. The Obsidian Fang carry that lesson into a shield line, putting the hammer exactly where a defence will give.',
+      'Emberreach siege smiths test ruined plate to see where the metal will split. Titanbreakers bring that judgement into battle, putting each hammer blow where a towering defence will give.',
   },
   starbinder: {
-    name: 'Starweight',
+    name: 'Star Caller',
     description:
-      'A Starfall Watch-House keeps two survey weights found pressed together after a night of strange stars. Starweights study the pull between them, drawing foes into measure and bracing against the force that comes back.',
+      'A Starfall Watch-House keeps two survey weights fused after a night of strange stars. Star Callers study the pull between them, drawing enemies toward a chosen point and bracing for the force that follows.',
   },
   stormsinger: {
-    name: 'Thunder Cant',
+    name: 'Skybreaker',
     description:
-      'Starfall lookouts count the space between lightning and thunder to warn the next ridge. Students of the Thunder Cant use that rhythm to close a lane and leave a foe short of the power needed to answer.',
+      'Starfall lookouts count the pause between lightning and thunder to warn the next ridge. Skybreakers use that rhythm to close an approach and leave their foes without the power to answer.',
   },
   tidecaller: {
     name: 'Tidekeeper',
@@ -136,14 +136,14 @@ export const DISCIPLINE_ROSTER_LORE = {
       'Hollow Coast Tidekeepers clear the shallows after the Last Tide so the living can walk home. Their battle craft follows the same current, washing away harm and shifting friends and enemies out of dangerous water.',
   },
   vanguard: {
-    name: 'Firstward',
+    name: 'Steelvow',
     description:
-      'Aureth Crown escort companies send the Firstward over a bridge before the wagons. They learn to read the approach, take the first charge on steel, and keep moving until there is space for everyone behind them.',
+      'Aureth Crown escorts send the Steelvow across a bridge before the wagons. They take the first charge on steel and keep moving until there is room for the people behind them.',
   },
   wildwarden: {
-    name: 'Briarmarked',
+    name: 'Briarmane',
     description:
-      'Grovehold trackers leave briar knots beside trails that should be left alone. When a hunt is necessary, the Briarmarked read the quarry’s route, mark it for the party, and lay the snare where it thinks it is safest.',
+      'Grovehold trackers knot briar stalks beside trails that should be left alone. When the hunt is necessary, Briarmanes mark the quarry for the party and lay a snare along its safest-looking route.',
   },
 } as const
 

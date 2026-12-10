@@ -1,4 +1,5 @@
 import 'server-only'
+import { currentDisciplinePresentation } from '@/lib/discipline-display-name'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 /** Names-only projection: never expose authored definitions, grants, unlocks or stats. */
@@ -21,7 +22,13 @@ export async function loadCurrentDisciplineNames(
           typeof value.name === 'string' &&
           value.name.trim() &&
           value.name.length <= 160
-          ? [[value.discipline_id, value.name.trim()]]
+          ? [
+              [
+                value.discipline_id,
+                currentDisciplinePresentation(value.discipline_id, value.name)?.name ??
+                  value.name.trim(),
+              ],
+            ]
           : []
       }),
     )

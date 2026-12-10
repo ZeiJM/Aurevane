@@ -238,7 +238,7 @@ test('records mobile layout findings for every page', async ({ page }, info) => 
     await page.goto('/game/nexus')
     await page.getByRole('button', { name: /Manage Disciplines/ }).click()
     const management = page.getByRole('dialog', { name: 'Discipline Management' })
-    await selectDiscipline(management, 'Primary', 'Ironfist')
+    await selectDiscipline(management, 'Primary', 'Silverhand')
     await management.getByRole('button', { name: 'Close', exact: true }).click()
   } catch (error) {
     findings.push({
