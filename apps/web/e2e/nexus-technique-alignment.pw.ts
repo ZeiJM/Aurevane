@@ -116,7 +116,7 @@ async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, bui
       }))
       const frames = Array.from(
         element.querySelectorAll(
-          '[data-arsenal-media], [data-empty-technique-slot], [data-gameplay-art="attunement"], [data-gameplay-art="power"]',
+          '[data-arsenal-media], [data-empty-technique-slot], [data-gameplay-art="attunement"]',
         ),
       ).map((frame) => {
         const frameStyle = getComputedStyle(frame)

@@ -1937,7 +1937,10 @@ try {
             await page.keyboard.press('Digit9')
             const reader = page.locator('[data-battle-info-panel]')
             await reader.waitFor({ state: 'visible' })
-            assert.match(await reader.innerText(), /Severance \/ Ascension/)
+            assert.match(
+              (await reader.innerText()).trim(),
+              /^Incarnation\s+No Incarnation is bound to this character\.$/u,
+            )
             assert.equal(
               await page.evaluate(
                 () =>
