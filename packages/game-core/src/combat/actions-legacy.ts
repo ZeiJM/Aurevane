@@ -1,6 +1,7 @@
+import { finishIncarnationOwnerTurn, type CombatIncarnationState } from './combat-incarnation'
 import {
   finishStarlessOwnerTurn,
-  hasStarlessStatSplit,
+  starlessStatBasisPoints,
   removeStarlessStatus,
   starlessBoundPartner,
   starlessCooldown,
@@ -742,6 +743,7 @@ export interface PendingCombatEffect {
 }
 
 export interface CombatEncounterState {
+  incarnations?: Readonly<Record<string, CombatIncarnationState>>
   starlessCrown?: StarlessCombatState
   starlessCrownPolicyVersion?: 1
   itemConsumptionState?: CombatItemConsumptionState
@@ -1283,9 +1285,10 @@ export function synchronizeCombatInitiative<T extends CombatEncounterState>(stat
     const tempo =
       battle.roundInitiativeModifiers?.find((row) => row.combatantId === unit.id)?.amount ?? 0
     const initiative = combatStatBonus(state, unit.id, 'initiative')
-    const bonus = hasStarlessStatSplit(state, unit.id)
-      ? initiative - Math.ceil((unit.initiative + tempo + initiative) / 2)
-      : initiative
+    const statBasisPoints = starlessStatBasisPoints(state, unit.id)
+    const bonus =
+      initiative -
+      Math.ceil(((unit.initiative + tempo + initiative) * (10000 - statBasisPoints)) / 10000)
     if (!wet.length) return bonus ? [{ combatantId: unit.id, amount: bonus }] : []
     if (
       state.elementalDamagePolicyVersion !== 2 &&
@@ -3032,6 +3035,7 @@ export function endCombatTurn(
   const ownerExpiry = expireOwnerTurnEndStatuses(nextState, outgoingId, content, nativeHooks)
   nextState = finishStarlessOwnerTurn(ownerExpiry.state, outgoingId, state.tactical.battle.round)
   events.push(...ownerExpiry.events)
+  nextState = finishIncarnationOwnerTurn(nextState, outgoing, state.tactical.battle.turnNumber)
   const expirySettledNewRound = nextState.tactical.battle.round !== roundBeforeOwnerExpiry
   const barriers = advanceBarrierLifetimes(nextState, {
     kind: 'owner-turn',

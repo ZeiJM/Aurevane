@@ -1,3 +1,4 @@
+import { isExclusiveCombatTag } from '@aurevane/game-core/combat/combat-exclusive-tags'
 import {
   AUTHORABLE_EFFECT_TAGS,
   createAuthorableEffectPayload,
@@ -28,7 +29,9 @@ export const EFFECT_RULE_ROWS = [
         : id === 'revealed'
           ? 'sensory'
           : payload && !['stat-bonus', 'move', 'damage-bonus', 'summon'].includes(payload.type)
-            ? currentCombatEffectTimingTag(nativeCombatTagPayload(payload))
+            ? isExclusiveCombatTag(payload.type)
+              ? payload.type
+              : currentCombatEffectTimingTag(nativeCombatTagPayload(payload))
             : null
     const suffix = timingTag && (primary[timingTag] ?? timingTag) !== id ? `-${id}` : ''
     return {

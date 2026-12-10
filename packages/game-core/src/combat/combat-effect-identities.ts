@@ -1,3 +1,10 @@
+import {
+  isExclusiveCombatTag,
+  INVOKED_TAG_IDS,
+  INVOKED_TAGS,
+  STARLESS_TAG_IDS,
+  STARLESS_TAGS,
+} from './combat-exclusive-tags'
 import type { CombatSummonEffect } from './summon-content'
 import type { CombatEffectDefinition } from './actions'
 import type { CombatTagPayload } from './combat-tag-registry'
@@ -62,6 +69,8 @@ const variants: readonly AuthorableEffectTag[] = [
 ]
 export const REGISTERED_EFFECT_TAGS: readonly AuthorableEffectTag[] = Object.freeze([
   ...variants,
+  ...INVOKED_TAG_IDS.map((id) => ({ id, opcode: id, label: INVOKED_TAGS[id].label })),
+  ...STARLESS_TAG_IDS.map((id) => ({ id, opcode: id, label: STARLESS_TAGS[id].label })),
   ...SUPPORTED_COMBAT_STATUS_IDS.filter(
     (statusId) => !['burn', 'poison', 'bleed', 'counter', 'endure'].includes(statusId),
   )
@@ -80,6 +89,7 @@ export const REGISTERED_EFFECT_TAGS: readonly AuthorableEffectTag[] = Object.fre
 export const AUTHORABLE_EFFECT_TAGS = Object.freeze(
   REGISTERED_EFFECT_TAGS.filter(
     (tag) =>
+      !isExclusiveCombatTag(tag.opcode) &&
       ![
         'vengeance',
         'healing',

@@ -1,3 +1,4 @@
+import { isExclusiveCombatTag } from './combat-exclusive-tags'
 import { equipmentBehaviorActionId } from './combat-equipment'
 import { synchronizeCombatInitiative } from './actions-legacy'
 import {
@@ -167,7 +168,9 @@ export function materializeCombatAbilityAction(
   if (!behavior.targeting) throw new TypeError('ability-action-targeting-required')
   const target = behavior.targeting
   const nativeEffects = behavior.effects.filter(
-    (effect) => !['move', 'summon', 'reversal'].includes(effect.payload.type),
+    (effect) =>
+      !isExclusiveCombatTag(effect.payload.type) &&
+      !['move', 'summon', 'reversal'].includes(effect.payload.type),
   )
   if (behavior.effects.some((effect) => effect.payload.type === 'damage-bonus'))
     throw new TypeError('canonical-specialized-tag-routing-required')
@@ -187,7 +190,11 @@ export function materializeCombatAbilityAction(
       : source.abilityId,
     version: source.contentVersion,
     sourceType:
-      source.equipment?.roles.attack === behavior.id ? 'basic-attack' : 'discipline-skill',
+      source.equipment?.roles.attack === behavior.id
+        ? 'basic-attack'
+        : source.sourceKind === 'starless-crown' || source.sourceKind === 'incarnation'
+          ? 'scenario'
+          : 'discipline-skill',
     ...(source.equipment?.roles.attack === behavior.id
       ? { nativeBasicAttackCommand: true, equipmentBasicAttackCommand: true }
       : {}),

@@ -30,6 +30,8 @@ export const COMBAT_ACTION_SOURCE_KINDS = [
   'essence',
   'resonance',
   'equipment',
+  'starless-crown',
+  'incarnation',
   'soulmark',
   'mantle',
   'status-granted',

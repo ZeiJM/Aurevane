@@ -1,3 +1,6 @@
+import { parseIncarnationAbility } from './combat-incarnation'
+import { STARLESS_EYE_IDS } from '../content/starless-crown'
+import { parseStarlessAbility, starlessAbilityId } from './combat-starless-definition'
 import { parseRuntimeItemDefinition } from '../content/items'
 import { EQUIPMENT_POSITIONS } from '../character/item-inventory'
 import { finalizedContentMediaIssues, type FinalizedContentMediaSlots } from './content-media'
@@ -130,12 +133,28 @@ export function captureCombatAbilitySource(
       : { sourceDisciplineId: actionDefinitionId(input.sourceDisciplineId) }),
     tags: [...input.tags],
     ...(input.audioCueKey === undefined ? {} : { audioCueKey: input.audioCueKey }),
-    definition: parseAbilityDefinition(input.definition),
+    definition: parseAbilityDefinition(
+      input.definition,
+      input.sourceKind === 'starless-crown' || input.sourceKind === 'incarnation'
+        ? { kind: input.sourceKind, id: input.abilityId }
+        : undefined,
+    ),
     ...(input.media
       ? { media: JSON.parse(JSON.stringify(input.media)) as FinalizedContentMediaSlots }
       : {}),
     ...(input.basic === undefined ? {} : { basic: parseBasicSkillDefinition(input.basic) }),
     ...(input.equipment === undefined ? {} : { equipment: structuredClone(input.equipment) }),
+  }
+  if (result.sourceKind === 'incarnation') {
+    if (result.sourceDisciplineId || result.basic || result.equipment)
+      throw new TypeError('Invalid Incarnation ability capture.')
+    parseIncarnationAbility(result.definition, result.abilityId)
+  }
+  if (result.sourceKind === 'starless-crown') {
+    const eye = STARLESS_EYE_IDS.find((entry) => starlessAbilityId(entry) === result.abilityId)
+    if (!eye || result.sourceDisciplineId || result.basic || result.equipment)
+      throw new TypeError('Invalid Starless Crown ability capture.')
+    parseStarlessAbility(result.definition, eye)
   }
   if (result.equipment) {
     const { unit, roles } = result.equipment

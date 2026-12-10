@@ -1,4 +1,14 @@
 'use client'
+import {
+  defaultStarlessEffect,
+  defaultInvokedEffect,
+  isInvokedTag,
+  isInvokedEffect,
+  INVOKED_TAGS,
+  isStarlessEffect,
+  isStarlessTag,
+} from '@aurevane/game-core/combat/combat-exclusive-tags'
+import { StarlessEffectParameters } from './starless-ability-editor'
 import { DamageUpTypeControls } from './damage-up-type-controls'
 import { CURRENT_EFFECT_PERCENT_MAXIMUM } from '@aurevane/game-core/combat/combat-effect-percentages'
 import { combatPercentageEditIsWithinBounds } from '@/lib/combat-percentage-authoring'
@@ -26,6 +36,8 @@ import styles from './combat-content-editor.module.css'
 export function defaultAbilityPayload(
   type: CombatTagPayload['type'] | 'conditional-cleanse',
 ): CombatTagPayload {
+  if (isInvokedTag(type)) return defaultInvokedEffect(type)
+  if (isStarlessTag(type)) return defaultStarlessEffect(type)
   if (type === 'stat-bonus') return { type, recipient: 'actor', stat: 'movement', amount: 1 }
   if (type === 'move') return { type, recipient: 'actor', maximumTiles: 1 }
   if (type === 'damage-bonus') return { type, recipient: 'actor', multiplierBasisPoints: 11250 }
@@ -57,6 +69,10 @@ export function AbilityEffectEditor({
     if (combatPercentageEditIsWithinBounds(payload, next)) onChange({ ...value, payload: next })
   }
   let controls
+  if (isInvokedEffect(payload)) return <p>{INVOKED_TAGS[payload.type].description}</p>
+  if (isStarlessEffect(payload)) {
+    return <StarlessEffectParameters value={payload} onChange={update} />
+  }
   if (payload.type === 'move') {
     controls = (
       <>

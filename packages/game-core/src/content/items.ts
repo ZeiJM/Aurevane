@@ -1,3 +1,4 @@
+import { parseStarlessAbility } from '../combat/combat-starless-definition'
 import { starlessEyeId } from './starless-crown'
 import {
   parseItemEquipRequirements,
@@ -57,6 +58,7 @@ export interface RuntimeItemDefinition {
   readonly requirements: null
   readonly equipRequirements?: ItemEquipRequirements
   readonly ability: AbilityDefinition | null
+  readonly crownAbility?: AbilityDefinition
   readonly actions?: {
     readonly attack?: ItemActionBinding
     readonly support?: ItemActionBinding
@@ -116,6 +118,7 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
     'requirements',
     'equipRequirements',
     'ability',
+    'crownAbility',
     'actions',
     'battleUses',
     'consumeOnUse',
@@ -162,7 +165,8 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
   )
   integer(row.qualityPoints, equippable ? 1 : 0, equippable ? 100 : 0, 'qualityPoints')
   integer(row.maximumStack, 1, row.inventoryCategory === 'gear' ? 1 : 99, 'maximumStack')
-  const starlessRelic = starlessEyeId(row.id as string) !== null
+  const eye = starlessEyeId(row.id as string)
+  const starlessRelic = eye !== null
   if (starlessRelic && row.itemClass !== (Number(row.contentVersion) >= 3 ? 'hand-armor' : 'eye'))
     fail('itemClass', 'Starless Crown relics must use the class for their content version.')
   if (equippable) {
@@ -196,6 +200,10 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
   )
     fail('tags', 'Use at most 32 unique identity tags.')
   for (const tag of row.tags as unknown[]) identity(tag, 'tags')
+  if (row.crownAbility !== undefined && (!eye || Number(row.contentVersion) < 3))
+    fail('crownAbility', 'Only current Starless Crown relics can author an Eye command.')
+  const crownAbility =
+    row.crownAbility !== undefined && eye ? parseStarlessAbility(row.crownAbility, eye) : undefined
   const ability = row.ability === null ? null : parseAbilityDefinition(row.ability)
   if (starlessRelic && (ability !== null || row.actions !== undefined))
     fail('ability', 'Starless Crown Eyes use their inherent authority.')
@@ -249,7 +257,11 @@ export function parseRuntimeItemDefinition(value: unknown): RuntimeItemDefinitio
       fail('actions.use', 'Consumables require exactly one Manual use behavior and no siblings.')
     integer(row.battleUses, 1, 99, 'battleUses')
   } else if (row.battleUses !== null) fail('battleUses', 'Only Consumables have per-battle uses.')
-  return structuredClone({ ...row, ability }) as unknown as RuntimeItemDefinition
+  return structuredClone({
+    ...row,
+    ability,
+    ...(crownAbility ? { crownAbility } : {}),
+  }) as unknown as RuntimeItemDefinition
 }
 
 /** Captured absence stays literal: never consult a newer catalogue definition. */

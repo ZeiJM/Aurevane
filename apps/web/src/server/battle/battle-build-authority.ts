@@ -1,3 +1,5 @@
+import { starlessCapturedSource } from '@aurevane/game-core/combat/combat-starless-definition'
+import { starlessEyeId } from '@aurevane/game-core/content/starless-crown'
 import { PV1F_BASIC_ATTACK_ID } from '@aurevane/game-core/combat/pv1f-skills'
 import {
   parseBattleEquipmentCapture,
@@ -936,6 +938,9 @@ export async function captureBattleBuildAbilitySources(
             build.combatantId,
           )
           if (source) sources.push(source)
+          const eye = starlessEyeId(unit.item.id)
+          if (state.starlessCrownPolicyVersion === 1 && eye && unit.position === 'off-hand')
+            sources.push(starlessCapturedSource(eye, unit.item, build.combatantId))
         }
       }
       if (!regular) throw new TypeError('Pinned battle Skill definition is unavailable.')

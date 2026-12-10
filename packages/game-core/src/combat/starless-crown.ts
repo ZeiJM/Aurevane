@@ -1,3 +1,15 @@
+import { commitCombatAbilityCommand, prepareCombatAbilityCommand } from './combat-ability-command'
+import { combatAbilityCommandContext } from './combat-behavior-runtime'
+import {
+  STARLESS_TAGS,
+  starlessEffectDescription,
+  type StarlessEffect,
+} from './combat-exclusive-tags'
+import {
+  defaultStarlessAbility,
+  starlessAbilityEffect,
+  starlessAbilityId,
+} from './combat-starless-definition'
 import { createCombatNativeAbilityRuntime } from './combat-ability-command'
 import { reconcileCombatAbilitySources } from './combat-behavior-runtime'
 import { combatEffectTimingRoundOffset } from './combat-effect-timing'
@@ -14,6 +26,8 @@ import {
   resolveCombatMovementStepEffects,
   synchronizeCombatInitiative,
   type CombatTargetSelection,
+  type CombatTargetSpec,
+  type CombatResolutionEvent,
 } from './actions'
 import { getLivingOccupantId, movementTraversalCostAt, type GridPosition } from './board'
 import { hasCombatStatus } from './covert-sensory-revealed'
@@ -37,6 +51,7 @@ import {
   PHANTOM_BODY_SOURCE_ID,
   PHANTOM_BODY_SOURCE_VERSION,
   removeStarlessStatus,
+  scaleStarlessEcho,
   starlessBoundPartner,
   starlessStatus,
   type StarlessWard,
@@ -49,24 +64,48 @@ export {
   starlessCooldown,
 } from './starless-crown-state'
 
+interface StarlessCommandProjection {
+  readonly eye: StarlessEyeId | null
+  readonly name: string
+  readonly description: string
+  readonly cost: number
+  readonly effectLabel?: string
+  readonly target: (typeof STARLESS_CROWN)[StarlessEyeId]['target'] | 'echo'
+  readonly targetSpec?: CombatTargetSpec
+  readonly mpCost?: number
+  readonly hpCost?: number
+}
 export function starlessCommand(
   state: StatDrivenCombatEncounterState,
   actorId: string,
   eye: StarlessEyeId | null,
-) {
+): StarlessCommandProjection {
   const echo = eye === 'vorathiel' ? state.starlessCrown?.echoes?.[actorId] : undefined
   const authority = eye && STARLESS_CROWN[eye]
+  const source = findStarlessSource(state, actorId, eye)
+  const behavior = source?.definition.behaviors[0]
+  const effect = source ? starlessAbilityEffect(source.definition) : undefined
+  const costs = behavior?.costs
+  const cost = (resource: 'ap' | 'mp' | 'hp') =>
+    costs?.find((entry) => entry.resource === resource)?.amount ?? 0
   return {
     eye,
     name: echo?.name ?? (authority ? authority.technique : SCOUT_INSPECT.name),
     description: echo
       ? STARLESS_CROWN.vorathiel.description
       : authority
-        ? authority.description
+        ? effect
+          ? starlessEffectDescription(effect)
+          : authority.description
         : SCOUT_INSPECT.description,
-    cost: echo?.ap ?? (authority ? authority.cost : SCOUT_INSPECT.cost),
+    cost: echo?.ap ?? (behavior ? cost('ap') : authority ? authority.cost : SCOUT_INSPECT.cost),
     target: echo ? ('echo' as const) : authority ? authority.target : ('enemy' as const),
-    ...(echo ? { targetSpec: echo.action.target, mpCost: echo.mp, hpCost: echo.hp } : {}),
+    ...(echo
+      ? { targetSpec: echo.action.target, mpCost: echo.mp, hpCost: echo.hp }
+      : behavior
+        ? { targetSpec: behavior.targeting!, mpCost: cost('mp'), hpCost: cost('hp') }
+        : {}),
+    ...(effect ? { effectLabel: STARLESS_TAGS[effect.type].label } : {}),
   }
 }
 
@@ -80,6 +119,7 @@ const addStatus = (
   status: StarlessWard,
   remainingTurns: number,
   activatesOnRound?: number,
+  magnitude?: number,
 ) => ({
   ...state,
   starlessCrown: {
@@ -95,6 +135,7 @@ const addStatus = (
         combatantId: id,
         status,
         remainingTurns,
+        ...(magnitude === undefined ? {} : { magnitude }),
         ...(activatesOnRound === undefined
           ? {}
           : { activatesOnRound, expiresBeforeRound: activatesOnRound + remainingTurns }),
@@ -103,9 +144,9 @@ const addStatus = (
   },
 })
 const wardForEye = {
-  azhrael: 'celestial-seal',
-  vaelthos: 'time-debt',
-  serakiel: 'karmic-reversal',
+  'starless-cooldown-extension': 'celestial-seal',
+  'starless-timing-override': 'time-debt',
+  'starless-status-reflection': 'karmic-reversal',
 } as const
 
 function crownWardRecipient(
@@ -114,9 +155,44 @@ function crownWardRecipient(
   actorId: string,
   targetId: string,
 ): string {
-  return eye !== 'serakiel' && starlessStatus(state, targetId, 'karmic-reversal')
+  return eye !== 'starless-status-reflection' && starlessStatus(state, targetId, 'karmic-reversal')
     ? actorId
     : targetId
+}
+
+function findStarlessSource(
+  state: StatDrivenCombatEncounterState,
+  actorId: string,
+  eye: StarlessEyeId | null,
+) {
+  if (!eye) return undefined
+  return state.capturedAbilitySources?.find(
+    (source) =>
+      source.sourceKind === 'starless-crown' &&
+      source.ownerCombatantId === actorId &&
+      source.abilityId === starlessAbilityId(eye) &&
+      state.abilityRuntime?.activeSourceIds.includes(source.sourceInstanceId),
+  )
+}
+
+function starlessCommandInput(
+  state: StatDrivenCombatEncounterState,
+  eye: StarlessEyeId | null,
+  selection: CombatTargetSelection,
+) {
+  const actorId = state.tactical.battle.currentTurn?.combatantId
+  if (!actorId || (eye === 'vorathiel' && state.starlessCrown?.echoes?.[actorId])) return undefined
+  const source = findStarlessSource(state, actorId, eye)
+  if (!source) return undefined
+  return {
+    state,
+    actorId,
+    root: { kind: 'canonical' as const, source },
+    selection:
+      selection.kind === 'self' ? { kind: 'unit' as const, combatantId: actorId } : selection,
+    content: PV1F_COMBAT_CONTENT,
+    context: combatAbilityCommandContext(state, source),
+  }
 }
 
 export function quoteStarlessCommand(
@@ -125,6 +201,33 @@ export function quoteStarlessCommand(
   selection: CombatTargetSelection,
 ) {
   state = preparePv1fTurnEconomy(state)
+  const quote = inspectStarlessSelection(state, eye, selection)
+  const input = starlessCommandInput(state, eye, selection)
+  if (!input) return quote
+  const canonical = prepareCombatAbilityCommand(input)
+  return {
+    ...quote,
+    error: canonical.evaluation.issues[0]?.message,
+    evaluation: canonical.evaluation,
+  }
+}
+
+export function starlessEffectSelectionIssue(
+  state: StatDrivenCombatEncounterState,
+  effect: StarlessEffect,
+  selection: CombatTargetSelection,
+) {
+  return inspectStarlessSelection(state, STARLESS_TAGS[effect.type].eye, selection, effect).error
+}
+
+function inspectStarlessSelection(
+  state: StatDrivenCombatEncounterState,
+  eye: StarlessEyeId | null,
+  selection: CombatTargetSelection,
+  effect?: StarlessEffect,
+) {
+  const opcode =
+    effect?.type ?? (eye ? starlessAbilityEffect(defaultStarlessAbility(eye)).type : undefined)
   const battle = state.tactical.battle
   const actor = battle.combatants.find((row) => row.id === battle.currentTurn?.combatantId)
   if (!actor || actor.hp <= 0 || battle.lifecycle !== 'active')
@@ -158,7 +261,7 @@ export function quoteStarlessCommand(
     )
   }
   let error: string | undefined
-  if (before < command.cost) {
+  if (!effect && before < command.cost) {
     error = `You need ${command.cost} AP to use ${command.name}.`
   } else if (evaluation) {
     error = evaluation.legal
@@ -177,14 +280,16 @@ export function quoteStarlessCommand(
     ) {
       error = 'Choose an unoccupied, passable tile.'
     } else if (
-      eye === 'ythara' &&
-      (Math.abs(tile.position.x - actorPosition.x) + Math.abs(tile.position.y - actorPosition.y) !==
-        1 ||
+      opcode === 'starless-phantom-body' &&
+      ((!effect &&
+        Math.abs(tile.position.x - actorPosition.x) +
+          Math.abs(tile.position.y - actorPosition.y) !==
+          1) ||
         phantomBlocked(state, actor.id))
     ) {
       error = 'Phantom Body needs an adjacent tile and can only be used while your body is whole.'
     } else if (
-      eye === 'nytharoth' &&
+      opcode === 'starless-terrain-fracture' &&
       state.terrainOverlays?.some((row) => samePosition(row.position, tile.position))
     ) {
       error = 'Choose a tile without an active terrain effect.'
@@ -216,10 +321,13 @@ export function quoteStarlessCommand(
         5)
   ) {
     error = 'Inspect needs line of sight within five tiles.'
-  } else if (eye === 'vorathiel' && !Object.hasOwn(state.starlessCrown?.latest ?? {}, target.id)) {
+  } else if (
+    opcode === 'starless-technique-echo' &&
+    !Object.hasOwn(state.starlessCrown?.latest ?? {}, target.id)
+  ) {
     error = 'This enemy has not used an eligible Skill yet.'
   } else if (
-    eye === 'xaeroth' &&
+    opcode === 'starless-position-exchange' &&
     (target.id === actor.id ||
       [actor.id, target.id].some(
         (id) =>
@@ -233,12 +341,12 @@ export function quoteStarlessCommand(
   ) {
     error = 'Choose another combatant able to exchange positions with you.'
   } else if (
-    eye &&
-    eye in wardForEye &&
+    opcode &&
+    opcode in wardForEye &&
     starlessStatus(
       state,
-      crownWardRecipient(state, eye as keyof typeof wardForEye, actor.id, target.id),
-      wardForEye[eye as keyof typeof wardForEye],
+      crownWardRecipient(state, opcode as keyof typeof wardForEye, actor.id, target.id),
+      wardForEye[opcode as keyof typeof wardForEye],
     )
   ) {
     error = 'That effect is already active on this combatant.'
@@ -259,8 +367,20 @@ export function executeStarlessCommand(
   eye: StarlessEyeId | null,
   selection: CombatTargetSelection,
 ) {
-  const quote = quoteStarlessCommand(state, eye, selection)
-  const { actor, command, target, tile } = quote
+  state = preparePv1fTurnEconomy(state)
+  const input = starlessCommandInput(state, eye, selection)
+  if (input) {
+    const result = commitCombatAbilityCommand(input)
+    return {
+      ...result,
+      state: reattachStatDrivenCombatBridge(
+        result.state,
+        (result.state as StatDrivenCombatEncounterState).statBridge ?? state.statBridge,
+      ),
+    }
+  }
+  const quote = inspectStarlessSelection(state, eye, selection)
+  const { actor, command, target } = quote
   if (quote.error) throw new Error(quote.error)
   state = spendPv1fActionEconomy(quote.state, command.cost)
   const events: unknown[] = [
@@ -290,61 +410,93 @@ export function executeStarlessCommand(
       events: [events[1], ...result.events],
     }
   }
-  switch (eye) {
-    case null: {
-      const round = state.tactical.battle.round
-      const activatesOnRound = round + combatEffectTimingRoundOffset('delayed')
-      const inspections = state.starlessCrown?.inspections ?? []
-      const sameInspection = inspections.find(
-        (row) =>
-          row.observerId === actor.id &&
-          row.targetId === target!.id &&
-          row.activatesOnRound === activatesOnRound,
-      )
-      state = {
-        ...state,
-        starlessCrown: {
-          ...state.starlessCrown,
-          inspections: [
-            ...inspections.filter((row) => row !== sameInspection),
-            {
-              observerId: actor.id,
-              targetId: target!.id,
-              activatesOnRound,
-              stacks: (sameInspection?.stacks ?? 0) + 1,
-            },
-          ],
-        },
-      }
-      state = addStatus(
-        state,
-        actor.id,
-        'anticipation',
-        2,
-        round + combatEffectTimingRoundOffset('next-round'),
-      )
-      break
+  if (eye) {
+    const result = applyStarlessEffect(
+      state,
+      actor.id,
+      starlessAbilityEffect(defaultStarlessAbility(eye)),
+      selection,
+    )
+    return { ...result, events: [...events, ...result.events] }
+  }
+  {
+    const round = state.tactical.battle.round
+    const activatesOnRound = round + combatEffectTimingRoundOffset('delayed')
+    const inspections = state.starlessCrown?.inspections ?? []
+    const sameInspection = inspections.find(
+      (row) =>
+        row.observerId === actor.id &&
+        row.targetId === target!.id &&
+        row.activatesOnRound === activatesOnRound,
+    )
+    state = {
+      ...state,
+      starlessCrown: {
+        ...state.starlessCrown,
+        inspections: [
+          ...inspections.filter((row) => row !== sameInspection),
+          {
+            observerId: actor.id,
+            targetId: target!.id,
+            activatesOnRound,
+            stacks: (sameInspection?.stacks ?? 0) + 1,
+          },
+        ],
+      },
     }
-    case 'vorathiel':
+    state = addStatus(
+      state,
+      actor.id,
+      'anticipation',
+      2,
+      round + combatEffectTimingRoundOffset('next-round'),
+    )
+  }
+  return { state, events }
+}
+
+export function applyStarlessEffect(
+  state: StatDrivenCombatEncounterState,
+  actorId: string,
+  effect: StarlessEffect,
+  selection: CombatTargetSelection,
+  content?: { readonly id: string; readonly version: number },
+) {
+  const { actor, target, tile, combatants, error } = inspectStarlessSelection(
+    state,
+    STARLESS_TAGS[effect.type].eye,
+    selection,
+    effect,
+  )
+  const events: CombatResolutionEvent[] = []
+  if (error || actor.id !== actorId) return { state, events }
+  const actionId = content?.id ?? starlessAbilityId(STARLESS_TAGS[effect.type].eye)
+  switch (effect.type) {
+    case 'starless-technique-echo': {
+      const latest = state.starlessCrown!.latest![target!.id]!
+      const echo = latest.original
+        ? scaleStarlessEcho(latest.original, effect.potencyBasisPoints, effect.costBasisPoints)
+        : latest
       state = {
         ...state,
         starlessCrown: {
           ...state.starlessCrown,
           echoes: {
             ...state.starlessCrown?.echoes,
-            [actor.id]: state.starlessCrown!.latest![target!.id]!,
+            [actor.id]: echo,
           },
         },
       }
       break
-    case 'ythara': {
-      const result = spawnPhantom(state, actor.id, tile!.position)
+    }
+    case 'starless-phantom-body': {
+      const result = spawnPhantom(state, actor.id, tile!.position, effect, content?.version)
       state = result.state
       events.push(...result.events)
       break
     }
-    case 'morvaelis': {
-      const [first, second] = quote.combatants
+    case 'starless-soul-binding': {
+      const [first, second] = combatants
       const round = state.tactical.battle.round
       state = {
         ...state,
@@ -363,7 +515,7 @@ export function executeStarlessCommand(
             {
               first: first!,
               second: second!,
-              expiresRound: round + 2,
+              expiresRound: round + effect.durationRounds,
               pendingTurns: [first!, second!],
             },
           ],
@@ -371,7 +523,7 @@ export function executeStarlessCommand(
       }
       break
     }
-    case 'xaeroth': {
+    case 'starless-position-exchange': {
       const first = getPlacement(state, actor.id)!
       const second = getPlacement(state, target!.id)!
       state = {
@@ -426,13 +578,16 @@ export function executeStarlessCommand(
       events.push(...firstEntry.events, ...settled.events, ...complete.events)
       break
     }
-    case 'azhrael':
-    case 'vaelthos': {
-      const recipient = crownWardRecipient(state, eye, actor.id, target!.id)
+    case 'starless-cooldown-extension':
+    case 'starless-timing-override': {
+      const recipient = crownWardRecipient(state, effect.type, actor.id, target!.id)
       if (recipient !== target!.id)
         state = removeStarlessStatus(state, target!.id, 'karmic-reversal')
-      state = addStatus(state, recipient, wardForEye[eye], 4)
-      if (eye === 'vaelthos') break
+      const extra = effect.type === 'starless-cooldown-extension' ? effect.extraTurns : undefined
+      const status = wardForEye[effect.type]
+      state = addStatus(state, recipient, status, effect.durationTurns, undefined, extra)
+      events.push(starlessStatusReceipt(actionId, actorId, recipient, status, effect.durationTurns))
+      if (extra === undefined) break
       state = {
         ...state,
         tactical: {
@@ -447,11 +602,11 @@ export function executeStarlessCommand(
                     temporaryResources: row.temporaryResources.map((resource) =>
                       resource.key.startsWith(SKILL_COOLDOWN_RESOURCE_PREFIX) &&
                       resource.current > 0 &&
-                      resource.maximum < Number.MAX_SAFE_INTEGER
+                      resource.maximum <= Number.MAX_SAFE_INTEGER - extra
                         ? {
                             ...resource,
-                            current: resource.current + 1,
-                            maximum: resource.maximum + 1,
+                            current: resource.current + extra,
+                            maximum: resource.maximum + extra,
                           }
                         : resource,
                     ),
@@ -462,16 +617,27 @@ export function executeStarlessCommand(
       }
       break
     }
-    case 'serakiel':
-      state = addStatus(state, target!.id, 'karmic-reversal', 2)
+    case 'starless-status-reflection':
+      state = addStatus(state, target!.id, 'karmic-reversal', effect.durationTurns)
+      events.push(
+        starlessStatusReceipt(
+          actionId,
+          actorId,
+          target!.id,
+          'karmic-reversal',
+          effect.durationTurns,
+        ),
+      )
       break
-    case 'nytharoth': {
+    case 'starless-terrain-fracture': {
       const fractured = setTerrainOverlay(
         state,
         tile!.position,
         'void',
         actor.id,
-        'starless-crown.nytharoth',
+        actionId,
+        undefined,
+        effect.durationRounds,
       )
       state = fractured.state as StatDrivenCombatEncounterState
       events.push(...fractured.events)
@@ -481,10 +647,33 @@ export function executeStarlessCommand(
   return { state, events }
 }
 
+function starlessStatusReceipt(
+  actionId: string,
+  sourceCombatantId: string,
+  targetCombatantId: string,
+  statusId: StarlessWard,
+  duration: number,
+): CombatResolutionEvent {
+  return {
+    event: 'status_applied',
+    actionId,
+    sourceCombatantId,
+    targetCombatantId,
+    statusId,
+    stacks: 1,
+    remainingOwnerTurnStarts: duration,
+    expiryBoundary: 'owner-turn-end',
+    refreshed: false,
+    stacked: false,
+  }
+}
+
 function spawnPhantom(
   state: StatDrivenCombatEncounterState,
   actorId: string,
   position: GridPosition,
+  effect: Extract<StarlessEffect, { type: 'starless-phantom-body' }>,
+  sourceVersion = PHANTOM_BODY_SOURCE_VERSION,
 ) {
   const actor = state.tactical.battle.combatants.find((row) => row.id === actorId)!
   const stats = state.statBridge.combatants.find((row) => row.combatantId === actorId)!
@@ -531,7 +720,7 @@ function spawnPhantom(
   const result = spawnCombatSummon(state, {
     ownerCombatantId: actorId,
     sourceSkillId: PHANTOM_BODY_SOURCE_ID,
-    sourceSkillVersion: PHANTOM_BODY_SOURCE_VERSION,
+    sourceSkillVersion: sourceVersion,
     position,
     facing: getPlacement(state, actorId)!.facing,
     profile: {
@@ -541,7 +730,7 @@ function spawnPhantom(
       description: 'A replica that uses the summoner’s captured Skills and Support action.',
       flavorLine: 'Ythara casts a second shadow.',
       portraitKey: 'item.starless-eye-ythara.art.v1',
-      tags: ['phantom-body'],
+      tags: ['phantom-body', `starless-stat-basis-points.${effect.statBasisPoints}`],
       maxHp: actor.maxHp,
       maxMp: actor.maxMp,
       initiative: actor.initiative,
@@ -559,7 +748,7 @@ function spawnPhantom(
       },
       aiProfile: 'standard',
       aiPurposeTags: ['damage'],
-      lifetimeTurns: 99,
+      lifetimeTurns: effect.durationTurns,
       abilities,
     },
   })
@@ -575,10 +764,20 @@ function spawnPhantom(
         result.state.statBridge,
       )
     : result.state
-  const split = addStatus(bound, actorId, 'phantom-body', 99)
+  const split = addStatus(
+    bound,
+    actorId,
+    'phantom-body',
+    effect.durationTurns,
+    undefined,
+    effect.statBasisPoints,
+  )
   const battle = split.tactical.battle
   const turn = battle.currentTurn!
-  const movementMaximum = Math.max(turn.movementSpent, Math.floor(turn.movementMaximum / 2))
+  const movementMaximum = Math.max(
+    turn.movementSpent,
+    Math.floor((turn.movementMaximum * effect.statBasisPoints) / 10000),
+  )
   return {
     ...result,
     state: synchronizeCombatInitiative({

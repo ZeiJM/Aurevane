@@ -1,3 +1,10 @@
+import {
+  isStarlessEffect,
+  isInvokedEffect,
+  INVOKED_TAGS,
+  STARLESS_TAGS,
+  starlessEffectDescription,
+} from '@aurevane/game-core/combat/combat-exclusive-tags'
 import { damageUpTypeSummary } from '@aurevane/game-core/combat/combat-damage-up'
 import { COMBAT_BONUS_STAT_LABELS } from '@aurevane/game-core/combat/combat-stat-bonuses'
 import { effectExplanationIdentity } from './effect-explanation-identity'
@@ -310,7 +317,34 @@ function effectPresentation(
   const payload = effect.payload
   let parts: CompactSkillEffectSummaryParts, description: string
   let explanationParts: readonly MechanicTextPart[] | undefined
-  if (payload.type === 'reversal') {
+  if (isInvokedEffect(payload)) {
+    const details = INVOKED_TAGS[payload.type]
+    parts = {
+      label: details.label,
+      magnitude:
+        'availableAp' in payload
+          ? `${payload.availableAp} AP`
+          : 'maximumReserve' in payload
+            ? `${payload.maximumReserve} AP`
+            : null,
+      duration: 'durationTurns' in payload ? `${payload.durationTurns} Turns` : null,
+      timing: 'Instant',
+    }
+    description = details.description
+  } else if (isStarlessEffect(payload)) {
+    parts = {
+      label: STARLESS_TAGS[payload.type].label,
+      magnitude: null,
+      duration:
+        'durationTurns' in payload
+          ? `${payload.durationTurns} Turns`
+          : 'durationRounds' in payload
+            ? `${payload.durationRounds} Rounds`
+            : null,
+      timing: 'Instant',
+    }
+    description = starlessEffectDescription(payload)
+  } else if (payload.type === 'reversal') {
     parts = {
       label: 'Reversal',
       magnitude: reversalMagnitude(payload),
@@ -543,6 +577,8 @@ export function abilityBehaviorInformation(
   const effectContext: AbilityEffectPresentationContext = {
     ...options.effectContext,
     skillEffects: behavior.effects.flatMap(({ payload }) =>
+      isStarlessEffect(payload) ||
+      isInvokedEffect(payload) ||
       payload.type === 'move' ||
       payload.type === 'stat-bonus' ||
       payload.type === 'damage-bonus' ||

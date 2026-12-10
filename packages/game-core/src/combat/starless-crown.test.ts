@@ -1,3 +1,10 @@
+import {
+  defaultStarlessAbility,
+  parseStarlessAbility,
+  starlessCapturedSource,
+} from './combat-starless-definition'
+import { STARLESS_EYE_IDS, starlessEyeItems } from '../content/starless-crown'
+import { parseAbilityDefinition } from './combat-definition'
 import { expect, it } from 'vitest'
 import { executeCombatAction, type CombatActionDefinition } from './actions'
 import { source as skillSource } from './combat-behavior.test-utils'
@@ -441,3 +448,108 @@ it('reseats pinned Move, Controlled and Summon skills on the replica and removes
     'actor',
   ])
 })
+
+it.each(STARLESS_EYE_IDS)('compiles the %s Eye with its exact reserved effect', (eye) => {
+  const ability = defaultStarlessAbility(eye)
+  expect(parseStarlessAbility(ability, eye)).toEqual(ability)
+  expect(() => parseAbilityDefinition(ability)).toThrow(/exclusive-tag-source/)
+  const otherEye = eye === 'vorathiel' ? 'ythara' : 'vorathiel'
+  expect(() => parseStarlessAbility(ability, otherEye)).toThrow(/exclusive-tag-source/)
+})
+
+it('uses the frozen Eye definition for quote, AP and targeted cooldown extension after reload', () => {
+  const eye = 'azhrael'
+  const ability = defaultStarlessAbility(eye)
+  const base = ability.behaviors[0]!
+  const effect = base.effects[0]!
+  const item = {
+    ...starlessEyeItems().find((item) => item.id === 'starless-eye-azhrael')!,
+    crownAbility: {
+      ...ability,
+      behaviors: [
+        {
+          ...base,
+          costs: [{ resource: 'ap' as const, amount: 42 }],
+          effects: [
+            {
+              ...effect,
+              payload: {
+                type: 'starless-cooldown-extension' as const,
+                recipient: 'primary-unit' as const,
+                durationTurns: 6,
+                extraTurns: 3,
+              },
+            },
+          ],
+        },
+      ],
+    },
+  }
+  const state = reconcileCombatAbilitySources(encounter(), [
+    starlessCapturedSource(eye, item, 'actor'),
+  ]) as ReturnType<typeof encounter>
+  const restored = JSON.parse(JSON.stringify(state)) as typeof state
+  const quote = quoteStarlessCommand(restored, eye, unit('enemy'))
+  expect(quote.error).toBeUndefined()
+  expect(quote.command.cost).toBe(42)
+  const result = executeStarlessCommand(restored, eye, unit('enemy'))
+  expect(readPv1fActionEconomy(result.state, 'actor')?.current).toBe(58)
+  expect(starlessStatus(result.state, 'enemy', 'celestial-seal')).toMatchObject({
+    remainingTurns: 6,
+    magnitude: 3,
+  })
+  expect(result.events).toContainEqual(
+    expect.objectContaining({ event: 'status_applied', statusId: 'celestial-seal' }),
+  )
+})
+
+const canonicalEyeCases = [
+  ['vorathiel', unit('enemy')],
+  ['ythara', { kind: 'tile', position: { x: 0, y: 1 } }],
+  ['morvaelis', { kind: 'selections', selections: [unit('actor'), unit('enemy')] }],
+  ['xaeroth', unit('enemy')],
+  ['azhrael', unit('enemy')],
+  ['vaelthos', unit('enemy')],
+  ['serakiel', { kind: 'self' }],
+  ['nytharoth', { kind: 'tile', position: { x: 1, y: 0 } }],
+] as const
+
+it.each(canonicalEyeCases)(
+  'executes %s from the admitted AbilityDefinition and preserves its outcome',
+  (eye, aim) => {
+    const item = starlessEyeItems().find((item) => item.id === `starless-eye-${eye}`)!
+    const baseline = encounter()
+    const cannedEcho: CombatActionDefinition = {
+      id: 'prior-test-skill',
+      version: 4,
+      sourceType: 'discipline-skill',
+      tags: [],
+      target: defaultStarlessAbility('vorathiel').behaviors[0]!.targeting!,
+      cost: { spendsAction: false, mp: 0 },
+      requirements: [],
+      effects: [{ type: 'damage', recipient: 'primary-unit', amount: 18 }],
+    }
+    const state = reconcileCombatAbilitySources(baseline, [
+      starlessCapturedSource(eye, item, 'actor'),
+    ]) as typeof baseline
+    const ready = captureStarlessEcho(state, 'enemy', cannedEcho, [{ resource: 'ap', amount: 30 }])
+    const prior = captureStarlessEcho(baseline, 'enemy', cannedEcho, [
+      { resource: 'ap', amount: 30 },
+    ])
+    const legacySelection = aim.kind === 'self' ? unit('actor') : aim
+    expect(quoteStarlessCommand(ready, eye, aim).error).toBeUndefined()
+    const canonical = executeStarlessCommand(ready, eye, aim)
+    const legacy = executeStarlessCommand(prior, eye, legacySelection)
+    expect(readPv1fActionEconomy(canonical.state, 'actor')?.current).toBe(50)
+    expect(canonical.state.tactical.placements.map(({ position }) => position)).toEqual(
+      legacy.state.tactical.placements.map(({ position }) => position),
+    )
+    expect(canonical.state.terrainOverlays).toEqual(legacy.state.terrainOverlays)
+    expect(canonical.state.starlessCrown?.effects).toEqual(legacy.state.starlessCrown?.effects)
+    expect(canonical.state.starlessCrown?.bonds).toEqual(legacy.state.starlessCrown?.bonds)
+    expect(canonical.state.starlessCrown?.echoes).toEqual(legacy.state.starlessCrown?.echoes)
+    expect(canonical.state.effectState?.summons?.map((summon) => summon.profile)).toEqual(
+      legacy.state.effectState?.summons?.map((summon) => summon.profile),
+    )
+  },
+)

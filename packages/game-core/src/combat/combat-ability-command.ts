@@ -1,3 +1,7 @@
+import { applyCombatIncarnation, combatIncarnationIssue } from './combat-incarnation'
+import { applyStarlessEffect, starlessEffectSelectionIssue } from './starless-crown'
+import { starlessAbilityEffect } from './combat-starless-definition'
+import type { StarlessEffect } from './combat-exclusive-tags'
 import { captureStarlessEcho, starlessCooldown } from './starless-crown-state'
 import type { DamageUpScope } from './combat-damage-up'
 import { combatItemStock, consumeCombatItemStock } from './combat-item-consumption'
@@ -178,6 +182,7 @@ interface Participant extends PreparedCombatAbilityParticipant {
 }
 export interface PreparedCombatAbilityCommand {
   readonly summon?: PreparedCanonicalSummon
+  readonly starless?: StarlessEffect
   readonly returnAnchor?: GridPosition
   readonly returnAnchors?: CombatRewindAnchors
   readonly movement?: PreparedCombatMove
@@ -329,6 +334,17 @@ export function combatAbilityParticipantIssues(
       code: 'source-disabled',
       message: 'Current Support Skills replace Guard and reserve Summon for Invocation.',
     })
+  if (
+    source.sourceKind === 'starless-crown' &&
+    (!input.state.starlessCrownPolicyVersion ||
+      !input.state.abilityRuntime?.activeSourceIds.includes(source.sourceInstanceId) ||
+      !(input.state as Partial<StatDrivenCombatEncounterState>).statBridge)
+  )
+    issues.push({ code: 'source-disabled', message: 'The Eye is not equipped in this battle.' })
+  if (source.sourceKind === 'incarnation') {
+    const message = combatIncarnationIssue(input.state, source, behavior)
+    if (message) issues.push({ code: 'requirement-not-met', message })
+  }
   if (combatSealBlocksSkill(input.state, input.actorId, source.sourceKind, behavior.classification))
     issues.push({
       code: 'skill-sealed',
@@ -612,7 +628,10 @@ export function prepareCombatAbilityCommand(
     returnAnchor,
     returnAnchors,
   )
-  const composed = composeCombatModifiers(input, action, geometry, participant)
+  const composed =
+    participant.source?.sourceKind === 'incarnation'
+      ? { action, participants: [], modifierSuppressions: [] }
+      : composeCombatModifiers(input, action, geometry, participant)
   const participants = [participant, ...composed.participants]
   const costs = aggregateCombatAbilityCosts(participants)
   const evaluation = evaluateCombatAction(
@@ -783,6 +802,18 @@ export function prepareCombatAbilityCommand(
         )
       : undefined
   if (summon?.issue) issues.push(summon.issue)
+  const starless =
+    participant.source?.sourceKind === 'starless-crown'
+      ? starlessAbilityEffect(participant.source.definition)
+      : undefined
+  if (starless && !issues.length) {
+    const issue = starlessEffectSelectionIssue(
+      input.state as StatDrivenCombatEncounterState,
+      starless,
+      input.selection,
+    )
+    if (issue) issues.push({ code: 'requirement-not-met', message: issue })
+  }
   if (!returnAnchors && !returnAnchor && evaluation.legal)
     returnAnchors = captureCombatRewindAnchors(
       evaluationState,
@@ -792,6 +823,7 @@ export function prepareCombatAbilityCommand(
     )
   return {
     ...(summon ? { summon } : {}),
+    ...(starless ? { starless } : {}),
     action: composed.action,
     ...(returnAnchor ? { returnAnchor } : {}),
     ...(returnAnchors ? { returnAnchors } : {}),
@@ -1118,6 +1150,32 @@ export function commitCombatAbilityCommand(
       summonSettled = true
       native = resolveCanonicalSummon(native, prepared.summon)
     }
+    if (
+      prepared.starless &&
+      !native.events.some((event) => event.event === 'combat_action_interrupted')
+    ) {
+      const result = applyStarlessEffect(
+        native.state as StatDrivenCombatEncounterState,
+        input.actorId,
+        prepared.starless,
+        input.selection,
+        { id: prepared.action.id, version: prepared.action.version },
+      )
+      native = { ...native, state: result.state, events: [...native.events, ...result.events] }
+    }
+    if (
+      rootParticipant.source?.sourceKind === 'incarnation' &&
+      rootParticipant.behavior &&
+      !native.events.some((event) => event.event === 'combat_action_interrupted')
+    )
+      native = {
+        ...native,
+        state: applyCombatIncarnation(
+          native.state,
+          rootParticipant.source,
+          rootParticipant.behavior,
+        ),
+      }
     let state = native.state
     const visibility = combatSourceCommandVisibility(input.state, input.actorId)
     const events = native.events.map((event) =>

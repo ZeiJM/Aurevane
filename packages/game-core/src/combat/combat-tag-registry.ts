@@ -1,3 +1,15 @@
+import {
+  INVOKED_TAGS,
+  INVOKED_TAG_IDS,
+  isInvokedTag,
+  validateInvokedEffect,
+  type InvokedEffect,
+  STARLESS_TAG_IDS,
+  STARLESS_TAGS,
+  isStarlessTag,
+  validateStarlessEffect,
+  type StarlessEffect,
+} from './combat-exclusive-tags'
 import { validateDamageUpTypes, damageUpTypeSummary, type DamageUpType } from './combat-damage-up'
 import {
   COMBAT_BONUS_STATS,
@@ -60,6 +72,8 @@ import {
 
 /** Native legacy payloads remain authoritative; canonical percentages use basis points. */
 export type CombatTagPayload =
+  | StarlessEffect
+  | InvokedEffect
   | CombatReversalPayload
   | Exclude<CombatEffectDefinition, { type: 'damage' | 'percentage-recovery' }>
   | Omit<Extract<CombatEffectDefinition, { type: 'damage' }>, 'piercing' | 'shattersBarrier'>
@@ -187,6 +201,47 @@ function tag(
 }
 
 export const COMBAT_TAG_REGISTRY: readonly CombatTagDefinition[] = Object.freeze([
+  ...INVOKED_TAG_IDS.map((id) => {
+    const details = INVOKED_TAGS[id]
+    const parameters = Object.keys(details.parameters)
+    return tag(
+      id,
+      parameters,
+      Object.fromEntries(
+        parameters.map((name) => [name, name === 'durationTurns' ? 'turns' : 'resource']),
+      ),
+      details.description,
+      {
+        payloadFields: ['type', 'recipient', ...parameters],
+        recipients: ['actor'],
+        timing: ['instant'],
+        combinations: [{ activation: 'manual', mode: 'action' }],
+        stacking: 'source-owned',
+      },
+    )
+  }),
+  ...STARLESS_TAG_IDS.map((id) => {
+    const tagDetails = STARLESS_TAGS[id]
+    const parameters = Object.keys(tagDetails.parameters)
+    return tag(
+      id,
+      parameters,
+      Object.fromEntries(
+        parameters.map((parameter) => [
+          parameter,
+          parameter.endsWith('BasisPoints') ? 'basis-points' : 'turns',
+        ]),
+      ),
+      tagDetails.description,
+      {
+        payloadFields: ['type', 'recipient', ...parameters],
+        recipients: [tagDetails.recipient],
+        timing: ['instant'],
+        combinations: [{ activation: 'manual', mode: 'action' }],
+        stacking: 'source-owned',
+      },
+    )
+  }),
   tag(
     'loot',
     [],
@@ -520,6 +575,15 @@ export function validateCombatTagPayload(
       'unsupported-combination',
       'Packet modifiers permit only required elemental companion statuses or Self Conditional Cleanse selecting only Chilled.',
     )
+  if (isStarlessTag(value.type) || isInvokedTag(value.type)) {
+    try {
+      if (isStarlessTag(value.type)) validateStarlessEffect(value, value.type)
+      else validateInvokedEffect(value, value.type)
+    } catch (error) {
+      issue('payload', 'invalid-payload', (error as Error).message)
+    }
+    return issues
+  }
   function keys(row: unknown, allowed: readonly string[], path: string): void {
     if (!isRecord(row)) {
       issue(path, 'invalid-payload', 'Expected a typed object.')
@@ -909,6 +973,8 @@ export function nativeCombatTagPayload(
   payload: Exclude<CombatTagPayload, { type: 'damage-bonus' | 'summon' }> | CombatTagPayload,
 ): CombatEffectDefinition {
   if (
+    isStarlessTag(payload.type) ||
+    isInvokedTag(payload.type) ||
     payload.type === 'stat-bonus' ||
     payload.type === 'summon' ||
     payload.type === 'damage-bonus' ||
@@ -924,7 +990,7 @@ export function nativeCombatTagPayload(
     const { percentageBasisPoints, ...recovery } = payload
     return { ...recovery, percent: percentageBasisPoints / 100 }
   }
-  return payload
+  return payload as CombatEffectDefinition
 }
 
 /** Only this explicit nonnegative contribution is equipment Armor. Internal armor/ward are Defense. */
@@ -962,6 +1028,14 @@ export function combatTagPayloadExplanation(payload: CombatTagPayload): {
   const definition = combatTagDefinition(payload.type)
   if (!definition || validateCombatTagPayload(payload).length > 0)
     throw new TypeError('Unsupported combat Tag explanation.')
+  if (isInvokedTag(payload.type)) {
+    const tag = INVOKED_TAGS[payload.type]
+    return { concise: tag.label, full: tag.description }
+  }
+  if (isStarlessTag(payload.type)) {
+    const tag = STARLESS_TAGS[payload.type]
+    return { concise: tag.label, full: tag.description }
+  }
   const concise =
     payload.type === 'stat-bonus'
       ? `${COMBAT_BONUS_STAT_LABELS[payload.stat]} +${payload.amount}`

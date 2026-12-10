@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     "./content/starless-crown": "./src/content/starless-crown.ts",
+    "./combat/combat-exclusive-tags": "./src/combat/combat-exclusive-tags.ts",
+    "./combat/combat-starless-definition": "./src/combat/combat-starless-definition.ts",
     "./combat/starless-crown": "./src/combat/starless-crown.ts",
     "./combat/combat-item-consumption": "./src/combat/combat-item-consumption.ts",
     "./character/attribute-allocation": "./src/character/attribute-allocation.ts",

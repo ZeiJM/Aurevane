@@ -1,3 +1,9 @@
+import {
+  isStarlessEffect,
+  isInvokedEffect,
+  INVOKED_TAGS,
+  starlessEffectDescription,
+} from '@aurevane/game-core/combat/combat-exclusive-tags'
 import { effectTagDescription } from '@/lib/combat-effect-descriptions'
 import { AUTHORABLE_EFFECT_TAGS } from '@aurevane/game-core/combat/combat-effect-authoring'
 import { REGISTERED_EFFECT_TAGS } from '@aurevane/game-core/combat/combat-effect-identities'
@@ -26,7 +32,11 @@ export function tagWordingDefaults(tagId: string): { full: string; short: string
     payload && !['stat-bonus', 'move', 'damage-bonus', 'summon'].includes(payload.type)
       ? payload.type === 'pierce'
         ? operation!.fullExplanation
-        : skillEffectDescription(nativeCombatTagPayload(payload))
+        : isInvokedEffect(payload)
+          ? INVOKED_TAGS[payload.type].description
+          : isStarlessEffect(payload)
+            ? starlessEffectDescription(payload)
+            : skillEffectDescription(nativeCombatTagPayload(payload))
       : (operation?.fullExplanation ?? short)
   return { full, short: payload ? full : short }
 }

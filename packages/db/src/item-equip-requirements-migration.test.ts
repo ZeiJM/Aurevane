@@ -1,3 +1,4 @@
+import { defaultStarlessAbility } from '../../game-core/src/combat/combat-starless-definition'
 import type { ItemInventorySnapshot } from '../../game-core/src/character/item-inventory'
 import type { ItemEquipContext } from '../../game-core/src/character/item-equip-requirements'
 import type { PGlite } from '@electric-sql/pglite'
@@ -170,4 +171,18 @@ it('admits a single Starless Eye and freezes its definition in the battle loadou
   expect(capture.rows[0]?.value).toMatchObject({
     equipment: [{ position: 'off-hand', item: { id: vorathiel!.id, itemClass: 'hand-armor' } }],
   })
+})
+
+it('accepts exact Eye authoring through the Item schema and rejects reuse on other items', async () => {
+  const eye = starlessEyeItems().find((item) => item.id === 'starless-eye-azhrael')!
+  const crownAbility = defaultStarlessAbility('azhrael')
+  const validate = (item: object) =>
+    db.query('select app_private.assert_runtime_item_shape_v1($1::jsonb)', [JSON.stringify(item)])
+  await validate({ ...eye, crownAbility })
+  await validate(eye)
+  await rejects(
+    () => validate({ ...eye, crownAbility: defaultStarlessAbility('vaelthos') }),
+    'ITEM_STARLESS_ABILITY_INVALID',
+  )
+  await rejects(() => validate({ ...itemFixture(), crownAbility }), 'ITEM_STARLESS_ABILITY_INVALID')
 })

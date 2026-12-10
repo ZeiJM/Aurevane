@@ -1,3 +1,4 @@
+import { isExclusiveCombatTag } from './combat-exclusive-tags'
 import { VESPER_SUMMON_PROFILE } from './universal-support'
 import { expect, it } from 'vitest'
 import {
@@ -16,7 +17,9 @@ it('exposes current individual tags while retaining legacy engine support', () =
   for (const tag of COMBAT_TAG_REGISTRY.filter(
     (tag) => !['healing', 'damage-bonus', 'create-terrain'].includes(tag.id),
   ))
-    expect(AUTHORABLE_EFFECT_TAGS.some((choice) => choice.opcode === tag.id)).toBe(true)
+    expect(AUTHORABLE_EFFECT_TAGS.some((choice) => choice.opcode === tag.id)).toBe(
+      !isExclusiveCombatTag(tag.id),
+    )
   for (const status of SUPPORTED_COMBAT_STATUS_IDS.filter(
     // These backing statuses use a dedicated effect, rather than generic Apply Status.
     (id) => !['blindside', 'revealed', 'endure'].includes(id),

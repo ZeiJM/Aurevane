@@ -1,3 +1,4 @@
+import { prepareIncarnationEconomy } from './combat-incarnation'
 import { captureCombatTurnMovementBonus } from './combat-stat-bonuses'
 import { PV1F_TURN_ACTIVITY_RESOURCE_KEY } from './pv1f-turn-activity'
 import type { CombatEncounterState, CombatResolutionTransition } from './actions-legacy'
@@ -40,6 +41,8 @@ export function prepareNativePv1fTurn<T extends CombatEncounterState>(
       position: { ...placement.position },
     },
   }
+  const incarnationStart = prepareIncarnationEconomy(state, actorId, PV1F_ACTION_ECONOMY_MAXIMUM)
+  state = incarnationStart.state
   const cooldownTransition = advanceSkillCooldownsAtOwnerTurnStart(actor)
   const resources = replaceResources(cooldownTransition.combatant.temporaryResources, [
     ...(state.abilityRuntime
@@ -53,8 +56,8 @@ export function prepareNativePv1fTurn<T extends CombatEncounterState>(
       : []),
     {
       key: PV1F_ACTION_ECONOMY_RESOURCE_KEY,
-      current: PV1F_ACTION_ECONOMY_MAXIMUM,
-      maximum: PV1F_ACTION_ECONOMY_MAXIMUM,
+      current: incarnationStart.allowance,
+      maximum: Math.max(1, incarnationStart.allowance),
     },
     {
       key: PV1F_ACTION_ECONOMY_TURN_KEY,
