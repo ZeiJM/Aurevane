@@ -73,7 +73,6 @@ export function projectBattleIncarnationCommands(
               id: generated.abilityId,
               behaviors: generatedBehaviors.map((row) => ({
                 id: row.id,
-                targeting: row.targeting!,
                 costs: row.costs,
               })),
             }

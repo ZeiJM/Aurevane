@@ -8,7 +8,12 @@ import { parseAbilityDefinition } from './combat-definition'
 import { expect, it } from 'vitest'
 import { executeCombatAction, type CombatActionDefinition } from './actions'
 import { source as skillSource } from './combat-behavior.test-utils'
-import { reconcileCombatAbilitySources } from './combat-behavior-runtime'
+import {
+  combatAbilityCommandContext,
+  reconcileCombatAbilitySources,
+} from './combat-behavior-runtime'
+import { commitCombatAbilityCommand } from './combat-ability-command'
+import { captureIncarnation, IMPLEMENTED_INCARNATIONS } from './combat-incarnation-definitions'
 import { removeCombatSummon } from './combat-summons'
 import { executeBuildAwareRecruitAiAction } from './recruit-ai-build'
 import { captureBasicSkillSources, defaultBasicSkills } from './combat-basic-actions'
@@ -550,6 +555,82 @@ it.each(canonicalEyeCases)(
     expect(canonical.state.starlessCrown?.echoes).toEqual(legacy.state.starlessCrown?.echoes)
     expect(canonical.state.effectState?.summons?.map((summon) => summon.profile)).toEqual(
       legacy.state.effectState?.summons?.map((summon) => summon.profile),
+    )
+  },
+)
+
+const mixedSoulCases = canonicalEyeCases.flatMap(([eye, aim]) =>
+  IMPLEMENTED_INCARNATIONS.flatMap((identity) =>
+    (['ascension', 'severence'] as const).map((soul) => ({ eye, aim, identity, soul })),
+  ),
+)
+
+it.each(mixedSoulCases)(
+  'resolves $identity $soul after using the pinned $eye Eye in the same battle',
+  ({ eye, aim, identity, soul }) => {
+    const base = encounter()
+    const initial = {
+      ...base,
+      tactical: {
+        ...base.tactical,
+        battle: {
+          ...base.tactical.battle,
+          combatants: base.tactical.battle.combatants.map((row) =>
+            row.id === 'actor' ? { ...row, hp: 800 } : row,
+          ),
+        },
+      },
+    }
+    const technique = skillSource()
+    const incarnation = {
+      ...captureIncarnation(identity, 'actor'),
+      ...(identity === 'the-unwritten'
+        ? { invocationPool: { ascension: [technique], severence: [technique] } }
+        : {}),
+    }
+    const item = starlessEyeItems().find((row) => row.id === `starless-eye-${eye}`)!
+    const crown = starlessCapturedSource(eye, item, 'actor')
+    const state = reconcileCombatAbilitySources(initial, [incarnation, crown]) as typeof base
+    const ready = captureStarlessEcho(state, 'enemy', sampleSkill, [{ resource: 'ap', amount: 30 }])
+    expect(quoteStarlessCommand(ready, eye, aim).error).toBeUndefined()
+    const used = executeStarlessCommand(ready, eye, aim).state
+    const invoke = (snapshot: typeof base, behaviorId: string) => {
+      const behavior = incarnation.definition.behaviors.find((row) => row.id === behaviorId)!
+      return commitCombatAbilityCommand({
+        state: snapshot,
+        actorId: 'actor',
+        root: { kind: 'canonical', source: incarnation, behaviorId },
+        selection: behavior.targeting?.kind === 'self' ? { kind: 'self' } : unit('enemy'),
+        content: PV1F_COMBAT_CONTENT,
+        context: combatAbilityCommandContext(snapshot, incarnation),
+      }).state as typeof base
+    }
+    let next = soul === 'severence' ? invoke(used, 'soul-reversal') : used
+    for (let turn = 0; turn < next.tactical.battle.combatants.length; turn++) {
+      next = finishPv1fTurn(next, 'west').state
+      if (next.tactical.battle.currentTurn?.combatantId === 'actor') break
+    }
+    const restored = JSON.parse(JSON.stringify(next)) as typeof base
+    if (
+      identity === 'anima' &&
+      soul === 'ascension' &&
+      (eye === 'ythara' || eye === 'xaeroth' || eye === 'nytharoth')
+    ) {
+      // The replica, position exchange and fractured tile each deny this fixture's Titan footprint.
+      expect(() => invoke(restored, soul)).toThrow(/available four-tile footprint/)
+      expect(readPv1fActionEconomy(restored, 'actor')?.current).toBe(100)
+      expect(restored.incarnations?.actor).toBeUndefined()
+      return
+    }
+    const active = invoke(restored, soul)
+    expect(active.incarnations?.actor).toMatchObject({
+      sourceInstanceId: incarnation.sourceInstanceId,
+      committed: true,
+      soulState: soul,
+    })
+    expect(active.abilityRuntime?.activeSourceIds).toContain(crown.sourceInstanceId)
+    expect(readPv1fActionEconomy(active, 'actor')?.current).toBe(
+      soul === 'severence' && identity === 'timevault' ? 180 : 0,
     )
   },
 )

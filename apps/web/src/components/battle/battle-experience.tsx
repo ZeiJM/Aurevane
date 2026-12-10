@@ -659,10 +659,10 @@ function BattleExperienceContent({
     actionId: string
     behaviorId: string
     battleVersion: number
-    targeting?: NonNullable<
-      NonNullable<NonNullable<typeof incarnation>['generated']>['behaviors'][number]['targeting']
-    >
   } | null>(null)
+  const generatedSkill = incarnation?.generated
+  const [armedGeneratedId, setArmedGeneratedId] = useState<string | null>(null)
+  const generatedActionId = armedGeneratedId === generatedSkill?.id ? armedGeneratedId : null
   const invokedEffects = battle.snapshot.invokedStatuses?.find(
     (entry) => entry.combatantId === localCombatantId,
   )
@@ -996,8 +996,9 @@ function BattleExperienceContent({
   const selectedHealTechnique =
     selectableTechniques.find((technique) => technique.id === effectiveHealActionId) ??
     (selectableSpecial?.id === effectiveHealActionId ? selectableSpecial : undefined)
-  const activeTechnique =
-    mode === 'attack'
+  const activeTechnique = generatedActionId
+    ? null
+    : mode === 'attack'
       ? selectedAttackTechnique
       : mode === 'guard'
         ? selectedDefenseTechnique
@@ -1013,11 +1014,12 @@ function BattleExperienceContent({
           ? effectiveHealActionId
           : null
   const meaningActionId =
-    mode === 'attack'
+    generatedActionId ??
+    (mode === 'attack'
       ? selectedAttackActionId
       : mode === 'guard'
         ? selectedDefenseActionId
-        : effectiveHealActionId
+        : effectiveHealActionId)
   const meaningGroups = manualActionTargets.filter((row) => row.actionId === meaningActionId)
   const meaningGroup =
     selectedBehavior?.actionId === meaningActionId
@@ -1080,8 +1082,9 @@ function BattleExperienceContent({
   }, [])
 
   const clearPlanning = useCallback(
-    (nextMode: Mode = 'none') => {
+    (nextMode: Mode = 'none', nextGeneratedId: string | null = null) => {
       setIncarnationAim(null)
+      setArmedGeneratedId(nextGeneratedId)
       setItemsOpen(false)
       setCostPreviewInvalidated(false)
       setInfoSelectionVersion((version) => version + 1)
@@ -1576,7 +1579,7 @@ function BattleExperienceContent({
             battleActionCooldownTurns(body.battle, runtime, localCombatantId, intent.actionId) ===
               0) &&
           ['move', 'attack', 'guard', 'recover'].includes(modeRef.current)
-        clearPlanning(keepAction ? modeRef.current : 'none')
+        clearPlanning(keepAction ? modeRef.current : 'none', keepAction ? generatedActionId : null)
         if (
           keepAction &&
           ((intent.kind === 'action' && !intent.movementPath) || intent.kind === 'ability-prime')
@@ -1678,6 +1681,7 @@ function BattleExperienceContent({
       battle,
       clearPlanning,
       commitPending,
+      generatedActionId,
       handleApiFailure,
       localCombatantId,
       localTurn,
@@ -1858,9 +1862,7 @@ function BattleExperienceContent({
         return
       if (
         intent.kind === 'action' &&
-        (intent.actionId === incarnation?.actionId ||
-          intent.actionId === incarnation?.generated?.id ||
-          intent.actionId === INVOKED_CLAIM_ACTION)
+        (intent.actionId === incarnation?.actionId || intent.actionId === INVOKED_CLAIM_ACTION)
       )
         replaceModifierDraft(null)
       if (intent.kind === 'action' || intent.kind === 'ability-prime') {
@@ -1914,7 +1916,6 @@ function BattleExperienceContent({
       actionAttackBlocked,
       hasStarlessCommand,
       incarnation?.actionId,
-      incarnation?.generated?.id,
       manualActionTargets,
       commitValue,
       replaceModifierDraft,
@@ -1981,23 +1982,24 @@ function BattleExperienceContent({
   ])
 
   const armAction = useCallback(
-    (nextMode: 'attack' | 'guard' | 'recover', actionId: string) => {
+    (nextMode: 'attack' | 'guard' | 'recover', actionId: string, generatedBehaviorId?: string) => {
       if (planningDisabled || executionLock.current) return
-      if (actionAttackBlocked(actionId, basicBehaviorId(actionId))) {
+      if (actionAttackBlocked(actionId, generatedBehaviorId ?? basicBehaviorId(actionId))) {
         setNotice('Attacks are currently locked.')
         return
       }
       if (actionCooldownTurns(actionId) > 0) return
-      const descriptor = actionDescriptor(actionId, undefined, modifierDraftRef.current)
+      const descriptor = actionDescriptor(actionId, generatedBehaviorId, modifierDraftRef.current)
       abandonOtherModifierDraft(descriptor)
       const commandMode = descriptor.classification
         ? battleModifierActionMode(descriptor)
         : nextMode
-      if (commandMode === 'attack') setSelectedAttackActionId(actionId)
+      if (generatedBehaviorId) setSelectedBehavior({ actionId, behaviorId: generatedBehaviorId })
+      else if (commandMode === 'attack') setSelectedAttackActionId(actionId)
       else if (commandMode === 'guard') setSelectedDefenseActionId(actionId)
       else if (commandMode === 'recover') setSelectedTechniqueHealId(actionId)
-      clearPlanning(commandMode)
-      if (controlledAvailabilityForAction(actionId).chooseAction) {
+      clearPlanning(commandMode, generatedBehaviorId ? actionId : null)
+      if (!generatedBehaviorId && controlledAvailabilityForAction(actionId).chooseAction) {
         replaceModifierDraft(null)
         setSelectedBehavior(null)
         setNotice('Choose another action for this ability. No action has been used.')
@@ -2249,7 +2251,8 @@ function BattleExperienceContent({
   )
 
   const currentActionId =
-    mode === 'none' && modifierDraft
+    generatedActionId ??
+    (mode === 'none' && modifierDraft
       ? modifierDraft.context.actionId
       : mode === 'move'
         ? 'basic.move'
@@ -2257,7 +2260,7 @@ function BattleExperienceContent({
           ? selectedAttackActionId
           : mode === 'guard'
             ? selectedDefenseActionId
-            : effectiveHealActionId
+            : effectiveHealActionId)
   const behaviorChoices = manualActionTargets.filter(
     (choice) => choice.actionId === currentActionId,
   )
@@ -2364,7 +2367,7 @@ function BattleExperienceContent({
       pluralSelection.current = next
       if (next) void requestPreview(next)
       else {
-        clearPlanning(mode)
+        clearPlanning(mode, generatedActionId)
         setActionMovementDraft(actionMovementDraft)
         setNotice('Select targets, then confirm.')
       }
@@ -2372,6 +2375,7 @@ function BattleExperienceContent({
     [
       clearPlanning,
       executeIntent,
+      generatedActionId,
       localCombatantId,
       maximumSelections,
       mode,
@@ -2466,34 +2470,9 @@ function BattleExperienceContent({
       const placement = placementByTile.get(positionKey(position))
       if (incarnationAim?.battleVersion === battle.battleVersion) {
         if (planningDisabled || executionLock.current) return
-        const targetSpec = incarnationAim.targeting
-        const target =
-          targetSpec?.shape.kind === 'line' && localPlacement
-            ? {
-                kind: 'direction' as const,
-                direction: (() => {
-                  const dx = position.x - localPlacement.position.x
-                  const dy = position.y - localPlacement.position.y
-                  return Math.abs(dx) >= Math.abs(dy)
-                    ? dx < 0
-                      ? ('west' as const)
-                      : ('east' as const)
-                    : dy < 0
-                      ? ('north' as const)
-                      : ('south' as const)
-                })(),
-              }
-            : targetSpec?.kind === 'ground-tile' || targetSpec?.kind === 'empty-tile'
-              ? { kind: 'tile' as const, position }
-              : placement
-                ? { kind: 'unit' as const, combatantId: placement.combatantId }
-                : null
         if (
-          !target ||
-          (!targetSpec &&
-            placement &&
-            viewModel.participantByCombatant.get(placement.combatantId)?.teamIndex ===
-              localTeamIndex)
+          !placement ||
+          viewModel.participantByCombatant.get(placement.combatantId)?.teamIndex === localTeamIndex
         ) {
           setNotice('Choose an enemy for this Incarnation.')
           return
@@ -2504,7 +2483,7 @@ function BattleExperienceContent({
             kind: 'action',
             actionId: incarnationAim.actionId,
             behaviorId: incarnationAim.behaviorId,
-            target,
+            target: { kind: 'unit', combatantId: placement.combatantId },
           },
           keyboardCode,
         )
@@ -2652,7 +2631,7 @@ function BattleExperienceContent({
             !descriptor.groundIntentCapable &&
             !placement)
         ) {
-          clearPlanning(mode)
+          clearPlanning(mode, generatedActionId)
           if (descriptor.move) setActionMovementDraft(actionMovementDraft)
           setNotice(
             battleSkillTargetSpec(descriptor)?.shape.kind === 'line'
@@ -2679,6 +2658,7 @@ function BattleExperienceContent({
       clearPlanning,
       currentActionId,
       executeIntent,
+      generatedActionId,
       submitTargetGesture,
       localCombatantId,
       localPlacement,
@@ -4107,59 +4087,37 @@ function BattleExperienceContent({
                       </small>
                     </span>
                     {incarnation.scriptActive ? (
-                      (incarnation.generated?.behaviors.map((entry) => (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          disabled={
-                            planningDisabled ||
-                            entry.costs.some(
-                              ({ resource, amount }) =>
-                                amount >
-                                (resource === 'ap'
-                                  ? actionEconomy
-                                  : resource === 'mp'
-                                    ? (localCombatant?.mp ?? 0)
-                                    : (localCombatant?.hp ?? 0) - 1),
-                            )
-                          }
-                          onClick={() => {
-                            const granted = incarnation.generated!
-                            const aim = {
-                              actionId: granted.id,
-                              behaviorId: entry.id,
-                              battleVersion: battle.battleVersion,
-                              targeting: entry.targeting,
+                      generatedSkill?.behaviors.length ? (
+                        generatedSkill.behaviors.map((entry) => (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            aria-pressed={
+                              generatedActionId === generatedSkill.id &&
+                              selectedBehavior?.behaviorId === entry.id
                             }
-                            clearPlanning()
-                            const shape = entry.targeting.shape.kind
-                            if (
-                              shape === 'all' ||
-                              (shape === 'circle' && entry.targeting.geometryVersion)
-                            ) {
-                              void executeIntent({
-                                kind: 'action',
-                                actionId: aim.actionId,
-                                behaviorId: aim.behaviorId,
-                                target: { kind: 'activate' },
-                              })
-                            } else if (entry.targeting.kind === 'self' && shape !== 'line') {
-                              void executeIntent({
-                                kind: 'action',
-                                actionId: aim.actionId,
-                                behaviorId: aim.behaviorId,
-                                target: { kind: 'self' },
-                              })
-                            } else {
-                              setIncarnationAim(aim)
-                              setNotice('Choose a target for the generated Skill.')
+                            disabled={
+                              planningDisabled ||
+                              actionAttackBlocked(generatedSkill.id, entry.id) ||
+                              entry.costs.some(
+                                ({ resource, amount }) =>
+                                  amount >
+                                  (resource === 'ap'
+                                    ? actionEconomy
+                                    : resource === 'mp'
+                                      ? (localCombatant?.mp ?? 0)
+                                      : (localCombatant?.hp ?? 0) - 1),
+                              )
                             }
-                          }}
-                        >
-                          {incarnation.generated!.id.split('.').at(-1)!.replace(/[-_]/g, ' ')}
-                          {incarnation.generated!.behaviors.length > 1 ? ` · ${entry.id}` : ''}
-                        </button>
-                      )) ?? <small>No eligible Skill this turn.</small>)
+                            onClick={() => armAction('attack', generatedSkill.id, entry.id)}
+                          >
+                            {generatedSkill.id.split('.').at(-1)!.replace(/[-_]/g, ' ')}
+                            {generatedSkill.behaviors.length > 1 ? ` · ${entry.id}` : ''}
+                          </button>
+                        ))
+                      ) : (
+                        <small>No eligible Skill this turn.</small>
+                      )
                     ) : (
                       <button
                         type="button"
@@ -4371,7 +4329,9 @@ function BattleExperienceContent({
             </button>
           ) : null}
           <div className={styles.footerActions} data-battle-footer-actions="true">
-            {['move', 'attack', 'guard', 'recover'].includes(mode) && behaviorChoices.length > 1 ? (
+            {!generatedActionId &&
+            ['move', 'attack', 'guard', 'recover'].includes(mode) &&
+            behaviorChoices.length > 1 ? (
               <label className={bridgeStyles.targetChoices}>
                 Action{' '}
                 <select
