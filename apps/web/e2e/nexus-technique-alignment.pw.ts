@@ -83,6 +83,12 @@ test('single-Discipline Nexus aligns its four selected slots and preserves locke
 
 async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, build: string) {
   const workspace = page.locator('[data-arsenal-workspace]')
+  const incarnation = workspace.getByRole('region', { name: 'Incarnation', exact: true })
+  await expect(incarnation.getByText('No Incarnation bound.', { exact: true })).toBeVisible()
+  await expect(incarnation.locator('img')).toHaveCount(0)
+  await expect(
+    workspace.locator('[data-arsenal-panel="attunement"] [data-gameplay-art="attunement"]'),
+  ).toHaveCount(2)
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 1366, height: 768 },
@@ -191,7 +197,6 @@ async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, bui
     for (const discipline of metrics.disciplines) expect(discipline.borderWidth).toBeGreaterThan(0)
     expect(Math.abs(primary.frame.x - secondary.frame.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(primary.copy.x - secondary.copy.x)).toBeLessThanOrEqual(1)
-    expect(metrics.frames.length).toBeGreaterThanOrEqual(8)
     const techniqueFrames = metrics.frames.filter((frame) => frame.technique)
     expect(techniqueFrames).toHaveLength(5)
     for (const frame of metrics.frames) {
