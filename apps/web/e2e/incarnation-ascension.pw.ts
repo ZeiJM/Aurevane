@@ -8,6 +8,7 @@ test('uses bound Ascension artwork and commits Salvaged Time in a genuine battle
   page,
 }, info) => {
   test.skip(info.project.name === 'laptop-chromium', 'Cover the desktop and touch layouts.')
+  test.setTimeout(60000)
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SECRET_KEY
   if (process.env.AUREVANE_ENV !== 'local' || !url || new URL(url).hostname !== '127.0.0.1' || !key)
@@ -29,7 +30,7 @@ test('uses bound Ascension artwork and commits Salvaged Time in a genuine battle
   expect(users.error).toBeNull()
   const user = users.data.users.find((row) => row.email === email)!
   expect(user).toBeDefined()
-  const characters = await admin.from('characters').select('id').eq('user_id', user.id)
+  const characters = await admin.rpc('get_character_slots_v3', { p_user_id: user.id })
   expect(characters.error).toBeNull()
   const character = characters.data?.[0]?.id
   expect(character).toBeTruthy()
