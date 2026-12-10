@@ -182,9 +182,13 @@ export function combatEffectPresentationId(
 ): string {
   return combatEffectIdentity(payload).id.replace(/^status:/u, '')
 }
+/** Independently editable wording IDs. Exclusive labels belong to their source definition. */
 export const COMBAT_PRESENTATION_TAG_IDS: readonly string[] = Object.freeze([
   ...new Set(
-    REGISTERED_EFFECT_TAGS.flatMap((tag) => [tag.id.replace(/^status:/u, ''), tag.opcode]),
+    REGISTERED_EFFECT_TAGS.filter((tag) => !isExclusiveCombatTag(tag.opcode)).flatMap((tag) => [
+      tag.id.replace(/^status:/u, ''),
+      tag.opcode,
+    ]),
   ),
 ])
 export function isCombatPresentationTagId(id: unknown): id is string {
