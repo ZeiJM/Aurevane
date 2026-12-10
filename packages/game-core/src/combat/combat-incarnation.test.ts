@@ -158,8 +158,7 @@ it('locks Fractured Mortality recovery to the separate HP and MP chambers', () =
   expect(readInvokedResourceCeiling(hit.state, hit.unit, 'hp')).toBe(250)
   expect(readInvokedResourceCeiling(hit.state, hit.unit, 'mp')).toBe(20)
   const absorb = PV1F_COMBAT_CONTENT.statuses.find((row) => row.id === 'absorb-hp')!
-  const wounded: State = {
-    ...live,
+  const wounded = {
     ...hit.state,
     tactical: {
       ...hit.state.tactical,
