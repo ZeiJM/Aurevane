@@ -252,7 +252,7 @@ describe('battle Skill presentation', () => {
     expect(markup).toContain('data-battle-skill-slot="4"')
     expect(markup).toContain('data-battle-skill-hotkey="4"')
     expect(markup).toContain('About Forceful Strike')
-    expect(markup).toContain('Vanguard')
+    expect(markup).toContain('Steelvow')
     expect(markup).toContain('No Incarnation is bound to this character.')
     expect(markup).not.toContain('Coming soon')
   })

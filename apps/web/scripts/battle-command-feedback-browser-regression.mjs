@@ -1606,10 +1606,13 @@ async function verifyFinalFacing(page, viewport, mode) {
       await info.click()
       const panel = page.locator('[data-battle-info-panel]')
       await panel.waitFor()
-      assert.match(
-        await panel.innerText(),
-        /Parameters|Skill|Inspect|Item|Turn|Ascension|Resonance/,
-      )
+      const report = await panel.innerText()
+      if (key === 'supernatural') {
+        assert.match(report, /Incarnation/)
+        assert.match(report, /No Incarnation is bound to this character/)
+      } else {
+        assert.match(report, /Parameters|Skill|Inspect|Item|Turn|Resonance/)
+      }
       await page.keyboard.press('KeyW')
       assert.equal(
         await page.locator('main').getAttribute('data-battle-action-mode'),

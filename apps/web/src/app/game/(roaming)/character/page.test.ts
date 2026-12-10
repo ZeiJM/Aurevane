@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode } from 'react'
 import { defaultBasicSkills } from '@aurevane/game-core/combat/combat-basic-actions'
 import { defaultIncarnationAbility } from '@aurevane/game-core/combat/combat-incarnation-definitions'
 import { IncarnationReport } from '@/components/character/incarnation-report'
+import { NexusIncarnation } from '@/components/character/nexus-incarnation'
 import { CharacterArsenalShell } from '@/components/character/character-arsenal-shell'
 import { CharacterSkillBuildPanel } from '@/components/character/character-skill-build-panel'
 import CharacterNexusPage from '../nexus/page'
@@ -86,6 +87,7 @@ vi.mock('@/server/character/supernatural-story-state-service', () => ({
 }))
 vi.mock('@/server/character/incarnation-store', () => ({
   readCharacterIncarnation: mocks.incarnation,
+  incarnationTrialsEnabled: () => true,
 }))
 vi.mock('@/server/character/pv2-buildcraft-test-kit', () => ({
   isPv2BuildcraftTestKitEnabled: mocks.testKit,
@@ -378,8 +380,12 @@ describe('Profile persistence recovery diagnostics', () => {
     expect(shell).toMatchObject({
       props: {
         incarnation: {
-          type: IncarnationReport,
-          props: { incarnationId: 'the-interstice', definition },
+          type: NexusIncarnation,
+          props: {
+            characterId: character.id,
+            canChoose: true,
+            initialIncarnation: { id: 'the-interstice', version: 3, definition },
+          },
         },
       },
     })

@@ -360,7 +360,6 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
 
   useEffect(() => {
     if (!open) return
-    if (itemSupportView) return
     let active = true
     const readVersion = supportReadVersionRef.current
     void fetch('/api/character/items', { cache: 'no-store' })
@@ -382,7 +381,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
     return () => {
       active = false
     }
-  }, [itemSupportView, open])
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -771,7 +770,7 @@ export function CharacterSkillBuildPanel(props: CharacterSkillBuildPanelProps) {
             )
           })}
           {itemSupportView
-            ? itemSupportOptions(itemSupportView).map((option) => {
+            ? equipmentOptions.map((option) => {
                 const selected =
                   equipmentSupportSelected &&
                   itemSupportView.selectedSupport.kind === 'equipment' &&

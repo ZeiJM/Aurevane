@@ -34,7 +34,7 @@ describe('online users directory helpers', () => {
   })
 
   it('formats Primary and Secondary Disciplines together', () => {
-    expect(readableDisciplinePair('vanguard', 'aetherist')).toBe('Vanguard | Aetherist')
+    expect(readableDisciplinePair('vanguard', 'aetherist')).toBe('Steelvow | Aetherist')
     expect(readableDisciplinePair('cinderweaver', null)).toBe('Cinderweaver')
     expect(readableDisciplinePair(null, null)).toBeNull()
   })
@@ -61,5 +61,5 @@ it('never formats an unresolved generated Discipline id as its name', () => {
   expect(readableDisciplineName('discipline.f60c5dc7-abf2-4e03-8b10-428dee7fc4c2', null)).toBe(
     'Unknown Discipline',
   )
-  expect(readableDisciplineName('ironfist')).toBe('Ironfist')
+  expect(readableDisciplineName('ironfist')).toBe('Silverhand')
 })

@@ -30,7 +30,7 @@ describe('Adventurers directory composition', () => {
     expect(markup).toContain('aria-controls="directory-character-preview"')
     expect(markup).toContain('Aster Vale')
     expect(markup).toContain('The Patient Flame')
-    expect(markup).toContain('Vanguard | Aetherist')
+    expect(markup).toContain('Steelvow | Aetherist')
     expect(markup).toContain('Show all characters')
     expect(markup).toContain('12,345')
     expect(markup).toContain('value="recent" selected=""')

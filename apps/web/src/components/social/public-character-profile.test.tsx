@@ -31,7 +31,7 @@ describe('Public character profile', () => {
     expect(markup).toContain('Offline')
     expect(markup).toContain('Aster Vale')
     expect(markup).toContain('The Patient Flame')
-    expect(markup).toContain('>Vanguard</span>')
+    expect(markup).toContain('>Steelvow</span>')
     expect(markup).toContain('>Aetherist</span>')
     expect(markup).not.toContain('Primary ·')
     expect(markup).not.toContain('Secondary ·')
