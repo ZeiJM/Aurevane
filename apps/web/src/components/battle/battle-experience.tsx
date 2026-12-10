@@ -1715,7 +1715,7 @@ function BattleExperienceContent({
       if (actionId === INVOKED_CLAIM_ACTION)
         return {
           ...native,
-          unavailable: !battleRef.current.snapshot.sovereignSwords?.claim?.affordable,
+          unavailable: !battle.snapshot.sovereignSwords?.claim?.affordable,
         }
       const admitted = manualActionTargets.some(
         (row) => row.ownerCombatantId === localCombatantId && row.actionId === actionId,

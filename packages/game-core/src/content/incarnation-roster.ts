@@ -68,11 +68,10 @@ export function incarnationPresentation(actionId: string, behaviorId: string) {
   const id = actionId.startsWith('incarnation.') ? actionId.slice(12) : undefined
   if (!isIncarnationId(id)) return undefined
   const identity = INCARNATION_ROSTER[id]
-  if (behaviorId === 'soul-reversal')
-    return { id: 'soul-reversal', name: 'Soul Reversal', family: 'severence' as const }
   const family = behaviorId.startsWith('ascension')
     ? ('ascension' as const)
-    : ('severance' as const)
+    : ('severence' as const)
+  if (behaviorId === 'soul-reversal') return { id: 'soul-reversal', name: 'Soul Reversal', family }
   const [variant, name] =
     behaviorId === 'severence-earth' && 'alternate' in identity
       ? identity.alternate

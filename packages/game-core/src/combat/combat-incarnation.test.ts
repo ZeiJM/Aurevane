@@ -25,7 +25,15 @@ import {
 } from './combat-invoked-sovereignty'
 import { combatPlacementTiles, getLivingOccupantId } from './board'
 import { executePv1fMovement } from './pv1f-action-economy'
-import type { CombatTargetSelection } from './actions'
+import {
+  executeCombatAction,
+  type CombatTargetSelection,
+  type CombatActionDefinition,
+} from './actions'
+import {
+  createCombatActionProvenance,
+  createCombatEffectInstanceProvenance,
+} from './combat-kernel-types'
 import { parseAbilityDefinition } from './combat-definition'
 import {
   reconcileCombatAbilitySources,
@@ -33,7 +41,7 @@ import {
 } from './combat-behavior-runtime'
 import { commitCombatAbilityCommand, prepareCombatAbilityCommand } from './combat-ability-command'
 import { percentageDotEncounter } from './combat-percentage-dots.test-utils'
-import { PV1F_COMBAT_CONTENT } from './pv1f-combat-content'
+import { PV1F_COMBAT_CONTENT, PV1F_GUARDED_STATUS } from './pv1f-combat-content'
 import {
   finishPv1fTurn,
   preparePv1fTurnEconomy,
@@ -148,6 +156,64 @@ it('locks Fractured Mortality recovery to the separate HP and MP chambers', () =
   const hit = settleInvokedLoss(live, target, 'hp', 249, actor)
   expect(readInvokedResourceCeiling(hit.state, hit.unit, 'hp')).toBe(250)
   expect(readInvokedResourceCeiling(hit.state, hit.unit, 'mp')).toBe(20)
+})
+
+it('Dispels the ordinary application alongside a Steady State protected Crown application', () => {
+  const { state, source, actor } = setup(85, 'fourfold-soul')
+  const active = commitCombatAbilityCommand(command(state, source, 'ascension')).state as State
+  const provenance = createCombatEffectInstanceProvenance({
+    action: createCombatActionProvenance({
+      rulesetVersion: 1,
+      sourceKind: 'starless-crown',
+      actionDefinitionId: 'starless-crown.serakiel',
+      actionVersion: 1,
+      sourceCombatantId: actor,
+      controllerCombatantId: actor,
+      triggerChainId: 'integration.dispel',
+    }),
+    targetCombatantId: actor,
+    effectOrdinal: 0,
+    createdRound: 1,
+    createdTurn: 1,
+  })
+  const mixed: State = {
+    ...active,
+    statusState: active.statusState.map((row) =>
+      row.combatantId !== actor
+        ? row
+        : {
+            ...row,
+            statuses: [
+              ...row.statuses,
+              {
+                statusId: PV1F_GUARDED_STATUS.id,
+                statusVersion: PV1F_GUARDED_STATUS.version,
+                remainingOwnerTurnStarts: 3,
+                sourceCombatantId: actor,
+                stacks: 2,
+                applicationModifiers: [
+                  { stacks: 1, sourceCombatantId: actor, provenance },
+                  { stacks: 1, sourceCombatantId: actor },
+                ],
+              },
+            ],
+          },
+    ),
+  }
+  const dispel: CombatActionDefinition = {
+    id: 'test.dispel',
+    version: 1,
+    sourceType: 'scenario',
+    tags: [],
+    target: source.definition.behaviors.find((row) => row.id === 'ascension')!.targeting!,
+    cost: { spendsAction: false, mp: 0 },
+    requirements: [],
+    effects: [{ type: 'remove-status', recipient: 'actor', statusIds: ['guarded'] }],
+  }
+  const settled = executeCombatAction(mixed, dispel, { kind: 'self' }, PV1F_COMBAT_CONTENT)
+  expect(
+    settled.state.statusState.find((row) => row.combatantId === actor)?.statuses,
+  ).toContainEqual(expect.objectContaining({ statusId: 'guarded', stacks: 1, provenance }))
 })
 
 it('applies Interpose on a real hit and rotates Split Moment with one shared cooldown', () => {

@@ -7,6 +7,8 @@ import { canOccupyCombatFootprint, combatPlacementTiles, type GridPosition } fro
 import { terrainOverlayAt } from './terrain-overlays'
 import { combatTurnCycle } from './combat-turn-trigger-state'
 import type { CombatEffectInstanceProvenance } from './combat-kernel-types'
+import { combatTargetAllowsHostileHit } from './combat-targeting-shapes'
+import { isPercentageDotEffect } from './combat-percentage-dots'
 
 export interface AppliedInvokedEffect {
   readonly payload: InvokedEffect
@@ -101,9 +103,25 @@ export function filterInvokedDisciplinePackets(
   const heaven = hasInvokedEffect(state, id, 'invoked-heavenly-seal')
   const earth = hasInvokedEffect(state, id, 'invoked-earthly-seal')
   if (!heaven && !earth) return action
+  const hostileDamage =
+    combatTargetAllowsHostileHit(action.target, action.effects) &&
+    action.effects.some(
+      (effect, index) =>
+        effect.type === 'damage' &&
+        effect.recipient !== 'actor' &&
+        action.effectOrigins?.[index]?.sourceInstanceId === sourceInstanceId,
+    )
   const ordinals = action.effects.flatMap((effect, index) => {
     if (action.effectOrigins?.[index]?.sourceInstanceId !== sourceInstanceId) return [index]
     if (effect.type === 'damage') return earth ? [] : [index]
+    if (
+      earth &&
+      (isPercentageDotEffect(effect) ||
+        (hostileDamage &&
+          (effect.type === 'healing' ||
+            (effect.type === 'percentage-recovery' && effect.resource === 'hp'))))
+    )
+      return []
     return heaven ? [] : [index]
   })
   const keep = <T>(values: readonly T[] | undefined) =>
@@ -116,9 +134,11 @@ export function filterInvokedDisciplinePackets(
   return {
     ...action,
     effects,
-    accuracyRule: effects.some((effect) => effect.recipient !== 'actor')
-      ? action.accuracyRule
-      : undefined,
+    accuracyRule:
+      combatTargetAllowsHostileHit(action.target, effects) &&
+      effects.some((effect) => effect.recipient !== 'actor')
+        ? action.accuracyRule
+        : undefined,
     effectOrigins: keep(action.effectOrigins),
     effectRequirementCaptures: keep(action.effectRequirementCaptures),
     effectSourceOrdinals: keep(action.effectSourceOrdinals),
