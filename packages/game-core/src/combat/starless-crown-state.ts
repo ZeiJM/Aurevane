@@ -51,7 +51,8 @@ export interface StarlessTechniqueEcho {
 }
 
 export function starlessEchoAction(action: CombatActionDefinition): CombatActionDefinition {
-  const { invokedDomainRestriction: _domain, ...target } = action.target
+  const target = { ...action.target }
+  delete target.invokedDomainRestriction
   return { ...action, sourceType: 'scenario', target }
 }
 

@@ -63,7 +63,8 @@ export function StarlessAbilityEditor({
         onChange={(maximumUsesPerBattle) => {
           if (maximumUsesPerBattle) set({ maximumUsesPerBattle })
           else {
-            const { maximumUsesPerBattle: _previous, ...unlimited } = behavior
+            const unlimited = { ...behavior }
+            delete unlimited.maximumUsesPerBattle
             onChange({ ...definition, behaviors: [unlimited] })
           }
         }}

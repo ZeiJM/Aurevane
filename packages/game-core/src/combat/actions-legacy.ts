@@ -30,7 +30,7 @@ import {
   validateCombatRuinState,
   type CombatRuinState,
 } from './combat-ruin'
-import { attachCombatEffectProvenance } from './combat-effect-provenance'
+import { attachCombatEffectProvenance, attachCrownStatusReceipts } from './combat-effect-provenance'
 import { rollCombatCritical, combatEffectAllowsCritical } from './combat-critical'
 import {
   normalizeCombatGroundContacts,
@@ -733,6 +733,7 @@ export interface PendingCombatEffect {
   statusDurationScope?: 'rounds'
   copyProvenance?: CombatActionProvenance
   copyEffectOrdinal?: number
+  crownStatusSource?: { action: CombatActionProvenance; effectOrdinal: number }
   sourceCommandVisibility?: CombatSourceCommandVisibility
   copySource?: {
     combatantId: string
@@ -2761,7 +2762,7 @@ function applyCombatRoundBoundary(
         after: applied.state,
         events: applied.events,
       })
-      const lineaged =
+      const copied =
         pending.copyProvenance && pending.effect.type === 'copy-statuses' && recipients[0]
           ? attachCombatStatusCopyProvenance(
               resolutionState,
@@ -2779,6 +2780,15 @@ function applyCombatRoundBoundary(
               pending.copyEffectOrdinal ?? 0,
             )
           : filtered.state
+      const lineaged =
+        pending.crownStatusSource && pending.effect.type === 'apply-status'
+          ? attachCrownStatusReceipts(copied, filtered.events as CombatResolutionEvent[], {
+              ...pending.crownStatusSource,
+              actionId: pending.actionId,
+              statusId: pending.effect.statusId,
+              plannedRecipients: recipients,
+            })
+          : copied
       const command = { sourceCombatantId: pending.actorId, actionId: pending.actionId }
       const directState =
         pending.percentageDotCommandId !== undefined
@@ -3645,6 +3655,19 @@ export function validateCombatEncounterState(
             )
               throw new TypeError('Invalid pending Copy provenance.')
             createCombatActionProvenance(pending.copyProvenance)
+          }
+          if (pending.crownStatusSource !== undefined) {
+            const { action, effectOrdinal } = pending.crownStatusSource
+            if (
+              pending.effect.type !== 'apply-status' ||
+              action.sourceKind !== 'starless-crown' ||
+              action.actionDefinitionId !== 'starless-crown.vorathiel' ||
+              action.sourceCombatantId !== pending.actorId ||
+              !Number.isSafeInteger(effectOrdinal) ||
+              effectOrdinal < 0
+            )
+              throw new TypeError('Invalid pending Crown status source.')
+            createCombatActionProvenance(action)
           }
           if (
             pending.elementalResistedRecipientIds !== undefined &&

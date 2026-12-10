@@ -281,44 +281,65 @@ it('replays a Discipline echo across a Horizon as a pinned Crown action', () => 
   expect(readPv1fActionEconomy(cast.state, 'actor')?.current).toBe(30)
 })
 
-it('attributes a reflected Echo to its actual application without recoloring an ordinary effect', () => {
-  const base = encounter()
-  const item = starlessEyeItems().find((row) => row.id === 'starless-eye-vorathiel')!
-  const eye = starlessCapturedSource('vorathiel', item, 'actor')
-  const state = preparePv1fTurnEconomy(reconcileCombatAbilitySources(base, [eye]) as typeof base)
-  const exposure: CombatActionDefinition = {
-    ...sampleSkill,
-    id: 'test.exposed',
-    effects: [
-      {
-        type: 'apply-status',
-        statusId: 'exposed',
-        recipient: 'primary-unit',
-        stacks: 1,
-        potencyBasisPoints: 1000,
-        durationTurns: 2,
+it.each(['instant', 'delayed'] as const)(
+  'attributes a reflected %s Echo to its actual application without recoloring an ordinary effect',
+  (timing) => {
+    const base = encounter()
+    const item = starlessEyeItems().find((row) => row.id === 'starless-eye-vorathiel')!
+    const eye = starlessCapturedSource('vorathiel', item, 'actor')
+    const state = preparePv1fTurnEconomy(reconcileCombatAbilitySources(base, [eye]) as typeof base)
+    const exposure: CombatActionDefinition = {
+      ...sampleSkill,
+      id: 'test.exposed',
+      effects: [
+        {
+          type: 'apply-status',
+          statusId: 'exposed',
+          recipient: 'primary-unit',
+          stacks: 1,
+          potencyBasisPoints: 1000,
+          durationTurns: 5,
+        },
+      ],
+    }
+    const applied = executeCombatAction(state, exposure, unit('enemy'), PV1F_COMBAT_CONTENT)
+      .state as typeof base
+    const warded = addStarlessStatus(applied, 'enemy', 'karmic-reversal', 5)
+    const ready = captureStarlessEcho(
+      warded,
+      'enemy',
+      { ...exposure, effectTimingModes: [timing] },
+      [{ resource: 'ap', amount: 30 }],
+    )
+    const captured = executeStarlessCommand(ready, 'vorathiel', unit('enemy')).state
+    const cast = executeStarlessCommand(captured, 'vorathiel', unit('enemy')).state
+    if (timing === 'delayed') {
+      expect(cast.pendingEffects).toContainEqual(
+        expect.objectContaining({
+          actionId: exposure.id,
+          crownStatusSource: {
+            action: expect.objectContaining({ sourceKind: 'starless-crown' }),
+            effectOrdinal: 0,
+          },
+        }),
+      )
+    }
+    const reflected =
+      timing === 'instant' ? cast : advance(JSON.parse(JSON.stringify(cast)) as typeof base, 8)
+    const exposed = (id: string) =>
+      reflected.statusState
+        .find((row) => row.combatantId === id)
+        ?.statuses.find((status) => status.statusId === 'exposed')
+    expect(exposed('enemy')?.provenance).toBeUndefined()
+    expect(exposed('actor')).toMatchObject({
+      potencyBasisPoints: 500,
+      sourceCombatantId: 'enemy',
+      provenance: {
+        action: { sourceKind: 'starless-crown', actionDefinitionId: 'starless-crown.vorathiel' },
       },
-    ],
-  }
-  const applied = executeCombatAction(state, exposure, unit('enemy'), PV1F_COMBAT_CONTENT)
-    .state as typeof base
-  const warded = addStarlessStatus(applied, 'enemy', 'karmic-reversal', 2)
-  const ready = captureStarlessEcho(warded, 'enemy', exposure, [{ resource: 'ap', amount: 30 }])
-  const captured = executeStarlessCommand(ready, 'vorathiel', unit('enemy')).state
-  const reflected = executeStarlessCommand(captured, 'vorathiel', unit('enemy')).state
-  const exposed = (id: string) =>
-    reflected.statusState
-      .find((row) => row.combatantId === id)
-      ?.statuses.find((status) => status.statusId === 'exposed')
-  expect(exposed('enemy')?.provenance).toBeUndefined()
-  expect(exposed('actor')).toMatchObject({
-    potencyBasisPoints: 500,
-    sourceCombatantId: 'enemy',
-    provenance: {
-      action: { sourceKind: 'starless-crown', actionDefinitionId: 'starless-crown.vorathiel' },
-    },
-  })
-})
+    })
+  },
+)
 
 it('summons a Phantom Body with unchanged HP and MP pools and halves the owner’s other stats', () => {
   const state = encounter()
