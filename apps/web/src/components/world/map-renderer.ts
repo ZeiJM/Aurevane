@@ -1,4 +1,3 @@
-import { sceneFrames } from '@/lib/scene-frames'
 import { worldMapBitmapCache } from './map-bitmap-cache'
 import { isWorldDiagonalFacing } from '@/appearance/appearance-world-motion-layout'
 import { groundMaterialPreview } from './map-ground-preview'
@@ -1922,7 +1921,7 @@ export function createMapRenderer(
   }
   const loseTerrainContext = () => {
     terrainContext = 'lost'
-    sceneFrames.cancel(frame)
+    cancelAnimationFrame(frame)
     frame = 0
     paintedProjections.length = 0
     clearCache()
@@ -6496,7 +6495,7 @@ export function createMapRenderer(
         (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
         (animate && !reduced))
     )
-      frame = sceneFrames.request(loop)
+      frame = requestAnimationFrame(loop)
   }
   function requestDraw() {
     dirty = true
@@ -6507,14 +6506,14 @@ export function createMapRenderer(
       !frame &&
       document.visibilityState === 'visible'
     )
-      frame = sceneFrames.request(loop)
+      frame = requestAnimationFrame(loop)
   }
   const visibility = () => {
     if (document.visibilityState !== 'visible') {
       releaseHeldKeys()
       motion.suspend(performance.now())
     } else motion.resume(performance.now())
-    if (frame) sceneFrames.cancel(frame)
+    if (frame) cancelAnimationFrame(frame)
     frame = 0
     if (
       !disposed &&
@@ -6531,7 +6530,7 @@ export function createMapRenderer(
       nextMovingGroundBuildAt = 0
       nextSeaPaint = -Infinity
       dirty = true
-      frame = sceneFrames.request(loop)
+      frame = requestAnimationFrame(loop)
     }
   }
   document.addEventListener('visibilitychange', visibility)
@@ -7040,7 +7039,7 @@ export function createMapRenderer(
       paused = value.paused ?? false
       if (paused) releaseHeldKeys()
       if (paused && frame) {
-        sceneFrames.cancel(frame)
+        cancelAnimationFrame(frame)
         frame = 0
       }
       if (terrainResolutionChanged) resize()
@@ -7070,7 +7069,7 @@ export function createMapRenderer(
       weatherVeil.clear()
       lighting.clear()
       for (const cloud of clouds) releaseStaticRaster(cloud)
-      sceneFrames.cancel(frame)
+      cancelAnimationFrame(frame)
       observer.disconnect()
       document.removeEventListener('visibilitychange', visibility)
       document.removeEventListener('keydown', documentKey)

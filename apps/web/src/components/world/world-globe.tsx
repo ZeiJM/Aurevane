@@ -19,7 +19,6 @@ import { GLOBE_MAX_ZOOM } from './world-zoom'
 import { worldTravelDestination } from './world-travel-points'
 import { worldMapArtSource } from './map-art-source'
 import styles from './workspace.module.css'
-import { GLOBE_FOCUS_EVENT } from './world-globe-focus'
 
 const townMarkers: Readonly<Record<string, number>> = {
   'aureth-crown': 0,
@@ -48,7 +47,7 @@ const cellLocation = ({ column, row }: { column: number; row: number }, x: numbe
   latitude: 90 - ((row + (y + 0.5) / GRID_HEIGHT) * 180) / ATLAS_ROWS,
 })
 
-export { GLOBE_FOCUS_EVENT } from './world-globe-focus'
+export const GLOBE_FOCUS_EVENT = 'aurevane-world-globe-focus'
 const worldGlobeArtwork = worldMapArtSource('globe-materials-v02.webp')
 const archipelagoArtwork = '/media/art/world/archipelago/isola-globe-v04.webp'
 export const warmWorldGlobeArtwork = (geography?: WorldView['geography']) => {
@@ -60,7 +59,6 @@ export function WorldGlobe({
   view,
   selected,
   selectedArrival,
-  initialFocus,
   onSelect,
   zoom,
   zoomLocked,
@@ -70,7 +68,6 @@ export function WorldGlobe({
   view: WorldView
   selected: string | null
   selectedArrival?: WorldPosition
-  initialFocus?: string | null
   onSelect: (id: string | null) => void
   zoom: number
   zoomLocked: boolean
@@ -97,12 +94,7 @@ export function WorldGlobe({
           longitude: 0,
           latitude: 0,
         }))
-  const veilwatch = archipelago ? ISOLA_VEILWATCH_CHART_LOCATION : UNCHARTED_FERRY_CHART_LOCATION
-  const [camera, setCamera] = useState(() => {
-    if (initialFocus === UNCHARTED_FERRY_CHART_ID) return veilwatch
-    const sector = view.atlas?.find((cell) => cell.id === initialFocus && cell.charted)
-    return (sector && globeSectorCenter(sector.coordinate, ATLAS_COLUMNS, ATLAS_ROWS)) ?? location
-  })
+  const [camera, setCamera] = useState(location)
   const [ferryTime, setFerryTime] = useState<{ serverNow: number; now: number }>()
   useEffect(() => {
     const started = performance.now()
@@ -124,6 +116,7 @@ export function WorldGlobe({
     const target = sector && globeSectorCenter(sector.coordinate, ATLAS_COLUMNS, ATLAS_ROWS)
     if (target) setCamera(target)
   }
+  const veilwatch = archipelago ? ISOLA_VEILWATCH_CHART_LOCATION : UNCHARTED_FERRY_CHART_LOCATION
   useEffect(() => {
     // A user-driven selection from the side panel focuses without synchronously
     // deriving state in an effect or remounting the expensive globe canvas.

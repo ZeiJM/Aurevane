@@ -818,16 +818,16 @@ try {
         ),
       )
       await wardrobe.getByLabel('Find a look').clear()
-      const appearancePath = '/api/media/appearance/7/fae-f-0003.v2'
+      const appearancePath = '/media/art/character-catalogue/fae-f-0003/variant-2'
       const portrait = wardrobe.getByRole('img', { name: 'Neutral appearance portrait' })
-      await expect(portrait).toHaveAttribute('src', `${appearancePath}/neutral.svg`)
+      await expect(portrait).toHaveAttribute('src', `${appearancePath}/neutral.webp`)
       await expect
         .poll(() => portrait.evaluate((element) => element.naturalWidth))
         .toBeGreaterThan(0)
       await page.screenshot({ path: resolve(output, `wardrobe-${viewport.width}.png`) })
       await wardrobe.getByRole('button', { name: 'Use this appearance' }).click()
       await expect(wardrobe).toBeHidden()
-      await expect(greeting).toHaveAttribute('src', `${appearancePath}/happy.svg`)
+      await expect(greeting).toHaveAttribute('src', `${appearancePath}/happy.webp`)
       await expect(page.getByText('Draft saved.', { exact: true })).toHaveCount(0)
       if (viewport.width === 1366) {
         await page.getByRole('button', { name: 'Build appearance', exact: true }).click()
@@ -844,21 +844,21 @@ try {
             }),
           )
         const original = await recipeIds()
-        const sadPattern = /\/api\/media\/appearance\/7\/[^/]+\/sad[.]svg$/
+        // Choose a fresh look so the preview cache cannot satisfy the held request.
+        const sadPattern = /\/media\/art\/character-catalogue\/fae-f-0004\/variant-1\/sad\.webp$/
         let release
         const waitForRelease = new Promise((resolve) => {
           release = resolve
         })
         const holdPortrait = async (route) => {
           await waitForRelease
-          // Resolve the media redirect before releasing the image to the browser.
           await route.fulfill({ response: await route.fetch() })
         }
         await page.route(sadPattern, holdPortrait)
         const portraitResponse = page.waitForResponse((response) => sadPattern.test(response.url()))
         try {
           const requested = page.waitForRequest((request) => sadPattern.test(request.url()))
-          await wardrobe.getByRole('button', { name: 'Randomize' }).click()
+          await looks.selectOption('fae-f-0004')
           await requested
           await expect(rendered).toHaveAttribute('aria-busy', 'true')
           assert.deepEqual(await recipeIds(), original)
@@ -868,17 +868,21 @@ try {
         assert.ok((await portraitResponse).ok(), 'The held portrait resolves to its image')
         await page.unroute(sadPattern, holdPortrait)
         await expect(rendered).toHaveAttribute('aria-busy', 'false')
+        const switched = await recipeIds()
+        assert.equal(switched.length, 13)
+        assert.deepEqual([...new Set(switched)], ['fae-f-0004.v1'])
+        await wardrobe.getByRole('button', { name: 'Randomize' }).click()
+        await expect.poll(recipeIds).not.toEqual(switched)
         const randomized = await recipeIds()
         assert.equal(randomized.length, 13)
         assert.equal(new Set(randomized).size, 1)
-        assert.notEqual(randomized[0], original[0])
         await wardrobe.getByRole('radio', { name: 'Male', exact: true }).check()
         await expect(looks.locator('option')).toHaveCount(10)
         await looks.selectOption('fae-m-0004')
         await expect(rendered).toHaveAttribute('aria-busy', 'false')
         await expect(
           wardrobe.getByRole('img', { name: 'Neutral appearance portrait' }),
-        ).toHaveAttribute('src', '/api/media/appearance/7/fae-m-0004.v1/neutral.svg')
+        ).toHaveAttribute('src', '/media/art/character-catalogue/fae-m-0004/variant-1/neutral.webp')
         await wardrobe.getByRole('button', { name: 'Close', exact: true }).click()
       }
     }

@@ -66,7 +66,7 @@ import {
 import { UNCHARTED_FERRY_CHART_ID } from './globe-ferry'
 import { WorldMap } from './world-map'
 import { WorldShifter } from './world-shifter'
-import { GLOBE_FOCUS_EVENT } from './world-globe-focus'
+import { GLOBE_FOCUS_EVENT, warmWorldGlobeArtwork, WorldGlobe } from './world-globe'
 import { worldKeyLocations, worldReachableTravelDestination } from './world-travel-points'
 import { worldHeaderScenery } from './world-header-scenery'
 import { WorldNearbyNpc } from './world-nearby-npc'
@@ -90,14 +90,6 @@ import { chatApi, type ChatInbox } from '@/components/social/chat/chat-api'
 import { startVisibleChatPolling } from '@/components/social/chat/chat-polling'
 import { battleSessionHref } from '@/components/battle/battle-return-navigation'
 import styles from './workspace.module.css'
-
-const loadWorldGlobe = () => import('./world-globe')
-const WorldGlobe = lazy(() => loadWorldGlobe().then((module) => ({ default: module.WorldGlobe })))
-const warmWorldGlobeArtwork = (geography: WorldView['geography']) => {
-  void loadWorldGlobe()
-    .then((module) => module.warmWorldGlobeArtwork(geography))
-    .catch(() => {})
-}
 
 const ChatPanel = lazy(() =>
   import('@/components/social/chat/chat-panel').then(({ ChatPanel }) => ({ default: ChatPanel })),
@@ -261,7 +253,6 @@ export function WorldWorkspace({
     [settings, setSettings] = useState(false),
     [visiblePlayerIds, setVisiblePlayerIds] = useState<string[] | null>(null),
     [destinationId, setDestinationId] = useState<string | null>(null),
-    [globeFocus, setGlobeFocus] = useState<string | null>(null),
     [confirmDestinationId, setConfirmDestinationId] = useState<string | null>(null),
     [sectorJump, setSectorJump] = useState('')
   const [animate, setAnimate] = useState(true),
@@ -1083,7 +1074,6 @@ export function WorldWorkspace({
   const focusGlobalSector = (id: string | null) => {
     setConfirmDestinationId(null)
     setDestinationId(id)
-    setGlobeFocus(id)
     if (id) centerGlobeOn(id)
   }
   const keyLocations = useMemo(
@@ -1331,7 +1321,6 @@ export function WorldWorkspace({
               setConfirmDestinationId(null)
               setDetailsExpanded(false)
               setDesktopActivityExpanded(false)
-              setGlobeFocus(null)
               setMode(mode === 'local' ? 'global' : 'local')
             }}
           >
@@ -1725,28 +1714,19 @@ export function WorldWorkspace({
               }}
             />
           ) : (
-            <Suspense
-              fallback={
-                <div className={styles.atlasLoading} role="status">
-                  Opening world atlas…
-                </div>
-              }
-            >
-              <WorldGlobe
-                view={{ ...view, position: approvedPosition }}
-                showLocationLabels={showLocationLabels}
-                zoom={globeZoom}
-                zoomLocked={zoomLocked}
-                onZoom={setGlobeZoom}
-                selected={destinationId}
-                initialFocus={globeFocus}
-                selectedArrival={destinationArrival ?? undefined}
-                onSelect={(id) => {
-                  setConfirmDestinationId(null)
-                  setDestinationId(id)
-                }}
-              />
-            </Suspense>
+            <WorldGlobe
+              view={{ ...view, position: approvedPosition }}
+              showLocationLabels={showLocationLabels}
+              zoom={globeZoom}
+              zoomLocked={zoomLocked}
+              onZoom={setGlobeZoom}
+              selected={destinationId}
+              selectedArrival={destinationArrival ?? undefined}
+              onSelect={(id) => {
+                setConfirmDestinationId(null)
+                setDestinationId(id)
+              }}
+            />
           )}
           {ferry ? (
             <WorldFerryStation
