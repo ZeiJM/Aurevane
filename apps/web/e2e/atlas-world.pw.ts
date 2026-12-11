@@ -1746,8 +1746,8 @@ test('held movement advances while its first server receipt is delayed', async (
   } finally {
     release()
     await page.keyboard.up('d')
-    await page.unroute('**/api/world')
   }
+  // Keep the route installed for the asynchronous keyup write. The test page owns its cleanup.
   await expect
     .poll(() =>
       observeWorldRead(
