@@ -1075,6 +1075,7 @@ export function createMapRenderer(
     }
   }
   let camera = motion.sample(performance.now()).point
+  let cameraAboard = initial.position.sectorId.startsWith('ferry:')
   type PaintedProjection = {
     at: number
     camera: MapPoint
@@ -3374,6 +3375,13 @@ export function createMapRenderer(
     let phaseAt = start
     last = now
     lastPaintRaf = rafAt
+    const aboard = sample.position.sectorId.startsWith('ferry:')
+    if (aboard !== cameraAboard) {
+      // Deck and shore coordinates live in different spaces.
+      cameraAboard = aboard
+      camera = sample.point
+      paintedProjections.length = 0
+    }
     // A delayed frame must not prolong easing after the traveller has stopped.
     // Keep the capped follow step for a moving target.
     const followElapsed = sample.moving || !previousFrame ? delta : now - previousFrame
@@ -6648,6 +6656,14 @@ export function createMapRenderer(
     // the scheduled stamp separately for diagnostics. Never sample before a receipt.
     const callbackAt = performance.now(),
       now = Math.max(rafAt, callbackAt)
+    const sample = motion.sample(now)
+    // Motion can commit before React presents its matching ferry or shore view.
+    // The motion subscription and view update both wake the frame loop.
+    if (
+      sectorMapEnabled &&
+      sample.position.sectorId.startsWith('ferry:') !== view.position.sectorId.startsWith('ferry:')
+    )
+      return
     if (timingEnabled()) callbackStarted = callbackAt
     if (rasterZoomAt !== null && now >= rasterZoomAt) {
       rasterTile = tile
@@ -6658,8 +6674,7 @@ export function createMapRenderer(
     // Resize together with a settled zoom repaint, never during a walk frame or
     // while preserving the previous raster for a pinch or wheel gesture.
     if (rasterZoomAt === null && ratio !== sceneBackingRatio(quality)) resize()
-    const sample = motion.sample(now),
-      remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
+    const remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
       groundBusy = cameraMoving || remoteMoving || heldPreviewDestination !== null
     // A step or a short walk can keep its existing rasters through the landing.
