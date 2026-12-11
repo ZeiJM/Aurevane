@@ -38,6 +38,8 @@ Ascension illustrations use deep blue backgrounds. Severence illustrations use b
 
 Every character in the local and staging environments can pick any of the eight standard Incarnations from the Nexus heading. Ascension and Severence appear under the selected name. Hover or focus a power to read its parameters on desktop, or tap it to expand the report on touch screens. The choice is saved per character and new battles capture its standard definition. A trial choice takes precedence during playtesting while Master Panel publications and bindings are retained.
 
+Set the server-only `AUREVANE_INCARNATION_TRIALS` variable to `1` on the production deployment during an authorized public playtest. When the flag is removed, new encounters use the published character binding and existing encounters retain the Incarnation they captured.
+
 On phones, the Discipline library has an expandable lore entry for each candidate. The committed lore also appears in the selected-slot preview. The 23 updated Discipline names and lore use the original catalogue IDs and remain compatible with existing characters and loadouts.
 
 ## Playtest decisions

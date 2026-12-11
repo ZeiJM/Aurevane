@@ -76,7 +76,11 @@ function parseRow(value: unknown, minimumVersion = 1): PublishedIncarnation {
 
 export function incarnationTrialsEnabled() {
   const environment = getOptionalPublicSupabaseConfig()?.environment
-  return environment === 'staging' || environment === 'local'
+  return (
+    environment === 'staging' ||
+    environment === 'local' ||
+    (environment === 'production' && process.env.AUREVANE_INCARNATION_TRIALS === '1')
+  )
 }
 
 export async function selectCharacterIncarnationTrial(
