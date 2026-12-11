@@ -1,3 +1,13 @@
+import {
+  projectBattleIncarnationCommands,
+  projectBattleInvokedEffects,
+  projectBattleHorizons,
+  projectBattleSwords,
+} from './battle-incarnations'
+import {
+  claimInvokedSword,
+  INVOKED_CLAIM_ACTION,
+} from '@aurevane/game-core/combat/combat-invoked-sovereignty'
 import { projectBattleItems } from './battle-item-projection'
 import { PV1F_BASIC_ATTACK_ID } from '@aurevane/game-core/combat/pv1f-skills'
 import { effectiveCombatStatProfile } from '@aurevane/game-core/combat/combat-stat-bonuses'
@@ -188,6 +198,10 @@ export type BattleSessionProjection = PublicCombat<
     >[]
     equipmentActions?: ReturnType<typeof projectBattleItems>
     basicActions?: ReturnType<typeof projectBattleBasicActions>
+    incarnationCommands?: ReturnType<typeof projectBattleIncarnationCommands>
+    invokedStatuses?: ReturnType<typeof projectBattleInvokedEffects>
+    horizons?: ReturnType<typeof projectBattleHorizons>
+    sovereignSwords?: ReturnType<typeof projectBattleSwords>
     starlessCommands?: ReturnType<typeof projectBattleStarlessCrown>
     phantomSkills?: ReturnType<typeof projectBattlePhantomSkills>
     tagPresentations?: ReturnType<typeof projectBattleTagPresentations>
@@ -548,6 +562,10 @@ export function projectBattleSnapshot(
   viewer: BattleViewerEntitlement,
 ): BattleSessionProjection {
   const battle = state.tactical.battle
+  const incarnationCommands = projectBattleIncarnationCommands(state, viewer)
+  const invokedStatuses = projectBattleInvokedEffects(state)
+  const horizons = projectBattleHorizons(state)
+  const sovereignSwords = projectBattleSwords(state, viewer)
   const starlessCommands = projectBattleStarlessCrown(state, viewer)
   const phantomSkills = projectBattlePhantomSkills(state, viewer)
   const equipmentActions = projectBattleItems(state, viewer)
@@ -566,6 +584,10 @@ export function projectBattleSnapshot(
         ]
   return projectPublicCombat({
     ...omitPendingBattlePayloads(state),
+    ...(incarnationCommands.length ? { incarnationCommands } : {}),
+    ...(invokedStatuses.length ? { invokedStatuses } : {}),
+    ...(horizons.length ? { horizons } : {}),
+    ...(sovereignSwords.objectives.length ? { sovereignSwords } : {}),
     ...(starlessCommands ? { starlessCommands } : {}),
     ...(phantomSkills ? { phantomSkills } : {}),
     statBridge: {
@@ -712,6 +734,22 @@ async function resolveIntent(
       return preserveBuildAuthority(state, executePv1fMovement(state, intent.path))
     }
     if (intent.kind === 'action') {
+      if (intent.actionId === INVOKED_CLAIM_ACTION) {
+        const actorId = state.tactical.battle.currentTurn?.combatantId
+        if (
+          !actorId ||
+          intent.target.kind !== 'self' ||
+          intent.behaviorId ||
+          intent.movementPath ||
+          intent.manualModifiers
+        )
+          throw invalidBattleIntent('Stand on a sword to claim it.')
+        const claim = claimInvokedSword(state, actorId)
+        return preserveBuildAuthority(state, {
+          state: reattachStatDrivenCombatBridge(claim.state, state.statBridge),
+          events: claim.events,
+        })
+      }
       if (intent.actionId === STARLESS_AP_COMMAND) {
         const actorId = state.tactical.battle.currentTurn?.combatantId
         if (

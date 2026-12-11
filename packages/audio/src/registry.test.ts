@@ -12,9 +12,11 @@ describe('audio registry', () => {
     expect(validateRegisteredAudioAssets()).toEqual([])
   })
 
-  it('ships only the new neutral sound groups with three compressed variants', () => {
+  it('ships neutral sound groups with three compressed variants and distinct Incarnation cues', () => {
     expect(skillFxGroups).toHaveLength(153)
-    const sounds = [...audioAssetRegistry.values()].filter((asset) => asset.kind === 'sfx')
+    const sounds = [...audioAssetRegistry.values()].filter(
+      (asset) => asset.kind === 'sfx' && !asset.id.startsWith('incarnation.'),
+    )
     expect(sounds).toHaveLength(459)
     for (const sound of sounds)
       expect(sound).toMatchObject({
@@ -25,6 +27,11 @@ describe('audio registry', () => {
     expect([...audioAssetRegistry.keys()].some((key) => key.startsWith('audio.phase4.'))).toBe(
       false,
     )
+    const incarnations = [...audioAssetRegistry.values()].filter((asset) =>
+      asset.id.startsWith('incarnation.'),
+    )
+    expect(incarnations).toHaveLength(18)
+    for (const cue of incarnations) expect(cue.src).toMatch(/\/incarnations\/[a-z-]+-v01\.ogg$/)
   })
 
   it('rejects duplicate ids and approved assets without runtime sources', () => {

@@ -1,4 +1,9 @@
 import {
+  readCharacterIncarnation,
+  readIncarnationTechniquePool,
+  type PublishedIncarnation,
+} from '@/server/character/incarnation-store'
+import {
   parseRuntimeItemDefinition,
   type RuntimeItemDefinition,
 } from '@aurevane/game-core/content/items'
@@ -66,6 +71,8 @@ import { AurevaneError } from '@aurevane/game-core/errors'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 export interface CombatContentResolver {
+  resolveCharacterIncarnation?(characterId: string): Promise<PublishedIncarnation | null>
+  resolveIncarnationTechniquePool?: typeof readIncarnationTechniquePool
   resolveCurrentItemDefinition?(itemId: string): Promise<RuntimeItemDefinition | null>
   resolvePinnedItemDefinition?(
     itemId: string,
@@ -1048,7 +1055,23 @@ export function createServerCombatContentResolver(): CombatContentResolver {
       client.rpc(functionName, parameters) as unknown as PromiseLike<RpcResult>,
     serverCombatCatalogueSnapshotCache,
   )
-  return createCombatContentResolver(source)
+  const resolver = createCombatContentResolver(source)
+  const capture = resolver.captureCurrentCatalogue?.bind(resolver)
+  resolver.resolveCharacterIncarnation = readCharacterIncarnation
+  resolver.resolveIncarnationTechniquePool = readIncarnationTechniquePool
+  if (capture)
+    resolver.captureCurrentCatalogue = async () => {
+      const current = await capture()
+      return {
+        ...current,
+        resolver: {
+          ...current.resolver,
+          resolveCharacterIncarnation: readCharacterIncarnation,
+          resolveIncarnationTechniquePool: readIncarnationTechniquePool,
+        },
+      }
+    }
+  return resolver
 }
 
 function checkedItem(value: unknown, id: string, version?: number): RuntimeItemDefinition | null {

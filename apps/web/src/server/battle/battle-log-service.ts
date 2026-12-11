@@ -81,7 +81,7 @@ export interface BattleLogEntry {
   effectStrength?: CombatEffectStrength
   effectOrigin?: CombatEffectOrigin
   actionContext?: {
-    family?: 'skill' | 'essence' | 'resonance'
+    family?: 'skill' | 'essence' | 'resonance' | 'ascension' | 'severence'
     contentId?: string
     skillId: string
     contentVersion: number
@@ -147,6 +147,7 @@ function actionLabel(value: unknown): string {
   }
   if (actionId === 'basic.fleetstep') return 'Fleetstep'
   if (actionId === 'basic.invocation') return 'Invocation'
+  if (actionId === 'invoked.claim-sword') return 'Claim Sword'
   if (!actionId) return 'Action'
   return actionId
     .split(/[._-]+/u)

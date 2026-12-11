@@ -1,3 +1,9 @@
+import {
+  exclusiveCombatTagSourceAllowed,
+  isExclusiveCombatTag,
+  isStarlessTag,
+  type ExclusiveTagSource,
+} from './combat-exclusive-tags'
 import { CURRENT_EFFECT_DURATION_MAXIMUM_TURNS } from './combat-effect-duration'
 import {
   isAutomaticAbilityTargetSelector,
@@ -135,6 +141,7 @@ export interface AbilityDefinitionIssue {
     | 'invalid-activation-limit'
     | 'accuracy-inapplicable'
     | 'unsupported-tag'
+    | 'exclusive-tag-source'
     | 'unsupported-recipient'
     | 'unsupported-combination'
     | 'automatic-modifier-before-action-required'
@@ -158,13 +165,19 @@ export class AbilityDefinitionParseError extends TypeError {
 }
 
 const ID = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u
-export function parseAbilityDefinition(value: unknown): AbilityDefinition {
-  const issues = validateAbilityDefinition(value)
+export function parseAbilityDefinition(
+  value: unknown,
+  source?: ExclusiveTagSource,
+): AbilityDefinition {
+  const issues = validateAbilityDefinition(value, source)
   if (issues.length > 0) throw new AbilityDefinitionParseError(issues)
   return JSON.parse(JSON.stringify(value)) as AbilityDefinition
 }
 
-export function validateAbilityDefinition(value: unknown): readonly AbilityDefinitionIssue[] {
+export function validateAbilityDefinition(
+  value: unknown,
+  source?: ExclusiveTagSource,
+): readonly AbilityDefinitionIssue[] {
   const issues: AbilityDefinitionIssue[] = []
   function issue(path: string, code: AbilityDefinitionIssue['code'], message: string) {
     issues.push({ path, code, message })
@@ -619,6 +632,25 @@ export function validateAbilityDefinition(value: unknown): readonly AbilityDefin
           'invalid-requirement',
           'Effect Requirements must use the supported Self/Target role for this recipient and geometry.',
         )
+      if (!exclusiveCombatTagSourceAllowed(payload.type, source))
+        issue(
+          `${effectPath}.payload.type`,
+          'exclusive-tag-source',
+          'This Tag is reserved for its designated ability source.',
+        )
+      if (
+        isStarlessTag(payload.type) &&
+        (value.behaviors.length !== 1 ||
+          candidate.effects.length !== 1 ||
+          Object.hasOwn(candidate, 'groundArea') ||
+          effect.requirements != null ||
+          candidate.accuracy !== undefined)
+      )
+        issue(
+          effectPath,
+          'unsupported-combination',
+          'A Starless tag is the single effect of its Eye command. Set Requirements at the ability level.',
+        )
       const tag = combatTagDefinition(payload.type)!
       if (effect.timing !== undefined && !tag.timing.includes(effect.timing as never))
         issue(
@@ -778,6 +810,7 @@ export function validateAbilityDefinition(value: unknown): readonly AbilityDefin
           effects: payloads
             .filter(
               (payload) =>
+                !isExclusiveCombatTag(payload.type) &&
                 payload.type !== 'summon' &&
                 payload.type !== 'stat-bonus' &&
                 payload.type !== 'damage-bonus' &&
@@ -1020,6 +1053,7 @@ export function applyAbilityTimingDefaults(
   const effects = behavior.effects.map((effect) => {
     if (
       (policy.tagAuthority !== 'global' && effect.timing !== undefined) ||
+      isExclusiveCombatTag(effect.payload.type) ||
       effect.payload.type === 'move' ||
       effect.payload.type === 'stat-bonus' ||
       effect.payload.type === 'damage-bonus' ||

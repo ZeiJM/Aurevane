@@ -62,7 +62,7 @@ const ACTION_COPY: Record<CombatKeybindAction, { label: string; description: str
     description: 'Select actionable Essence; inspect passive Essence or Resonance.',
   },
   supernatural: {
-    label: 'Severance / Ascension',
+    label: 'Incarnation',
     description: 'Inspect the future path slot without issuing a battle command.',
   },
   endTurn: {

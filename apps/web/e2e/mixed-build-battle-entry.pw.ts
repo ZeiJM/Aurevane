@@ -84,7 +84,7 @@ test('legal Vanguard 3 + Lifebinder 1 mixed build can enter AI Sparring from its
   await disciplinePanel.getByRole('button', { name: /Manage Disciplines/ }).click()
   const disciplineDialog = page.getByRole('dialog', { name: 'Discipline Management' })
   await expect(disciplineDialog).toBeVisible()
-  await selectDiscipline(disciplineDialog, 'Secondary', 'Lifebinder')
+  await selectDiscipline(disciplineDialog, 'Secondary', 'Aura Weaver')
   await expect(page.getByRole('status')).toContainText('Discipline changes committed.')
   await disciplineDialog.getByRole('button', { name: 'Close' }).click()
 

@@ -138,6 +138,7 @@ export interface CombatResolutionContext {
   resolveCommittedAbilityOutcomes?: (
     transition: CombatResolutionTransition,
     guard: CombatTriggerGuard,
+    hitCombatantIds?: ReadonlySet<string>,
   ) => CombatResolutionTransition
 }
 export interface CombatAutomaticActionAuthority {
@@ -568,6 +569,7 @@ export function executeCombatAction(
             resistance.resistedEffectOrdinalsByTarget,
             settledEffectOrdinals,
             copySourceStates,
+            resolved.events,
           ),
         }
       const reactions = resolveNativeCommittedReactions(
@@ -578,6 +580,9 @@ export function executeCombatAction(
         round,
         context,
         triggerGuard,
+        new Set(
+          accuracy.events.filter((event) => event.hit).map((event) => event.targetCombatantId),
+        ),
       )
       triggerGuard = reactions.guard
       return reactions.transition
@@ -658,6 +663,7 @@ export function executeCombatAction(
           resistance.resistedEffectOrdinalsByTarget,
           settledEffectOrdinals,
           copySourceStates,
+          transition.events,
         ),
     events: transition.events,
     resolution: {
@@ -676,6 +682,7 @@ function resolveNativeCommittedReactions(
   round: number,
   context: CombatResolutionContext | undefined,
   guard: CombatTriggerGuard | undefined,
+  hitCombatantIds?: ReadonlySet<string>,
 ): { transition: CombatResolutionTransition; guard: CombatTriggerGuard | undefined } {
   const command = { sourceCombatantId: actorId, actionId }
   const historyState = recordCommittedDamageHistory(resolved.state, resolved.events, {
@@ -707,6 +714,7 @@ function resolveNativeCommittedReactions(
   const children = context.resolveCommittedAbilityOutcomes(
     native,
     reflected.triggerGuard ?? context.triggerGuard,
+    hitCombatantIds,
   )
   return {
     transition: children,

@@ -1,3 +1,4 @@
+import { currentDisciplinePresentation } from '@/lib/discipline-display-name'
 import type { DisciplinePresentationMedia } from '@aurevane/game-core/character/discipline-build'
 import 'server-only'
 import {
@@ -41,7 +42,10 @@ export async function loadPublishedPrimaryDisciplines(): Promise<PublishedPrimar
   return parsePublishedPrimaryDisciplines(error ? null : data)
 }
 
-function parsePublishedPrimaryDisciplines(data: unknown): PublishedPrimaryDiscipline[] {
+function parsePublishedPrimaryDisciplines(
+  data: unknown,
+  includeRosterLore = true,
+): PublishedPrimaryDiscipline[] {
   const unavailable = () =>
     new AurevaneError('PERSISTENCE_UNAVAILABLE', 'The current Discipline catalogue is unavailable.')
   if (!Array.isArray(data)) throw unavailable()
@@ -78,6 +82,7 @@ function parsePublishedPrimaryDisciplines(data: unknown): PublishedPrimaryDiscip
         !authoredDefinition.atlas)
     )
       throw unavailable()
+    const presentation = currentDisciplinePresentation(row.discipline_id, row.name)
     return {
       ...(authoredDefinition ? { media: authoredDefinition.media } : {}),
       enabledForPrimary: row.enabled_for_primary,
@@ -85,8 +90,8 @@ function parsePublishedPrimaryDisciplines(data: unknown): PublishedPrimaryDiscip
       authoredDefinition,
       nativeUnlock: (row.native_unlock ?? null) as DisciplineUnlockRule | null,
       id: row.discipline_id,
-      name: row.name,
-      summary: row.summary,
+      name: presentation?.name ?? row.name,
+      summary: (includeRosterLore ? presentation?.description : undefined) ?? row.summary,
       profileVersion: row.profile_version as number,
       definitionVersion: row.definition_version as number,
       baseAttributes: policy.baseAttributes,
@@ -107,7 +112,8 @@ export async function loadPublishedFoundations(
       p_user_id: userId,
     },
   )
-  return parsePublishedPrimaryDisciplines(error ? null : data)
+  // The creation grid uses the compact catalogue summaries alongside the new names.
+  return parsePublishedPrimaryDisciplines(error ? null : data, false)
     .sort(
       (a, b) =>
         (starterOrder.get(a.id) ?? starterOrder.size) -

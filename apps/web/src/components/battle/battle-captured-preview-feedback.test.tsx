@@ -56,6 +56,7 @@ import {
 } from '@aurevane/game-core/combat/combat-behavior-runtime'
 import type { StatDrivenCombatEncounterState } from '@aurevane/game-core/combat/stat-driven-combat'
 import { parseAbilityDefinition } from '@aurevane/game-core/combat/combat-definition'
+import { captureIncarnation } from '@aurevane/game-core/combat/combat-incarnation-definitions'
 import { STARTER_CHARACTER_PORTRAITS } from '@aurevane/game-core/character/starter-options'
 import { createCurrentStatDrivenCombatEncounterState } from '@aurevane/game-core/combat/stat-driven-combat'
 import { spawnCombatSummon } from '@aurevane/game-core/combat/combat-summons'
@@ -63,6 +64,7 @@ import { resolveMatureSkillVersion } from '@aurevane/game-core/combat/mature-ski
 import { commitCombatAbilityCommand } from '@aurevane/game-core/combat/combat-ability-command'
 import { combatAbilityCommandContext } from '@aurevane/game-core/combat/combat-behavior-runtime'
 import {
+  finishPv1fTurn,
   readPv1fActionEconomy,
   PV1F_COMBAT_CONTENT,
 } from '@aurevane/game-core/combat/pv1f-action-economy'
@@ -121,6 +123,8 @@ function fixture(
     spatialAttack?: boolean
     currentSupportDefaults?: boolean
     guidedPractice?: boolean
+    generatedSkill?: boolean
+    maximumSelections?: number
   } = {},
 ) {
   const input = capturedBasicBattle(support, false, {}, options.currentSupportDefaults)
@@ -244,6 +248,7 @@ function fixture(
               : options.blindAttack
                 ? 3
                 : (behavior.targeting?.maximumElevationDifference ?? null),
+            ...(options.maximumSelections ? { maximumSelections: options.maximumSelections } : {}),
             shape:
               kind === 'circle'
                 ? { kind: 'circle', radius: 3 }
@@ -395,6 +400,45 @@ function fixture(
       facing: 'east',
     }).state
   }
+  if (options.generatedSkill) {
+    const sources = state.capturedAbilitySources!
+    const example = sources.find((source) => source.abilityId === support)!
+    const source = {
+      ...captureIncarnation('the-unwritten', 'actor'),
+      invocationPool: {
+        ascension: ['vaulting-line', 'vaulting-arc'].map((skill) => ({
+          schemaVersion: 1 as const,
+          sourceInstanceId: `actor.wayfarer.${skill}`,
+          ownerCombatantId: 'actor',
+          abilityId: `wayfarer.${skill}`,
+          contentVersion: 1,
+          sourceKind: 'discipline-skill' as const,
+          sourceDisciplineId: 'wayfarer',
+          tags: [],
+          definition: example.definition,
+        })),
+        severence: [],
+      },
+    }
+    state = {
+      ...reconcileCombatAbilitySources(state, [...sources, source]),
+      statBridge: state.statBridge,
+    }
+    state = commitCombatAbilityCommand({
+      state,
+      actorId: 'actor',
+      root: { kind: 'canonical', source, behaviorId: 'ascension' },
+      selection: { kind: 'self' },
+      content: PV1F_COMBAT_CONTENT,
+      context: combatAbilityCommandContext(state, source),
+    }).state as StatDrivenCombatEncounterState
+    for (let turn = 0; turn < state.tactical.battle.combatants.length; turn++) {
+      const owner = state.tactical.battle.currentTurn!.combatantId
+      const placement = state.tactical.placements.find((row) => row.combatantId === owner)!
+      state = finishPv1fTurn(state, placement.facing).state
+      if (state.tactical.battle.currentTurn?.combatantId === 'actor') break
+    }
+  }
   const view = {
     ...input.view,
     snapshot: projectBattleSnapshot(
@@ -443,7 +487,10 @@ function fixture(
           { error: { code: 'ILLEGAL_COMMAND', message: 'The chosen Ground cast was rejected.' } },
           { status: 400 },
         )
-      if (options.currentSupportDefaults && body.intent.kind === 'action') {
+      if (
+        (options.currentSupportDefaults || options.generatedSkill) &&
+        body.intent.kind === 'action'
+      ) {
         const source = state.capturedAbilitySources!.find(
           (row) => row.abilityId === body.intent.actionId,
         )!
@@ -591,6 +638,97 @@ function fixture(
     currentState: () => state,
   }
 }
+it('casts an Unwritten grant through the ordinary Move and directional target controls', async () => {
+  const input = fixture('basic.guard', 'pve', {
+    withMove: true,
+    targetPreview: 'line',
+    generatedSkill: true,
+    commitResult: 'success',
+  })
+  const generated = input.view.snapshot.incarnationCommands?.[0]?.generated
+  expect(generated).toBeTruthy()
+  const label = generated!.id.split('.').at(-1)!.replace(/-/g, ' ')
+  const click = (predicate: (node: ReactElement<Props>) => boolean) => {
+    const button = find(input.render(), (node) => node.type === 'button' && predicate(node))!
+    expect(button).not.toBeNull()
+    expect(button.props.disabled).not.toBe(true)
+    ;(button.props.onClick as () => void)()
+  }
+  click((node) => Array.isArray(node.props.children) && node.props.children.includes(label))
+  expect(input.notice()).toMatch(/Choose a highlighted Move destination/)
+  click(
+    (node) =>
+      node.props['data-reachable'] === true &&
+      String(node.props['aria-label']).startsWith('Tile 3, 1;'),
+  )
+  click((node) => String(node.props['aria-label']).startsWith('Tile 3, 2;'))
+  await vi.waitFor(() =>
+    expect(input.requests).toContainEqual(
+      expect.objectContaining({
+        intent: expect.objectContaining({
+          kind: 'action',
+          actionId: generated!.id,
+          movementPath: [
+            { x: 1, y: 1 },
+            { x: 1, y: 0 },
+            { x: 2, y: 0 },
+          ],
+          target: { kind: 'direction', direction: 'south' },
+        }),
+      }),
+    ),
+  )
+  expect(
+    input.currentState().tactical.placements.find((row) => row.combatantId === 'actor')?.position,
+  ).toEqual({ x: 2, y: 0 })
+  expect(readPv1fActionEconomy(input.currentState())?.current).toBe(53)
+})
+it('confirms both selected opponents from an Unwritten grant before paying its ordinary cost', async () => {
+  const input = fixture('basic.guard', 'pve', {
+    targetPreview: 'damage',
+    generatedSkill: true,
+    maximumSelections: 2,
+    commitResult: 'success',
+  })
+  const generated = input.view.snapshot.incarnationCommands?.[0]?.generated
+  expect(generated).toBeTruthy()
+  const label = generated!.id.split('.').at(-1)!.replace(/-/g, ' ')
+  const arm = find(
+    input.render(),
+    (node) =>
+      node.type === 'button' &&
+      Array.isArray(node.props.children) &&
+      node.props.children.includes(label),
+  )!
+  ;(arm.props.onClick as () => void)()
+  for (const coordinate of ['3, 2', '4, 2']) {
+    const tile = find(
+      input.render(),
+      (node) =>
+        node.type === 'button' &&
+        String(node.props['aria-label']).startsWith(`Tile ${coordinate};`),
+    )!
+    ;(tile.props.onClick as () => void)()
+  }
+  expect(readPv1fActionEconomy(input.currentState())?.current).toBe(100)
+  const confirm = find(
+    input.render(),
+    (node) => node.props['aria-label'] === 'Use selected targets',
+  )!
+  expect(confirm.props.disabled).toBe(false)
+  ;(confirm.props.onClick as () => void)()
+  await vi.waitFor(() => expect(readPv1fActionEconomy(input.currentState())?.current).toBe(53))
+  expect(input.requests.at(-1)?.intent).toMatchObject({
+    actionId: generated!.id,
+    target: {
+      kind: 'selections',
+      selections: [
+        { kind: 'unit', combatantId: 'enemy' },
+        { kind: 'unit', combatantId: 'other' },
+      ],
+    },
+  })
+})
 it('current Guided Fundamentals offers actual captured HP Recovery without resurrecting Guard or changing slot 3', async () => {
   const input = fixture('basic.pilfer', 'pve', {
     currentSupportDefaults: true,

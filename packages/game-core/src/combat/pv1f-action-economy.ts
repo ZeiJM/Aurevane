@@ -1487,7 +1487,13 @@ export function executePv1fMovement(
   })
   const beforePayment = walked.state
   const next = clearLastMatureSkill(
-    spendPv1fActionEconomyForActor(walked.state, actorId, walked.spentEconomy),
+    spendPv1fActionEconomyForActor(
+      walked.events.some((event) => event.event === 'combatant_moved')
+        ? recordInvokedInterpose(walked.state, actorId, 1)
+        : walked.state,
+      actorId,
+      walked.spentEconomy,
+    ),
     actorId,
   )
   const remaining = readPv1fActionEconomy(next, actorId)?.current ?? 0
@@ -1951,3 +1957,4 @@ export function committedResonanceForecast(
       : forecast,
   }
 }
+import { recordInvokedInterpose } from './combat-invoked-effects'

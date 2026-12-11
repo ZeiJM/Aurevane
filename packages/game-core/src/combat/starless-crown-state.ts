@@ -9,19 +9,19 @@ export const PHANTOM_BODY_SOURCE_VERSION = 2
 
 export function isCanonicalStarlessPhantom(summon: CombatSummonInstance | null): boolean {
   return (
-    summon?.sourceSkillId === PHANTOM_BODY_SOURCE_ID &&
-    summon.sourceSkillVersion === PHANTOM_BODY_SOURCE_VERSION
+    summon?.sourceSkillId === PHANTOM_BODY_SOURCE_ID && summon.profile.id === 'starless-phantom'
   )
 }
 
-export function hasStarlessStatSplit(state: CombatEncounterState, id: string): boolean {
-  return (
-    !!starlessStatus(state, id, 'phantom-body') ||
-    (state.effectState?.summons?.some(
-      (summon) => summon.combatantId === id && isCanonicalStarlessPhantom(summon),
-    ) ??
-      false)
+export function starlessStatBasisPoints(state: CombatEncounterState, id: string): number {
+  const status = starlessStatus(state, id, 'phantom-body')
+  if (status) return status.magnitude ?? 5000
+  const phantom = state.effectState?.summons?.find(
+    (summon) => summon.combatantId === id && isCanonicalStarlessPhantom(summon),
   )
+  if (!phantom) return 10000
+  const encoded = phantom.profile.tags.find((tag) => /^starless-stat-basis-points\.\d+$/u.test(tag))
+  return encoded ? Number(encoded.split('.')[1]) : 5000
 }
 
 export type StarlessWard =
@@ -30,6 +30,7 @@ export interface StarlessStatus {
   readonly combatantId: string
   readonly status: StarlessWard
   readonly remainingTurns: number
+  readonly magnitude?: number
   readonly activatesOnRound?: number
   readonly expiresBeforeRound?: number
 }
@@ -43,10 +44,18 @@ interface StarlessInspection {
 export interface StarlessTechniqueEcho {
   readonly name: string
   readonly action: CombatActionDefinition
+  readonly original?: Omit<StarlessTechniqueEcho, 'original'>
   readonly ap: number
   readonly mp: number
   readonly hp: number
 }
+
+export function starlessEchoAction(action: CombatActionDefinition): CombatActionDefinition {
+  const target = { ...action.target }
+  delete target.invokedDomainRestriction
+  return { ...action, sourceType: 'scenario', target }
+}
+
 export interface StarlessCombatState {
   readonly effects?: readonly StarlessStatus[]
   readonly bonds?: readonly {
@@ -169,9 +178,10 @@ export function starlessCooldown(
   combatantId: string,
   cooldown: SkillCooldownDefinition,
 ): SkillCooldownDefinition {
-  return cooldown.ownerTurns < Number.MAX_SAFE_INTEGER - 1 &&
-    starlessStatus(state, combatantId, 'celestial-seal')
-    ? { ...cooldown, ownerTurns: cooldown.ownerTurns + 1 }
+  const active = starlessStatus(state, combatantId, 'celestial-seal')
+  const extra = active?.magnitude ?? (active ? 1 : 0)
+  return extra && cooldown.ownerTurns <= Number.MAX_SAFE_INTEGER - extra - 1
+    ? { ...cooldown, ownerTurns: cooldown.ownerTurns + extra }
     : cooldown
 }
 
@@ -227,38 +237,6 @@ export function captureStarlessEcho<T extends CombatEncounterState>(
     )
   )
     return state
-  const half = (amount: number) =>
-    Math.sign(amount) * Math.max(amount === 0 ? 0 : 1, Math.floor(Math.abs(amount) / 2))
-  const cost = (resource: 'ap' | 'hp' | 'mp') =>
-    costs.filter((row) => row.resource === resource).reduce((n, row) => n + half(row.amount), 0)
-  const effects = action.effects.map((effect) => {
-    switch (effect.type) {
-      case 'damage':
-        return {
-          ...effect,
-          amount: half(effect.amount),
-          ...(effect.scaling
-            ? {
-                scaling: {
-                  ...effect.scaling,
-                  coefficientBasisPoints: half(effect.scaling.coefficientBasisPoints),
-                },
-              }
-            : {}),
-        }
-      case 'healing':
-      case 'barrier-change':
-        return { ...effect, amount: half(effect.amount) }
-      case 'percentage-recovery':
-        return { ...effect, percent: half(effect.percent) }
-      case 'resource-change':
-        return { ...effect, delta: half(effect.delta) }
-      case 'apply-status':
-        return { ...effect, potencyBasisPoints: half(effect.potencyBasisPoints!) }
-      default:
-        return effect
-    }
-  })
   const {
     cooldown: _cooldown,
     effectOrigins: _origins,
@@ -273,29 +251,86 @@ export function captureStarlessEcho<T extends CombatEncounterState>(
     .split('-')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ')
+  const cost = (resource: 'ap' | 'hp' | 'mp') =>
+    costs.find((row) => row.resource === resource)?.amount ?? 0
   const ap = cost('ap'),
     mp = cost('mp'),
     hp = cost('hp')
+  const original = { name, ap, mp, hp, action: { ...copy, cost: { spendsAction: false, mp, hp } } }
+  const recorded = scaleStarlessEcho(original, 5000, 5000)
+  if (
+    state.capturedAbilitySources?.some((source) => source.abilityId === 'starless-crown.vorathiel')
+  )
+    return storeLatestStarlessEcho(state, id, { ...recorded, original })
+  return storeLatestStarlessEcho(state, id, recorded)
+}
+
+function storeLatestStarlessEcho<T extends CombatEncounterState>(
+  state: T,
+  id: string,
+  echo: StarlessTechniqueEcho,
+): T {
   return {
     ...state,
     starlessCrown: {
       ...state.starlessCrown,
       latest: {
         ...state.starlessCrown?.latest,
-        [id]: {
-          name,
-          ap,
-          mp,
-          hp,
-          action: JSON.parse(
-            JSON.stringify({
-              ...copy,
-              effects,
-              cost: { spendsAction: false, mp, hp },
-            }),
-          ) as CombatActionDefinition,
-        },
+        [id]: JSON.parse(JSON.stringify(echo)) as StarlessTechniqueEcho,
       },
     },
+  }
+}
+
+export function scaleStarlessEcho(
+  echo: Omit<StarlessTechniqueEcho, 'original'>,
+  potencyBasisPoints: number,
+  costBasisPoints: number,
+): StarlessTechniqueEcho {
+  const scale = (amount: number, basisPoints: number) =>
+    Math.sign(amount) *
+    Math.max(
+      amount === 0 ? 0 : 1,
+      Number((BigInt(Math.abs(amount)) * BigInt(basisPoints)) / 10000n),
+    )
+  const potency = (amount: number) => scale(amount, potencyBasisPoints)
+  const { action } = echo
+  const effects = action.effects.map((effect) => {
+    switch (effect.type) {
+      case 'damage':
+        return {
+          ...effect,
+          amount: potency(effect.amount),
+          ...(effect.scaling
+            ? {
+                scaling: {
+                  ...effect.scaling,
+                  coefficientBasisPoints: potency(effect.scaling.coefficientBasisPoints),
+                },
+              }
+            : {}),
+        }
+      case 'healing':
+      case 'barrier-change':
+        return { ...effect, amount: potency(effect.amount) }
+      case 'percentage-recovery':
+        return { ...effect, percent: potency(effect.percent) }
+      case 'resource-change':
+        return { ...effect, delta: potency(effect.delta) }
+      case 'apply-status':
+        return { ...effect, potencyBasisPoints: potency(effect.potencyBasisPoints!) }
+      default:
+        return effect
+    }
+  })
+  const ap = scale(echo.ap, costBasisPoints)
+  const mp = scale(echo.mp, costBasisPoints)
+  const hp = scale(echo.hp, costBasisPoints)
+  return {
+    name: echo.name,
+    ap,
+    mp,
+    hp,
+    action: { ...action, effects, cost: { spendsAction: false, mp, hp } },
   }
 }

@@ -1,5 +1,6 @@
 import { contentArtworkKey } from '@aurevane/game-core/combat/content-media'
 import Image from 'next/image'
+import type { ReactNode } from 'react'
 import { BattleInfoPopover } from '@/components/battle/battle-info-popover'
 import { InterfaceIcon } from '@/components/interface-icon'
 import { renderBattleFlavorTemplate } from '@aurevane/game-core/combat/battle-narration'
@@ -19,7 +20,6 @@ import { type CharacterWorkspaceProps } from '@/components/character/character-p
 import { CharacterSkillBuildPanel } from '@/components/character/character-skill-build-panel'
 import { FoundationDisciplineSigil } from '@/components/character/foundation-discipline-sigil'
 import { LoadoutHeader } from '@/components/character/loadout-header'
-import { SUPERNATURAL_ART } from '@/media/supernatural-art'
 
 import { skillPreviewEffects } from './skill-effect-preview'
 import { ResonanceParameters } from './resonance-parameters'
@@ -130,10 +130,12 @@ export function CharacterArsenalShell({
   profile,
   disciplineBuild,
   itemsView,
+  incarnation,
 }: {
   profile: Pick<CharacterWorkspaceProps['profile'], 'characterId' | 'attributes'>
   disciplineBuild: CharacterWorkspaceProps['disciplineBuild']
   itemsView?: CharacterItemsView | null
+  incarnation?: ReactNode
 }) {
   const learnedSkillCatalogKey = disciplineBuild.disciplineSkills.learnedSkills
     .map((entry) => entry.definition.id + '@' + entry.definition.contentVersion)
@@ -414,47 +416,12 @@ export function CharacterArsenalShell({
             data-arsenal-panel="power"
             aria-labelledby="nexus-power-heading"
           >
-            <header className={styles.sectionHeading}>
-              <div>
-                <span>✦</span>
-                <h2 id="nexus-power-heading" tabIndex={-1}>
-                  Ascension / Severance
-                </h2>
-              </div>
-            </header>
-
-            <div className={styles.powerGrid}>
-              <article className={styles.futurePowerCard} data-power="ascension">
-                <span className={styles.powerGlyph} data-gameplay-art="power" aria-hidden="true">
-                  <Image
-                    src={SUPERNATURAL_ART.ascension}
-                    width={160}
-                    height={160}
-                    unoptimized
-                    alt=""
-                  />
-                </span>
-                <div>
-                  <strong>Ascension</strong>
-                  <b>▣ Coming Soon</b>
-                </div>
-              </article>
-              <article className={styles.futurePowerCard} data-power="severed">
-                <span className={styles.powerGlyph} data-gameplay-art="power" aria-hidden="true">
-                  <Image
-                    src={SUPERNATURAL_ART.severance}
-                    width={160}
-                    height={160}
-                    unoptimized
-                    alt=""
-                  />
-                </span>
-                <div>
-                  <strong>Severance</strong>
-                  <b>▣ Coming Soon</b>
-                </div>
-              </article>
-            </div>
+            {incarnation ?? (
+              <>
+                <h2 id="nexus-power-heading">Incarnation</h2>
+                <p>No Incarnation bound.</p>
+              </>
+            )}
           </section>
         </div>
       </Surface>

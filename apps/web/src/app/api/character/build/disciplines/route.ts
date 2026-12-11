@@ -8,7 +8,9 @@ import { AurevaneError } from '@aurevane/game-core/errors'
 import { getAuthenticatedActor } from '@/server/auth/actor'
 import {
   changeCharacterDisciplines,
+  commitCharacterDisciplines,
   loadCharacterBuildContext,
+  loadDisciplineManagementContext,
   previewCharacterDisciplines,
   type BuildSelectionInput,
 } from '@/server/character/character-build-service'
@@ -16,6 +18,10 @@ import { loadSelectedCharacter } from '@/server/character/selected-character'
 import { createSupabaseCharacterBuildRepository } from '@/server/character/supabase-character-build-repository'
 import { createSupabaseCharacterBuildRepositoryV3 } from '@/server/character/supabase-character-build-repository-v3'
 import { toServerErrorResponse } from '@/server/http/error-response'
+
+function wantsDisciplineManagement(request?: Request) {
+  return request?.headers.get('accept') === 'application/vnd.aurevane.discipline-management+json'
+}
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
   try {
@@ -53,10 +59,13 @@ function readSelection(body: Record<string, unknown>): BuildSelectionInput {
   return input
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   try {
     const { actor, character } = await selectedCharacter()
-    const context = await loadCharacterBuildContext(
+    const readContext = wantsDisciplineManagement(request)
+      ? loadDisciplineManagementContext
+      : loadCharacterBuildContext
+    const context = await readContext(
       actor.userId,
       character,
       createSupabaseCharacterBuildRepository(),
@@ -137,7 +146,9 @@ export async function PUT(request: Request) {
       typeof body.expectedBuildVersion === 'number' ? body.expectedBuildVersion : Number.NaN
     const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : ''
     const selection = readSelection(body)
-    const changed = await changeCharacterDisciplines(
+    const management = wantsDisciplineManagement(request)
+    const commit = management ? commitCharacterDisciplines : changeCharacterDisciplines
+    const changed = await commit(
       actor.userId,
       character,
       { expectedBuildVersion, idempotencyKey, ...selection },
@@ -148,7 +159,8 @@ export async function PUT(request: Request) {
     if (!refreshedCharacter) {
       throw new AurevaneError('PERSISTENCE_UNAVAILABLE', 'The updated character is unavailable.')
     }
-    const freshContext = await loadCharacterBuildContext(
+    const readContext = management ? loadDisciplineManagementContext : loadCharacterBuildContext
+    const freshContext = await readContext(
       actor.userId,
       refreshedCharacter,
       createSupabaseCharacterBuildRepository(),

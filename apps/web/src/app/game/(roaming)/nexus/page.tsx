@@ -1,3 +1,8 @@
+import { NexusIncarnation } from '@/components/character/nexus-incarnation'
+import {
+  incarnationTrialsEnabled,
+  readCharacterIncarnation,
+} from '@/server/character/incarnation-store'
 import { loadCharacterItems } from '@/server/character/character-items-service'
 import { createSupabaseCharacterItemsRepository } from '@/server/character/supabase-character-items-repository'
 import { AccountBannedError } from '@aurevane/game-core/errors'
@@ -86,18 +91,25 @@ export default async function CharacterNexusPage() {
     createSupabaseCharacterBuildRepository(),
   )
   const contentResolver = createServerCombatContentResolver()
-  const [timingPolicyResult, disciplineBuildResult, skillsResult, supportResult, itemsResult] =
-    await Promise.allSettled([
-      readCombatEffectTimingPolicy(),
-      disciplineBuildPromise,
-      disciplineBuildPromise.then((build) =>
-        resolveCurrentCharacterSkillDetails(build.disciplineSkills, contentResolver),
-      ),
-      resolveCurrentSupportActionPresentation(contentResolver),
-      Promise.resolve().then(() =>
-        loadCharacterItems(actor.userId, character.id, createSupabaseCharacterItemsRepository()),
-      ),
-    ])
+  const [
+    timingPolicyResult,
+    incarnationResult,
+    disciplineBuildResult,
+    skillsResult,
+    supportResult,
+    itemsResult,
+  ] = await Promise.allSettled([
+    readCombatEffectTimingPolicy(),
+    readCharacterIncarnation(character.id),
+    disciplineBuildPromise,
+    disciplineBuildPromise.then((build) =>
+      resolveCurrentCharacterSkillDetails(build.disciplineSkills, contentResolver),
+    ),
+    resolveCurrentSupportActionPresentation(contentResolver),
+    Promise.resolve().then(() =>
+      loadCharacterItems(actor.userId, character.id, createSupabaseCharacterItemsRepository()),
+    ),
+  ])
 
   if (timingPolicyResult.status === 'rejected') {
     if (isPersistenceUnavailable(timingPolicyResult.reason))
@@ -120,12 +132,21 @@ export default async function CharacterNexusPage() {
       return renderPersistenceRecovery('discipline_build')
     throw supportResult.reason
   }
+  if (incarnationResult.status === 'rejected') throw incarnationResult.reason
   const disciplineBuild = disciplineBuildResult.value
   const currentDisciplineSkills = skillsResult.value
   const support = supportResult.value
   return (
     <SkillEffectTimingProvider policy={timingPolicyResult.value}>
       <CharacterArsenalShell
+        incarnation={
+          <NexusIncarnation
+            key={character.id}
+            characterId={character.id}
+            initialIncarnation={incarnationResult.value}
+            canChoose={incarnationTrialsEnabled()}
+          />
+        }
         itemsView={itemsResult.status === 'fulfilled' ? itemsResult.value : null}
         profile={{ characterId: character.id, attributes: character.attributes }}
         disciplineBuild={{

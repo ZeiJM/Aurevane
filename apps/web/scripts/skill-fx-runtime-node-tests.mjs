@@ -3,9 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import test from 'node:test'
 
-test('delivers only the new compressed sound pool with three variants per group', () => {
+test('delivers the compressed sound pool with three variants per group and the Incarnation cues', () => {
   const base = resolve('public/media/audio/sfx')
-  assert.deepEqual(readdirSync(base), ['skill-fx-v01'])
+  assert.deepEqual(readdirSync(base).sort(), ['incarnations', 'skill-fx-v01'])
   const files = readdirSync(resolve(base, 'skill-fx-v01'))
   assert.equal(files.length, 918)
   for (let group = 1; group <= 153; group++)
@@ -19,4 +19,15 @@ test('delivers only the new compressed sound pool with three variants per group'
           (mp3[0] === 255 && (mp3[1] & 224) === 224),
       )
     }
+  const incarnationCues = readdirSync(resolve(base, 'incarnations'))
+  assert.equal(incarnationCues.length, 18)
+  for (const file of incarnationCues) {
+    assert.match(file, /-v01\.ogg$/u)
+    assert.equal(
+      readFileSync(resolve(base, 'incarnations', file))
+        .subarray(0, 4)
+        .toString('ascii'),
+      'OggS',
+    )
+  }
 })

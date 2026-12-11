@@ -83,6 +83,14 @@ test('single-Discipline Nexus aligns its four selected slots and preserves locke
 
 async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, build: string) {
   const workspace = page.locator('[data-arsenal-workspace]')
+  const incarnation = workspace.locator('[data-arsenal-panel="power"]')
+  await expect(
+    incarnation.getByRole('button', { name: 'Incarnation: Choose an Incarnation' }),
+  ).toBeVisible()
+  await expect(incarnation.locator('img')).toHaveCount(0)
+  await expect(
+    workspace.locator('[data-arsenal-panel="attunement"] [data-gameplay-art="attunement"]'),
+  ).toHaveCount(2)
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 1366, height: 768 },
@@ -110,7 +118,7 @@ async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, bui
       }))
       const frames = Array.from(
         element.querySelectorAll(
-          '[data-arsenal-media], [data-empty-technique-slot], [data-gameplay-art="attunement"], [data-gameplay-art="power"]',
+          '[data-arsenal-media], [data-empty-technique-slot], [data-gameplay-art="attunement"]',
         ),
       ).map((frame) => {
         const frameStyle = getComputedStyle(frame)
@@ -191,7 +199,6 @@ async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, bui
     for (const discipline of metrics.disciplines) expect(discipline.borderWidth).toBeGreaterThan(0)
     expect(Math.abs(primary.frame.x - secondary.frame.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(primary.copy.x - secondary.copy.x)).toBeLessThanOrEqual(1)
-    expect(metrics.frames.length).toBeGreaterThanOrEqual(8)
     const techniqueFrames = metrics.frames.filter((frame) => frame.technique)
     expect(techniqueFrames).toHaveLength(5)
     for (const frame of metrics.frames) {
@@ -437,7 +444,7 @@ test('mixed Techniques shows every primary and secondary card without desktop sc
     .getByRole('button', { name: /Manage Disciplines/ })
     .click()
   const disciplineDialog = page.getByRole('dialog', { name: 'Discipline Management' })
-  await selectDiscipline(disciplineDialog, 'Secondary', 'Lifebinder')
+  await selectDiscipline(disciplineDialog, 'Secondary', 'Aura Weaver')
   await expect(page.getByRole('status')).toContainText('Discipline changes committed.')
   await disciplineDialog.getByRole('button', { name: 'Close' }).click()
   await assertDesktopOverviewGeometry(page, testInfo, 'mixed')

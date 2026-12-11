@@ -1,3 +1,4 @@
+import { isExclusiveCombatTag } from './combat-exclusive-tags'
 import { equipmentBehaviorActionId } from './combat-equipment'
 import { synchronizeCombatInitiative } from './actions-legacy'
 import {
@@ -162,12 +163,14 @@ export function combatAbilityBehavior(
 export function materializeCombatAbilityAction(
   source: CapturedCombatAbilitySource,
   behavior: AbilityBehavior,
-  state?: Pick<CombatEncounterState, 'abilityCooldownScopeVersion'>,
+  state?: Pick<CombatEncounterState, 'abilityCooldownScopeVersion' | 'invokedEffects'>,
 ): CombatActionDefinition {
   if (!behavior.targeting) throw new TypeError('ability-action-targeting-required')
   const target = behavior.targeting
   const nativeEffects = behavior.effects.filter(
-    (effect) => !['move', 'summon', 'reversal'].includes(effect.payload.type),
+    (effect) =>
+      !isExclusiveCombatTag(effect.payload.type) &&
+      !['move', 'summon', 'reversal'].includes(effect.payload.type),
   )
   if (behavior.effects.some((effect) => effect.payload.type === 'damage-bonus'))
     throw new TypeError('canonical-specialized-tag-routing-required')
@@ -187,7 +190,11 @@ export function materializeCombatAbilityAction(
       : source.abilityId,
     version: source.contentVersion,
     sourceType:
-      source.equipment?.roles.attack === behavior.id ? 'basic-attack' : 'discipline-skill',
+      source.equipment?.roles.attack === behavior.id
+        ? 'basic-attack'
+        : source.sourceKind === 'starless-crown' || source.sourceKind === 'incarnation'
+          ? 'scenario'
+          : 'discipline-skill',
     ...(source.equipment?.roles.attack === behavior.id
       ? { nativeBasicAttackCommand: true, equipmentBasicAttackCommand: true }
       : {}),
@@ -195,7 +202,12 @@ export function materializeCombatAbilityAction(
       ...source.tags.filter((tag) => !['attack', 'mystic', 'physical'].includes(tag)),
       ...(behavior.classification === 'attack' ? ['attack', behavior.attackFamily!] : []),
     ],
-    target: canonicalAbilityTargetSpec(target),
+    target: {
+      ...canonicalAbilityTargetSpec(target),
+      ...(source.sourceKind === 'discipline-skill' && state?.invokedEffects
+        ? { invokedDomainRestriction: true as const }
+        : {}),
+    },
     cost: { spendsAction: false, mp: 0 },
     requirements: [],
     ...(behavior.cooldown

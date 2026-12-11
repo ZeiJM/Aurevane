@@ -35,11 +35,18 @@ it('ships all runtime derivatives with exact source hashes and leaves all varian
       expect(audioAssetRegistry.get(`${group.key}-${variant}`)?.preload).toBe('none')
 })
 
-it('keeps only the new pool under game sound effects and never regenerates the retired pack', () => {
+it('ships the approved Skill and Incarnation audio files without the retired pack', () => {
   const release = JSON.parse(
     readFileSync(resolve('../../content/media-releases/skill-fx-v01.json'), 'utf8'),
   ) as { runtime: { path: string }[] }
-  const expected = new Set(release.runtime.map((file) => resolve('../..', file.path)))
+  const incarnation = [...audioAssetRegistry.values()].filter((asset) =>
+    asset.id.startsWith('incarnation.'),
+  )
+  expect(incarnation).toHaveLength(18)
+  const expected = new Set([
+    ...release.runtime.map((file) => resolve('../..', file.path)),
+    ...incarnation.map((asset) => resolve('public', `.${asset.src}`)),
+  ])
   const walk = (directory: string): string[] =>
     readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
       entry.isDirectory() ? walk(resolve(directory, entry.name)) : [resolve(directory, entry.name)],

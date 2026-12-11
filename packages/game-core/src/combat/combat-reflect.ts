@@ -157,8 +157,15 @@ export function applyCommittedReflect(
       nextState.modularSkillPolicyVersion === 1 ? requested : amount,
       { content },
     )
-    nextState = barrier.state
-    const hpAfter = currentAttacker.hp - barrier.remainingDamage
+    const invoked = settleInvokedLoss(
+      barrier.state,
+      currentAttacker,
+      'hp',
+      currentAttacker.hp - barrier.remainingDamage,
+      defenderId,
+    )
+    nextState = invoked.state
+    const hpAfter = invoked.unit.hp
     // Legacy settlement caps before Barrier. Recover only its display value from the
     // same immutable budget, leaving the historical HP-loss calculation untouched.
     const displayDamage =
@@ -170,12 +177,12 @@ export function applyCommittedReflect(
       actionId: REFLECT_ACTION_ID,
       sourceCombatantId: defenderId,
       targetCombatantId: attacker.id,
-      amount: currentAttacker.hp - hpAfter,
-      ...captureDamageOverkill(displayDamage, currentAttacker.hp - hpAfter),
+      amount: invoked.lossAmount,
+      ...captureDamageOverkill(displayDamage, invoked.lossAmount),
       hpBefore: currentAttacker.hp,
       hpAfter,
     }
-    events.push(...barrier.events, damageReceipt)
+    events.push(...barrier.events, damageReceipt, ...invoked.events)
     // Run encounter upkeep as well as selecting the next living combatant.
     const defeated =
       hpAfter === 0 && nextState.tactical.battle.currentTurn?.combatantId === attacker.id
@@ -190,7 +197,7 @@ export function applyCommittedReflect(
           battle: {
             ...nextState.tactical.battle,
             combatants: nextState.tactical.battle.combatants.map((unit) =>
-              unit.id === attacker.id ? { ...unit, hp: hpAfter } : unit,
+              unit.id === attacker.id ? invoked.unit : unit,
             ),
           },
         }),
@@ -299,3 +306,4 @@ export function applyPeriodicCounterReturns(
   }
   return { state: nextState, events }
 }
+import { settleInvokedLoss } from './combat-invoked-effects'

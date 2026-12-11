@@ -1065,3 +1065,40 @@
     display: none;
   }
 }
+
+.libraryChoice {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+}
+
+.libraryChoice > button {
+  width: 100%;
+}
+
+.libraryLore,
+.selectedLore {
+  display: none;
+}
+
+@media (max-width: 760px), (max-width: 980px) and (max-height: 480px) and (pointer: coarse) {
+  .libraryLore,
+  .selectedLore {
+    display: block;
+    color: #403427;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .libraryLore summary {
+    width: fit-content;
+    padding: 0.45rem 0.35rem;
+    cursor: pointer;
+  }
+
+  .libraryLore p,
+  .selectedLore {
+    margin: 0.25rem 0 0.5rem;
+  }
+}

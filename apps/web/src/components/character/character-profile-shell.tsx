@@ -18,6 +18,7 @@ import { Surface } from '@aurevane/ui'
 import { LIVE_EQUIPMENT_POSITIONS } from '@aurevane/game-core/character/item-inventory'
 import Image from 'next/image'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import type { CharacterItemsView } from '@/server/character/character-items-service'
 import { equippedStatValue } from '@/lib/items/equipment-stat-presentation'
 
@@ -112,6 +113,7 @@ export interface CharacterWorkspaceProps {
   }
   personalTitle?: string | null
   imageUrl?: string | null
+  incarnation?: ReactNode
   supernatural?: {
     state: SupernaturalStoryState | null
     choices: readonly SupernaturalChoiceOption[]
@@ -160,6 +162,7 @@ export function CharacterProfileShell({
   imageUrl = null,
   equipmentBonuses,
   equipment,
+  incarnation,
 }: CharacterProfileProps) {
   const attributePolicy = disciplineAttributePolicyForProfile(disciplineBuild.current.profile)
   const focusAttributes: readonly CharacterAttributeId[] = attributePolicy?.focusAttributes ?? []
@@ -308,6 +311,7 @@ export function CharacterProfileShell({
             />
           }
         />
+        {incarnation}
       </Surface>
       <aside className={styles.gear} aria-labelledby="profile-gear-title">
         <h2 id="profile-gear-title">Equipped Items</h2>

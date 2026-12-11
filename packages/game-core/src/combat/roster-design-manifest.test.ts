@@ -1,3 +1,4 @@
+import { INVOKED_TAG_IDS, STARLESS_TAG_IDS } from './combat-exclusive-tags'
 import { historicalBasicSkills as defaultBasicSkills } from './combat-basic-history.test-utils'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -228,6 +229,8 @@ function nodes(n: RequirementNode | null): RequirementNode[] {
 // combat-endure.test.ts, combat-reversal.test.ts, combat-attack-tags.test.ts and combat-passive-stats.test.ts.
 // Keep this finite: an unreviewed future registry entry must still fail roster coverage.
 const outsideOctober10Effects = [
+  ...INVOKED_TAG_IDS,
+  ...STARLESS_TAG_IDS,
   'endure',
   'reversal',
   'weak-point',

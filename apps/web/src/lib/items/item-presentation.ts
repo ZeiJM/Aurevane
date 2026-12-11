@@ -1,3 +1,4 @@
+import { STARLESS_CROWN, starlessEyeId } from '@aurevane/game-core/content/starless-crown'
 import {
   itemActionMedia,
   type ItemActionBinding,
@@ -29,6 +30,8 @@ export function presentItem(
     ? contentMediaSource(definition.media.artwork)
     : (imageAssetRegistry.get(definition.media.artworkId ?? '')?.src ?? null)
   const statBonuses = itemStatBonuses(definition)
+  const eye = starlessEyeId(definition.id)
+  const ability = definition.crownAbility ?? definition.ability
   const actions: {
     attack?: ItemActionBinding
     support?: ItemActionBinding & { artworkSrc: string | null }
@@ -57,7 +60,10 @@ export function presentItem(
     id: definition.id,
     contentVersion: definition.contentVersion,
     name: definition.name,
-    description: definition.description,
+    description:
+      eye && definition.crownAbility
+        ? `Grants the Eye of ${STARLESS_CROWN[eye].name}, ${STARLESS_CROWN[eye].title}. Equipping this relic replaces Inspect.`
+        : definition.description,
     enabled: definition.enabled,
     inventoryCategory: definition.inventoryCategory,
     itemClass: definition.itemClass,
@@ -70,7 +76,7 @@ export function presentItem(
     artworkSrc: image,
     tags: [...definition.tags],
     actions,
-    reports: (definition.ability?.behaviors ?? []).map((behavior) => ({
+    reports: (ability?.behaviors ?? []).map((behavior) => ({
       behaviorId: behavior.id,
       maximumUsesPerBattle:
         definition.actions?.use?.behaviorId === behavior.id && definition.battleUses !== null
@@ -79,7 +85,7 @@ export function presentItem(
       name:
         Object.values(definition.actions ?? {}).find(
           (binding) => binding.behaviorId === behavior.id,
-        )?.name ?? 'Passive',
+        )?.name ?? (eye && definition.crownAbility ? STARLESS_CROWN[eye].technique : 'Passive'),
       ...abilityBehaviorInformation(
         definition.actions?.use?.behaviorId === behavior.id && definition.battleUses !== null
           ? {
@@ -90,7 +96,7 @@ export function presentItem(
               ),
             }
           : behavior,
-        { ...context, tagPresentation: definition.ability?.tagPresentation },
+        { ...context, tagPresentation: ability?.tagPresentation },
       ),
     })),
   }

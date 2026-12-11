@@ -7,6 +7,7 @@ export function combatStatusApplications(status: CombatStatusInstance) {
     status.applicationModifiers ?? [
       {
         stacks: status.stacks,
+        ...(status.provenance ? { provenance: status.provenance } : {}),
         ...(status.ruinApplicationId === undefined
           ? {}
           : { ruinApplicationId: status.ruinApplicationId }),

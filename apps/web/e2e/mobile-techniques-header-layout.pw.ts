@@ -65,7 +65,7 @@ test('mobile Techniques header keeps capacity status clear of title and Close', 
     .click()
   const disciplineDialog = page.getByRole('dialog', { name: 'Discipline Management' })
   await expect(disciplineDialog).toBeVisible()
-  await selectDiscipline(disciplineDialog, 'Secondary', 'Lifebinder')
+  await selectDiscipline(disciplineDialog, 'Secondary', 'Aura Weaver')
   await expect(page.getByRole('status')).toContainText('Discipline changes committed.')
   await disciplineDialog.getByRole('button', { name: 'Close' }).click()
 

@@ -77,13 +77,13 @@ test('Nexus equips a mastered Secondary with independent attunement authority', 
     .locator('[data-character-resource="hp"] b')
 
   await expect(launcher).toHaveText(/Manage Disciplines/)
-  await expect(primaryDisciplineChip).toHaveText('Vanguard')
+  await expect(primaryDisciplineChip).toHaveText('Steelvow')
 
   await launcher.click()
   const dialog = page.getByRole('dialog', { name: 'Discipline Management' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Currently Committed')
-  await expect(dialog).toContainText('Vanguard')
+  await expect(dialog).toContainText('Steelvow')
   await expect(dialog).toContainText('Secondary Discipline')
   await expect(dialog).toContainText('None')
 
@@ -116,7 +116,7 @@ test('Nexus equips a mastered Secondary with independent attunement authority', 
   ).toBeEnabled()
   await expect(
     secondaryLibrary.getByRole('button', {
-      name: 'Select Vanguard as Secondary Discipline',
+      name: 'Select Steelvow as Secondary Discipline',
       exact: true,
     }),
   ).toHaveCount(0)
@@ -139,25 +139,25 @@ test('Nexus equips a mastered Secondary with independent attunement authority', 
     'Discipline changes committed.',
   )
   await expect(launcher).toHaveText(/Manage Disciplines/)
-  await expect(primaryDisciplineChip).toHaveText('Vanguard')
+  await expect(primaryDisciplineChip).toHaveText('Steelvow')
   await expect(secondaryDisciplineChip).toHaveText('Aetherist')
   expect(disciplineWrites).toEqual(Array(disciplineWrites.length).fill('PUT'))
   await expect(maxHp).toContainText(maxHpBeforeSecondary)
 
-  await selectDiscipline(dialog, 'Primary', 'Lifebinder')
+  await selectDiscipline(dialog, 'Primary', 'Aura Weaver')
   await expect(preview).toContainText('Selected Primary')
-  await expect(preview).toContainText('Lifebinder')
+  await expect(preview).toContainText('Aura Weaver')
 
   await expect(page.locator('[data-discipline-commit-success]')).toContainText(
     'Discipline changes committed.',
   )
-  await expect(primaryDisciplineChip).toHaveText('Lifebinder')
+  await expect(primaryDisciplineChip).toHaveText('Aura Weaver')
   expect(disciplineWrites).toEqual(['PUT', 'PUT'])
   await expect(secondaryDisciplineChip).toHaveText('Aetherist')
 
   await page.reload()
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('Lifebinder')
+  await expect(dialog).toContainText('Aura Weaver')
   await expect(dialog).toContainText('Aetherist')
   await expect(primaryEditor).toBeEnabled()
   await expect(secondaryEditor).toBeEnabled()
@@ -221,7 +221,7 @@ test('mobile Profile retains the navigation portrait and readable identity tags 
   await page.getByRole('button', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('menu', { name: 'Account menu' })).toBeHidden()
   await expect(profile.locator('[aria-label="Disciplines and titles"]')).toBeVisible()
-  await expect(profile.getByTestId('primary-discipline-chip')).toHaveText('Vanguard')
+  await expect(profile.getByTestId('primary-discipline-chip')).toHaveText('Steelvow')
   await expect(profile.getByTestId('derived-stat-maxHp')).toBeVisible()
   await expect(profile.getByTestId('derived-stat-maxMp')).toBeVisible()
   await expect(page.getByTestId('character-profile')).toHaveCount(0)

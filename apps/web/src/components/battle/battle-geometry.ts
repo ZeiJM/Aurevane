@@ -8,7 +8,7 @@ import type { AbilityBehavior } from '@aurevane/game-core/combat/combat-definiti
 import { pv1fMovementModifiers } from '@aurevane/game-core/combat/pv1f-action-economy'
 import { PV1F_COMBAT_CONTENT } from '@aurevane/game-core/combat/pv1f-action-economy'
 import { airborneMovementTactical } from '@aurevane/game-core/combat/combat-airborne'
-import { canEnterElevation } from '@aurevane/game-core/combat/board'
+import { canEnterElevation, combatPlacementTiles } from '@aurevane/game-core/combat/board'
 import { hasCombatTargetLineOfSight } from '@aurevane/game-core/combat/combat-targeting-shapes'
 import {
   PV1F_MOVEMENT_COST_PER_TERRAIN_POINT,
@@ -40,10 +40,11 @@ export function buildDisplayedPlacementByTile(tactical: Tactical): Map<string, P
   )
   const result = new Map<string, Placement>()
   for (const placement of tactical.placements) {
-    const key = positionKey(placement.position)
-    const existing = result.get(key)
-    if (!existing || livingIds.has(placement.combatantId) || !livingIds.has(existing.combatantId)) {
-      result.set(key, placement)
+    for (const tile of combatPlacementTiles(placement)) {
+      const key = positionKey(tile)
+      const existing = result.get(key)
+      if (!existing || livingIds.has(placement.combatantId) || !livingIds.has(existing.combatantId))
+        result.set(key, placement)
     }
   }
   return result
@@ -124,6 +125,10 @@ export function buildReachablePaths(
     : findBattleBasicAction(state, activePlacement.combatantId, 'basic.move')
   if (basic === null || basic?.enabled === false) return new Map()
   const actor = tactical.battle.combatants.find((unit) => unit.id === activePlacement.combatantId)!
+  const activeInvoked =
+    state.invokedStatuses?.find((entry) => entry.combatantId === actor.id)?.effects ?? []
+  const hollow = activeInvoked.some((effect) => effect.id === 'invoked-boundary-traversal')
+  const clearSight = activeInvoked.some((effect) => effect.id === 'invoked-ignore-line-of-sight')
   const behavior = basic ? battleBasicBehavior(basic, behaviorId) : undefined
   const movementRules = attachedMove ?? behavior?.move ?? basic?.movement
   tactical = airborneMovementTactical(state, PV1F_COMBAT_CONTENT, movementRules?.maximumElevation)
@@ -163,7 +168,11 @@ export function buildReachablePaths(
   const occupied = new Map(
     tactical.placements
       .filter((placement) => !defeatedIds.has(placement.combatantId))
-      .map((placement) => [positionKey(placement.position), placement.combatantId] as const),
+      .flatMap((placement) =>
+        combatPlacementTiles(placement).map(
+          (tile) => [positionKey(tile), placement.combatantId] as const,
+        ),
+      ),
   )
   const result = new Map<string, BattleGridPosition[]>()
   // Neither AP nor Movement dominates the other once tile/status surcharges apply.
@@ -193,12 +202,18 @@ export function buildReachablePaths(
     const current = frontier.shift()
     if (!current) break
 
-    for (const neighbor of [
+    for (const next of [
       { x: current.position.x + 1, y: current.position.y },
       { x: current.position.x - 1, y: current.position.y },
       { x: current.position.x, y: current.position.y + 1 },
       { x: current.position.x, y: current.position.y - 1 },
     ]) {
+      const neighbor = hollow
+        ? {
+            x: (next.x + tactical.width) % tactical.width,
+            y: (next.y + tactical.height) % tactical.height,
+          }
+        : next
       if (
         neighbor.x < 0 ||
         neighbor.x >= tactical.width ||
@@ -210,6 +225,7 @@ export function buildReachablePaths(
 
       const neighborKey = positionKey(neighbor)
       if (
+        !clearSight &&
         movementRules?.requiresLineOfSight &&
         !hasCombatTargetLineOfSight(
           tactical,
@@ -223,18 +239,30 @@ export function buildReachablePaths(
       const currentTile = tiles.get(positionKey(current.position))
       if (!neighborTile || !currentTile) continue
       const occupant = occupied.get(neighborKey)
-      if (occupant && occupant !== activePlacement.combatantId) continue
-      if (
-        !canEnterElevation(
+      const landing =
+        (!occupant || occupant === activePlacement.combatantId) &&
+        canEnterElevation(
           currentTile.elevation,
           neighborTile.elevation,
           profile.maxElevationStep,
           state.statBalancePolicyVersion,
           state.airborneJumpPolicyVersion,
         )
-      ) {
+      if (!landing && !hollow) continue
+      if (
+        activePlacement.footprint &&
+        !combatPlacementTiles({ ...activePlacement, position: neighbor }).every((position) => {
+          const key = positionKey(position)
+          const tile = tiles.get(key)
+          return (
+            tile &&
+            terrainTraversalCost(tactical, tile.terrainId, activePlacement.movementProfileId) !==
+              null &&
+            (!occupied.has(key) || occupied.get(key) === activePlacement.combatantId)
+          )
+        })
+      )
         continue
-      }
 
       const traversalCost = terrainTraversalCost(
         tactical,
@@ -254,17 +282,18 @@ export function buildReachablePaths(
           : turn.movementRemaining
       if (movement > Math.min(allowance, maximumSteps, tileCap) || ap > actionEconomy) continue
       const known = bestCosts.get(neighborKey) ?? []
-      if (known.some((cost) => cost.movement <= movement && cost.ap <= ap)) continue
-      bestCosts.set(neighborKey, [
-        ...known.filter((cost) => !(movement <= cost.movement && ap <= cost.ap)),
-        { movement, ap },
-      ])
+      const dominated = known.some((cost) => cost.movement <= movement && cost.ap <= ap)
+      if (!dominated)
+        bestCosts.set(neighborKey, [
+          ...known.filter((cost) => !(movement <= cost.movement && ap <= cost.ap)),
+          { movement, ap },
+        ])
       const nextPath = [...current.path, { ...neighbor }]
-      if (ap < (selectedAp.get(neighborKey) ?? Infinity)) {
+      if (landing && ap < (selectedAp.get(neighborKey) ?? Infinity)) {
         selectedAp.set(neighborKey, ap)
         result.set(neighborKey, nextPath)
       }
-      frontier.push({ position: neighbor, movement, ap, path: nextPath })
+      if (!dominated) frontier.push({ position: neighbor, movement, ap, path: nextPath })
     }
   }
 
