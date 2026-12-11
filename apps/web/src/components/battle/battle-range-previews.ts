@@ -1,3 +1,4 @@
+import { combatDirections, type CombatBoardTopology } from '@aurevane/game-core/combat/combat-space'
 import type { BattleIntent } from '@aurevane/validation/combat/battle-session'
 import type { BattleActionPreview, BattlePreviewView } from '@/server/battle/battle-preview-service'
 import {
@@ -6,10 +7,7 @@ import {
   battleSkillIntentMetadata,
   type BattlePreviewSkill,
 } from './battle-preview-selection'
-import {
-  combatCardinalDirections,
-  combatTargetCategories,
-} from '@aurevane/game-core/combat/combat-targeting-shapes'
+import { combatTargetCategories } from '@aurevane/game-core/combat/combat-targeting-shapes'
 import { requestBattlePreview } from './battle-preview-request'
 
 export type BattleRangePreviewSkill = BattlePreviewSkill
@@ -26,6 +24,7 @@ export function battleRangePreviewIntents(
   skill: BattleRangePreviewSkill | null,
   actorId: string | null,
   combatants: readonly BattleRangePreviewCombatant[],
+  topology?: CombatBoardTopology,
 ): ActionIntent[] {
   if (!skill || skill.unavailable) return []
   if (
@@ -38,7 +37,7 @@ export function battleRangePreviewIntents(
   const target = battleSkillTargetSpec(skill)
   if (target?.geometryVersion === 2 || target?.geometryVersion === 3) {
     if (target.shape.kind === 'line')
-      return combatCardinalDirections.map((direction) => ({
+      return combatDirections(topology).map((direction) => ({
         kind: 'action',
         actionId: skill.id,
         ...battleSkillIntentMetadata(skill),
@@ -65,6 +64,7 @@ export function battleRangePreviewIntents(
   return combatants.flatMap((combatant) => {
     const intent = selectBattleSkillPreviewIntent(skill, {
       actorId,
+      topology,
       selectedCombatantId: combatant.combatantId,
       selectedTile: null,
       combatants,

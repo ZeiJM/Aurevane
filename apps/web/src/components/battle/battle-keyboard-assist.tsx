@@ -1,5 +1,7 @@
 'use client'
 
+import { combatTileDistance } from '@aurevane/game-core/combat/combat-space'
+
 import { isBattleShortcutBlocked as isTextEntryTarget } from './battle-keyboard-scope'
 
 import {
@@ -205,6 +207,7 @@ function syncAttackRangeMarkers(playerName: string) {
   const actorTile = playerTile(playerName)
   const actorPosition = actorTile ? tilePosition(actorTile) : null
   const actorElevation = actorTile ? tileElevation(actorTile) : null
+  const topology = actorTile?.closest('[data-board-topology="hex-odd-q"]') ? 'hex-odd-q' : undefined
   const attackAvailable = !commandButton('Basic Attack')?.disabled
 
   for (const tile of tiles) {
@@ -214,7 +217,7 @@ function syncAttackRangeMarkers(playerName: string) {
       continue
     }
 
-    const distance = Math.abs(position.x - actorPosition.x) + Math.abs(position.y - actorPosition.y)
+    const distance = combatTileDistance(position, actorPosition, topology)
     if (distance !== 1) {
       tile.dataset.attackRange = 'neutral'
       continue

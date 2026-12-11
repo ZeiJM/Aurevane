@@ -20,16 +20,16 @@
 }
 
 .dialog::backdrop {
-  background: rgb(23 20 36 / 76%);
+  background: rgb(8 20 29 / 78%);
 }
 
 .dialog .builder :is(button, select, input),
 .dialog > header button,
 .dialog > footer button {
   min-height: var(--control-height);
-  border: 1px solid #756887;
+  border: 1px solid #88724e;
   border-radius: 0.55rem;
-  background: #3c3456;
+  background: #203944;
   color: var(--av-iris-on);
   font: inherit;
 }
@@ -73,6 +73,7 @@
 
 .dialogHeader h2 {
   margin: 0;
+  font-family: var(--av-font-display);
   font-size: clamp(1.05rem, 3vw, 1.35rem);
   line-height: 1.15;
 }

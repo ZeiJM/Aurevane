@@ -1,3 +1,4 @@
+import { combatTileDistance } from './combat-space'
 import { createCombatNativeAbilityRuntime } from './combat-ability-command'
 import { reconcileCombatAbilitySources } from './combat-behavior-runtime'
 import { combatEffectTimingRoundOffset } from './combat-effect-timing'
@@ -178,8 +179,7 @@ export function quoteStarlessCommand(
       error = 'Choose an unoccupied, passable tile.'
     } else if (
       eye === 'ythara' &&
-      (Math.abs(tile.position.x - actorPosition.x) + Math.abs(tile.position.y - actorPosition.y) !==
-        1 ||
+      (combatTileDistance(tile.position, actorPosition, state.tactical.topology) !== 1 ||
         phantomBlocked(state, actor.id))
     ) {
       error = 'Phantom Body needs an adjacent tile and can only be used while your body is whole.'
@@ -212,8 +212,7 @@ export function quoteStarlessCommand(
       targetPosition,
       state.terrainOverlays,
     ) ||
-      Math.abs(targetPosition.x - actorPosition.x) + Math.abs(targetPosition.y - actorPosition.y) >
-        5)
+      combatTileDistance(targetPosition, actorPosition, state.tactical.topology) > 5)
   ) {
     error = 'Inspect needs line of sight within five tiles.'
   } else if (eye === 'vorathiel' && !Object.hasOwn(state.starlessCrown?.latest ?? {}, target.id)) {

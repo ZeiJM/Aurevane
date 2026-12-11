@@ -685,3 +685,103 @@
 :global(#battlefield [data-terrace-weather='void']) {
   filter: saturate(1.4) contrast(1.12);
 }
+
+/* Use the same tile artwork and controls, with a geometric hit area on staggered boards. */
+:global(#battlefield [data-board-topology='hex-odd-q']) {
+  --battle-hex-shape: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  gap: 0 !important;
+}
+
+:global(
+  main #battlefield [data-board-topology='hex-odd-q'] > button[data-battle-tile][aria-label]
+) {
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0 !important;
+  overflow: visible !important;
+  aspect-ratio: auto !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-battle-hex-hit]) {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--battle-hex-highlight, transparent);
+  clip-path: var(--battle-hex-shape);
+  pointer-events: auto;
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-battle-tile]::before) {
+  position: absolute;
+  inset: 0;
+  background: #586570;
+  clip-path: var(--battle-hex-shape);
+  content: '';
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-battle-hex-surface]) {
+  position: absolute;
+  inset: 1px;
+  background:
+    linear-gradient(135deg, #9b9d9e27, #0d1c253f),
+    url('/media/art/battle/terrace-stone-anime-v01.webp') center / cover;
+  clip-path: var(--battle-hex-shape);
+  pointer-events: none;
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-terrace-relief]),
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-terrace-weather]) {
+  clip-path: var(--battle-hex-shape);
+  mask-image: none;
+  margin: 1px;
+}
+
+:global(
+  #battlefield
+    [data-board-topology='hex-odd-q']
+    [data-battle-tile]:is([data-reachable], [data-path])
+) {
+  --battle-hex-highlight: #d5a95959;
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-battle-tile][data-ground-path]) {
+  --battle-hex-highlight: #dd7c4863;
+}
+
+:global(
+  #battlefield
+    [data-board-topology='hex-odd-q']
+    [data-battle-tile]:is([data-buff-path], [data-self-target])
+) {
+  --battle-hex-highlight: #4e91dd6f;
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-battle-tile][data-heal-target]) {
+  --battle-hex-highlight: #4cb7886f;
+}
+
+:global(#battlefield [data-board-topology='hex-odd-q'] [data-battle-tile][data-attack-path]) {
+  --battle-hex-highlight: #c451566f;
+}
+
+:global(
+  #battlefield
+    [data-board-topology='hex-odd-q']
+    [data-battle-tile]:is([data-selected], [data-preview-tile], :focus-visible)
+) {
+  --battle-hex-highlight: #edc77b81;
+}
+
+:global(
+  #battlefield
+    [data-board-topology='hex-odd-q']
+    [data-battle-tile]
+    > [data-desktop-inspect-combatant]
+) {
+  pointer-events: auto;
+}

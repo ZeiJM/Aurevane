@@ -1,3 +1,4 @@
+import { combatTileDistance } from '@aurevane/game-core/combat/combat-space'
 import type { CommitBattleIntentInput } from '@aurevane/db/battle-session'
 import type { GridPosition } from '@aurevane/game-core/combat/board'
 import type { StatDrivenCombatEncounterState } from '@aurevane/game-core/combat/stat-driven-combat'
@@ -17,7 +18,7 @@ function samePosition(a: GridPosition | undefined, b: GridPosition | undefined):
 
 function walkPath(
   value: unknown,
-  board: Pick<StatDrivenCombatEncounterState['tactical'], 'width' | 'height'>,
+  board: Pick<StatDrivenCombatEncounterState['tactical'], 'width' | 'height' | 'topology'>,
 ): GridPosition[] | null {
   if (!Array.isArray(value) || value.length < 2 || value.length > MAX_WALK_POINTS) return null
   const path: GridPosition[] = []
@@ -31,8 +32,7 @@ function walkPath(
       point.x >= board.width ||
       point.y < 0 ||
       point.y >= board.height ||
-      (previous !== undefined &&
-        Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y) !== 1)
+      (previous !== undefined && combatTileDistance(point, previous, board.topology) !== 1)
     )
       return null
     path.push({ x: point.x, y: point.y })

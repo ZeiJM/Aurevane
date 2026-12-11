@@ -135,7 +135,7 @@ function createBattleRepository() {
   }
 }
 
-async function createPersistedFixture(character = characterRecord()) {
+async function createPersistedFixture(character = characterRecord(), arenaId?: 'duel-yard') {
   const characters = createCharacterRepository(character)
   const battles = createBattleRepository()
   const service = createBattleSessionService({
@@ -146,6 +146,7 @@ async function createPersistedFixture(character = characterRecord()) {
     userId: USER_ID,
     characterId: character.id,
     idempotencyKey: IDEMPOTENCY_KEY,
+    ...(arenaId ? { arenaId } : {}),
   })
   const createInput = battles.createBattleSession.mock.calls[0]?.[0]
   if (!createInput) throw new Error('Expected battle create input.')
@@ -167,6 +168,43 @@ async function createPersistedFixture(character = characterRecord()) {
 }
 
 describe('P2.4 battle session service', () => {
+  it('pins opted-in hex sparring and submits a diagonal move after the rollout is disabled', async () => {
+    vi.stubEnv('AUREVANE_HEX_BATTLEFIELD', '1')
+    try {
+      const { battles, service, created, record } = await createPersistedFixture(
+        characterRecord(),
+        'duel-yard',
+      )
+      expect(created.snapshot.tactical.topology).toBe('hex-odd-q')
+      vi.stubEnv('AUREVANE_HEX_BATTLEFIELD', '0')
+      expect((await createPersistedFixture()).created.snapshot.tactical.topology).toBeUndefined()
+      battles.findBattleSession.mockResolvedValue(record)
+      expect((await service.getSession(USER_ID, SESSION_ID)).snapshot.tactical.topology).toBe(
+        'hex-odd-q',
+      )
+      const path = [
+        { x: 1, y: 3 },
+        { x: 2, y: 4 },
+      ]
+      const next = await service.submitIntent({
+        userId: USER_ID,
+        battleSessionId: SESSION_ID,
+        expectedBattleVersion: 1,
+        idempotencyKey: '55555555-5555-4555-8555-555555555555',
+        intent: { kind: 'move', path },
+      })
+      expect(
+        next.snapshot.tactical.placements.find(
+          (placement) => placement.combatantId === `character:${CHARACTER_ID}`,
+        )?.position,
+      ).toEqual(path[1])
+      expect(next.snapshot.tactical.topology).toBe('hex-odd-q')
+      expect(battles.commitBattleIntent).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('stores the starting outdoor weather and returns it on reload without reading live weather again', async () => {
     const battles = createBattleRepository()
     const readWeather = vi.fn().mockResolvedValue('rain')

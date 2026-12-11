@@ -1,0 +1,21 @@
+# Core 4 runtime integration implementation plan
+
+## Goal
+
+Use the Owner’s Core 4 code to improve Aurevane’s world, battlefield, and appearance runtime while preserving established presentation and gameplay authority.
+
+## Reference
+
+TheNinjaRPG Core 4 archive commit `4c4d92340a2eca7c43f8ea704782abd43c5fedf2`. Aurevane’s Art Bible, World, Combat, and existing layouts govern the integration.
+
+## Work and verification
+
+1. Add the Core 4 flat-top odd-column hex geometry to a shared combat spatial module. Pin it per supported new encounter. Preserve legacy saved boards, guide scenarios, and their action shapes. Check distance, all neighbors, exact Line lanes, blocked sight, and old board behavior. Trace AI and player preview through server movement, target selection, forced movement, and saved viewer state.
+2. Connect both participant and spectator boards to the same Aurevane tile projection. Reuse existing tokens, terrain colors and imagery, Ground effects, cockpit, Disciplines, Skill icons, Chronicle, and input handlers. Check desktop and touch hit regions, width and height, raised tiles, and frozen/steam/void markers.
+3. Move globe code out of the local-map entry path. Warm it on atlas intent, batch simultaneous rendering callbacks and reuse decoded public art using Core 4 scene leases. Preserve request ordering, hidden-scene suspension, and fallbacks. Compare first-load requests and frame scheduling with the existing browser coverage.
+4. Deduplicate decoded appearance previews and retain the last complete look during rapid selection or failures. Load the full builder when opened and request the original authored portrait files directly for previews. Reuse the existing portrait, sprite, appearance token and validation contracts. Verify shared in-flight work, retry after errors, bounded caching, dialog loading and responsive layout.
+5. Compare the patch against refreshed `origin/main`, run `pnpm check`, then run focused native World, battle, and appearance coverage. Record head SHA, actual check results and rollout conditions in a new PR. Production is a separate release action.
+
+## Aurevane visual refresh
+
+Use Aurevane’s own ink, river teal, antique brass and warm parchment across the entry, header, shared panels, and appearance dialog. Preserve semantic Skill and status colors and existing layout and keyboard behavior. Use the original citadel loggia painting through separate small desktop and mobile WebP derivatives, with the master digest and dimensions in the adjacent provenance record. Check the public entry, focus rings, responsive fit and asset requests in Chromium. The battle keeps its authored art and current combat presentation.

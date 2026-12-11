@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   APPEARANCE_RACES,
   AUTHORED_CHARACTERS,
@@ -10,21 +10,13 @@ import {
 } from '@/appearance/appearance-authored-catalog'
 import {
   APPEARANCE_EXPRESSIONS,
-  APPEARANCE_FRAME,
-  APPEARANCE_MOTION_FRAME,
   APPEARANCE_POSES,
-  APPEARANCE_READY_CYCLE_MS,
-  APPEARANCE_WALK_CYCLE_MS,
-  appearanceMotionFrameIndex,
   compileAppearanceManifest,
-  type AppearanceBlueprint,
-  type AppearanceExpression,
-  type AppearanceFacing,
   type AppearanceManifest,
-  type AppearancePose,
 } from '@/appearance/appearance-manifest'
 import { APPEARANCE_GENDERS, type AppearanceGender } from '@/appearance/appearance-gender'
-import readyStyles from './appearance-ready-stance.module.css'
+import { appearancePreviewAsset, loadAppearanceCandidate } from './appearance-preview-assets'
+import { AppearancePortraitPreview, PosePreview } from './appearance-preview-media'
 import styles from './appearance-builder.module.css'
 
 const genderChoices = Object.keys(APPEARANCE_GENDERS) as AppearanceGender[]
@@ -52,7 +44,7 @@ function Portraits({ manifest }: { manifest: AppearanceManifest }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className={styles.icon}
-            src={manifest.icon}
+            src={appearancePreviewAsset(manifest, 'icon')}
             alt="Character icon"
             width={32}
             height={32}
@@ -251,96 +243,4 @@ export function AppearanceBuilder({
       </fieldset>
     </div>
   )
-}
-
-export function AppearancePortraitPreview({
-  manifest,
-  expression = 'neutral',
-}: {
-  manifest: AppearanceManifest
-  expression?: AppearanceExpression
-}) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className={styles.portrait}
-      src={manifest.portraits[expression]}
-      alt={title(expression) + ' appearance portrait'}
-      width={120}
-      height={120}
-    />
-  )
-}
-
-export function PosePreview({
-  manifest,
-  size,
-  facing,
-  pose,
-  label,
-  animateIdle = false,
-}: {
-  manifest: AppearanceManifest
-  size: number
-  facing: AppearanceFacing
-  pose: AppearancePose
-  label: string
-  animateIdle?: boolean
-}) {
-  const { columns, rows, frames } = APPEARANCE_MOTION_FRAME
-  const { column, row } = appearanceMotionFrameIndex(facing, pose, 0)
-  const continuous = pose === 'idle' || pose === 'walk'
-  const frameCount = continuous ? frames : APPEARANCE_FRAME.frames
-  const animate = pose !== 'idle' || animateIdle
-  return (
-    <figure>
-      <span
-        aria-hidden="true"
-        className={
-          animate && pose === 'idle' ? `${styles.sprite} ${readyStyles.ready}` : styles.sprite
-        }
-        data-appearance-facing={facing}
-        data-preview-motion={animate ? pose : undefined}
-        style={
-          {
-            backgroundImage: 'url("' + manifest.motionAtlas + '")',
-            backgroundSize: columns * 100 + '% ' + rows * 100 + '%',
-            '--sprite-width': size + 'px',
-            '--first-frame': (100 * column) / (columns - 1) + '%',
-            '--middle-frame': (100 * (column + 1)) / (columns - 1) + '%',
-            '--last-frame': (100 * (column + frameCount - 1)) / (columns - 1) + '%',
-            '--sprite-row': (100 * row) / (rows - 1) + '%',
-            '--preview-frames': frameCount,
-            '--preview-cycle': `${pose === 'walk' ? APPEARANCE_WALK_CYCLE_MS : 900}ms`,
-            '--ready-duration': `${APPEARANCE_READY_CYCLE_MS}ms`,
-          } as CSSProperties
-        }
-      />
-      <figcaption>{label}</figcaption>
-    </figure>
-  )
-}
-
-export async function loadAppearanceCandidate(blueprint: AppearanceBlueprint) {
-  const manifest = compileAppearanceManifest(blueprint)
-  const images = new Set([
-    ...Object.values(manifest.portraits),
-    manifest.icon,
-    manifest.atlas,
-    manifest.motionAtlas,
-  ])
-  await Promise.all(
-    [...images].map(
-      (src) =>
-        new Promise<void>((resolve, reject) => {
-          const image = new Image()
-          image.onload = () => {
-            void image.decode().then(resolve, reject)
-          }
-          image.onerror = () => reject(new Error('The preview is incomplete. Try again.'))
-          image.src = src
-        }),
-    ),
-  )
-  return manifest
 }

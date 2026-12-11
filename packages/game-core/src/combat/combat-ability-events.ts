@@ -1,3 +1,4 @@
+import { combatDirectionBetween } from './combat-space'
 import { automaticAbilityExecutionRequirements } from './combat-simple-requirements'
 import {
   automaticAbilityTargetCandidates,
@@ -161,13 +162,12 @@ export function resolveAutomaticAbilitySelection(
     )?.position
     const position = state.tactical.placements.find((row) => row.combatantId === ids[0])?.position
     if (!origin || !position) return { suppression: 'automatic-target-unit-unavailable' }
-    const dx = position.x - origin.x,
-      dy = position.y - origin.y
-    if ((!dx && !dy) || (dx && dy)) return { suppression: 'automatic-target-role-unavailable' }
+    const direction = combatDirectionBetween(origin, position, state.tactical.topology)
+    if (!direction) return { suppression: 'automatic-target-role-unavailable' }
     return {
       selection: {
         kind: 'direction',
-        direction: dx ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north',
+        direction,
         ...(target.kind === 'ground-tile' || target.kind === 'empty-tile'
           ? { ground: true as const }
           : {}),

@@ -5,8 +5,8 @@
   gap: clamp(0.35rem, 1.3vw, 1.2rem) !important;
   min-height: 3.35rem;
   padding: 0.26rem clamp(0.65rem, 2vw, 1.55rem) !important;
-  border-bottom: 1px solid #b096795c;
-  background: linear-gradient(106deg, #2d4144, #304b51 72%, #30434b);
+  border-bottom: 1px solid #b3975b85;
+  background: linear-gradient(106deg, #10232f, #1b3640 65%, #112631);
   color: #fcf1db;
 }
 
@@ -25,7 +25,7 @@
   display: block;
   width: clamp(7.5rem, 11.2vw, 9.5rem);
   max-width: 100%;
-  filter: drop-shadow(0 1px 0 #32253680);
+  filter: drop-shadow(0 1px 0 #0817229c);
 }
 
 .brandArtwork img {
@@ -138,19 +138,19 @@
 }
 .masthead[data-av-header-mode] {
   min-height: var(--av-masthead-height);
-  border-color: var(--av-mist-line);
-  background: linear-gradient(100deg, #dedfef, #ededf5 45%, #dddfee);
-  color: var(--av-mist-ink);
-  box-shadow: 0 4px 24px #47436a12;
+  border-color: #a28354;
+  background: linear-gradient(100deg, #112631, #1b3540 45%, #122935);
+  color: var(--av-parchment-100);
+  box-shadow: 0 4px 24px #0b1c293d;
 }
 .masthead .navigation a {
-  color: var(--av-mist-muted);
+  color: #e3d5bb;
 }
 .masthead .navigation a:hover,
 .masthead .navigation a[aria-current='page'] {
-  border-color: #cdc7e3;
-  background: var(--av-iris-quiet);
-  color: var(--av-iris);
+  border-color: #9c8253;
+  background: #594e34a6;
+  color: #fff0c8;
 }
 .reference {
   position: relative;
@@ -161,10 +161,10 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.35rem 0.55rem;
-  border: 1px solid var(--av-mist-line);
+  border: 1px solid #806a46;
   border-radius: 0.65rem;
-  color: var(--av-iris);
-  background: #eeeef7;
+  color: #ecdbc0;
+  background: #25434c;
   font-size: 0.78rem;
   font-weight: 680;
   list-style: none;
@@ -181,8 +181,8 @@
   padding: 0.35rem;
   border: 1px solid var(--av-mist-line);
   border-radius: 0.72rem;
-  background: var(--av-mist-paper);
-  box-shadow: var(--av-mist-shadow);
+  background: #1c3440;
+  box-shadow: 0 0.85rem 2.5rem #071d27a0;
 }
 @media (max-width: 1120px) {
   .reference summary span {

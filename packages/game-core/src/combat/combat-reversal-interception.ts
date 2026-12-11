@@ -55,7 +55,12 @@ export function interceptCombatReversal(
     !origin ||
     !placement ||
     (origin.position.x === placement.position.x && origin.position.y === placement.position.y) ||
-    classifyFacingRelation(placement.position, placement.facing, origin.position) === 'rear'
+    classifyFacingRelation(
+      placement.position,
+      placement.facing,
+      origin.position,
+      state.tactical.topology,
+    ) === 'rear'
   )
     return undefined
   const reactionGuard = input.nativeHooks ?? input.reactionGuard

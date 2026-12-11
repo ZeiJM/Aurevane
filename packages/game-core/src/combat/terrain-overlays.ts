@@ -1,3 +1,4 @@
+import { combatTileDistance } from './combat-space'
 import type { CombatActionEvaluation, CombatEncounterIssue, CombatEncounterState } from './actions'
 import type { GridPosition } from './board'
 import { hasCombatStatus } from './covert-sensory-revealed'
@@ -297,9 +298,11 @@ export function terrainOverlayAiUtility(
         (unit) => unit.id === placement.combatantId,
       )
       if (!unit || unit.hp <= 0) continue
-      const distance =
-        Math.abs(placement.position.x - terrain.position.x) +
-        Math.abs(placement.position.y - terrain.position.y)
+      const distance = combatTileDistance(
+        placement.position,
+        terrain.position,
+        state.tactical.topology,
+      )
       if (distance <= 1)
         utility += unit.teamId === actorTeam ? (state.frozenGroundPolicyVersion === 1 ? 0 : -6) : 6
     }

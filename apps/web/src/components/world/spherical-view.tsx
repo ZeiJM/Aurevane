@@ -1,4 +1,6 @@
 'use client'
+
+import { sceneFrames } from '@/lib/scene-frames'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { unprojectGlobePoint, type GlobeLocation } from '@/world/globe-math'
 import { createSphericalRenderer } from './spherical-renderer'
@@ -172,14 +174,14 @@ export function SphericalView({
   }, [failed])
   useEffect(
     () => () => {
-      if (cameraFrame.current !== null) cancelAnimationFrame(cameraFrame.current)
+      if (cameraFrame.current !== null) sceneFrames.cancel(cameraFrame.current)
     },
     [],
   )
   const scheduleCamera = (next: GlobeLocation) => {
     pendingCamera.current = next
     if (cameraFrame.current !== null) return
-    cameraFrame.current = requestAnimationFrame(() => {
+    cameraFrame.current = sceneFrames.request(() => {
       cameraFrame.current = null
       const scheduled = pendingCamera.current
       pendingCamera.current = null

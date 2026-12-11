@@ -1,3 +1,4 @@
+import { combatTileDistance } from './combat-space'
 import type { CombatActionEvaluation, CombatEncounterState, CombatTargetSelection } from './actions'
 import type { GridPosition } from './board'
 import { moveCurrentCombatant } from './board'
@@ -94,9 +95,9 @@ export function prepareCombatMove(input: MoveInput, effect: AbilityEffect): Prep
       point.x >= input.state.tactical.width ||
       point.y >= input.state.tactical.height ||
       (index > 0 &&
-        Math.abs(point.x - path[index - 1]!.x) + Math.abs(point.y - path[index - 1]!.y) !== 1)
+        combatTileDistance(point, path[index - 1]!, input.state.tactical.topology) !== 1)
     )
-      return invalid('Move path contains an invalid or non-orthogonal Ground reference.')
+      return invalid('Move path contains an invalid or non-adjacent Ground reference.')
   }
   const copy = path.map((point) => Object.freeze({ ...point }))
   if (!eligible)

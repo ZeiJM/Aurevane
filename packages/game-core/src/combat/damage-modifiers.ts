@@ -1,3 +1,4 @@
+import { combatTileDistance } from './combat-space'
 import { damageUpMatchesPacket, validateDamageUpTypes } from './combat-damage-up'
 import { CURRENT_EFFECT_BONUS_MULTIPLIER_MAXIMUM_BASIS_POINTS } from './combat-effect-percentages'
 import { combatStatusApplications } from './combat-status-applications'
@@ -356,8 +357,7 @@ function matchesCondition(
       return (
         !!owner &&
         !!opponent &&
-        Math.abs(owner.position.x - opponent.position.x) +
-          Math.abs(owner.position.y - opponent.position.y) >=
+        combatTileDistance(owner.position, opponent.position, state.tactical.topology) >=
           condition.tiles
       )
     }
@@ -371,8 +371,12 @@ function matchesCondition(
       return (
         !!attacker &&
         !!recipient &&
-        classifyFacingRelation(recipient.position, recipient.facing, attacker.position) ===
-          condition.relation
+        classifyFacingRelation(
+          recipient.position,
+          recipient.facing,
+          attacker.position,
+          state.tactical.topology,
+        ) === condition.relation
       )
     }
   }

@@ -1,5 +1,9 @@
 'use client'
 
+import { combatDirectionBetween, combatDirections } from '@aurevane/game-core/combat/combat-space'
+
+import { battlefieldBoardStyle, battlefieldTileStyle } from './battlefield-board-layout'
+
 import Image from 'next/image'
 
 import { battlefieldSceneryId, battlefieldSceneryStyle } from '@/media/battlefield-scenery'
@@ -185,7 +189,6 @@ import {
   battleActionDealsDamage,
   type BattleTargetAim,
 } from './battle-attack-path'
-import { combatCardinalDirections } from '@aurevane/game-core/combat/combat-targeting-shapes'
 import { battleActionUsesRecoverySelection } from './battle-recovery-selection'
 import {
   PV1F_COMBAT_CONTENT,
@@ -1891,6 +1894,7 @@ function BattleExperienceContent({
           ? pendingIntent.target.position
           : null,
       combatants: previewCombatants,
+      topology: tactical.topology,
       tiles: tactical.tiles.map((tile) => tile.position),
     }),
     [
@@ -1900,6 +1904,7 @@ function BattleExperienceContent({
       previewCombatants,
       selectedUnitId,
       tactical.tiles,
+      tactical.topology,
     ],
   )
 
@@ -2363,6 +2368,7 @@ function BattleExperienceContent({
         ? currentDescriptor
         : null,
     combatants: previewCombatants,
+    topology: tactical.topology,
     enabled: !planningDisabled,
     selectedIntent:
       selectedActionPreview?.legal && preview
@@ -2379,6 +2385,7 @@ function BattleExperienceContent({
           actionDescriptor(currentActionId),
           localCombatantId,
           previewCombatants,
+          tactical.topology,
         ).flatMap((intent) => (intent.target.kind === 'unit' ? [intent.target.combatantId] : []))
       : [],
   )
@@ -2463,9 +2470,16 @@ function BattleExperienceContent({
           const dx = position.x - localPlacement.position.x
           const dy = position.y - localPlacement.position.y
           if (!dx && !dy) return
-          const direction =
-            Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north'
-          cast({ kind: 'direction', direction })
+          const direction = tactical.topology
+            ? combatDirectionBetween(localPlacement.position, position, tactical.topology)
+            : Math.abs(dx) >= Math.abs(dy)
+              ? dx > 0
+                ? 'east'
+                : 'west'
+              : dy > 0
+                ? 'south'
+                : 'north'
+          if (direction) cast({ kind: 'direction', direction })
         } else if (
           starlessTarget === 'tile' ||
           echoKind === 'ground-tile' ||
@@ -2609,6 +2623,7 @@ function BattleExperienceContent({
       echoShape,
       echoGeometry,
       echoCanTargetGround,
+      tactical.topology,
       viewModel.participantByCombatant,
     ],
   )
@@ -2716,7 +2731,7 @@ function BattleExperienceContent({
         const candidates: Extract<BattleIntent, { kind: 'action' }>[] =
           (target?.geometryVersion === 2 || target?.geometryVersion === 3) &&
           target.shape.kind === 'line'
-            ? combatCardinalDirections.map((direction) => ({
+            ? combatDirections(tactical.topology).map((direction) => ({
                 kind: 'action',
                 actionId: descriptor.id,
                 ...battleSkillIntentMetadata(descriptor),
@@ -2859,6 +2874,7 @@ function BattleExperienceContent({
     selectableSpecial,
     special,
     runtime.techniques,
+    tactical.topology,
     selectAction,
     selectedUnitId,
     selection,
@@ -3019,13 +3035,9 @@ function BattleExperienceContent({
     return livingTeams.has(localTeamIndex) ? 'Victory' : 'Defeat'
   }
 
-  const boardStyle = {
-    '--battle-columns': tactical.width,
-    '--battle-rows': tactical.height,
-    gridTemplateColumns: `repeat(${tactical.width}, minmax(0, 1fr))`,
-    gridTemplateRows: `repeat(${tactical.height}, minmax(0, 1fr))`,
-    aspectRatio: `${tactical.width} / ${tactical.height}`,
-  } as CSSProperties
+  const boardStyle = battlefieldBoardStyle(tactical)
+  const pathByTile = new Map(path.map((position, index) => [positionKey(position), index]))
+  const combatantById = new Map(battleState.combatants.map((unit) => [unit.id, unit]))
 
   const inspectedAbility = inspectedAbilityId
     ? battleNoncastAbilityInspection(
@@ -3379,6 +3391,7 @@ function BattleExperienceContent({
                 className={styles.board}
                 style={boardStyle}
                 data-board-auto-fit={`${tactical.width}x${tactical.height}`}
+                data-board-topology={tactical.topology}
               >
                 {tactical.tiles.map((tile) => {
                   const key = positionKey(tile.position)
@@ -3386,12 +3399,8 @@ function BattleExperienceContent({
                   const participant = placement
                     ? viewModel.participantByCombatant.get(placement.combatantId)
                     : null
-                  const combatant = placement
-                    ? battleState.combatants.find(
-                        (candidate) => candidate.id === placement.combatantId,
-                      )
-                    : null
-                  const pathIndex = path.findIndex((point) => positionsEqual(point, tile.position))
+                  const combatant = placement ? combatantById.get(placement.combatantId) : null
+                  const pathIndex = pathByTile.get(key) ?? -1
                   const reachable =
                     (choosingActionMovement
                       ? actionMovementPaths.has(key)
@@ -3426,6 +3435,7 @@ function BattleExperienceContent({
                           selectedCombatantId: placement?.combatantId ?? null,
                           selectedTile: tile.position,
                           combatants: previewCombatants,
+                          topology: tactical.topology,
                         })
                       : null
                   // Potential range remains visible even when only an occupied unit can be selected.
@@ -3464,6 +3474,7 @@ function BattleExperienceContent({
                       type="button"
                       key={key}
                       className={styles.tile}
+                      style={battlefieldTileStyle(tile.position, tactical.topology)}
                       data-battle-tile={key}
                       data-ground-path={(groundTarget && inFootprint) || undefined}
                       data-attack-path={
@@ -3534,6 +3545,12 @@ function BattleExperienceContent({
                       }}
                       aria-label={`Tile ${tile.position.x + 1}, ${tile.position.y + 1}; ${tile.terrainId}; elevation ${tile.elevation}${participant ? `; occupied by ${participant.name}` : ''}${overlay ? `; ${terrainOverlayDescription(overlay)}` : ''}${battleGroundAreaLabel(battle.snapshot.groundAreas, tactical.battle.round, tile.position)}`}
                     >
+                      {tactical.topology ? (
+                        <>
+                          <span data-battle-hex-surface aria-hidden="true" />
+                          <span data-battle-hex-hit aria-hidden="true" />
+                        </>
+                      ) : null}
                       <BattleTerraceTerrain
                         terrain={terrain}
                         height={tile.elevation}

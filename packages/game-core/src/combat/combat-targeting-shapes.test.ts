@@ -3,6 +3,7 @@ import { percentageDotEncounter } from './combat-percentage-dots.test-utils'
 import { resolveTargetShapeTiles, type CombatTargetSpec } from './actions'
 import {
   enumerateCombatTargetSelections,
+  hasCombatTargetLineOfSight,
   resolveCombatTargetFootprint,
   validateVersionedCombatTargetSpec,
 } from './combat-targeting-shapes'
@@ -327,5 +328,43 @@ describe('Circle radii through fifteen', () => {
         position: origin,
       }),
     ).toEqual(resolveTargetShapeTiles(tactical, origin, origin, historical.shape))
+  })
+})
+
+describe('hex Skills use the board geometry for targeting and line of sight', () => {
+  const hex = { ...tactical, topology: 'hex-odd-q' as const }
+  it('offers six line commands and resolves a diagonal only on a hex board', () => {
+    const line = spec({ kind: 'line', length: 3 })
+    expect(
+      enumerateCombatTargetSelections({ ...state, tactical: hex }, 'actor', line),
+    ).toHaveLength(6)
+    expect(
+      resolveCombatTargetFootprint(hex, origin, line, {
+        kind: 'direction',
+        direction: 'north-east',
+      }),
+    ).toEqual([
+      { x: 5, y: 3 },
+      { x: 6, y: 3 },
+      { x: 7, y: 2 },
+    ])
+    expect(() =>
+      resolveCombatTargetFootprint(tactical, origin, line, {
+        kind: 'direction',
+        direction: 'north-east',
+      }),
+    ).toThrow()
+  })
+
+  it('clips Circle to a hex ring and preserves intervening Steam and Void', () => {
+    const circle = spec({ kind: 'circle', radius: 1 })
+    expect(resolveCombatTargetFootprint(hex, origin, circle, { kind: 'activate' })).toHaveLength(6)
+    const target = { x: 7, y: 2 }
+    expect(hasCombatTargetLineOfSight(hex, origin, target)).toBe(true)
+    for (const kind of ['steam', 'void']) {
+      const overlays = [{ kind, position: { x: 6, y: 3 } }]
+      expect(hasCombatTargetLineOfSight(hex, origin, target, overlays)).toBe(false)
+      expect(hasCombatTargetLineOfSight(hex, target, origin, overlays)).toBe(false)
+    }
   })
 })

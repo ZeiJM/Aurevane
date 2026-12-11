@@ -1,3 +1,5 @@
+import { sceneFrames } from '@/lib/scene-frames'
+import { worldMapBitmapCache } from './map-bitmap-cache'
 import { isWorldDiagonalFacing } from '@/appearance/appearance-world-motion-layout'
 import { groundMaterialPreview } from './map-ground-preview'
 import type { WorldWalkDirection } from '@/world/directional-walk'
@@ -1117,7 +1119,9 @@ export function createMapRenderer(
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
   const decodedScenery = new Map<string, DecodedWorldImage>()
-  const pendingSceneryBitmaps = new Set<ImageBitmap>()
+  const bitmapCache = worldMapBitmapCache(window)
+  const sceneryBitmapLeases = new Map<string, () => void>()
+  const pendingSceneryLeases = new Set<() => void>()
   const decodeRequests = new AbortController()
   const sceneryDecodeQueue: (() => Promise<void>)[] = []
   const groundDecodeQueue: (() => Promise<void>)[] = []
@@ -1490,6 +1494,23 @@ export function createMapRenderer(
       image.src = url
       return
     }
+    const retain = (lease: { bitmap: ImageBitmap; release: () => void }) => {
+      pendingSceneryLeases.add(lease.release)
+      ready(() => {
+        pendingSceneryLeases.delete(lease.release)
+        sceneryBitmapLeases.get(key)?.()
+        sceneryBitmapLeases.set(key, lease.release)
+        decodedScenery.set(key, decodedWorldImage(url, lease.bitmap))
+      })
+    }
+    const cached = bitmapCache.acquire(url)
+    if (cached) {
+      pendingSceneryLeases.add(cached.release)
+      queueMicrotask(() => {
+        if (!disposed) retain(cached)
+      })
+      return
+    }
     // These exact sheets triggered synchronous WebP decoding during movement
     // and canvas commits. Decode their compressed bytes before painting them.
     void fetch(url, {
@@ -1509,11 +1530,7 @@ export function createMapRenderer(
               bitmap.close()
               return
             }
-            pendingSceneryBitmaps.add(bitmap)
-            ready(() => {
-              pendingSceneryBitmaps.delete(bitmap)
-              decodedScenery.set(key, decodedWorldImage(url, bitmap))
-            })
+            retain(bitmapCache.publish(url, bitmap))
           } catch {
             if (!disposed) image.src = url
           }
@@ -1905,7 +1922,7 @@ export function createMapRenderer(
   }
   const loseTerrainContext = () => {
     terrainContext = 'lost'
-    cancelAnimationFrame(frame)
+    sceneFrames.cancel(frame)
     frame = 0
     paintedProjections.length = 0
     clearCache()
@@ -6479,7 +6496,7 @@ export function createMapRenderer(
         (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
         (animate && !reduced))
     )
-      frame = requestAnimationFrame(loop)
+      frame = sceneFrames.request(loop)
   }
   function requestDraw() {
     dirty = true
@@ -6490,14 +6507,14 @@ export function createMapRenderer(
       !frame &&
       document.visibilityState === 'visible'
     )
-      frame = requestAnimationFrame(loop)
+      frame = sceneFrames.request(loop)
   }
   const visibility = () => {
     if (document.visibilityState !== 'visible') {
       releaseHeldKeys()
       motion.suspend(performance.now())
     } else motion.resume(performance.now())
-    if (frame) cancelAnimationFrame(frame)
+    if (frame) sceneFrames.cancel(frame)
     frame = 0
     if (
       !disposed &&
@@ -6514,7 +6531,7 @@ export function createMapRenderer(
       nextMovingGroundBuildAt = 0
       nextSeaPaint = -Infinity
       dirty = true
-      frame = requestAnimationFrame(loop)
+      frame = sceneFrames.request(loop)
     }
   }
   document.addEventListener('visibilitychange', visibility)
@@ -7023,7 +7040,7 @@ export function createMapRenderer(
       paused = value.paused ?? false
       if (paused) releaseHeldKeys()
       if (paused && frame) {
-        cancelAnimationFrame(frame)
+        sceneFrames.cancel(frame)
         frame = 0
       }
       if (terrainResolutionChanged) resize()
@@ -7040,10 +7057,11 @@ export function createMapRenderer(
       decodeRequests.abort()
       sceneryDecodeQueue.length = 0
       groundDecodeQueue.length = 0
-      for (const { bitmap } of decodedScenery.values()) bitmap.close()
+      for (const release of sceneryBitmapLeases.values()) release()
+      for (const release of pendingSceneryLeases) release()
+      sceneryBitmapLeases.clear()
+      pendingSceneryLeases.clear()
       decodedScenery.clear()
-      for (const bitmap of pendingSceneryBitmaps) bitmap.close()
-      pendingSceneryBitmaps.clear()
       for (const source of localMotionImages.keys()) releaseLocalMotionImage(source)
       pendingArtRefreshes.clear()
       remoteMotion.dispose()
@@ -7052,7 +7070,7 @@ export function createMapRenderer(
       weatherVeil.clear()
       lighting.clear()
       for (const cloud of clouds) releaseStaticRaster(cloud)
-      cancelAnimationFrame(frame)
+      sceneFrames.cancel(frame)
       observer.disconnect()
       document.removeEventListener('visibilitychange', visibility)
       document.removeEventListener('keydown', documentKey)

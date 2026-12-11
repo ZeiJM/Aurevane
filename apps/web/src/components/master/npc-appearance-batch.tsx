@@ -6,7 +6,7 @@ import {
   defaultAuthoredAppearance,
 } from '@/appearance/appearance-authored-catalog'
 import { appearanceManifestFromImageUrl } from '@/appearance/appearance-manifest'
-import { PosePreview } from '@/components/character/appearance-builder'
+import { PosePreview } from '@/components/character/appearance-preview-media'
 import { AppearanceBuilderDialog } from '@/components/character/appearance-builder-dialog'
 import {
   NPC_VARIANT_BATCH_MAX,

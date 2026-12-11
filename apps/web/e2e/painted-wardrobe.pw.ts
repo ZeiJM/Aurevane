@@ -84,7 +84,10 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   await expect(dialog.getByText(/spends one Appearance Token/)).toBeVisible()
   const preview = dialog.getByAltText('Neutral appearance portrait')
   const path = `/api/media/appearance/7/${look}.v${variant}`
-  await expect(preview).toHaveAttribute('src', `${path}/neutral.svg`)
+  await expect(preview).toHaveAttribute(
+    'src',
+    `/media/art/character-catalogue/${look}/variant-${variant}/neutral.webp`,
+  )
   const atlasWidth = await page.evaluate(async (imagePath) => {
     const image = new Image()
     image.src = imagePath
