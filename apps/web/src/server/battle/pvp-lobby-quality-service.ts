@@ -89,6 +89,12 @@ function mapRpcError(error: { code?: string; message?: string }): never {
   if (error.code === '42501') {
     throw new AurevaneError('FORBIDDEN', 'That PvP lobby is not available to this account.')
   }
+  if (message === 'RANKED_OFFER_EXPIRED') {
+    throw new AurevaneError('INVALID_REQUEST', 'This match offer expired. Join the queue again.')
+  }
+  if (message === 'RANKED_PLAYER_BUSY') {
+    throw new AurevaneError('INVALID_REQUEST', 'A player has already entered another battle.')
+  }
   if (message.includes('PVP_INVALID_SEAT')) {
     throw new AurevaneError('INVALID_REQUEST', 'That PvP seat is not available in this format.')
   }
@@ -317,6 +323,7 @@ function createPvpEncounter(
 export async function startPvpLobbyWithQuality(
   userId: string,
   lobbyId: string,
+  options: { rankedDuel?: boolean } = {},
 ): Promise<{ battleSessionId: string; battleKey: string }> {
   const lobby = await getPvpLobby(userId, lobbyId)
   if (lobby.status === 'active' && lobby.battleSessionId && lobby.battleKey) {
@@ -365,7 +372,7 @@ export async function startPvpLobbyWithQuality(
     combatContentResolver,
   )
   const [elevation, weather] = await Promise.all([
-    readBattlefieldElevationPolicy(),
+    options.rankedDuel ? defaultBattlefieldElevationPolicy() : readBattlefieldElevationPolicy(),
     readBattlefieldWeather(),
   ])
   const elevationPolicy = parseBattlefieldElevationPolicy(elevation)
@@ -414,8 +421,9 @@ export async function startPvpLobbyWithQuality(
   )
   const battle = snapshot.tactical.battle
   const supabase = createSupabaseAdminClient()
+  const casualRpc = startup ? 'create_pvp_battle_session_v2' : 'create_pvp_battle_session_v1'
   const { data, error } = await supabase.rpc(
-    startup ? 'create_pvp_battle_session_v2' : 'create_pvp_battle_session_v1',
+    options.rankedDuel ? 'create_ranked_duel_session_v1' : casualRpc,
     {
       p_actor_user_id: userId,
       p_lobby_id: lobbyId,

@@ -122,7 +122,7 @@ export interface PvpBattleMetadata {
   origin?: 'world' | 'battle-hall'
   lobbyId: string
   mode: PvpMode
-  battleKey: string
+  battleKey: string | null
   localCharacterId: string
   participants: readonly PvpBattleParticipantView[]
 }
@@ -772,7 +772,7 @@ export async function getPvpBattleMetadata(
   return {
     lobbyId,
     mode: data.mode,
-    battleKey,
+    battleKey: data.ranked_duel === true ? null : battleKey,
     localCharacterId,
     participants,
     origin: data.origin,

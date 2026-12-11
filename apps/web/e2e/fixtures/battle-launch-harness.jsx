@@ -23,6 +23,10 @@ createRoot(document.getElementById('root')).render(
       initialEssence={null}
     />
   ) : (
-    <BattleLaunch characterId="geometry-fixture" characterName="Arin" />
+    <BattleLaunch
+      characterId="geometry-fixture"
+      characterName="Arin"
+      rankedDuelEnabled={new URLSearchParams(location.search).has('ranked')}
+    />
   ),
 )

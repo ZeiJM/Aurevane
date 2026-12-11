@@ -440,6 +440,46 @@ try {
     )
     await page.screenshot({ path: resolve(output, `profile-arsenal-${viewport.width}.png`) })
   }
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 568 })
+    const offerId = '30000000-0000-4000-8000-000000000001'
+    const battleId = '40000000-0000-4000-8000-000000000001'
+    let state = 'idle'
+    await page.route('**/api/pvp/ranked', async (route) => {
+      const request = route.request().postDataJSON()
+      if (request.action === 'join') state = 'offered'
+      if (request.action === 'accept') {
+        assert.equal(request.offerId, offerId)
+        state = 'battle'
+      }
+      await route.fulfill({
+        json: {
+          queue: {
+            state,
+            rating: 1016,
+            wins: 1,
+            losses: 0,
+            draws: 0,
+            offerId: state === 'offered' ? offerId : null,
+            offerExpiresAt: state === 'offered' ? new Date(Date.now() + 30000).toISOString() : null,
+            battleSessionId: state === 'battle' ? battleId : null,
+          },
+        },
+      })
+    })
+    await page.goto(server.resolvedUrls.local[0] + '?ranked')
+    await page.getByRole('button', { name: 'Arena Queue' }).click()
+    await page.getByRole('heading', { name: 'Ranked 1v1' }).waitFor()
+    await page.getByRole('button', { name: 'Join queue' }).click()
+    const accept = page.getByRole('button', { name: 'Accept match' })
+    await accept.waitFor()
+    await page.getByText(/s remaining/).waitFor()
+    const bounds = await accept.boundingBox()
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width)
+    await accept.click()
+    await page.waitForURL(`**/game/battle/${battleId}`)
+    await page.unroute('**/api/pvp/ranked')
+  }
   assert.deepEqual(errors, [])
   console.log(
     `Battle Hall: all ${report.length} sizes keep Allies/Enemies within Arena; six-participant options preserved. Evidence: ${output}`,

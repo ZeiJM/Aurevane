@@ -14,6 +14,7 @@ interface BattleHallShellProps {
   characterName: string
   initialJoinKey?: string | null
   arenaNpcs?: readonly ArenaNpc[]
+  rankedDuelEnabled?: boolean
 }
 
 export function BattleHallShell({
@@ -22,6 +23,7 @@ export function BattleHallShell({
   characterName,
   initialJoinKey = null,
   arenaNpcs,
+  rankedDuelEnabled,
 }: BattleHallShellProps) {
   return (
     <AuthenticatedShellFrame sessionLabel="Battle Hall">
@@ -32,6 +34,7 @@ export function BattleHallShell({
           characterName={characterName}
           initialJoinKey={initialJoinKey}
           arenaNpcs={arenaNpcs}
+          rankedDuelEnabled={rankedDuelEnabled}
         />
       </CharacterRailSynchronizedLayout>
     </AuthenticatedShellFrame>

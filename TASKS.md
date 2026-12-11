@@ -1,3 +1,11 @@
+## Competitive systems
+
+The Owner set the implementation order on December 11, 2026. Ranked PvP comes first, followed by economy, social, and nations.
+
+The first ranked ticket is a 1v1 Elimination pilot in Battle Hall → Arena Queue. It uses the existing duel, turn clock, and reconnect flow. Players queue as one account with their selected character. Both need to accept a 30-second offer. Account ratings start at 1000 and are settled from committed wins, losses, and draws. Pilot matches are closed to spectators.
+
+The server flag `AUREVANE_RANKED_DUEL_PILOT=1` enables the queue in a test environment with the pilot migration. Full ranked rollout also needs Arena Tempering, competitive timeout and abandonment rules, population testing under PV-5, and a season policy. 2v2, leaderboards, tournaments, and delayed spectation are subsequent ranked tickets.
+
 ## Incarnations and Starless Crown
 
 The December 10 draft implements structured Eye commands and the Timevault combat foundation. Follow the [implementation status and authority](docs/INCARNATIONS_AND_STARLESS_CROWN.md) for remaining work and the release gate.

@@ -379,9 +379,10 @@ export function PvpDesktopParity({
       }
 
       const footerButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('footer button'))
-      const spectatorKey = footerButtons.find((button) =>
-        button.textContent?.includes(metadata.battleKey),
-      )
+      const battleKey = metadata.battleKey
+      const spectatorKey = battleKey
+        ? footerButtons.find((button) => button.textContent?.includes(battleKey))
+        : undefined
       const spectatorLabel = spectatorKey?.querySelector<HTMLElement>('small')
       if (spectatorLabel && !spectatorLabel.textContent?.includes('Copied')) {
         spectatorLabel.textContent = 'Spectator Key · click to copy'

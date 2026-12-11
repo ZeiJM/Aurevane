@@ -25,12 +25,14 @@ import { PVP_MAP_SIZES, pvpMapProfile } from '@/lib/battle/pvp-map-presentation'
 import styles from './battle-launch.module.css'
 import { ArenaNpcCard } from './arena-npc-card'
 import { PvpLobbyModal } from './pvp-lobby-modal'
+import { RankedDuelQueue } from './ranked-duel-queue'
 
 interface BattleLaunchProps {
   characterId: string
   characterName: string
   initialJoinKey?: string | null
   arenaNpcs?: readonly ArenaNpc[]
+  rankedDuelEnabled?: boolean
   /** Opens a PVP popup on load (also used by tests, which cannot click). */
   initialPvpDialog?: 'create' | 'join' | null
 }
@@ -138,6 +140,7 @@ export function BattleLaunch({
   initialJoinKey = null,
   arenaNpcs = [],
   initialPvpDialog = null,
+  rankedDuelEnabled = false,
 }: BattleLaunchProps) {
   const router = useRouter()
   const launchLock = useRef(false)
@@ -441,7 +444,10 @@ export function BattleLaunch({
         </button>
       </nav>
 
-      {section === 'matchmaking' ? (
+      {section === 'matchmaking' && rankedDuelEnabled ? (
+        <RankedDuelQueue key={characterId} />
+      ) : null}
+      {section === 'matchmaking' && !rankedDuelEnabled ? (
         <section className="av-matchmaking" aria-labelledby="matchmaking-title">
           <span className="av-soon">Coming Soon</span>
           <div className="av-matchmaking-sigil" aria-hidden="true">
