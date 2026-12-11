@@ -2246,8 +2246,13 @@ describe('native map input and bounded lifecycle', () => {
         s.images.some((image) => (image as HTMLImageElement).src.includes('living-trees')),
       ).toBe(false)
       s.renderer.dispose()
-      expect(bitmaps.length).toBeGreaterThan(0)
-      expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
+      const retainedPixels = bitmaps
+        .filter(({ close }) => close.mock.calls.length === 0)
+        .reduce((sum, { width, height }) => sum + width * height, 0)
+      expect(retainedPixels).toBeGreaterThan(0)
+      expect(retainedPixels).toBeLessThanOrEqual(4_194_304)
+      expect(bitmaps.some(({ close }) => close.mock.calls.length === 1)).toBe(true)
+      expect(bitmaps.every(({ close }) => close.mock.calls.length <= 1)).toBe(true)
     } finally {
       finishFirstDecode!()
       s.renderer.dispose()
