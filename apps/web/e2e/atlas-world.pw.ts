@@ -2084,6 +2084,9 @@ test('the globe rotates by dragging and has a usable charted fallback without We
   await expect(page.getByLabel('Your current position', { exact: true })).toBeVisible()
   await expect(page.getByText('Verdant Expanse', { exact: true }).first()).toBeVisible()
   const fallback = page.locator('canvas[data-globe-fallback]')
+  await expect
+    .poll(() => fallback.evaluate((canvas: HTMLCanvasElement) => canvas.width))
+    .toBeGreaterThanOrEqual(420)
   const beforeRotation = await fallback.screenshot()
   await globe.press('ArrowRight')
   await expect.poll(async () => (await fallback.screenshot()).equals(beforeRotation)).toBe(false)

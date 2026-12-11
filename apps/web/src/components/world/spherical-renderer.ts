@@ -5,7 +5,8 @@ import {
   readGlobePainting,
   type GlobePainting,
 } from './globe-atlas'
-import { globeVeilTexture } from './globe-veil'
+import { renderGlobeInWorker } from './globe-render'
+import type { GlobeAtlasDetail } from './globe-render.worker'
 /** A single full-screen triangle pair renders the atlas or the inside of a panorama. */
 export function createSphericalRenderer(
   canvas: HTMLCanvasElement,
@@ -158,9 +159,9 @@ export function createSphericalRenderer(
     hasAtlas = false
   let atlasCells: readonly WorldAtlasCell[] = [],
     painting: GlobePainting | undefined
-  function uploadAtlas(cells: readonly WorldAtlasCell[]) {
+  let cancelAtlas: (() => void) | undefined
+  function uploadDetail(detail: GlobeAtlasDetail) {
     if (disposed) return
-    const detail = globeAtlasDetailPixels(cells, resolution.columns, resolution.rows, painting)
     gl!.activeTexture(gl!.TEXTURE1)
     gl!.bindTexture(gl!.TEXTURE_2D, atlasTexture)
     gl!.texImage2D(
@@ -188,7 +189,7 @@ export function createSphericalRenderer(
       detail.ocean.pixels,
     )
     if (veilPainting !== painting) {
-      const veil = globeVeilTexture(painting)
+      const { veil } = detail
       gl!.activeTexture(gl!.TEXTURE2)
       gl!.bindTexture(gl!.TEXTURE_2D, veilTexture)
       gl!.texImage2D(
@@ -205,6 +206,16 @@ export function createSphericalRenderer(
       veilPainting = painting
     }
     gl!.activeTexture(gl!.TEXTURE0)
+    draw(last)
+  }
+  function uploadAtlas(cells: readonly WorldAtlasCell[]) {
+    cancelAtlas?.()
+    const { columns, rows } = resolution
+    cancelAtlas = renderGlobeInWorker<GlobeAtlasDetail>(
+      { kind: 'atlas', cells, columns, rows, painting },
+      uploadDetail,
+      () => globeAtlasDetailPixels(cells, columns, rows, painting),
+    )
   }
   let loaded = false,
     disposed = false,
@@ -281,6 +292,7 @@ export function createSphericalRenderer(
     },
     dispose() {
       disposed = true
+      cancelAtlas?.()
       observer.disconnect()
       canvas.removeEventListener('webglcontextlost', lost)
       gl.deleteTexture(texture)

@@ -1,7 +1,7 @@
 import type { GlobeLocation } from '@/world/globe-math'
 import { globeVeilTexture } from './globe-veil'
 
-type Texture = {
+export type GlobeFallbackTexture = {
   pixels: Uint8Array
   width: number
   height: number
@@ -11,7 +11,7 @@ type Texture = {
 
 // Match WebGL LINEAR sampling, including alpha at reconstructed coasts and the
 // longitude seam. RGB is normalized by coverage to avoid dark coastal fringes.
-function sample(texture: Texture, u: number, v: number, out: number[]) {
+function sample(texture: GlobeFallbackTexture, u: number, v: number, out: number[]) {
   const x = u * texture.width - 0.5,
     y = v * texture.height - 0.5
   const left = Math.floor(x),
@@ -33,7 +33,7 @@ function sample(texture: Texture, u: number, v: number, out: number[]) {
 
 /** Bounded software sphere for devices without WebGL; same projection/picking. */
 export function globeFallbackPixels(
-  texture: Texture,
+  texture: GlobeFallbackTexture,
   camera: GlobeLocation,
   zoom: number,
   columns: number,
