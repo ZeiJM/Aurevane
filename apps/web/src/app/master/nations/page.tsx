@@ -12,7 +12,7 @@ export default async function MasterNationsPage() {
   const { actor, access } = await requireMasterPanelPageAccess('events.production_publish')
   if (!access.roles.includes('game-owner')) redirect('/master')
   const character = await loadSelectedCharacter(actor)
-  if (!character) redirect('/game/select')
+  if (!character) redirect('/game')
   const view = await loadNations({ userId: actor.userId, characterId: character.id })
   return (
     <MasterPanelShell

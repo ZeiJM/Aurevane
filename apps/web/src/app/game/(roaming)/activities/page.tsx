@@ -61,7 +61,7 @@ export default async function ActivitiesPage() {
         : 'Practice in the Sparring Yard or open a direct PvP lobby.',
     },
     ...activities,
-  ]
+  ] as const
 
   return (
     <section className={styles.page} aria-labelledby="activities-title">

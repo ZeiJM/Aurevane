@@ -17,14 +17,13 @@ export const rolloutFeatures = {
 
 const featureKeys = Object.keys(rolloutFeatures) as (keyof typeof rolloutFeatures)[]
 type InterfaceStatus = 'installed' | 'missing' | 'permission-mismatch'
+type FeatureReadiness = { id: keyof typeof rolloutFeatures; status: InterfaceStatus }
 
-export async function readRolloutReadiness(
-  userId: string,
-): Promise<
+export async function readRolloutReadiness(userId: string): Promise<
   | { status: 'unavailable' }
   | {
       status: 'available'
-      features: { id: keyof typeof rolloutFeatures; status: InterfaceStatus }[]
+      features: FeatureReadiness[]
     }
 > {
   const { data, error } = await createSupabaseAdminClient().rpc(
@@ -39,7 +38,7 @@ export async function readRolloutReadiness(
   if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
     return { status: 'unavailable' }
   }
-  const features = []
+  const features: FeatureReadiness[] = []
   for (const id of featureKeys) {
     const status: unknown = data[id]
     if (status !== 'installed' && status !== 'missing' && status !== 'permission-mismatch') {
