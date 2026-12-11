@@ -1,3 +1,4 @@
+import { combatNeighbors } from './combat-space'
 import { combatReversalKnowledgeState } from './combat-reversal'
 import { enumerateCombatTargetSelections } from './combat-targeting-shapes'
 import { buildCombatAiPluralSelection } from './combat-ai-plural-selection'
@@ -162,12 +163,14 @@ function buildMovementCandidates(
     )
       continue
     const from = path[path.length - 1]!
-    for (const destination of [
-      { x: from.x, y: from.y - 1 },
-      { x: from.x + 1, y: from.y },
-      { x: from.x, y: from.y + 1 },
-      { x: from.x - 1, y: from.y },
-    ]) {
+    for (const destination of state.tactical.topology
+      ? combatNeighbors(from, state.tactical.topology)
+      : [
+          { x: from.x, y: from.y - 1 },
+          { x: from.x + 1, y: from.y },
+          { x: from.x, y: from.y + 1 },
+          { x: from.x - 1, y: from.y },
+        ]) {
       if (visited.size >= maximumPositions) break
       if (
         destination.x < 0 ||

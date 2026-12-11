@@ -583,3 +583,48 @@ describe('pinned absolute-height Jump access', () => {
     ).toEqual({ x: 2, y: 1 })
   })
 })
+
+describe('versioned hex battles', () => {
+  const topology = 'hex-odd-q' as const
+
+  it('moves across a hex edge that an older encounter rejects', () => {
+    const square = activeTacticalBattle({ wayfarerPosition: { x: 0, y: 1 } })
+    const hex = createTacticalBattleState({ ...square, topology })
+    const path = [
+      { x: 0, y: 1 },
+      { x: 1, y: 0 },
+      { x: 2, y: 1 },
+    ]
+    expect(evaluateCurrentMovementPath(square, path).legal).toBe(false)
+    expect(evaluateCurrentMovementPath(hex, path).cost).toBe(2)
+    const committed = moveCurrentCombatant(hex, path)
+    expect(committed.state.topology).toBe(topology)
+    expect(
+      committed.state.placements.find(({ combatantId }) => combatantId === 'wayfarer')?.position,
+    ).toEqual(path[2])
+  })
+
+  it('still rejects movement onto blocked, elevated or occupied hexes', () => {
+    const hex = createTacticalBattleState({
+      ...activeTacticalBattle({
+        recruitPosition: { x: 1, y: 0 },
+        tiles: rectangularTiles().map((row) => {
+          if (row.position.x === 0 && row.position.y === 0) return { ...row, terrainId: 'blocked' }
+          if (row.position.x === 1 && row.position.y === 1) return { ...row, elevation: 3 }
+          return row
+        }),
+      }),
+      topology,
+    })
+    for (const [position, code] of [
+      [{ x: 0, y: 0 }, 'blocked-terrain'],
+      [{ x: 1, y: 0 }, 'occupied-tile'],
+      [{ x: 1, y: 1 }, 'elevation-step-too-high'],
+    ] as const)
+      expect(
+        evaluateCurrentMovementPath(hex, [{ x: 0, y: 1 }, position]).issues.map(
+          (issue) => issue.code,
+        ),
+      ).toContain(code)
+  })
+})

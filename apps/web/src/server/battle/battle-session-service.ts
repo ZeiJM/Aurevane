@@ -1,3 +1,5 @@
+import { newBattlefieldTopology } from './battlefield-topology'
+import { combatTileDistance } from '@aurevane/game-core/combat/combat-space'
 import {
   projectBattleIncarnationCommands,
   projectBattleInvokedEffects,
@@ -349,6 +351,8 @@ function createVerticalSliceEncounter(
   elevationPolicy: BattlefieldElevationPolicy,
 ): StatDrivenCombatEncounterState {
   const arena = getTacticalHallArena(arenaId)
+  const standard = battleHallRecordId === 'recruit-sparring' && arena.scale === 'duel'
+  const topology = standard ? newBattlefieldTopology() : undefined
   const playerCombatantId = `character:${character.id}`
   const recruits = [
     ...Array.from({ length: allyCount }, (_, index) => ({
@@ -441,9 +445,8 @@ function createVerticalSliceEncounter(
       .filter((tile) => !occupied.has(`${tile.position.x}:${tile.position.y}`))
       .sort(
         (a, b) =>
-          Math.abs(a.position.x - origin.x) +
-            Math.abs(a.position.y - origin.y) -
-            (Math.abs(b.position.x - origin.x) + Math.abs(b.position.y - origin.y)) ||
+          combatTileDistance(a.position, origin, topology) -
+            combatTileDistance(b.position, origin, topology) ||
           a.position.x - b.position.x ||
           a.position.y - b.position.y,
       )
@@ -461,22 +464,23 @@ function createVerticalSliceEncounter(
   const encounter = createCombatEncounterState(
     createTacticalBattleState({
       battle,
+      topology,
       width: arena.width,
       height: arena.height,
       terrains: P2_2_VERTICAL_SLICE_TERRAINS,
-      tiles:
-        battleHallRecordId === 'recruit-sparring' && arena.scale === 'duel'
-          ? createStandardBattlefieldTiles({
-              elevationPolicy,
-              width: arena.width,
-              height: arena.height,
-              seed: battle.rng.seed,
-              spawns: [
-                arena.playerSpawn,
-                ...recruitPlacements.map((placement) => placement.position),
-              ],
-            })
-          : randomizeRaisedTileHeights(arena.tiles, battle.rng.seed, elevationPolicy),
+      tiles: standard
+        ? createStandardBattlefieldTiles({
+            elevationPolicy,
+            topology,
+            width: arena.width,
+            height: arena.height,
+            seed: battle.rng.seed,
+            spawns: [
+              arena.playerSpawn,
+              ...recruitPlacements.map((placement) => placement.position),
+            ],
+          })
+        : randomizeRaisedTileHeights(arena.tiles, battle.rng.seed, elevationPolicy),
       movementProfiles: [
         playerMovementProfile,
         {

@@ -2,7 +2,7 @@
 
 **Status:** completed repository-truth audit; implementation work follows on isolated branches.  
 **Audit base:** `agent/combat-effect-taxonomy-rework` at `94ac22f08cfeb1ed33bd5c0d1fad54441ebef4ce`.  
-**Roadmap authority:** `docs/ROADMAP_C4_AUDIT_COMBAT_KERNEL_V2.md`.  
+**Roadmap authority:** `docs/ROADMAP_NEW_ENGINE_AUDIT_COMBAT_KERNEL_V2.md`.\
 **Scope:** authoritative combat/runtime TypeScript boundaries only. This audit does not claim gameplay changes are implemented.
 
 ---

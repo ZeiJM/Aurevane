@@ -2,7 +2,7 @@ import { globeFallbackPixels } from '@/components/world/globe-fallback'
 import { loadGlobeImage, readGlobePainting } from '@/components/world/globe-atlas'
 import { createMapRenderer } from '@/components/world/map-renderer'
 import { createSphericalRenderer } from '@/components/world/spherical-renderer'
-import { WorldMotion } from '@/components/world/world-motion'
+import { localRoute, WorldMotion } from '@/components/world/world-motion'
 import { buildArchipelagoAtlas } from '@/world/archipelago-atlas'
 import { archipelagoTileIndex } from '@/world/archipelago-geography'
 import {
@@ -17,7 +17,8 @@ import { ATLAS_COLUMNS, ATLAS_ROWS, wrappedColumnDistance } from '@/world/topolo
 import type { WorldSectorView, WorldView } from '@/world/types'
 
 const canvas = document.querySelector('canvas')!
-const mode = new URLSearchParams(location.search).get('scene')
+const query = new URLSearchParams(location.search)
+const mode = query.get('scene')
 const artwork = '/media/art/world/archipelago/isola-globe-v04.webp'
 if (mode === 'globe' || mode === 'uncharted') {
   const camera =
@@ -165,12 +166,31 @@ if (mode === 'globe' || mode === 'uncharted') {
       weatherOverride: 'clear',
     }),
   }
+  const ground = document.querySelector<HTMLDivElement>('[data-fixture-ground]') ?? undefined
+  const motion = new WorldMotion(view, performance.now())
   const renderer = createMapRenderer(
     canvas,
-    new WorldMotion(view, performance.now()),
+    motion,
     view,
+    (position) => {
+      canvas.dataset.destination = JSON.stringify(position)
+      if (ground) {
+        const now = performance.now()
+        const route = localRoute(view, motion.sample(now).position, position)
+        if (route?.length) motion.plan(route, view.sectors, now, 'destination')
+      }
+    },
     () => {},
-    () => {},
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    ground,
+    undefined,
+    false,
+    query.get('renderer') === 'sector',
   )
   if (!renderer) throw new Error('World canvas unavailable')
   document.body.dataset.ready = 'true'

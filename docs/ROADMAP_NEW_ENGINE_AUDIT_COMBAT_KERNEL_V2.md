@@ -1,11 +1,11 @@
-# AUREVANE — C4 Audit, Combat Kernel v2 & Roadmap Amendment
+# AUREVANE — New Engine Source Audit, Combat Kernel v2 & Roadmap Amendment
 
 **Status:** Owner-approved authoritative roadmap amendment.  
 **Approved:** 2026-09-13.  
 **Applies to:** Phase 4 and later phases where noted.  
 **Branch at approval:** `agent/combat-effect-taxonomy-rework`.
 
-This document records the Owner-approved outcome of the comprehensive TNR Core 4 audit and updates AUREVANE's forward development direction.
+This document records the Owner-approved outcome of the comprehensive TNR source audit for the new engine and updates AUREVANE's forward development direction.
 
 It must be read with:
 
@@ -20,13 +20,13 @@ It must be read with:
 
 Where older roadmap sequencing conflicts specifically with the Owner-approved changes in this amendment, this amendment wins until the consolidated roadmap is reconciled. It does **not** mark planned work as already implemented.
 
-The Core 4 audit is a reference for mature live-game problems and lessons. It is **not** permission to copy TNR source code, terminology, Naruto-specific assumptions, progression grind, architecture or balance equations. AUREVANE must independently implement the useful ideas in its own cleaner tactical architecture.
+The source audit for the new engine is a reference for mature live-game problems and lessons. It is **not** permission to copy TNR source code, terminology, Naruto-specific assumptions, progression grind, architecture or balance equations. AUREVANE must independently implement the useful ideas in its own cleaner tactical architecture.
 
 ---
 
 # 1. Strategic conclusion
 
-C4's main advantage is not its damage formula. Its real maturity comes from years of solving combat and persistent-RPG edge cases:
+The reference game's main advantage is not its damage formula. Its real maturity comes from years of solving combat and persistent-RPG edge cases:
 
 - broad effect vocabulary;
 - explicit effect ordering;
@@ -56,7 +56,7 @@ AUREVANE already has stronger or more ambitious foundations in areas that should
 
 The approved strategy is:
 
-> **Harvest C4's mature systemic lessons without importing its architectural baggage. Build the machine that can eventually express more depth with fewer special cases.**
+> **Harvest the reference game’s mature systemic lessons without importing its architectural baggage. Build the machine that can eventually express more depth with fewer special cases.**
 
 AUREVANE is not becoming "TNR with better graphics." The goal is to surpass it through cleaner systems, stronger tactical combat, better tooling, better presentation and more sustainable content production.
 
@@ -147,9 +147,9 @@ authored base power + explicit offensive scaling
 
 Use deterministic integer or fixed-point arithmetic. Do not introduce hidden floating-point nondeterminism between live/server/test/client forecast paths.
 
-## 3.4 C4 target-TTK idea becomes a balancing tool
+## 3.4 Upstream target-TTK idea becomes a balancing tool
 
-Do **not** copy C4's attacker-level HP baseline into normal runtime damage merely to force a fixed number of hits.
+Do **not** copy the reference game's attacker-level HP baseline into normal runtime damage merely to force a fixed number of hits.
 
 Instead, the Balance Harness/Balance Lab will evaluate target TTK against benchmark level/stat/loadout profiles and report the result. Designers tune authored power/scaling coefficients from evidence while the runtime equation remains understandable.
 
@@ -157,7 +157,7 @@ Instead, the Balance Harness/Balance Lab will evaluate target TTK against benchm
 
 # 4. Combat Kernel v2 — clean mechanical grammar
 
-C4 demonstrates that a mature RPG needs many combat interactions. AUREVANE should not answer this by creating one giant "everything is a tag" runtime union.
+The source audit demonstrates that a mature RPG needs many combat interactions. AUREVANE should not answer this by creating one giant "everything is a tag" runtime union.
 
 Separate four concepts.
 
@@ -752,7 +752,7 @@ No major combat-architecture change from the audit. Preserve moderation/auditabi
 
 ## Phase 11 — Economy / Crafting / Trade
 
-Import C4's hard-earned integrity lessons, but use PostgreSQL/Supabase-native architecture rather than copying its implementation.
+Apply the integrity lessons from the new engine’s source audit, but use PostgreSQL/Supabase-native architecture rather than copying its implementation.
 
 Explicitly require:
 

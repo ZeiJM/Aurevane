@@ -241,6 +241,7 @@ type DirectionalTurn = { direction: WorldWalkDirection; corner: WorldPosition | 
 
 /** Visual interpolation has no authority over collision, encounter range or rewards. */
 export class WorldMotion {
+  private readonly visualListeners = new Set<() => void>()
   private origin: MapPoint
   private route: { point: MapPoint; position: WorldPosition; duration: number }[] = []
   private startedAt = 0
@@ -274,6 +275,16 @@ export class WorldMotion {
       this.route = routePoints(this.approvedRoute, view.sectors, this.origin)
       this.startedAt = this.approvedFirstAt - this.approvedRoute[0]!.durationMs
     }
+  }
+  /** Wake an idle travel renderer as soon as the local visual plan changes. */
+  subscribeVisual(listener: () => void) {
+    this.visualListeners.add(listener)
+    return () => {
+      this.visualListeners.delete(listener)
+    }
+  }
+  private invalidateVisual() {
+    for (const listener of this.visualListeners) listener()
   }
   private approve(view: WorldView, now: number) {
     this.approvedOrigin = view.position
@@ -401,6 +412,7 @@ export class WorldMotion {
     now = this.suspendedAt ?? now
     this.loadApprovedScene(sectors)
     this.trimVisualToScene(sectors, now)
+    this.invalidateVisual()
     if (!this.extendApprovedVisual || this.movementFrozen || this.approvedFirstAt === null) return
     const positions = [this.approvedOrigin, ...this.approvedRawRoute.map((s) => s.position)]
     const from = positions.findIndex(
@@ -766,15 +778,18 @@ export class WorldMotion {
       Boolean(route.length) &&
       positionKey(route.at(-1)!.position) ===
         positionKey(this.approvedRawRoute.at(-1)?.position ?? this.approvedOrigin)
+    this.invalidateVisual()
   }
   reconcile(view: WorldView, now: number, held = false) {
     const visual = this.sample(now)
     this.approve(view, now)
     this.reconcileVisual(view, now, visual, held)
+    this.invalidateVisual()
   }
   /** Confirm the latest plan against authority already received through hydration. */
   confirmApproved(view: WorldView, now: number, held = false) {
     this.reconcileVisual(view, now, this.sample(now), held)
+    this.invalidateVisual()
   }
   private reconcileVisual(
     view: WorldView,
@@ -956,6 +971,7 @@ export class WorldMotion {
     this.route = []
     this.startedAt = now
     this.extendApprovedVisual = false
+    this.invalidateVisual()
   }
   /** Keep a tap's in-progress edge and remove its unpainted keyboard lookahead. */
   endPreviewAt(position: WorldPosition, now: number) {
@@ -969,6 +985,7 @@ export class WorldMotion {
       return false
     this.route = prefix
     this.extendApprovedVisual = false
+    this.invalidateVisual()
     return true
   }
   /** Hide any unpainted part of the next edge once the visible landing has been reached. */
@@ -990,6 +1007,7 @@ export class WorldMotion {
     this.route = []
     this.startedAt = now
     this.extendApprovedVisual = false
+    this.invalidateVisual()
   }
   /** Hidden time must not fast-forward presentation ahead of persisted movement. */
   suspend(now: number) {
@@ -1002,5 +1020,6 @@ export class WorldMotion {
     if (this.previewEndsAt !== null) this.previewEndsAt += hidden
     this.suspendedAt = null
     this.lastSampledAt = now
+    this.invalidateVisual()
   }
 }

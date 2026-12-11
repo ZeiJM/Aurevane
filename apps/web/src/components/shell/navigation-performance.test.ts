@@ -92,8 +92,11 @@ describe('authenticated navigation performance contracts', () => {
 
   it('bounds repeated Atlas client render work', () => {
     const sphere = source('src/components/world/spherical-view.tsx')
+    const frames = source('src/lib/scene-frames.ts')
 
-    expect(sphere).toContain('requestAnimationFrame')
-    expect(sphere).toContain('cancelAnimationFrame')
+    expect(sphere).toContain('sceneFrames.request(')
+    expect(sphere).toContain('sceneFrames.cancel(')
+    expect(frames).toContain('requestAnimationFrame(')
+    expect(frames).toContain('cancelAnimationFrame(')
   })
 })

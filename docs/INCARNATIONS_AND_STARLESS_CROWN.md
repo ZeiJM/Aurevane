@@ -13,7 +13,7 @@ An Incarnation is a character's bound identity. Ascension and Severence are batt
 
 The shared definition parser checks the source identity independently of the editor. A Starless tag requires the matching Eye. The Item publication boundary also checks the Eye and the registered tag. Equipment slot, ownership and the admitted Item version determine the actual battle command. The Inspect slot remains the entry point for Eyes.
 
-New battles capture exact Eye definitions from the admitted Off Hand relics. The existing relic versions derive their initial definitions from the reviewed catalogue. An authored successor Item version carries its own Crown ability. Battles with a recorded legacy Eye and no canonical capture retain their legacy execution. Technique Echo keeps a battle-local record of the eligible command at cast time.
+New battles capture exact Eye definitions from the admitted Off Hand relics. The existing relic versions derive their initial definitions from the reviewed catalogue. An authored successor Item version carries its own Crown ability. Battles with a recorded legacy Eye and no canonical capture retain their legacy execution. The Inspect-slot information button shows the equipped Eye's battle parameters and effects. If Technique Echo has stored a Skill, the reader shows that Skill at its captured cost and potency.
 
 ## Incarnation catalogue
 
@@ -36,7 +36,7 @@ Ascension illustrations use deep blue backgrounds. Severence illustrations use b
 
 ## Nexus playtest access
 
-Every character in the local and staging environments can pick any of the eight standard Incarnations from the Nexus heading. Ascension and Severence appear under the selected name. Hover or focus a power to read its parameters on desktop, or tap it to expand the report on touch screens. The choice is saved per character and new battles capture its standard definition. A trial choice takes precedence during playtesting while Master Panel publications and bindings are retained.
+Every character in the local and staging environments can pick any of the eight standard Incarnations from the dropdown in the Nexus heading. Ascension and Severence appear as illustrated rows under the selected name. Both rows show Locked until an Incarnation is selected or bound. Hover, focus or tap a power's artwork to read its parameters. The choice is saved per character and new battles capture its standard definition. A trial choice takes precedence during playtesting while Master Panel publications and bindings are retained.
 
 Set the server-only `AUREVANE_INCARNATION_TRIALS` variable to `1` on the production deployment during an authorized public playtest. When the flag is removed, new encounters use the published character binding and existing encounters retain the Incarnation they captured.
 

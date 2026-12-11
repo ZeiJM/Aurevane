@@ -74,6 +74,7 @@
     "./combat/battle-exit": "./src/combat/battle-exit.ts",
     "./combat/battle-state": "./src/combat/battle-state.ts",
     "./combat/board": "./src/combat/board.ts",
+    "./combat/combat-space": "./src/combat/combat-space.ts",
     "./combat/pv1f-action-economy": "./src/combat/pv1f-action-economy.ts",
     "./combat/pv1f-skills": "./src/combat/pv1f-skills.ts",
     "./combat/pvp-quality": "./src/combat/pvp-quality.ts",

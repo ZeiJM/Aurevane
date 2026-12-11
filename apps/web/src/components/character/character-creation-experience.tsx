@@ -29,7 +29,7 @@ import {
   type AuthoredAppearanceBlueprint,
 } from '@/appearance/appearance-authored-catalog'
 import { compileAppearanceManifest } from '@/appearance/appearance-manifest'
-import { AppearancePortraitPreview } from './appearance-builder'
+import { AppearancePortraitPreview } from './appearance-preview-media'
 import { AppearanceBuilderDialog } from './appearance-builder-dialog'
 import { AurevaneImage } from '@/components/media/aurevane-image'
 

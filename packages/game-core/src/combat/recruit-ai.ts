@@ -1,3 +1,9 @@
+import {
+  combatNeighbors,
+  combatProjectedPosition,
+  combatTileDistance,
+  type CombatBoardTopology,
+} from './combat-space'
 import { combatReversalKnowledgeState } from './combat-reversal'
 import { capturedBasicSkillSource } from './combat-basic-actions'
 import { outgoingSuppressionBasisPoints } from './combat-suppress'
@@ -302,7 +308,7 @@ function buildCandidates(
       enemies.map((enemy) => enemy.id),
     )
     const distanceBefore = routeDistances.get(positionKey(actorPlacement.position))
-    for (const destination of orthogonalNeighbors(actorPlacement.position)) {
+    for (const destination of knownNeighbors(actorPlacement.position, state.tactical.topology)) {
       const path = [actorPlacement.position, destination]
       const move = capturedBasicSkillSource(state, actor.id, 'basic.move')
       let intent: RecruitAiIntent, cost: number
@@ -359,13 +365,14 @@ function buildCandidates(
     knowledge,
     actorPlacement.position,
     enemies.map((enemy) => enemy.id),
+    state.tactical.topology,
   )
   if (nearestEnemy) {
     const preferredFacing =
       state.elementalDamagePolicyVersion !== undefined &&
       hasGameplayTag(state, actorPlacement.combatantId, 'Frozen', PV1F_COMBAT_CONTENT)
         ? actorPlacement.facing
-        : facingToward(actorPlacement.position, nearestEnemy.position)
+        : facingToward(actorPlacement.position, nearestEnemy.position, state.tactical.topology)
     pushCandidate(candidates, profile, {
       intent: { kind: 'face', facing: preferredFacing },
       reason: 'face-threat',
@@ -480,7 +487,7 @@ function enemyApproachDistances(
   for (const enemy of knowledge.placements.filter((placement) =>
     enemySet.has(placement.combatantId),
   )) {
-    for (const position of orthogonalNeighbors(enemy.position)) {
+    for (const position of knownNeighbors(enemy.position, state.tactical.topology)) {
       const key = positionKey(position)
       if (!tiles.has(key) || occupied.has(key) || distances.has(key)) continue
       distances.set(key, 0)
@@ -493,7 +500,7 @@ function enemyApproachDistances(
   for (let index = 0; index < queue.length; index += 1) {
     const destination = queue[index]
     const distance = distances.get(positionKey(destination))!
-    for (const from of orthogonalNeighbors(destination)) {
+    for (const from of knownNeighbors(destination, state.tactical.topology)) {
       const key = positionKey(from)
       if (!tiles.has(key) || occupied.has(key) || distances.has(key)) continue
       const planningBoard = {
@@ -528,6 +535,7 @@ function nearestEnemyPlacement(
   knowledge: RecruitAiKnowledge,
   from: GridPosition,
   enemyIds: readonly string[],
+  topology?: CombatBoardTopology,
 ): CombatPlacement | null {
   const enemySet = new Set(enemyIds)
   return (
@@ -535,13 +543,15 @@ function nearestEnemyPlacement(
       .filter((placement) => enemySet.has(placement.combatantId))
       .sort((left, right) => {
         const distanceDelta =
-          manhattanDistance(from, left.position) - manhattanDistance(from, right.position)
+          combatTileDistance(from, left.position, topology) -
+          combatTileDistance(from, right.position, topology)
         return distanceDelta || left.combatantId.localeCompare(right.combatantId)
       })[0] ?? null
   )
 }
 
-function orthogonalNeighbors(position: GridPosition): GridPosition[] {
+function knownNeighbors(position: GridPosition, topology?: CombatBoardTopology): GridPosition[] {
+  if (topology) return combatNeighbors(position, topology)
   return [
     { x: position.x, y: position.y - 1 },
     { x: position.x + 1, y: position.y },
@@ -550,15 +560,17 @@ function orthogonalNeighbors(position: GridPosition): GridPosition[] {
   ]
 }
 
-function facingToward(from: GridPosition, to: GridPosition): BattleFacing {
+function facingToward(
+  from: GridPosition,
+  to: GridPosition,
+  topology?: CombatBoardTopology,
+): BattleFacing {
+  from = combatProjectedPosition(from, topology)
+  to = combatProjectedPosition(to, topology)
   const deltaX = to.x - from.x
   const deltaY = to.y - from.y
   if (Math.abs(deltaX) >= Math.abs(deltaY)) return deltaX >= 0 ? 'east' : 'west'
   return deltaY >= 0 ? 'south' : 'north'
-}
-
-function manhattanDistance(left: GridPosition, right: GridPosition): number {
-  return Math.abs(left.x - right.x) + Math.abs(left.y - right.y)
 }
 
 function deterministicTieBreak(seed: number, stableKey: string): number {

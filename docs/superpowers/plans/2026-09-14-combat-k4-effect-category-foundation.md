@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 6, Vitest 4, pnpm workspace, existing `@aurevane/game-core` combat authoring validators.
 
-**Spec:** `docs/ROADMAP_C4_AUDIT_COMBAT_KERNEL_V2.md` (P4.K4 generic categories and capability-first interactions), extended by `docs/superpowers/specs/2026-09-12-reactive-effects-accuracy-discipline-rebalance-design.md`.
+**Spec:** `docs/ROADMAP_NEW_ENGINE_AUDIT_COMBAT_KERNEL_V2.md` (P4.K4 generic categories and capability-first interactions), extended by `docs/superpowers/specs/2026-09-12-reactive-effects-accuracy-discipline-rebalance-design.md`.
 
 ## Global Constraints
 

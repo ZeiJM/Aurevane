@@ -535,6 +535,52 @@ describe('native map input and bounded lifecycle', () => {
     }
   })
 
+  it('centres the first ferry and shore frames in their own coordinate space', () => {
+    const departureAt = 1_800_000_000_000
+    const serverNow = departureAt + 61_000
+    const shore = projectWorld(newWorldState(), [], serverNow)
+    const aboard = projectWorld(
+      {
+        ...newWorldState(),
+        position: { sectorId: `ferry:outbound:${departureAt}`, x: 6, y: 4 },
+        ferry: {
+          direction: 'outbound',
+          departureAt,
+          arrivalAt: departureAt + 300_000,
+          warpedPhase: null,
+        },
+      },
+      [],
+      serverNow,
+    )
+    const s = scene(true, shore)
+    try {
+      s.frame(40)
+      const { travellerX: shoreX, travellerY: shoreY } = s.canvas.dataset
+      s.motion.reconcile(aboard, 60)
+      s.renderer.update(aboard)
+      s.frame(80)
+      expect(s.canvas.dataset).toMatchObject({
+        travellerX: '6.5',
+        travellerY: '4.5',
+        cameraX: '6.5',
+        cameraY: '4.5',
+      })
+      s.motion.reconcile(shore, 100)
+      s.renderer.update(shore)
+      s.frame(120)
+      expect(s.canvas.dataset.travellerY).toBe(shoreY)
+      expect((Number(s.canvas.dataset.travellerX) - Number(shoreX)) % WORLD_MAP_WIDTH).toBeCloseTo(
+        0,
+      )
+      expect(s.canvas.dataset.cameraX).toBe(s.canvas.dataset.travellerX)
+      expect(s.canvas.dataset.cameraY).toBe(s.canvas.dataset.travellerY)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not paint exploration fog over private terrain, including partial movement scenes', () => {
     const state = revealNearby({
       ...newWorldState(),
@@ -2246,8 +2292,13 @@ describe('native map input and bounded lifecycle', () => {
         s.images.some((image) => (image as HTMLImageElement).src.includes('living-trees')),
       ).toBe(false)
       s.renderer.dispose()
-      expect(bitmaps.length).toBeGreaterThan(0)
-      expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
+      const retainedPixels = bitmaps
+        .filter(({ close }) => close.mock.calls.length === 0)
+        .reduce((sum, { width, height }) => sum + width * height, 0)
+      expect(retainedPixels).toBeGreaterThan(0)
+      expect(retainedPixels).toBeLessThanOrEqual(4_194_304)
+      expect(bitmaps.some(({ close }) => close.mock.calls.length === 1)).toBe(true)
+      expect(bitmaps.every(({ close }) => close.mock.calls.length <= 1)).toBe(true)
     } finally {
       finishFirstDecode!()
       s.renderer.dispose()

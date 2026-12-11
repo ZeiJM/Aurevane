@@ -1,3 +1,4 @@
+import { newBattlefieldTopology } from './battlefield-topology'
 import { throwItemRpcError } from '@/server/character/supabase-character-items-repository'
 import { throwCoreConversionAdmissionError } from './core-conversion-admission-error'
 import { createBattleUsageProvenance } from './usage-balance-provenance'
@@ -205,6 +206,7 @@ function createPvpEncounter(
   elevationPolicy: BattlefieldElevationPolicy = defaultBattlefieldElevationPolicy(),
 ) {
   const { width, height } = pvpMapProfile(settings.mapSize)
+  const topology = newBattlefieldTopology()
   const spawnRows = roster.map(({ member }) => ({
     member,
     spawn: spawnFor(
@@ -285,11 +287,13 @@ function createPvpEncounter(
       createCombatEncounterState(
         createTacticalBattleState({
           battle,
+          topology,
           width,
           height,
           terrains: P2_2_VERTICAL_SLICE_TERRAINS,
           tiles: createStandardBattlefieldTiles({
             elevationPolicy,
+            topology,
             width,
             height,
             seed: battle.rng.seed,

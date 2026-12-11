@@ -1,12 +1,17 @@
+import {
+  combatDirectionBetween,
+  combatDirections,
+  combatProjectedPosition,
+  combatStep,
+  combatTileDistance,
+  type CombatBoardTopology,
+} from '@aurevane/game-core/combat/combat-space'
 import { battleAllTargetActivation } from './battle-attack-path'
 import type { BattleIntent } from '@aurevane/validation/combat/battle-session'
 import { PV1F_BASIC_ATTACK_ID } from '@aurevane/game-core/combat/pv1f-skills'
 import type { BattleSkillForecastPresentation } from './battle-runtime'
-import { manhattanDistance, positionsEqual } from './battle-geometry'
-import {
-  combatCardinalDirections,
-  combatTargetCategories,
-} from '@aurevane/game-core/combat/combat-targeting-shapes'
+import { positionsEqual } from './battle-geometry'
+import { combatTargetCategories } from '@aurevane/game-core/combat/combat-targeting-shapes'
 import type { CombatTargetSelection, CombatTargetSpec } from '@aurevane/game-core/combat/actions'
 import type { AbilityBehavior } from '@aurevane/game-core/combat/combat-definition'
 import type { BattleAbilityBehaviorReport } from '@/lib/battle/battle-basic-actions'
@@ -223,6 +228,7 @@ function cardinalDirection(delta: { x: number; y: number }) {
   return null
 }
 type PreviewSelection = {
+  topology?: CombatBoardTopology
   actorId: string | null
   selectedCombatantId: string | null
   selectedTile: { x: number; y: number } | null
@@ -471,13 +477,8 @@ function initialBattleSkillPreviewIntent(
     )
     const direction =
       candidates
-        .map((row) =>
-          cardinalDirection({
-            x: row.position.x - actor.position.x,
-            y: row.position.y - actor.position.y,
-          }),
-        )
-        .find(Boolean) ?? combatCardinalDirections[0]
+        .map((row) => combatDirectionBetween(actor.position, row.position, selection.topology))
+        .find(Boolean) ?? combatDirections(selection.topology)[0]!
     return {
       kind: 'action',
       actionId: skill.id,
@@ -491,8 +492,8 @@ function initialBattleSkillPreviewIntent(
   }
   const ordered = [...selection.combatants].sort(
     (left, right) =>
-      manhattanDistance(left.position, actor.position) -
-        manhattanDistance(right.position, actor.position) ||
+      combatTileDistance(left.position, actor.position, selection.topology) -
+        combatTileDistance(right.position, actor.position, selection.topology) ||
       left.position.y - right.position.y ||
       left.position.x - right.position.x ||
       left.combatantId.localeCompare(right.combatantId),
@@ -539,7 +540,8 @@ function initialBattleSkillPreviewIntent(
         : []
     const tiles = [...(selection.tiles ?? [])].sort(
       (left, right) =>
-        manhattanDistance(left, actor.position) - manhattanDistance(right, actor.position) ||
+        combatTileDistance(left, actor.position, selection.topology) -
+          combatTileDistance(right, actor.position, selection.topology) ||
         left.y - right.y ||
         left.x - right.x,
     )
@@ -571,7 +573,14 @@ function directionalBattleSkillPreviewIntent(
   const actor = selection.combatants.find((row) => row.combatantId === selection.actorId)
   if (!actor || actor.hp <= 0) return null
   if (usesAreaGeometry(spec) && spec.shape.kind === 'line') {
-    const facing = cardinalDirection(direction)
+    const cardinal = cardinalDirection(direction)
+    const next =
+      cardinal && selection.topology
+        ? combatStep(actor.position, cardinal, 1, selection.topology)
+        : undefined
+    const facing = next
+      ? combatDirectionBetween(actor.position, next, selection.topology)
+      : cardinal
     return facing
       ? {
           kind: 'action',
@@ -595,9 +604,11 @@ function directionalBattleSkillPreviewIntent(
         ...(fireGroundSelection(skill, selection) ? { ground: true as const } : {}),
       },
     }
-  const aimed = (position: { x: number; y: number }) =>
-    (position.x - actor.position.x) * direction.x + (position.y - actor.position.y) * direction.y >
-    0
+  const cameraOrigin = combatProjectedPosition(actor.position, selection.topology)
+  const aimed = (position: { x: number; y: number }) => {
+    const point = combatProjectedPosition(position, selection.topology)
+    return (point.x - cameraOrigin.x) * direction.x + (point.y - cameraOrigin.y) * direction.y > 0
+  }
   const chosen = selectBattleSkillPreviewIntent(skill, selection)
   if (chosen?.kind === 'action') {
     const position =
@@ -619,8 +630,8 @@ function directionalBattleSkillPreviewIntent(
       .filter((row) => aimed(row.position))
       .sort(
         (left, right) =>
-          manhattanDistance(left.position, actor.position) -
-            manhattanDistance(right.position, actor.position) ||
+          combatTileDistance(left.position, actor.position, selection.topology) -
+            combatTileDistance(right.position, actor.position, selection.topology) ||
           left.position.y - right.position.y ||
           left.position.x - right.position.x ||
           left.combatantId.localeCompare(right.combatantId),
@@ -644,7 +655,8 @@ function directionalBattleSkillPreviewIntent(
       .filter(aimed)
       .sort(
         (a, b) =>
-          manhattanDistance(a, actor.position) - manhattanDistance(b, actor.position) ||
+          combatTileDistance(a, actor.position, selection.topology) -
+            combatTileDistance(b, actor.position, selection.topology) ||
           a.y - b.y ||
           a.x - b.x,
       )
@@ -721,10 +733,7 @@ function battleSkillPreviewIntent(
       selection.combatants.find((row) => row.combatantId === selection.selectedCombatantId)
         ?.position
     if (!position) return null
-    const direction = cardinalDirection({
-      x: position.x - actor.position.x,
-      y: position.y - actor.position.y,
-    })
+    const direction = combatDirectionBetween(actor.position, position, selection.topology)
     return direction
       ? {
           kind: 'action',
@@ -739,7 +748,7 @@ function battleSkillPreviewIntent(
       : null
   }
   const inRange = (position: { x: number; y: number }) => {
-    const distance = manhattanDistance(position, actor.position)
+    const distance = combatTileDistance(position, actor.position, selection.topology)
     return distance >= skill.minimumRange && distance <= skill.maximumRange
   }
   const categories = spec?.geometryVersion === 3 ? combatTargetCategories(spec) : null

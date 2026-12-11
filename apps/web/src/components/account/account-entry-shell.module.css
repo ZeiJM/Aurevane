@@ -16,36 +16,36 @@
   align-items: center;
   min-width: 0;
   padding: clamp(1rem, 3.5vw, 4rem) min(9vw, 8.7rem);
-  background: #dfe0f0;
+  background: #162b36;
 }
 .hero {
   position: absolute;
   z-index: -1;
   inset: 0;
   background:
-    linear-gradient(90deg, #c8cce5cb, #dad9ed59 55%, transparent 76%),
-    var(--av-mist-flats) 67% center / cover no-repeat;
+    linear-gradient(90deg, #152b38d9, #1e323c55 55%, transparent 76%),
+    var(--av-citadel-loggia) 67% center / cover no-repeat;
 }
 .main:has(:is([data-account-mode='recover'], [data-testid='password-reset-panel'])) .hero {
   background-image:
-    linear-gradient(90deg, #c8cce5da, #dad9ed55 56%, transparent 76%), var(--av-aether-pasture);
+    linear-gradient(90deg, #152b38df, #20343d55 56%, transparent 76%), var(--av-citadel-loggia);
 }
 .shell[data-approved-entry] .entryCard[data-account-concept] {
   display: grid;
   gap: 0.55rem;
   min-width: 0;
   padding: clamp(1.2rem, 3vw, 2.4rem) !important;
-  border: 1px solid #e9e8f6 !important;
+  border: 1px solid #ad8f5f !important;
   border-radius: 1.35rem;
-  background: #efedf8f3 !important;
+  background: #f3ead6f9 !important;
   color: var(--av-mist-ink);
-  box-shadow: 0 14px 48px #48527329;
+  box-shadow: 0 14px 48px #08182478;
 }
 .entryCard h1 {
   margin: 0 0 0.12rem;
   color: var(--av-mist-ink);
-  font: 735 clamp(1.6rem, 3vw, 2.4rem) / 1.1 var(--av-font-body);
-  letter-spacing: -0.042em;
+  font: 600 clamp(1.6rem, 3vw, 2.4rem) / 1.1 var(--av-font-display);
+  letter-spacing: -0.017em;
   text-wrap: balance;
 }
 .authSymbol {
@@ -68,9 +68,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.22rem;
   padding: 0.24rem;
-  border: 1px solid #c6c8da;
+  border: 1px solid #b8a481;
   border-radius: 0.72rem;
-  background: #dedfec;
+  background: #e0d3b9;
 }
 
 .modeSwitch button {
@@ -79,19 +79,19 @@
   border: 0;
   border-radius: 0.49rem;
   background: transparent;
-  color: #505471;
+  color: #455551;
   cursor: pointer;
   font: 670 0.91rem / 1.2 var(--av-font-body, system-ui, sans-serif);
 }
 
 .modeSwitch button:hover {
-  background: #e8e5f2;
+  background: #ebe0ca;
 }
 
 .modeSwitch .modeActive,
 .modeSwitch .modeActive:hover {
-  background: #f7f6fc;
-  color: #4c4378;
+  background: #fbf3e2;
+  color: #235358;
 }
 
 .form {
@@ -106,7 +106,7 @@
 }
 
 .form label > span {
-  color: #41485e;
+  color: #354944;
   font: 680 0.86rem / 1.3 var(--av-font-body, system-ui, sans-serif);
 }
 
@@ -115,15 +115,15 @@
   min-width: 0;
   min-height: 2.85rem;
   padding: 0.52rem 0.65rem;
-  border: 1px solid #bfc3d6;
+  border: 1px solid #b1a180;
   border-radius: 0.58rem;
-  background: #f7f6fb;
-  color: #373c55;
+  background: #faf3e4;
+  color: #293d40;
   font-size: 1rem;
 }
 
 .form input::placeholder {
-  color: #616883;
+  color: #59685d;
 }
 
 .shell .submit,
@@ -131,11 +131,11 @@
   width: 100%;
   min-height: 2.95rem;
   padding-inline: 0.75rem;
-  border: 1px solid #514c7c;
+  border: 1px solid #215054;
   border-radius: 0.62rem;
   background: var(--av-iris);
-  box-shadow: 0 0.15rem 0.45rem #514c7c30;
-  color: #fcfaff;
+  box-shadow: 0 0.15rem 0.45rem #1c4d4538;
+  color: #fff6e0;
   font: 720 0.95rem / 1.2 var(--av-font-body, system-ui, sans-serif);
 }
 
@@ -149,7 +149,7 @@
   padding: 0.2rem 0;
   border: 0;
   background: transparent;
-  color: #514c7c;
+  color: #215054;
   cursor: pointer;
   font: 650 0.86rem / 1.3 var(--av-font-body, system-ui, sans-serif);
   text-decoration: underline;
@@ -157,18 +157,18 @@
 }
 
 .shell :is(button, a, input):focus-visible {
-  outline: 2px solid #7665a4;
+  outline: 2px solid #986829;
   outline-offset: 3px;
 }
 
 .masthead :is(button, a):focus-visible {
-  outline-color: #7665a4;
+  outline-color: #986829;
 }
 
 .recoveryIntro p,
 .formMessage {
   margin: 0;
-  color: #525c73;
+  color: #465955;
   font-size: 0.875rem;
   line-height: 1.45;
 }
@@ -184,10 +184,10 @@
 
 .environmentNotice {
   padding: 0.9rem;
-  border: 1px solid #c8ccda;
+  border: 1px solid #baaa8c;
   border-radius: 0.66rem;
-  background: #e9eaf3;
-  color: #30374d;
+  background: #ebe1cb;
+  color: #1c3038;
 }
 
 .environmentNotice p {
@@ -209,12 +209,12 @@
   }
   .hero {
     background:
-      linear-gradient(0deg, #dce1ee 12%, #dce1ee65 57%, #dce1ee0a 91%),
-      var(--av-mist-flats) 67% top / auto clamp(19rem, 48dvh, 26rem) no-repeat;
+      linear-gradient(0deg, #162b36 12%, #162b36a0 56%, #162b360a 91%),
+      var(--av-citadel-loggia) 67% top / auto clamp(19rem, 48dvh, 26rem) no-repeat;
   }
   .main:has(:is([data-account-mode='recover'], [data-testid='password-reset-panel'])) .hero {
     background-image:
-      linear-gradient(0deg, #dce1ee 12%, #dce1ee65 57%, #dce1ee0a 91%), var(--av-aether-pasture);
+      linear-gradient(0deg, #162b36 12%, #162b36a0 56%, #162b360a 91%), var(--av-citadel-loggia);
   }
   .shell[data-approved-entry] .entryCard[data-account-concept] {
     width: min(100%, 28rem);

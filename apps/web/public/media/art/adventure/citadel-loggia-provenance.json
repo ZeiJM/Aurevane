@@ -1,0 +1,27 @@
+{
+  "id": "ART-UI-CITADEL-LOGGIA-001",
+  "kind": "environment-backdrop",
+  "status": "candidate",
+  "source": {
+    "method": "generated",
+    "provider": "OpenAI ImageGen",
+    "createdAt": "2026-12-10",
+    "sha256": "2b6cb6ecb17df75437f06f43df853c17f4226e8083555b9dd95dd73b14c642f6",
+    "promptSpec": "Original Aurevane citadel loggia overlooking a mountain river valley, slate teal blue hour, aged brass and carved stone, quiet central contrast for UI."
+  },
+  "runtime": [
+    {
+      "path": "/media/art/adventure/citadel-loggia-v01.webp",
+      "width": 1680,
+      "height": 801,
+      "bytes": 73246
+    },
+    {
+      "path": "/media/art/adventure/citadel-loggia-mobile-v01.webp",
+      "width": 680,
+      "height": 718,
+      "bytes": 20926
+    }
+  ],
+  "notes": "The mobile derivative crops the right-hand city and loggia. Both derivatives share the same original master."
+}

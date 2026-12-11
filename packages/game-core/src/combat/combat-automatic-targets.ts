@@ -1,3 +1,4 @@
+import { combatTileDistance } from './combat-space'
 import type { CombatEncounterState } from './actions'
 import type { AbilityTargeting } from './combat-definition'
 import { combatTargetUnitCategoryAllowed } from './combat-targeting-shapes'
@@ -61,7 +62,7 @@ export function automaticAbilityTargetCandidates(
             {
               id: unit.id,
               hp: unit.hp,
-              distance: Math.abs(position.x - origin.x) + Math.abs(position.y - origin.y),
+              distance: combatTileDistance(position, origin, state.tactical.topology),
             },
           ]
         : []

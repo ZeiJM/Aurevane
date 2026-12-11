@@ -1,12 +1,17 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useRef, useState } from 'react'
 import type { AppearanceBlueprint } from '@/appearance/appearance-manifest'
 import type { AuthoredAppearanceBlueprint } from '@/appearance/appearance-authored-catalog'
 import type { AppearanceGender } from '@/appearance/appearance-gender'
 import { authoredPresentation } from '@/appearance/appearance-live'
-import { AppearanceBuilder, loadAppearanceCandidate } from './appearance-builder'
+import { loadAppearanceCandidate } from './appearance-preview-assets'
 import styles from './appearance-builder.module.css'
+
+const loadBuilder = () => import('./appearance-builder')
+const AppearanceBuilder = lazy(() =>
+  loadBuilder().then((module) => ({ default: module.AppearanceBuilder })),
+)
 
 export function AppearanceBuilderDialog({
   label,
@@ -41,7 +46,7 @@ export function AppearanceBuilderDialog({
     dialog.current?.showModal()
     setPending(true)
     try {
-      const active = prepare ? await prepare() : value
+      const [active] = await Promise.all([prepare ? prepare() : value, loadBuilder()])
       const initial = authoredPresentation(active, null, initialGender)
       initialCandidate.current = initial
       setCandidate(initial)
@@ -99,7 +104,9 @@ export function AppearanceBuilderDialog({
           </button>
         </header>
         {candidate ? (
-          <AppearanceBuilder value={candidate} onChange={setCandidate} disabled={pending} />
+          <Suspense fallback={<p role="status">Preparing appearance…</p>}>
+            <AppearanceBuilder value={candidate} onChange={setCandidate} disabled={pending} />
+          </Suspense>
         ) : null}
         {error ? (
           <p className={styles.dialogError} role="alert">

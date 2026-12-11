@@ -1,3 +1,4 @@
+import { combatNeighbors } from '@aurevane/game-core/combat/combat-space'
 import {
   findBattleBasicAction,
   battleBasicBehavior,
@@ -202,18 +203,11 @@ export function buildReachablePaths(
     const current = frontier.shift()
     if (!current) break
 
-    for (const next of [
-      { x: current.position.x + 1, y: current.position.y },
-      { x: current.position.x - 1, y: current.position.y },
-      { x: current.position.x, y: current.position.y + 1 },
-      { x: current.position.x, y: current.position.y - 1 },
-    ]) {
-      const neighbor = hollow
-        ? {
-            x: (next.x + tactical.width) % tactical.width,
-            y: (next.y + tactical.height) % tactical.height,
-          }
-        : next
+    for (const neighbor of combatNeighbors(
+      current.position,
+      tactical.topology,
+      hollow ? tactical : undefined,
+    )) {
       if (
         neighbor.x < 0 ||
         neighbor.x >= tactical.width ||

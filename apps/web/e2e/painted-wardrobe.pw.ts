@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { AUTHORED_WORLD_MOTION } from '../src/appearance/appearance-world-motion-layout'
 import { expectSmoothReadyStance, grantAppearanceToken } from './appearance-test-helpers'
 import { allocateCreationPoints, createVerifiedAccountAndSignIn } from './pv1f-test-helpers'
 
@@ -29,6 +30,12 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   await page.getByRole('button', { name: 'Build my character' }).click()
   const dialog = page.getByRole('dialog', { name: 'Character appearance' })
   await dialog.getByRole('radio', { name: isMobile ? 'Female' : 'Male', exact: true }).check()
+  for (const label of ['Gender', 'Painted appearance']) {
+    await expect(dialog.locator('legend', { hasText: label })).toHaveCSS(
+      'color',
+      'rgb(230, 214, 175)',
+    )
+  }
   const battlePoses = dialog.getByRole('group', { name: 'Battle poses' })
   await expect(battlePoses.locator('figcaption')).toHaveText([
     'Idle',
@@ -40,8 +47,6 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   ])
   await expectSmoothReadyStance(battlePoses.locator('[data-preview-motion="idle"]'))
   const control = (name: string) => dialog.getByRole('combobox', { name, exact: true })
-  await control('Look').selectOption(look)
-  await expect(control('Look')).toHaveValue(look)
   await expect(control('Race').locator('option')).toHaveText([
     'Human',
     'Elf',
@@ -52,6 +57,23 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
     'Myrrel',
     'Kithren',
   ])
+  const field = dialog
+    .getByRole('group', { name: 'Field previews' })
+    .locator('[data-preview-motion="walk"]')
+  await control('Race').selectOption('fae')
+  const faeLook = await control('Look').inputValue()
+  expect(faeLook).toMatch(/^fae-/)
+  await expect(field).toHaveCSS(
+    'background-image',
+    new RegExp(`${faeLook}/variant-1/${AUTHORED_WORLD_MOTION.filename}`),
+  )
+  await expect(field).toHaveCSS(
+    'background-size',
+    `${(AUTHORED_WORLD_MOTION.frames + 1) * 100}% ${AUTHORED_WORLD_MOTION.facings * 100}%`,
+  )
+  await control('Race').selectOption('human')
+  await control('Look').selectOption(look)
+  await expect(field).toHaveCSS('background-image', new RegExp(`${look}/variant-1/`))
   await dialog.getByRole('button', { name: 'Use this appearance' }).click()
   await expect(dialog).toBeHidden({ timeout: 20_000 })
 
@@ -84,7 +106,10 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   await expect(dialog.getByText(/spends one Appearance Token/)).toBeVisible()
   const preview = dialog.getByAltText('Neutral appearance portrait')
   const path = `/api/media/appearance/7/${look}.v${variant}`
-  await expect(preview).toHaveAttribute('src', `${path}/neutral.svg`)
+  await expect(preview).toHaveAttribute(
+    'src',
+    `/media/art/character-catalogue/${look}/variant-${variant}/neutral.webp`,
+  )
   const atlasWidth = await page.evaluate(async (imagePath) => {
     const image = new Image()
     image.src = imagePath

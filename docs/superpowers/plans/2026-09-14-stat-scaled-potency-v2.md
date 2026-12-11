@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 6, Vitest 4, existing `@aurevane/game-core` deterministic combat engine, Next.js server battle services, GitHub Actions CI/browser gates.
 
-**Spec:** `docs/ROADMAP_C4_AUDIT_COMBAT_KERNEL_V2.md` §3 and §19; `docs/PHASE_4_COMBAT_KERNEL_K0_AUDIT.md` K0-R6.
+**Spec:** `docs/ROADMAP_NEW_ENGINE_AUDIT_COMBAT_KERNEL_V2.md` §3 and §19; `docs/PHASE_4_COMBAT_KERNEL_K0_AUDIT.md` K0-R6.
 
 ## Global Constraints
 

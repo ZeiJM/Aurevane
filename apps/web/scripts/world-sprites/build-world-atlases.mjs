@@ -36,7 +36,7 @@ function copyFrame(sheet, input, column, row) {
   }
 }
 
-function paintPixel(source, output, index, x, y, light, detail, opacity = 1) {
+function paintPixel(source, output, index, x, y, light) {
   const ix = Math.floor(x)
   const iy = Math.floor(y)
   if (ix < 0 || ix + 1 >= width || iy < 0 || iy + 1 >= height) return
@@ -58,29 +58,51 @@ function paintPixel(source, output, index, x, y, light, detail, opacity = 1) {
     blue += source[base + 2] * weight
   }
   if (alpha < 1) return
-  const center = (Math.round(y) * width + Math.round(x)) * 4
-  const neighbours = [center - 4, center + 4, center - width * 4, center + width * 4]
-  const sharpen = (channel) => {
-    if (!detail || neighbours.some((pixel) => source[pixel + 3] < 238)) return 0
-    return (
-      detail *
-      (source[center + channel] -
-        neighbours.reduce((sum, pixel) => sum + source[pixel + channel], 0) / 4)
-    )
-  }
   // Composite the nearer painted pixels over the shaded boot behind them.
-  const coverage = alpha * opacity
-  const background = output[index + 3] * (1 - coverage / 255)
-  const combined = coverage + background
+  const background = output[index + 3] * (1 - alpha / 255)
+  const combined = alpha + background
   const samples = [red, green, blue]
   for (let channel = 0; channel < samples.length; channel++) {
-    const shade = (samples[channel] / alpha) * light * channelTint[channel] + sharpen(channel)
-    const shaded = Math.max(0, Math.min(255, shade))
+    const shaded = Math.min(255, (samples[channel] / alpha) * light * channelTint[channel])
     output[index + channel] = Math.round(
-      (shaded * coverage + output[index + channel] * background) / combined,
+      (shaded * alpha + output[index + channel] * background) / combined,
     )
   }
   output[index + 3] = Math.round(combined)
+}
+
+function luminance(frame, index) {
+  return frame[index] * 0.2126 + frame[index + 1] * 0.7152 + frame[index + 2] * 0.0722
+}
+
+function restorePaintedDetails(frame) {
+  const output = Buffer.from(frame)
+  const row = width * 4
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * row + x * 4
+      // Leave coverage and translucent edges alone so outlines blend at any zoom.
+      if (
+        frame[i + 3] < 248 ||
+        frame[i - 1] < 248 ||
+        frame[i + 7] < 248 ||
+        frame[i - row + 3] < 248 ||
+        frame[i + row + 3] < 248
+      )
+        continue
+      const average =
+        (luminance(frame, i - 4) +
+          luminance(frame, i + 4) +
+          luminance(frame, i - row) +
+          luminance(frame, i + row)) /
+        4
+      const detail = Math.round(Math.max(-12, Math.min(12, (luminance(frame, i) - average) * 0.52)))
+      for (let channel = 0; channel < 3; channel++) {
+        output[i + channel] = Math.max(0, Math.min(255, frame[i + channel] + detail))
+      }
+    }
+  }
+  return output
 }
 
 function ease(value) {
@@ -172,7 +194,7 @@ function moveBoot(foot, pose, side, forwardX, forwardY, bounce, profile) {
   const horizontal = pose.reach * reach * forwardX
   const depth = pose.reach * 3.1 * forwardY
   const lift =
-    pose.lift * (profile ? Math.min(2.8, 1.5 + shin * 0.15) : Math.min(5.5, 2 + shin * 0.26))
+    pose.lift * (profile ? Math.min(3.4, 1.7 + shin * 0.19) : Math.min(5.5, 2 + shin * 0.26))
   const track = profile ? side * 0.6 : side * 0.45
   const rootX = foot.rootX + track + horizontal * 0.12
   const rootY = foot.top - bounce
@@ -184,16 +206,17 @@ function moveBoot(foot, pose, side, forwardX, forwardY, bounce, profile) {
   const ankleY = Math.max(rootY + 0.5, 105 + depth - lift)
   const restKneeY = foot.top + shin * 0.48
   const kneeY = rootY + (ankleY - rootY) * (0.48 - pose.bend * 0.12)
-  return { foot, rootX, rootY, kneeX, kneeY, restKneeY, ankleX, ankleY, depth }
+  const toeRoll = forwardX * pose.roll * 0.16
+  return { foot, rootX, rootY, kneeX, kneeY, restKneeY, ankleX, ankleY, depth, toeRoll }
 }
 
 function paintBoot(source, output, leg, light, widthScale = 1) {
-  const { foot, rootX, rootY, kneeX, kneeY, restKneeY, ankleX, ankleY } = leg
+  const { foot, rootX, rootY, kneeX, kneeY, restKneeY, ankleX, ankleY, toeRoll } = leg
   for (let y = Math.max(1, Math.floor(rootY)); y < Math.min(height - 1, ankleY + 9); y++) {
     let ySrc
     let xShift
     if (y >= ankleY) {
-      // Retain the painted toe and sole as a rigid part of the ankle.
+      // Keep the sole attached to the ankle. The swing rolls around that ankle.
       ySrc = y - ankleY + 105
       xShift = ankleX - foot.ankleX
     } else if (y >= kneeY && ankleY > kneeY) {
@@ -218,9 +241,8 @@ function paintBoot(source, output, leg, light, widthScale = 1) {
         output,
         (y * width + x) * 4,
         centre + (x - xShift - centre) / widthScale,
-        ySrc,
+        ySrc - toeRoll * (x - ankleX) * ease((y - ankleY) / 4),
         light,
-        0,
       )
   }
 }
@@ -276,11 +298,10 @@ function paintFrame(source, facing, frame, centre, rig, forwardX, forwardY) {
         x + forwardX * (2.4 * armSwing - 1.15 * gait * hem) - forwardY * 0.65 * gait * hem,
         torsoY + armSwing * forwardY * 1.25,
         light,
-        face * 0.46,
       )
     }
   }
-  return output
+  return restorePaintedDetails(output)
 }
 
 async function readMotionSource(input) {
@@ -332,7 +353,7 @@ function renderMotionSheet(data, diagonal) {
     }
   }
   return sharp(sheet, { raw: { width: stride, height: count * height, channels: 4 } })
-    .webp({ quality: 94, effort: 4 })
+    .webp({ quality: 95, alphaQuality: 100, smartSubsample: true, effort: 4 })
     .toBuffer()
 }
 

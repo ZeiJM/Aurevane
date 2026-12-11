@@ -1,3 +1,4 @@
+import { combatNeighbors, combatTileDistance, type CombatBoardTopology } from './combat-space'
 import { advanceBattleRng, createBattleRngState } from './battle-state'
 import type { CombatTile, GridPosition } from './board'
 
@@ -77,6 +78,7 @@ function drawHeight(nextDraw: () => number, policy: BattlefieldElevationPolicy):
 type MapBias = 'less' | 'neutral' | 'more'
 
 interface StandardBattlefieldInput {
+  topology?: CombatBoardTopology
   width: number
   height: number
   seed: number
@@ -121,14 +123,16 @@ export function createStandardBattlefieldTiles(
     terrainId: 'open-ground',
   }))
   const eligible = tiles.flatMap((tile, index) =>
-    spawns.some(
-      (spawn) => Math.abs(tile.position.x - spawn.x) + Math.abs(tile.position.y - spawn.y) <= 1,
-    )
+    spawns.some((spawn) => combatTileDistance(tile.position, spawn, input.topology) <= 1)
       ? []
       : [index],
   )
   const eligibleSet = new Set(eligible)
   function neighbors(index: number): number[] {
+    if (input.topology)
+      return combatNeighbors(tiles[index]!.position, input.topology)
+        .filter(({ x, y }) => x >= 0 && x < width && y >= 0 && y < height)
+        .map(({ x, y }) => y * width + x)
     const x = index % width
     return [
       ...(x > 0 ? [index - 1] : []),

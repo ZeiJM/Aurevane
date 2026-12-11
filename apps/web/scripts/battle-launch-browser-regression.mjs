@@ -141,11 +141,16 @@ try {
     )
     const choices = page.locator('[data-hall-workspace="ai"] button[data-selected]')
     assert.equal(await choices.count(), 1)
-    assert.equal(
-      await choices.evaluate((element) => getComputedStyle(element).backgroundColor),
-      'rgb(81, 76, 124)',
-      'Selected Sparring choice uses the shared iris highlight',
-    )
+    const { highlight, sharedAccent } = await choices.evaluate((element) => {
+      const sample = document.createElement('span')
+      sample.style.backgroundColor = 'var(--av-iris)'
+      element.append(sample)
+      const sharedAccent = getComputedStyle(sample).backgroundColor
+      sample.remove()
+      return { highlight: getComputedStyle(element).backgroundColor, sharedAccent }
+    })
+    assert.notEqual(sharedAccent, 'rgba(0, 0, 0, 0)')
+    assert.equal(highlight, sharedAccent, 'Selected Sparring choice uses the shared theme accent')
     const geometry = await allies.evaluate((element) => {
       const arena = document.querySelector('[aria-label="AI sparring arena"]')
       const fieldset = element.closest('fieldset')

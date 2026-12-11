@@ -1,36 +1,38 @@
 :root {
-  --av-mist: #e4e7ee;
-  --av-mist-paper: #f1f1f7;
-  --av-mist-raised: #e9eaf3;
-  --av-mist-ink: #30374d;
-  --av-mist-muted: #525c73;
-  --av-mist-line: #c8ccda;
-  --av-iris: #514c7c;
-  --av-iris-hover: #62598e;
-  --av-iris-edge: #9e93be;
-  --av-iris-on: #f8f5ff;
-  --av-iris-quiet: #dddaef;
+  --av-mist: #e1d8c4;
+  --av-mist-paper: #f4eddd;
+  --av-mist-raised: #ebe1cb;
+  --av-mist-ink: #1c3038;
+  --av-mist-muted: #465955;
+  --av-mist-line: #baaa8c;
+  --av-iris: #215054;
+  --av-iris-hover: #2a6565;
+  --av-iris-edge: #947849;
+  --av-iris-on: #fff3db;
+  --av-iris-quiet: #d5dfd8;
   --av-copper: #8c584a;
-  --av-mist-shadow: 0 8px 28px #44496316;
+  --av-mist-shadow: 0 8px 28px #24323822;
   --av-popup-radius: 0.9rem;
-  --av-popup-background: linear-gradient(145deg, #f9f8fe, var(--av-mist-paper) 62%, #e8e8f4);
-  --av-popup-ink-background: radial-gradient(ellipse at top left, #3d3657, #28243d 52%, #211d32);
-  --av-popup-shadow: 0 0.85rem 2.5rem #20233b38, inset 0 1px #fff9;
+  --av-popup-background: linear-gradient(145deg, #fff8e8, var(--av-mist-paper) 62%, #e9dcc2);
+  --av-popup-ink-background: radial-gradient(ellipse at top left, #243e46, #172c36 52%, #10212c);
+  --av-popup-shadow: 0 0.85rem 2.5rem #101c2a53, inset 0 1px #fff9;
   --av-mist-background:
-    radial-gradient(ellipse at 70% 10%, #f0eaf5 0, transparent 45%),
-    linear-gradient(125deg, #e9eaf1, #dce3eb);
+    radial-gradient(ellipse at 70% 10%, #faf0d9 0, transparent 45%),
+    linear-gradient(125deg, #e8deca, #d2c4a8);
   --av-masthead-height: 4.5rem;
+  --av-citadel-loggia: url('/media/art/adventure/citadel-loggia-v01.webp');
   --av-mist-flats: url('/media/art/adventure/mist-flats-v01.webp');
   --av-aether-pasture: url('/media/art/adventure/aether-pasture-v01.webp');
   --av-spellwater-terrain: url('/media/art/adventure/spellwater-terrain-v01.webp');
   --av-profile-landscape:
-    linear-gradient(155deg, #eeedf6f0, #eeeaf5ae 65%, #e5e7f14f),
+    linear-gradient(155deg, #eee6d6f0, #eae0cbae 65%, #dbcca34f),
     var(--av-aether-pasture) center 57% / cover no-repeat;
-  --av-scenic-wash: linear-gradient(90deg, #eeeef7f6, #ebedf6b5 52%, #d4d6ef37);
+  --av-scenic-wash: linear-gradient(90deg, #eee4cff6, #ecdfc4b5 52%, #cbbb9237);
 }
 @media (max-width: 760px) {
   :root {
     --av-masthead-height: 3rem;
+    --av-citadel-loggia: url('/media/art/adventure/citadel-loggia-mobile-v01.webp');
   }
 }
 
@@ -38,12 +40,12 @@
 [data-public-concept='true'],
 [data-approved-entry] {
   --av-moonstone: var(--av-mist);
-  --av-moonstone-quiet: #d8dbe9;
+  --av-moonstone-quiet: #d7ccb4;
   --av-moonstone-elevated: var(--av-mist-paper);
   --av-charcoal: var(--av-mist-ink);
   --av-charcoal-muted: var(--av-mist-muted);
-  --av-charcoal-dim: #606880;
-  --av-focus: #7665a4;
+  --av-charcoal-dim: #536460;
+  --av-focus: #986829;
 }
 [data-av-shell='concept'] :where([data-av-surface='moonstone']),
 [data-public-concept='true'] :where([data-av-surface='moonstone']) {
@@ -68,7 +70,7 @@
 }
 [data-character-concept='editor'] {
   border-color: var(--av-mist-line) !important;
-  box-shadow: 0 1.25rem 3rem #25253b6b;
+  box-shadow: 0 1.25rem 3rem #18282f70;
 }
 .av-action {
   border-color: var(--av-iris);
@@ -84,7 +86,7 @@
 }
 :where([data-av-shell='concept'], [data-public-concept], [data-approved-entry])
   :is(a, button, input, select, textarea, summary):focus-visible {
-  outline-color: #7665a4;
+  outline-color: #986829;
 }
 :where([data-av-shell='concept'], [data-public-concept], [data-approved-entry])
   :is(input[type='checkbox'], input[type='radio'], input[type='range']) {
@@ -119,7 +121,7 @@ img[data-battle-command-artwork] {
 }
 
 [data-battle-combatant-card] {
-  --battle-combatant-accent: #a69abe;
+  --battle-combatant-accent: #998563;
   min-width: 0;
   border-radius: 0.6rem;
 }
@@ -167,16 +169,16 @@ img[data-battle-command-artwork] {
 }
 
 html:has(:is([data-av-header-mode], [data-approved-entry])) {
-  background: var(--av-mist);
-  scrollbar-color: #a6abc0 #e4e7ee;
+  background: #162b36;
+  scrollbar-color: #95815d #162b36;
 }
 :root
   main[data-unified-battle='true']
   :is([data-unified-command-deck], [data-battle-preview-strip]) {
-  border-color: #c4bfd687;
+  border-color: #a7926887;
   border-radius: 0.65rem;
   color: var(--av-mist-ink);
-  background: linear-gradient(145deg, #fbfaff, #e8e5f0);
+  background: linear-gradient(145deg, #f8efda, #e5d6b9);
 }
 :root
   main[data-unified-battle='true']
@@ -185,7 +187,7 @@ html:has(:is([data-av-header-mode], [data-approved-entry])) {
   color: var(--av-mist-ink);
 }
 :root main[data-unified-battle='true'] [data-unified-command-deck] article > button:first-child {
-  color: #332f4c;
+  color: #2b3634;
   border-radius: 0.38rem;
 }
 :root
@@ -193,21 +195,21 @@ html:has(:is([data-av-header-mode], [data-approved-entry])) {
   [data-unified-command-deck]
   article
   > button:first-child[data-battle-active='true'] {
-  box-shadow: inset 0 0 0 1px #776ca8;
-  background-color: #dfdaee;
+  box-shadow: inset 0 0 0 1px #966a32;
+  background-color: #ddc98f;
 }
 
 @media (min-width: 1050px) {
   [data-av-shell='concept'][data-av-layout='standard']:not(:has([data-world-workspace])) {
     background:
-      linear-gradient(110deg, #efedf6d6, #e8e7f0c7 45%, #e1e0efb9),
-      url('/media/art/adventure/twilight-citadel-v01.webp') center 57% / cover no-repeat;
+      linear-gradient(110deg, #e9decad6, #dfd1b8a6 45%, #d1c2a194),
+      var(--av-citadel-loggia) center 57% / cover no-repeat;
   }
 
   [data-av-shell='concept'] [data-haven-scene] {
     background:
-      linear-gradient(100deg, #f0eef8f5 12%, #eae7f5b8 58%, #e9e4f06e),
-      url('/media/art/adventure/twilight-citadel-v01.webp') center 58% / cover no-repeat !important;
+      linear-gradient(100deg, #f3ead7f8 12%, #f3ead7b8 58%, #e9dec96b),
+      var(--av-citadel-loggia) center 58% / cover no-repeat !important;
   }
 }
 

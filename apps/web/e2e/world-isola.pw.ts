@@ -97,6 +97,29 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     ])
   placeExplorer(port)
   await page.reload()
+  if (process.env.AUREVANE_WORLD_MESH_TEST === '1') {
+    const stage = page.locator('canvas[data-world-stage]')
+    await expect(stage).toHaveAttribute('data-world-terrain-renderer', 'new-engine-mesh', {
+      timeout: 15_000,
+    })
+    const mesh = page.locator('canvas[data-world-terrain-mesh]')
+    await expect(mesh).toBeVisible()
+    await expect(stage).toHaveAttribute('data-world-frame-output', 'pixi')
+    await expect(stage).toHaveCSS('opacity', '0')
+    await expect(page.locator('canvas[data-world-identity]')).toHaveCSS('opacity', '0')
+    await expect(mesh).toHaveCSS('opacity', '1')
+    await stage.screenshot({ path: info.outputPath('isola-new-engine-terrain.png') })
+    await mesh.evaluate((element) => {
+      const canvas = element as HTMLCanvasElement
+      const loss = canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')
+      if (!loss) throw new Error('The test renderer has no context-loss extension.')
+      loss.loseContext()
+    })
+    await expect(stage).toHaveAttribute('data-world-terrain-renderer', 'canvas')
+    await expect(stage).toHaveAttribute('data-world-frame-output', 'canvas')
+    await expect(stage).toHaveCSS('opacity', '1')
+    await expect(mesh).toHaveCount(0)
+  }
   const atDock = await read()
   expect(atDock.position).toEqual(port)
   const service = atDock.ferry?.isolaServices?.find(

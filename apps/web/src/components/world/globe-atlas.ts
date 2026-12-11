@@ -247,6 +247,7 @@ export function globeAtlasDetailPixels(
       forest = 0,
       snow = 0,
       settlement = 0
+    let sampledRegion: string | undefined
     const rgb = [0, 0, 0]
     for (let dy = 0; dy <= 1; dy++)
       for (let dx = 0; dx <= 1; dx++) {
@@ -260,8 +261,11 @@ export function globeAtlasDetailPixels(
         if (neighbor.regionId === 'frostmere') snow += weight
         settlement += weight * (neighbor.townId ? 1 : neighbor.settlementOutskirtsOf ? 0.45 : 0)
         const color = colors[neighbor.regionId] ?? fallback
-        const anchor = anchors.get(neighbor.regionId)
-        if (material) {
+        // Adjacent cells in the same region use the same swatch coordinates
+        // for this pixel. Sample the material once and keep the original blend.
+        if (material && neighbor.regionId !== sampledRegion) {
+          sampledRegion = neighbor.regionId
+          const anchor = anchors.get(neighbor.regionId)
           let offset = x / scale - (anchor?.column ?? 0)
           offset -= Math.round(offset / columns) * columns
           const island = neighbor.regionId === ASTERWAKE_REGION_ID

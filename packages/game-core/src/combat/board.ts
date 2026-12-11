@@ -1,4 +1,10 @@
 import {
+  combatNeighbors,
+  combatProjectedPosition,
+  combatTileDistance,
+  type CombatBoardTopology,
+} from './combat-space'
+import {
   selectFinalFacing,
   spendMovement,
   validateBattleState,
@@ -86,6 +92,7 @@ export function combatFootprintLandingIssue(
 export interface TacticalBattleState {
   schemaVersion: typeof TACTICAL_BOARD_SCHEMA_VERSION
   battle: BattleState
+  topology?: CombatBoardTopology
   width: number
   height: number
   terrains: readonly CombatTerrainDefinition[]
@@ -96,6 +103,7 @@ export interface TacticalBattleState {
 
 export interface CreateTacticalBattleStateInput {
   battle: BattleState
+  topology?: CombatBoardTopology
   width: number
   height: number
   terrains: readonly CombatTerrainDefinition[]
@@ -182,6 +190,7 @@ export function createTacticalBattleState(
   const state: TacticalBattleState = {
     schemaVersion: TACTICAL_BOARD_SCHEMA_VERSION,
     battle: input.battle,
+    ...(input.topology ? { topology: input.topology } : {}),
     width: input.width,
     height: input.height,
     terrains: [...input.terrains]
@@ -256,14 +265,18 @@ export function evaluateCurrentMovementPath(
 
       const wrapped =
         hollow &&
-        ((previous.x === current.x && Math.abs(previous.y - current.y) === state.height - 1) ||
-          (previous.y === current.y && Math.abs(previous.x - current.x) === state.width - 1))
+        !positionsEqual(previous, current) &&
+        combatNeighbors(previous, state.topology, state).some((tile) =>
+          positionsEqual(tile, current),
+        )
       const intermediate = hollow && index < copiedPath.length - 1
-      if (!isOrthogonallyAdjacent(previous, current) && !wrapped) {
+      if (combatTileDistance(previous, current, state.topology) !== 1 && !wrapped) {
         issues.push({
           code: 'non-adjacent-step',
           stepIndex: index,
-          message: 'Baseline P2.2 movement requires orthogonally adjacent steps.',
+          message: state.topology
+            ? 'Movement requires adjacent hexes.'
+            : 'Baseline P2.2 movement requires orthogonally adjacent steps.',
         })
         break
       }
@@ -458,6 +471,7 @@ export function classifyFacingRelation(
   defenderPosition: GridPosition,
   defenderFacing: BattleFacing,
   sourcePosition: GridPosition,
+  topology?: CombatBoardTopology,
 ): FacingRelation {
   assertGridPosition(defenderPosition, 'defenderPosition')
   assertGridPosition(sourcePosition, 'sourcePosition')
@@ -465,6 +479,9 @@ export function classifyFacingRelation(
   if (positionsEqual(defenderPosition, sourcePosition)) {
     throw new Error('Facing relation requires two different board positions.')
   }
+
+  defenderPosition = combatProjectedPosition(defenderPosition, topology)
+  sourcePosition = combatProjectedPosition(sourcePosition, topology)
 
   if (defenderFacing === 'north') {
     if (sourcePosition.y < defenderPosition.y) return 'front'
@@ -493,6 +510,8 @@ export function validateTacticalBattleState(
   state: TacticalBattleState,
 ): readonly TacticalBoardIssue[] {
   const issues: TacticalBoardIssue[] = []
+  if (state.topology !== undefined && state.topology !== 'hex-odd-q')
+    issues.push({ field: 'topology', message: 'Unsupported tactical board topology.' })
 
   if (state.schemaVersion !== TACTICAL_BOARD_SCHEMA_VERSION) {
     issues.push({ field: 'schemaVersion', message: 'Unsupported tactical-board schema version.' })
@@ -838,10 +857,6 @@ export function getLivingOccupantId(
 
 function isWithinBoard(state: TacticalBattleState, position: GridPosition): boolean {
   return position.x >= 0 && position.y >= 0 && position.x < state.width && position.y < state.height
-}
-
-function isOrthogonallyAdjacent(left: GridPosition, right: GridPosition): boolean {
-  return Math.abs(left.x - right.x) + Math.abs(left.y - right.y) === 1
 }
 
 function positionsEqual(left: GridPosition, right: GridPosition): boolean {

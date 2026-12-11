@@ -3,6 +3,18 @@ import fleet from '@/world/ferry-fleet.json'
 
 const base = '/media/art/world/runtime/'
 
+export const regionalGround: Readonly<Partial<Record<string, number>>> = {
+  'aureth-crown': 0,
+  'verdant-expanse': 1,
+  frostmere: 2,
+  'starfall-highlands': 3,
+  emberreach: 4,
+  'glasswind-desert': 5,
+  'hollow-coast': 6,
+  'umbral-march': 7,
+  asterwake: 6,
+}
+
 const refreshedDressing = new Set([
   'hamlet-dressing',
   'rare-scenery',

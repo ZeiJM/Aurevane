@@ -1,4 +1,6 @@
 'use client'
+
+import { sceneFrames } from '@/lib/scene-frames'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { unprojectGlobePoint, type GlobeLocation } from '@/world/globe-math'
 import { createSphericalRenderer } from './spherical-renderer'
@@ -6,11 +8,14 @@ import styles from './world.module.css'
 import type { WorldAtlasCell } from '@/world/types'
 import {
   globeAtlasDetailPixels,
+  globeAtlasPixels,
   loadGlobeImage,
   readGlobePainting,
   type GlobePainting,
 } from './globe-atlas'
 import { globeFallbackPixels } from './globe-fallback'
+import { renderGlobeInWorker } from './globe-render'
+import type { GlobeAtlasDetail } from './globe-render.worker'
 import { clampWorldZoom, WORLD_MAX_ZOOM } from './world-zoom'
 
 interface Props {
@@ -81,7 +86,12 @@ export function SphericalView({
   const [failed, setFailed] = useState(false)
   const fallbackCanvas = useRef<HTMLCanvasElement>(null)
   const hasAtlas = Boolean(atlas)
-  const [painting, setPainting] = useState<GlobePainting | undefined>(undefined)
+  const [painting, setPainting] = useState<GlobePainting | null>()
+  const [prepared, setPrepared] = useState<{
+    atlas: readonly WorldAtlasCell[]
+    painting: GlobePainting | null
+    detail: GlobeAtlasDetail
+  }>()
   useEffect(() => {
     if (!failed || !hasAtlas) return
     let cancelled = false
@@ -89,38 +99,60 @@ export function SphericalView({
       .then((image) => {
         if (!cancelled) setPainting(readGlobePainting(image))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setPainting(null)
+      })
     return () => {
       cancelled = true
     }
   }, [failed, src, hasAtlas])
+  useEffect(() => {
+    if (!failed || !atlas || bakedAtlas || painting === undefined) return
+    return renderGlobeInWorker<GlobeAtlasDetail>(
+      {
+        kind: 'atlas',
+        cells: atlas,
+        columns: gridColumns,
+        rows: gridRows,
+        painting: painting ?? undefined,
+      },
+      (detail) => setPrepared({ atlas, painting, detail }),
+      () => globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting ?? undefined),
+    )
+  }, [atlas, bakedAtlas, failed, gridColumns, gridRows, painting])
+  const preparedAtlas =
+    prepared && prepared.atlas === atlas && prepared.painting === painting
+      ? prepared.detail
+      : undefined
+  const detailReady = bakedAtlas ? Boolean(painting) : Boolean(preparedAtlas)
   const detail = useMemo(() => {
     if (!failed || !atlas) return null
-    if (!bakedAtlas) return globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting)
-    if (!painting) return null
+    if (!bakedAtlas && preparedAtlas) return preparedAtlas
+    if (!bakedAtlas || !painting)
+      return {
+        pixels: globeAtlasPixels(atlas, gridColumns, gridRows),
+        width: gridColumns,
+        height: gridRows,
+      }
     const { pixels, width, height } = painting
     return {
       pixels: new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
       width,
       height,
     }
-  }, [failed, atlas, bakedAtlas, gridColumns, gridRows, painting])
+  }, [failed, atlas, bakedAtlas, gridColumns, gridRows, painting, preparedAtlas])
   useEffect(() => {
     const canvas = fallbackCanvas.current,
       ctx = canvas?.getContext('2d')
     if (!ctx || !detail || !canvas) return
-    const render = (size: number) => {
-      canvas.width = size
-      canvas.height = size
-      ctx.putImageData(
-        new ImageData(
-          globeFallbackPixels(detail, camera, zoom, gridColumns, gridRows, size, grid),
-          size,
-          size,
-        ),
-        0,
-        0,
-      )
+    const paint = (image: ImageData) => {
+      canvas.width = image.width
+      canvas.height = image.height
+      ctx.putImageData(image, 0, 0)
+    }
+    const frameImage = (size: number) => {
+      const pixels = globeFallbackPixels(detail, camera, zoom, gridColumns, gridRows, size, grid)
+      return new ImageData(pixels, size, size)
     }
     const resolution = () =>
       Math.max(
@@ -132,12 +164,34 @@ export function SphericalView({
       )
     let settled = resolution()
     let refine: ReturnType<typeof setTimeout>
-    const draw = () => {
+    let cancelFrame: (() => void) | undefined
+    const cancelRefinement = () => {
       clearTimeout(refine)
-      // A cheap moving preview prevents a large software sphere from blocking
-      // every drag frame. Refine the final camera after input has settled.
-      render(240)
-      refine = setTimeout(() => render(settled), 120)
+      cancelFrame?.()
+      cancelFrame = undefined
+    }
+    const draw = () => {
+      cancelRefinement()
+      // Keep a quick preview during dragging. Only a settled camera asks the
+      // worker for a detailed frame, so refinement cannot lock the controls.
+      paint(frameImage(Math.min(240, Math.ceil((canvas.clientWidth || 420) / 2))))
+      if (!detailReady) return
+      refine = setTimeout(() => {
+        cancelFrame = renderGlobeInWorker<ImageData>(
+          {
+            kind: 'frame',
+            texture: detail,
+            camera,
+            zoom,
+            columns: gridColumns,
+            rows: gridRows,
+            size: settled,
+            grid,
+          },
+          paint,
+          () => frameImage(settled),
+        )
+      }, 120)
     }
     draw()
     const observer = new ResizeObserver(() => {
@@ -149,10 +203,10 @@ export function SphericalView({
     })
     observer.observe(canvas)
     return () => {
-      clearTimeout(refine)
+      cancelRefinement()
       observer.disconnect()
     }
-  }, [detail, camera, zoom, gridColumns, gridRows, grid])
+  }, [detail, detailReady, camera, zoom, gridColumns, gridRows, grid])
   useEffect(() => {
     if (!canvas.current) return
     renderer.current = createSphericalRenderer(canvas.current, src, () => setFailed(true), {
@@ -172,14 +226,14 @@ export function SphericalView({
   }, [failed])
   useEffect(
     () => () => {
-      if (cameraFrame.current !== null) cancelAnimationFrame(cameraFrame.current)
+      if (cameraFrame.current !== null) sceneFrames.cancel(cameraFrame.current)
     },
     [],
   )
   const scheduleCamera = (next: GlobeLocation) => {
     pendingCamera.current = next
     if (cameraFrame.current !== null) return
-    cameraFrame.current = requestAnimationFrame(() => {
+    cameraFrame.current = sceneFrames.request(() => {
       cameraFrame.current = null
       const scheduled = pendingCamera.current
       pendingCamera.current = null

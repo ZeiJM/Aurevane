@@ -23,7 +23,10 @@ import {
   compileAppearanceManifest,
   type AppearanceFacing,
 } from '@/appearance/appearance-manifest'
-import { AppearancePortraitPreview, PosePreview } from '@/components/character/appearance-builder'
+import {
+  AppearancePortraitPreview,
+  PosePreview,
+} from '@/components/character/appearance-preview-media'
 import { AppearanceBuilderDialog } from '@/components/character/appearance-builder-dialog'
 import { ArenaNpcCard } from '@/components/battle/arena-npc-card'
 import { authoredPresentation, liveCharacterAppearanceUrl } from '@/appearance/appearance-live'
