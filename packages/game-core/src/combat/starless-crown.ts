@@ -22,7 +22,7 @@ import {
 } from './stat-driven-combat'
 
 export { STARLESS_AP_COMMAND }
-export { starlessCommand } from './starless-crown-effects'
+export { findStarlessSource, starlessCommand } from './starless-crown-effects'
 export {
   isCanonicalStarlessPhantom,
   starlessAppraisalBonus,

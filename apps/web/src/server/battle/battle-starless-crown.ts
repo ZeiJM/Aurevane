@@ -1,11 +1,19 @@
 import 'server-only'
+import { abilityBehaviorInformation } from '@/components/character/ability-detail-presentation'
+import {
+  skillEffectDescription,
+  skillParameterRows,
+} from '@/components/character/skill-detail-presentation'
+import { skillInformationRows } from '@/components/character/skill-information-contract'
 import { imageAssetRegistry } from '@/media/registry'
 
 import {
+  findStarlessSource,
   isCanonicalStarlessPhantom,
   starlessAppraisalBonus,
   starlessCommand,
 } from '@aurevane/game-core/combat/starless-crown'
+import { defaultStarlessAbility } from '@aurevane/game-core/combat/combat-starless-definition'
 import type { CapturedCombatAbilitySource } from '@aurevane/game-core/combat/combat-behavior-capture'
 import type { StatDrivenCombatEncounterState } from '@aurevane/game-core/combat/stat-driven-combat'
 import { starlessEyeId } from '@aurevane/game-core/content/starless-crown'
@@ -36,14 +44,77 @@ export function battleStarlessEye(state: StarlessBattle, combatantId: string) {
   return item ? starlessEyeId(item.id) : null
 }
 
+function projectCrownInformation(
+  state: StarlessBattle,
+  combatantId: string,
+  command: ReturnType<typeof starlessCommand>,
+) {
+  const echo = command.target === 'echo' ? state.starlessCrown?.echoes?.[combatantId] : undefined
+  const timingPolicy = state.effectTimingPolicy ?? null
+  if (echo) {
+    const { effects, tags, cooldown, requirements } = echo.action
+    const target = command.targetSpec ?? echo.action.target
+    const skill = {
+      effects,
+      tags,
+      cooldown: cooldown ?? null,
+      requirements,
+      target,
+      apCost: echo.ap,
+      mpCost: echo.mp,
+      hpCost: echo.hp,
+    }
+    return {
+      kind: 'echo' as const,
+      rows: skillParameterRows(skill, skill, timingPolicy, {
+        groundContactPolicyVersion: state.groundContactPolicyVersion ?? null,
+      }),
+      explanations: effects.map((effect) =>
+        skillEffectDescription(effect, {
+          timingPolicy,
+          skillEffects: effects,
+          groundContactPolicyVersion: state.groundContactPolicyVersion ?? null,
+        }),
+      ),
+    }
+  }
+  if (command.eye) {
+    const source = findStarlessSource(state, combatantId, command.eye)
+    // Uncaptured Eyes still execute the original built-in effects.
+    const definition = source?.definition ?? defaultStarlessAbility(command.eye)
+    return {
+      kind: 'ability' as const,
+      report: abilityBehaviorInformation(definition.behaviors[0]!, {
+        timingPolicy,
+        tagPresentation: definition.tagPresentation,
+      }),
+    }
+  }
+  return {
+    kind: 'inspect' as const,
+    rows: skillInformationRows({
+      'Skill Type': 'Utility',
+      Cost: `${command.cost} AP`,
+      Cooldown: 'None',
+      Requirements: 'Your active turn',
+      Effects: command.description,
+      'Target Method': 'Single enemy',
+      'Target Elevation': 'N/A',
+      'Line of Sight': 'Required',
+    }),
+  }
+}
+
 export function projectBattleStarlessCrown(state: StarlessBattle, viewer: BattleViewerEntitlement) {
   if (state.starlessCrownPolicyVersion !== 1 || viewer.kind !== 'participant') return undefined
   const round = state.tactical.battle.round
   return [...viewer.controlledCombatantIds].map((combatantId) => {
-    const eye = battleStarlessEye(state, combatantId)
     const item = equippedEye(state, combatantId)
+    const eye = item ? starlessEyeId(item.id) : null
+    const projected = starlessCommand(state, combatantId, eye)
     const command = {
-      ...starlessCommand(state, combatantId, eye),
+      ...projected,
+      information: projectCrownInformation(state, combatantId, projected),
       artwork: item && eye ? (imageAssetRegistry.get(`item.${item.id}.art.v1`)?.src ?? null) : null,
     }
     const targetIds = new Set(

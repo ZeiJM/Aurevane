@@ -16,6 +16,7 @@ import { useSelectedBattleItem } from './use-selected-battle-item'
 import { BattleSummonPortrait } from './battle-summon-portrait'
 
 import { STARLESS_AP_COMMAND } from '@aurevane/game-core/content/starless-crown'
+import { BattleStarlessCommandReport } from './battle-starless-command-report'
 import { INVOKED_CLAIM_ACTION } from '@aurevane/game-core/combat/combat-invoked-sovereignty'
 import { BattleCockpitInfoProvider, BattlePreviewInfoMenu } from './battle-cockpit-info'
 
@@ -3906,8 +3907,23 @@ function BattleExperienceContent({
                     slot="inspect"
                     hotkey={formatCombatKeybind(bindings.inspect)}
                     label={starlessCommand?.name ?? 'Inspect'}
-                    cost={starlessCommand ? `${starlessCommand.cost} AP` : 'Free'}
+                    cost={
+                      starlessCommand
+                        ? [
+                            `${starlessCommand.cost} AP`,
+                            starlessCommand.mpCost ? `${starlessCommand.mpCost} MP` : null,
+                            starlessCommand.hpCost ? `${starlessCommand.hpCost} HP` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' / ')
+                        : 'Free'
+                    }
                     artworkSrc={starlessCommand?.artwork ?? BATTLE_COMMAND_ARTWORK.inspect}
+                    information={
+                      starlessCommand ? (
+                        <BattleStarlessCommandReport information={starlessCommand.information} />
+                      ) : undefined
+                    }
                     active={mode === 'inspect' || mode === 'crown'}
                     disabled={Boolean(
                       starlessCommand && (planningDisabled || actionEconomy < starlessCommand.cost),

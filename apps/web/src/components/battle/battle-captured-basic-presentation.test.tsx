@@ -1,7 +1,19 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { STARLESS_CROWN } from '@aurevane/game-core/content/starless-crown'
+import { starlessEyeItems } from '@aurevane/game-core/content/starless-crown'
+import {
+  defaultStarlessAbility,
+  starlessCapturedSource,
+} from '@aurevane/game-core/combat/combat-starless-definition'
+import { reconcileCombatAbilitySources } from '@aurevane/game-core/combat/combat-behavior-runtime'
+import {
+  essenceSnapshotReference,
+  resolveEssenceForBuild,
+} from '@aurevane/game-core/combat/essence'
+import { createBattleBuildAuthoritySnapshot } from '@/server/battle/battle-build-authority'
+import { projectBattleSnapshot } from '@/server/battle/battle-session-service'
+import { deriveParticipantBattleViewerEntitlement } from '@/server/battle/battle-viewer-entitlement'
 vi.mock('server-only', () => ({}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('./battle-info-popover', () => ({
@@ -153,35 +165,102 @@ it('keeps captured Basic supplemental parameters below the Effects table', () =>
   expect(html).not.toContain(' → ')
 })
 
-it('renders the equipped Starless Eye in the shared Inspect slot', () => {
-  const { view } = capturedBasicBattle()
-  const artwork = '/media/art/items/starless-eye-vorathiel-anime-v01.webp'
-  const markup = renderToStaticMarkup(
-    <BattleExperience
-      initialBattle={{
-        ...view,
-        snapshot: {
-          ...view.snapshot,
-          starlessCommands: [
+it.each([
+  ['vorathiel', 'Technique Echo', 'Store the enemy’s last eligible Skill'],
+  ['ythara', 'Phantom Body', 'Manifest a replica'],
+  ['morvaelis', 'Soul Binding', 'Share damage between two living targets'],
+  ['xaeroth', 'Heavenly Exchange', 'Swap positions with another living combatant'],
+  ['azhrael', 'Celestial Seal', 'Extend the target’s current and newly started Skill cooldowns'],
+  ['vaelthos', 'Time Debt', 'Duration (turns) 7'],
+  ['serakiel', 'Karmic Reversal', 'Reflect the next eligible hostile status'],
+  ['nytharoth', 'Void Fracture', 'Block movement and line of sight'],
+] as const)(
+  'renders the captured %s Eye mechanics in the Inspect slot reader',
+  (eye, name, effect) => {
+    const { state, view } = capturedBasicBattle()
+    const item = starlessEyeItems().find((entry) => entry.id === `starless-eye-${eye}`)!
+    const ability = defaultStarlessAbility(eye)
+    const behavior = ability.behaviors[0]!
+    const captured = starlessCapturedSource(
+      eye,
+      {
+        ...item,
+        crownAbility: {
+          ...ability,
+          behaviors: [
             {
-              combatantId: 'actor',
-              command: {
-                eye: 'vorathiel',
-                name: 'Technique Echo',
-                description: STARLESS_CROWN.vorathiel.description,
-                cost: 50,
-                target: 'enemy',
-                artwork,
-              },
-              readings: [],
+              ...behavior,
+              costs: [{ resource: 'ap', amount: 45 }],
+              effects: behavior.effects.map((row) =>
+                row.payload.type === 'starless-timing-override'
+                  ? { ...row, payload: { ...row.payload, durationTurns: 7 } }
+                  : row,
+              ),
             },
           ],
         },
-      }}
-      runtime={runtime}
-    />,
-  )
-  expect(markup).toContain('aria-label="Technique Echo, 50 AP"')
-  expect(markup).toContain(artwork)
-  expect(markup).not.toContain('aria-label="Inspect, Free"')
-})
+      },
+      'actor',
+    )
+    const buildAuthority = createBattleBuildAuthoritySnapshot('pve', [
+      {
+        combatantId: 'character:72ce8a7a-37a9-4c10-a4e2-3663010e8448',
+        characterId: '72ce8a7a-37a9-4c10-a4e2-3663010e8448',
+        snapshot: {
+          schemaVersion: 2,
+          buildVersion: 1,
+          primary: { disciplineId: 'vanguard', definitionVersion: 1, profileVersion: 1 },
+          secondary: null,
+          disciplineSkills: [],
+          extensions: {
+            essence: essenceSnapshotReference(resolveEssenceForBuild('vanguard', null)!),
+            resonance: null,
+            supernatural: null,
+            prestige: null,
+            equipmentSkills: [
+              {
+                schemaVersion: 2,
+                inventoryRevision: 1,
+                selectedSupport: { kind: 'basic', actionId: 'basic.recover' },
+                equipment: [
+                  {
+                    position: 'off-hand',
+                    item,
+                    ownedStackId: 'c0ca378e-b679-4e63-9284-b4442e507304',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    ])
+    const battle = {
+      ...state,
+      ...reconcileCombatAbilitySources(state, [...(state.capturedAbilitySources ?? []), captured]),
+      statBridge: state.statBridge,
+      buildAuthority: {
+        ...buildAuthority,
+        combatants: buildAuthority.combatants.map((entry) => ({ ...entry, combatantId: 'actor' })),
+      },
+      starlessCrownPolicyVersion: 1 as const,
+    }
+    const snapshot = projectBattleSnapshot(
+      battle,
+      deriveParticipantBattleViewerEntitlement(battle.tactical.battle.combatants, ['actor']),
+    )
+    const markup = renderToStaticMarkup(
+      <BattleExperience initialBattle={{ ...view, snapshot }} runtime={runtime} />,
+    )
+    const inspect = markup.slice(
+      markup.indexOf('data-command-card="inspect"'),
+      markup.indexOf('data-command-card="items"'),
+    )
+    expect(inspect).toContain(`aria-label="${name}, 45 AP"`)
+    expect(inspect).toContain(`/media/art/items/starless-eye-${eye}-anime-v01.webp`)
+    expect(inspect).toContain(`<dd>45 AP</dd>`)
+    expect(inspect).toContain(effect)
+    expect(inspect).not.toContain('inspect it for free')
+    expect(inspect).not.toContain('Inspect visible character or tile information')
+  },
+)

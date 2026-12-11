@@ -72,9 +72,7 @@ test('Nexus build launchers stay centered and readable', async ({ page }, testIn
   await expect(page.locator('#nexus-disciplines-heading')).toHaveText('Disciplines')
   await expect(page.locator('#nexus-techniques-heading')).toHaveText('Discipline Skills — 0 / 4')
   await expect(
-    page
-      .locator('#nexus-power-heading')
-      .getByRole('button', { name: 'Incarnation: Choose an Incarnation' }),
+    page.locator('#nexus-power-heading').getByRole('button', { name: 'Incarnation: None' }),
   ).toBeVisible()
   await expect(page.getByText('Your foundation in battle', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Align with greater potential', { exact: true })).toHaveCount(0)
