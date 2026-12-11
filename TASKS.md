@@ -5,11 +5,12 @@ Draft PR [#1082](https://github.com/ZeiJM/Aurevane/pull/1082) is the shared revi
 | Workstream | First integrated slice | Broader work |
 | --- | --- | --- |
 | Ranked PvP | Battle Hall 1v1, timed acceptance, saved reconnect, 45-second turns, Arena Tempering and inactivity forfeits, account rating, preseason standings and opt-in listing | 2v2, tournaments, season operations, competitive spectator delay, population and balance proof |
-| Economy | Workshop crafting from existing materials into usable consumables | Authored gathering, richer recipes and provenance, enchantment, commerce and commissions |
-| Social and nations | Guild creation, invitation and roster with leadership transfer. Owner-authored nations, allegiance and campaigns grounded in World Event evidence | Guild projects and treasury, cohesive relationship presentation, civic and campaign content, nation conflict after population proof |
+| Economy | Workshop crafting and six selectable professions with receipt-backed craft XP | Playable gathering and harvest XP, richer recipes and provenance, enchantment, commerce and commissions |
+| Social and nations | Guild creation and roster with leadership transfer, consensual Vowbond, and Owner-authored nations, allegiance and campaigns grounded in World Event evidence | Guild projects and treasury, cohesive relationship presentation, civic and campaign content, nation conflict after population proof |
 | Co-op and expeditions | Persistent party roster and timed ready checks. Eastern Watch Survey uses a frozen roster and shared progress through authoritative World positions | Shared tactical expeditions, bosses, private frontier progression, extraction and loot |
 | Living World | Archive Fragment Sets reconstruct existing recorded world discoveries without exposing unseen sources | More approved evidence and contextual regional quest/vendor content, first-session and return-loop human acceptance |
 | Engine and Incarnations | Integrates the draft travel, hex, painted-sprite, Nexus and Starless report branches into the same review | Signed-in and physical-device performance, final champion/battle balance, production release |
+| Operations and Closed Alpha | Owner Readiness view checks installed database interfaces, execution permissions and application flags | Multiplayer load, recovery and human acceptance of the full workflow |
 
 Local, disposable, and hosted results remain scoped to the source on which they ran. The server flag `AUREVANE_RANKED_DUEL_PILOT=1` enables ranked in a test environment with the pilot migrations. Product acceptance, real population/load checks, authoring review, migration installation, and Closed Alpha approval remain separately tracked in the design.
 

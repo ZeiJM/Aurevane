@@ -163,9 +163,9 @@ export function NationsWorkspace({
   }
 
   return (
-    <main className={styles.workspace}>
+    <section className={styles.workspace} aria-labelledby="nations-heading">
       <header className={styles.heading}>
-        <h1>Nations</h1>
+        <h1 id="nations-heading">Nations</h1>
         <p>Read each nation’s values and obligations before making a pledge for {characterName}.</p>
       </header>
       <section className={styles.allegiance} aria-labelledby="nation-allegiance">
@@ -301,6 +301,6 @@ export function NationsWorkspace({
           <p>No nation campaigns have opened yet.</p>
         )}
       </section>
-    </main>
+    </section>
   )
 }

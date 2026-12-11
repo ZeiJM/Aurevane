@@ -55,6 +55,12 @@
   gap: 0.35rem;
 }
 
+.header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
 .toolbar button[aria-pressed='true'],
 .header a:hover,
 .toolbar button:hover:enabled {

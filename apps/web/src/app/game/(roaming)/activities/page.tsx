@@ -12,7 +12,17 @@ const activities = [
     title: 'Workshop',
     detail: 'Check your materials and craft a batch of supplies.',
   },
+  {
+    href: '/game/professions',
+    title: 'Professions',
+    detail: 'Choose one craft and one gathering specialty and review your progress.',
+  },
   { href: '/game/guilds', title: 'Guilds', detail: 'Invite players and manage your guild roster.' },
+  {
+    href: '/game/vowbond',
+    title: 'Vowbond',
+    detail: 'Manage a mutual bond, profile visibility, and Shared Hearth.',
+  },
   {
     href: '/game/nations',
     title: 'Nations',
@@ -54,7 +64,7 @@ export default async function ActivitiesPage() {
   ]
 
   return (
-    <main className={styles.page} aria-labelledby="activities-title">
+    <section className={styles.page} aria-labelledby="activities-title">
       <header className={styles.heading}>
         <Link href="/game/haven">← Haven</Link>
         <h1 id="activities-title">Activities</h1>
@@ -69,6 +79,6 @@ export default async function ActivitiesPage() {
           </li>
         ))}
       </ul>
-    </main>
+    </section>
   )
 }

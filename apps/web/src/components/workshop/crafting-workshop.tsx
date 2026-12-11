@@ -185,7 +185,10 @@ export function CraftingWorkshop({
             field recipes.
           </p>
         </div>
-        <Link href="/game/loadout/items">Open Items</Link>
+        <nav aria-label="Crafting">
+          <Link href="/game/professions">Professions</Link>
+          <Link href="/game/loadout/items">Open Items</Link>
+        </nav>
       </header>
       <div className={styles.toolbar}>
         <div aria-label="Filter recipes" role="group" className={styles.filters}>

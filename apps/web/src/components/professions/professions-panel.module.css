@@ -1,0 +1,145 @@
+.panel {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  width: min(100%, 68rem);
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  margin-inline: auto;
+  padding: clamp(0.65rem, 2vw, 1.5rem);
+  overflow: auto;
+}
+
+.header,
+.toolbar,
+.confirmation,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.header h1,
+.confirmation h2,
+.track h2,
+.options h3 {
+  margin: 0;
+  font-family: var(--av-font-display);
+  font-weight: 500;
+}
+
+.header h1 {
+  font-size: clamp(1.8rem, 4vw, 3rem);
+}
+
+.panel p {
+  margin: 0.3rem 0 0;
+  line-height: 1.45;
+}
+
+.panel :is(a, button) {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  border: 1px solid #8b7953;
+  border-radius: 0.25rem;
+  color: #f8e9cc;
+  background: #262a37;
+}
+
+.panel :is(a, button):hover:not(:disabled) {
+  border-color: #e9cc8b;
+  background: #3e3a3c;
+}
+
+.panel :is(a, button):focus-visible {
+  outline: 2px solid #d9ab46;
+  outline-offset: 2px;
+}
+
+.panel button:disabled {
+  opacity: 0.65;
+}
+
+.tracks {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.track {
+  min-width: 0;
+  padding: clamp(0.7rem, 2vw, 1.2rem);
+  border: 1px solid #a99571;
+  border-radius: 0.35rem;
+  background: linear-gradient(138deg, var(--av-moonstone-elevated), var(--av-moonstone));
+  color: var(--av-charcoal);
+  overflow-wrap: anywhere;
+}
+
+.track .progress {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #818ca2;
+  background: #e9e5ef;
+  color: #2b2750;
+}
+
+.options {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.options li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.55rem;
+  padding: 0.6rem;
+  border: 1px solid #a7a6ad;
+  border-radius: 0.25rem;
+  background: #f6f4f7;
+}
+
+.options p {
+  font-size: 0.9rem;
+}
+
+.current {
+  color: #2c5647;
+  font-weight: 700;
+}
+
+.confirmation,
+.notice,
+.error {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #9a8455;
+  border-radius: 0.25rem;
+  color: #fbefda;
+  background: #292831;
+}
+
+.error {
+  border-color: #c28377;
+  background: #492e38;
+}
+
+@media (max-width: 720px) {
+  .panel {
+    max-height: none;
+  }
+
+  .tracks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,176 @@
+.hearth {
+  display: grid;
+  gap: 0.85rem;
+  max-inline-size: 74rem;
+  min-inline-size: 0;
+  color: #2c2825;
+}
+
+.banner {
+  display: grid;
+  align-content: end;
+  min-block-size: clamp(9rem, 21vw, 14rem);
+  padding: clamp(1rem, 3vw, 2.15rem);
+  border: 1px solid #9a7a60;
+  border-radius: 0.7rem;
+  background:
+    linear-gradient(90deg, #2d1d20f0, #2d1d20c0 40%, #2d1d202a 82%),
+    #44333b url('/media/art/adventure/tavern-hearth-v01.webp') center 63% / cover;
+  color: #fff4e0;
+}
+
+.banner h1 {
+  margin: 0;
+  font: 650 clamp(2.3rem, 5vw, 4rem) / 1.05 var(--av-font-display);
+}
+
+.banner p {
+  margin: 0.2rem 0 0;
+  color: #fff4e0;
+}
+
+.controls {
+  display: grid;
+  gap: 0.65rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.toolbar,
+.panel,
+.confirmation {
+  min-inline-size: 0;
+  padding: clamp(0.75rem, 2vw, 1.15rem);
+  border: 1px solid #b3a699;
+  border-radius: 0.45rem;
+  background: #f0eadf;
+  overflow-wrap: anywhere;
+}
+
+.toolbar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.toolbar {
+  justify-content: space-between;
+  padding-block: 0.55rem;
+  background: #e9dfd6;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.7rem;
+}
+
+.panel h2 {
+  margin: 0;
+  font: 640 1.45rem / 1.15 var(--av-font-display);
+}
+
+.panel > p,
+.visibility p {
+  margin: 0.42rem 0;
+  color: #53463e;
+}
+
+.proposal,
+.visibility {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  margin-block: 0.6rem;
+}
+
+.proposal + .proposal {
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid #cfc0b0;
+}
+
+:is(.toolbar, .actions, .proposal) :is(button, select) {
+  max-inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding-inline: 0.6rem;
+  border: 1px solid #827268;
+  border-radius: 0.4rem;
+  background: #fff8ef;
+  color: #362e2a;
+  font: inherit;
+}
+
+:is(.toolbar, .actions, .proposal) button {
+  font-weight: 625;
+  cursor: pointer;
+}
+
+:is(.toolbar, .actions, .proposal) button.primary {
+  border-color: #633d49;
+  background: #633d49;
+  color: #fff8ef;
+}
+
+:is(.toolbar, .actions, .proposal) button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+:is(.toolbar, .actions, .proposal, .visibility) :is(button, select, input):focus-visible {
+  outline: 2px solid #7d492d;
+  outline-offset: 2px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2rem;
+  color: #493d37;
+}
+
+.choice input {
+  flex: 0 0 auto;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.feedback,
+.error {
+  margin: 0;
+  color: #4c3831;
+}
+
+.error,
+.confirmation {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #ae7867;
+  border-radius: 0.4rem;
+  background: #f3e2d8;
+  color: #642d27;
+}
+
+.confirmation {
+  margin-block-start: 0.6rem;
+}
+
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 44rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

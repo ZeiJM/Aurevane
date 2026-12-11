@@ -49,10 +49,9 @@ export function PartySurveyBoard({ initialSurvey }: { initialSurvey: PartySurvey
 
   const active = survey?.status === 'active'
   useEffect(() => {
-    if (!active) return
-    const timer = window.setInterval(() => void send({ action: 'view' }), 4000)
+    const timer = window.setInterval(() => void send({ action: 'view' }), 5000)
     return () => window.clearInterval(timer)
-  }, [active, send])
+  }, [send])
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -60,10 +59,10 @@ export function PartySurveyBoard({ initialSurvey }: { initialSurvey: PartySurvey
   const checkedIn = survey?.members.some((member) => member.self && member.arrived)
 
   return (
-    <main className={styles.page}>
+    <section className={styles.page} aria-labelledby="party-survey-title">
       <header className={styles.header}>
         <Link href="/game/activities">← Activities</Link>
-        <h1>Eastern Watch Survey</h1>
+        <h1 id="party-survey-title">Eastern Watch Survey</h1>
         <p>
           Check in at each waymark with your party. Every member needs to reach the current point
           before your survey can advance.
@@ -96,6 +95,12 @@ export function PartySurveyBoard({ initialSurvey }: { initialSurvey: PartySurvey
               <>
                 <p>
                   Verdant Expanse · local tile {checkpoint.x}, {checkpoint.y}
+                </p>
+                <p>
+                  Deadline{' '}
+                  <time dateTime={survey.expiresAt}>
+                    {new Date(survey.expiresAt).toISOString().slice(11, 16)} UTC
+                  </time>
                 </p>
                 <ul>
                   {survey.members.map((member) => (
@@ -162,6 +167,6 @@ export function PartySurveyBoard({ initialSurvey }: { initialSurvey: PartySurvey
         ) : null}
         {notice ? <p role="alert">{notice}</p> : null}
       </section>
-    </main>
+    </section>
   )
 }
