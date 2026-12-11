@@ -379,6 +379,7 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
       }
       const visible = new Set<string>()
       const charted = new Set<string>()
+      const paintedSectors = new Set<string>()
       let painted = 0
       let waiting = false
       const start = performance.now()
@@ -402,7 +403,10 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
           // Ocean uses one static backdrop. Only bake ocean immediately alongside a bank.
           if (!center && !neighborhood.some(Boolean)) continue
           visible.add(key)
-          if (center && isChart(center)) charted.add(center.id)
+          if (center) {
+            paintedSectors.add(center.id)
+            if (isChart(center)) charted.add(center.id)
+          }
           const sameTerrain = chunk?.neighbors.every((entry, i) => entry === neighborhood[i])
           if (chunk && sameTerrain && chunk.refined && chunk.texture === material?.data) continue
           if (!chunk) {
@@ -491,7 +495,9 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
       plane.hidden = false
       return {
         charted,
+        paintedSectors,
         chunks: chunks.size,
+        pixels: chunks.size * CHUNK_WIDTH * CHUNK_HEIGHT,
         painted,
         waiting,
         textured: Boolean(material) && !waiting,

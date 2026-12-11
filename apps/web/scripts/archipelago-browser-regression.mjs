@@ -179,7 +179,8 @@ try {
     await page.waitForFunction(() => {
       const stage = document.querySelector('.local-map > canvas')
       return (
-        stage?.dataset.worldTerrainRenderer === 'core4-sector-map' &&
+        stage?.dataset.worldMapScene === 'core4-travel' &&
+        stage.dataset.worldTerrainRenderer === 'core4-sector-map' &&
         stage.dataset.worldSectorArt === 'ready' &&
         Number(stage.dataset.embodiedActors) > 0
       )
@@ -197,7 +198,18 @@ try {
     )
     const bounds = await stage.boundingBox()
     assert.ok(bounds)
-    await stage.click({ position: { x: bounds.width / 2, y: bounds.height / 2 + 25 } })
+    const { row, groundStep } = await stage.evaluate((element) => ({
+      row: Number(element.dataset.travellerY),
+      groundStep: Number(element.dataset.tileSize) * Number(element.dataset.mapScaleY),
+    }))
+    await stage.click({ position: { x: bounds.width / 2, y: bounds.height / 2 + groundStep } })
+    await page.waitForFunction(
+      (landing) =>
+        Math.abs(
+          Number(document.querySelector('.local-map > canvas').dataset.travellerY) - landing,
+        ) < 0.001,
+      row + 1,
+    )
     await page.waitForSelector('[data-destination]')
     await page.screenshot({ path: resolve(evidence, `${frame}-core4-coast.png`) })
     console.log(`${frame} Core 4 coast: retained terrain through zoom and resolved a travel click`)
@@ -212,7 +224,8 @@ try {
     await page.waitForFunction(() => {
       const stage = document.querySelector('.local-map > canvas')
       return (
-        stage?.dataset.worldTerrainRenderer === 'core4-sector-map' &&
+        stage?.dataset.worldMapScene === 'core4-travel' &&
+        stage.dataset.worldTerrainRenderer === 'core4-sector-map' &&
         stage.dataset.worldSectorArt === 'ready' &&
         Number(stage.dataset.embodiedActors) > 0
       )

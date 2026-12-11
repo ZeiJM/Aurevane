@@ -2,7 +2,7 @@ import { globeFallbackPixels } from '@/components/world/globe-fallback'
 import { loadGlobeImage, readGlobePainting } from '@/components/world/globe-atlas'
 import { createMapRenderer } from '@/components/world/map-renderer'
 import { createSphericalRenderer } from '@/components/world/spherical-renderer'
-import { WorldMotion } from '@/components/world/world-motion'
+import { localRoute, WorldMotion } from '@/components/world/world-motion'
 import { buildArchipelagoAtlas } from '@/world/archipelago-atlas'
 import { archipelagoTileIndex } from '@/world/archipelago-geography'
 import {
@@ -167,12 +167,18 @@ if (mode === 'globe' || mode === 'uncharted') {
     }),
   }
   const ground = document.querySelector<HTMLDivElement>('[data-fixture-ground]') ?? undefined
+  const motion = new WorldMotion(view, performance.now())
   const renderer = createMapRenderer(
     canvas,
-    new WorldMotion(view, performance.now()),
+    motion,
     view,
     (position) => {
       canvas.dataset.destination = JSON.stringify(position)
+      if (ground) {
+        const now = performance.now()
+        const route = localRoute(view, motion.sample(now).position, position)
+        if (route?.length) motion.plan(route, view.sectors, now, 'destination')
+      }
     },
     () => {},
     undefined,

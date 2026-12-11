@@ -1836,7 +1836,9 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     position: ground[i]!,
   }))
   const identity = page.locator('canvas[data-world-identity]')
-  await identity.evaluate((el) => {
+  const core4 = (await canvas.getAttribute('data-world-map-scene')) === 'core4-travel'
+  const portraits = core4 ? canvas : identity
+  await portraits.evaluate((el) => {
     // Follow each original portrait through the crop canvas and its immutable bitmap.
     // Count it only when the identity canvas actually paints that portrait.
     const sources = new Set<string>()
@@ -1888,16 +1890,23 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     await route.fulfill({ response, json: { ...body, players } })
   })
   await expect(canvas).toHaveAttribute('data-visible-players', '101', { timeout: 25000 })
-  await expect(identity).toHaveAttribute('data-test-portrait-sources', '100', { timeout: 25000 })
-  await expect(identity).toHaveAttribute('data-test-portrait-minimum-width', '400')
+  await expect(portraits).toHaveAttribute('data-test-portrait-sources', '100', { timeout: 25000 })
+  await expect(portraits).toHaveAttribute('data-test-portrait-minimum-width', '400')
   const density = await identity.evaluate((el) => ({
     width: (el as HTMLCanvasElement).width,
     height: (el as HTMLCanvasElement).height,
     expectedWidth: Math.round(el.clientWidth * window.devicePixelRatio),
     expectedHeight: Math.round(el.clientHeight * window.devicePixelRatio),
   }))
-  expect(density.width).toBe(density.expectedWidth)
-  expect(density.height).toBe(density.expectedHeight)
+  if (core4) {
+    await expect(identity).toBeHidden()
+    expect(
+      await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),
+    ).toBeLessThanOrEqual(491_000)
+  } else {
+    expect(density.width).toBe(density.expectedWidth)
+    expect(density.height).toBe(density.expectedHeight)
+  }
   await canvas.evaluate(startWorldFrameCounting)
   const session = await page.context().newCDPSession(page)
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 })
