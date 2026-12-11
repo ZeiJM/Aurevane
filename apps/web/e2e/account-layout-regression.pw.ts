@@ -55,7 +55,7 @@ for (const viewport of [
     }
     await card.getByRole('button', { name: 'Forgot password?' }).click()
     await expect(card.getByRole('heading', { name: 'Recover your account' })).toBeVisible()
-    await expect(scene).toHaveCSS('background-image', /aether-pasture-v01\.webp/)
+    await expect(scene).toHaveCSS('background-image', expectedArt)
     await expect(scene).toBeEmpty()
     await expect(card.getByRole('button', { name: 'Send reset link' })).toBeInViewport({ ratio: 1 })
   })

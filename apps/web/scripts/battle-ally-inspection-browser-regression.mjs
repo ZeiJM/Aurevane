@@ -280,10 +280,19 @@ try {
       const inspector = page.getByRole('dialog', { name: 'Ally 1 battle details', exact: true })
       await inspector.waitFor()
       assert.match(await inspector.innerText(), /90\/100/)
-      assert.match(
-        await inspector.evaluate((element) => getComputedStyle(element).backgroundImage),
-        /rgb\(61, 54, 87\)/,
-      )
+      const [background, theme] = await inspector.evaluate((element) => {
+        const probe = document.createElement('span')
+        probe.style.backgroundImage = 'var(--av-popup-ink-background)'
+        element.append(probe)
+        const backgrounds = [
+          getComputedStyle(element).backgroundImage,
+          getComputedStyle(probe).backgroundImage,
+        ]
+        probe.remove()
+        return backgrounds
+      })
+      assert.match(theme, /^radial-gradient\(/)
+      assert.equal(background, theme)
       await page.keyboard.press('Escape')
       await expectName(local, 'Zei')
       await page.waitForFunction(() =>
