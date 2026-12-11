@@ -17,6 +17,7 @@ import type {
   PaintedPlayerAppearanceBlueprint,
 } from './appearance-manifest'
 import { paintedPigmentFilter } from './appearance-painted-equipment'
+import { core4HairVisible } from './core4-character-layers'
 import { fittedSpriteTorsoWidth, PAINTED_SPRITE_COLLAR_Y } from './appearance-painted-sprite-rig'
 import {
   WARDROBE_DYES,
@@ -428,6 +429,7 @@ export function fittedCharacterPortrait(
         paintedPigmentFilter('painted-hat', headDye) +
         paintedPigmentFilter('painted-accessory', accessoryDye),
       hair: naturalOrDyed(hair, 'painted-hair', hairDye),
+      hideHair: look.modular && !core4HairVisible(look),
       rootedHair: true,
       clearCheeks: croppedFringe.has(look.hairstyle),
       hairLength: longHair.has(look.hairstyle) ? 'long' : 'short',
@@ -712,9 +714,11 @@ export function fittedCharacterSpriteHead(
   const facewear = FITTED_FACEWEAR[accessoryId as keyof typeof FITTED_FACEWEAR]
   const worn = fitPortraitAccessories(
     landmarks,
-    !rear && !profile && croppedFringe.has(look.hairstyle)
-      ? clearShortHairFromFace(hair, landmarks, `${id}-short-fringe`)
-      : hair,
+    look.modular && !core4HairVisible(look)
+      ? ''
+      : !rear && !profile && croppedFringe.has(look.hairstyle)
+        ? clearShortHairFromFace(hair, landmarks, `${id}-short-fringe`)
+        : hair,
     hat && {
       layer: { ...CATALOG_WORN_ART[hat[0]].sprite, filter: headColorId },
       kind: hat[1],

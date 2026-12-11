@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'apps/web/src/components/world/map-renderer.ts'
+      - 'apps/web/src/components/world/core4-travel-*.ts'
+      - 'apps/web/src/components/world/world-map.tsx'
       - 'apps/web/src/components/world/map-actor-frames.ts'
       - 'apps/web/src/components/world/map-actor-frames.test.ts'
       - 'apps/web/src/components/world/map-art-source.ts'

@@ -38,6 +38,7 @@ import {
   type LowerGarmentChoice,
 } from './appearance-lower-catalog'
 import { WARDROBE_CUTS, appearanceClothingConflict } from './appearance-wardrobe-catalog'
+import { appearanceGenderForIdentity, hairstyleAvailableForGender } from './appearance-gender'
 
 export const APPEARANCE_EXPRESSIONS = ['neutral', 'happy', 'angry', 'sad', 'surprised'] as const
 export const APPEARANCE_FACINGS = ['south', 'east', 'north', 'west'] as const
@@ -91,7 +92,11 @@ export type PaintedAppearanceBlueprint = SharedAppearanceParts & PaintedLook & {
 export type WardrobeAppearanceBlueprint = SharedAppearanceParts &
   PaintedWardrobeLook & { readonly v: 5 }
 export type PaintedPlayerAppearanceBlueprint = SharedAppearanceParts &
-  PaintedPlayerLook & { readonly v: 6 }
+  PaintedPlayerLook & { readonly v: 6; readonly modular?: true }
+export type ModularAppearanceBlueprint = PaintedPlayerAppearanceBlueprint & {
+  readonly modular: true
+}
+export type PlayerAppearanceBlueprint = AuthoredAppearanceBlueprint | ModularAppearanceBlueprint
 export type AnyPaintedAppearanceBlueprint =
   PaintedAppearanceBlueprint | WardrobeAppearanceBlueprint | PaintedPlayerAppearanceBlueprint
 
@@ -148,6 +153,26 @@ export function paintedPlayerAppearanceBlueprint(
     ...normalized,
     v: 6,
   })
+}
+
+/** The modular studio uses the existing painted rig. Its URL has a distinct
+ * version so historical painted identities keep their established projection. */
+export function modularAppearanceBlueprint(look: PaintedPlayerLook): ModularAppearanceBlueprint {
+  return Object.freeze({ ...paintedPlayerAppearanceBlueprint(look), modular: true })
+}
+
+export function isPlayerAppearanceBlueprint(
+  blueprint: AppearanceBlueprint | null | undefined,
+): blueprint is PlayerAppearanceBlueprint {
+  return blueprint?.v === 7 || (blueprint?.v === 6 && blueprint.modular === true)
+}
+
+function validModularFeatures(look: PaintedPlayerLook) {
+  const gender = appearanceGenderForIdentity(look.identity)
+  return (
+    hairstyleAvailableForGender(look.hairstyle, gender) &&
+    (gender === 'masculine' || !look.facialHair || look.facialHair === 'none')
+  )
 }
 
 export type LegacyAppearanceBlueprint = SharedAppearanceParts &
@@ -255,6 +280,7 @@ export function parseAppearanceBlueprint(input: unknown): AppearanceBlueprint | 
       ? authoredAppearance(values.character, values.variant)
       : null
   if (values.v === 5 || values.v === 6) {
+    const modular = values.v === 6 && values.modular === true
     const featureFields = Object.keys(originalWardrobeFeatures)
     const hasFeatures = featureFields.some((field) => Object.hasOwn(values, field))
     const catalog = values.v === 6 ? PAINTED_PLAYER_FIELDS : PAINTED_WARDROBE_FIELDS
@@ -276,7 +302,12 @@ export function parseAppearanceBlueprint(input: unknown): AppearanceBlueprint | 
       field === 'identity' && hasFace ? values.faceId : values[field]
     if (
       Object.keys(values).length !==
-      fields.length + wardrobeFields.length + 1 + Number(hasFace) + detailFields.length
+      fields.length +
+        wardrobeFields.length +
+        1 +
+        Number(hasFace) +
+        detailFields.length +
+        Number(modular)
     )
       return null
     const originalFeatures = featureFields.every((field) => values[field] === 'natural')
@@ -285,10 +316,15 @@ export function parseAppearanceBlueprint(input: unknown): AppearanceBlueprint | 
       .flatMap((field) => (field === 'backdrop' ? [...details, part(field)] : [part(field)]))
     const blueprint =
       values.v === 6 ? playerBlueprintFromParts(parts) : wardrobeBlueprintFromParts(parts)
-    return blueprint &&
-      fields.every((field) => values[field] === blueprint[field]) &&
-      (blueprint.v !== 6 || detailFields.every((field) => values[field] === blueprint[field]))
-      ? blueprint
+    if (
+      !blueprint ||
+      !fields.every((field) => values[field] === blueprint[field]) ||
+      (blueprint.v === 6 && !detailFields.every((field) => values[field] === blueprint[field]))
+    )
+      return null
+    if (!modular) return blueprint
+    return blueprint.v === 6 && validModularFeatures(blueprint)
+      ? Object.freeze({ ...blueprint, modular: true })
       : null
   }
   if (values.v === 4) {
@@ -425,7 +461,7 @@ export function compileAppearanceManifest(input: AppearanceBlueprint) {
           : fields.map((field) => blueprint[field])
   if (blueprint.v === 2 || blueprint.v === 3) parts.push(blueprint.lower)
   if (blueprint.v === 3) parts.push(blueprint.cuff)
-  const id = `${blueprint.v}/${parts.join('.')}`
+  const id = `${blueprint.v === 6 && blueprint.modular ? 8 : blueprint.v}/${parts.join('.')}`
   const base = `${APPEARANCE_ASSET_PREFIX}${id}`
   const neutralUrl = `${base}/neutral.svg`
   const assetPrefix = blueprint.v === 6 ? 'illustrated-' : ''
@@ -464,8 +500,12 @@ function playerBlueprintFromParts(parts: readonly unknown[]) {
 
 export function appearanceBlueprintFromId(
   id: string,
-  assetVersion: AppearanceBlueprint['v'] | string = 1,
+  assetVersion: AppearanceBlueprint['v'] | 8 | string = 1,
 ): AppearanceBlueprint | null {
+  if (assetVersion === 8 || assetVersion === '8') {
+    const painted = id.length <= 320 ? playerBlueprintFromParts(id.split('.')) : null
+    return painted && validModularFeatures(painted) ? modularAppearanceBlueprint(painted) : null
+  }
   if (assetVersion === 7 || assetVersion === '7') {
     const match = /^([a-z-]{3,35}\d{4})\.v([12])$/.exec(id)
     return match ? authoredAppearance(match[1], Number(match[2])) : null

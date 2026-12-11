@@ -25,7 +25,11 @@ export function AppearancePortraitPreview({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       className={styles.portrait}
-      src={appearancePreviewAsset(manifest, expression)}
+      src={
+        expression === 'neutral' && manifest.blueprint.v === 6 && manifest.blueprint.modular
+          ? manifest.neutralUrl
+          : appearancePreviewAsset(manifest, expression)
+      }
       alt={expression.charAt(0).toUpperCase() + expression.slice(1) + ' appearance portrait'}
       width={120}
       height={120}

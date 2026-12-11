@@ -47,6 +47,7 @@ beforeAll(async () => {
   for (const migration of [
     '20261127214500_authored_player_appearance_urls.sql',
     '20261128010000_allow_shared_character_appearances.sql',
+    '20261211101500_modular_character_appearance.sql',
   ]) {
     await db.exec(
       readFileSync(new URL(`../../../supabase/migrations/${migration}`, import.meta.url), 'utf8'),
@@ -62,6 +63,22 @@ async function balance(id: string) {
   )
   return result.rows[0]!.balance
 }
+
+it('authorizes valid modular recipes through the painted allowlist and rejects forged parts', async () => {
+  const recipe =
+    'scout.compass.cedar.none.natural.none.natural.none.natural.natural.natural.parchment'
+  const paths = [
+    `/api/media/appearance/8/${recipe}/neutral.svg`,
+    `/api/media/appearance/6/${recipe}/neutral.svg`,
+    `/api/media/appearance/8/${recipe.replace('cedar', 'unpublished')}/neutral.svg`,
+    `/api/media/appearance/8/${recipe}/illustrated-motion-v3.svg`,
+  ]
+  const result = await db.query<{ valid: boolean }>(
+    'select app_private.valid_painted_player_look_url_v1(url) as valid from unnest($1::text[]) as url',
+    [paths],
+  )
+  expect(result.rows.map(({ valid }) => valid)).toEqual([true, true, false, false])
+})
 
 it('grants 99 per existing character once, clears old titles and portraits, and allows shared switches', async () => {
   expect(await balance(first)).toBe(99)

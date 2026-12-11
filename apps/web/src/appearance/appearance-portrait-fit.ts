@@ -156,6 +156,7 @@ export type PaintedPortraitLayers = Readonly<{
   landmarks: PortraitFaceLandmarks
   neckPigment: readonly [light: string, shadow: string]
   hair: PaintedLayer
+  hideHair?: boolean
   hairLength?: 'short' | 'long'
   rootedHair?: boolean
   clearCheeks?: boolean
@@ -343,7 +344,8 @@ export function renderFittedPortrait(
         : `<path d="M${x} ${eyesY - irisHeight}a${irisRadius} ${irisHeight} 0 0 1 0 ${irisHeight * 2}Z"/>`
     irisOverlay += `<clipPath id="painted-iris-accent">${shape}</clipPath><g clip-path="url(#painted-iris-accent)"><use href="#painted-head-source" filter="url(#${layers.irisAccent.filter})"/></g>`
   }
-  const blendRoots = layers.rootedHair && (!headwear || headwear.kind === 'circlet')
+  const blendRoots =
+    !layers.hideHair && layers.rootedHair && (!headwear || headwear.kind === 'circlet')
   const head =
     irisOverlay || blendRoots
       ? `<defs><g id="painted-head-source">${headSource}</g></defs><use href="#painted-head-source"/>${irisOverlay}`
@@ -458,9 +460,11 @@ export function renderFittedPortrait(
     : ''
   const { hat, hatBack, fittedHair, accessory, accessoryBack } = fitPortraitAccessories(
     landmarks,
-    layers.clearCheeks
-      ? clearShortHairFromFace(hairstyle, landmarks, 'portrait-short-fringe')
-      : hairstyle,
+    layers.hideHair
+      ? ''
+      : layers.clearCheeks
+        ? clearShortHairFromFace(hairstyle, landmarks, 'portrait-short-fringe')
+        : hairstyle,
     headwear,
     facewear,
   )
@@ -492,7 +496,7 @@ export function renderFittedPortrait(
   // The longer locks grow behind the cheek. Reuse the painted fringe above
   // the brow so moving it behind the head never makes the scalp show through.
   const layeredHair =
-    hair.crownOpening !== undefined
+    !layers.hideHair && hair.crownOpening !== undefined
       ? `<defs>
       <g id="fitted-hair-paint">${hairPaint}</g>
       <filter id="fringe-contact-rolloff"><feGaussianBlur stdDeviation="1.5"/></filter>
@@ -524,7 +528,7 @@ export function renderFittedPortrait(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}">
     ${layers.paintedFilters || stance ? `<defs>${layers.paintedFilters ?? ''}${portraitPoseFilter(stance, 'torso')}</defs>` : ''}
     ${backdrop}${gearPlacement === 'behind' ? bodyPart(gear) : ''}
-    <g transform="${headTransform}">${layeredHair}${hatBack}${rearImage(hair, hairTarget)}${hairBack}${accessoryBack}</g>
+    <g transform="${headTransform}">${layeredHair}${hatBack}${layers.hideHair ? '' : rearImage(hair, hairTarget)}${hairBack}${accessoryBack}</g>
     ${neckUnderlay}<g transform="${headTransform}">${head}${layers.faceMarks ?? ''}</g>${bodyPart(clothing + (gearPlacement === 'behind' ? '' : gear))}
     <g transform="${headTransform}">${beard}${accessory}${rootShadow}${frontHair}${hat}</g>
   </svg>`

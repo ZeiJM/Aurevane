@@ -53,6 +53,7 @@ export function WorldMap({
   const canvas = useRef<HTMLCanvasElement>(null),
     identityCanvas = useRef<HTMLCanvasElement>(null),
     groundPlane = useRef<HTMLDivElement>(null),
+    terrainMeshes = useRef<HTMLDivElement>(null),
     renderer = useRef<ReturnType<typeof createMapRenderer>>(null)
   const initial = useRef(view)
   const callbacks = useRef({
@@ -92,6 +93,7 @@ export function WorldMap({
       },
       (held) => callbacks.current.onHeldMovementChange?.(held),
       groundPlane.current ?? undefined,
+      terrainMeshes.current ?? undefined,
     )
     if (!map) return
     renderer.current = map
@@ -111,6 +113,7 @@ export function WorldMap({
     <>
       <div className={styles.groundLayer} aria-hidden="true">
         <div ref={groundPlane} className={styles.groundPlane} data-world-ground-plane hidden />
+        <div ref={terrainMeshes} hidden />
       </div>
       <canvas
         ref={canvas}

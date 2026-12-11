@@ -176,6 +176,7 @@ jobs:
       - name: Verify the isolated Isola chart and ferry authority
         env:
           AUREVANE_WORLD_GEOGRAPHY: isola-archipelago-v1
+          AUREVANE_WORLD_MESH_TEST: '1'
           AV_ARCHIPELAGO_EVIDENCE_DIR: ${{ github.workspace }}/apps/web/test-results-isola/renderer
         run: |
           pnpm --filter @aurevane/web exec node scripts/archipelago-browser-regression.mjs

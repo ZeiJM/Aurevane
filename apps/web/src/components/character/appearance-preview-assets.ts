@@ -57,6 +57,10 @@ export function appearancePreviewAsset(
 
 export async function loadAppearanceCandidate(blueprint: AppearanceBlueprint) {
   const manifest = compileAppearanceManifest(blueprint)
+  if (blueprint.v === 6 && blueprint.modular) {
+    await Promise.all([manifest.neutralUrl, manifest.motionAtlas].map(loadPreviewAsset))
+    return manifest
+  }
   const images = new Set([
     ...APPEARANCE_EXPRESSIONS.map((asset) => appearancePreviewAsset(manifest, asset)),
     appearancePreviewAsset(manifest, 'icon'),

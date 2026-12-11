@@ -196,37 +196,14 @@ async function verifyWorldTerrainRecovery(canvas: ReturnType<Page['locator']>) {
     element.dispatchEvent(new Event('contextrestored'))
   })
   await expect.poll(() => canvas.getAttribute('data-frame-now')).not.toBe(before.frameNow)
-  const colors = await canvas.evaluate((element) => {
-    // Sample a copy once so the live canvas stays on its regular compositor.
-    const stage = element as HTMLCanvasElement
-    const copy = document.createElement('canvas')
-    copy.width = 16
-    copy.height = 16
-    const context = copy.getContext('2d')!
-    const plane = stage.parentElement?.querySelector('[data-world-ground-plane]:not([hidden])')
-    if (plane) {
-      const map = stage.getBoundingClientRect()
-      for (const tile of plane.querySelectorAll('canvas')) {
-        const bounds = tile.getBoundingClientRect()
-        const x = copy.width / map.width
-        const y = copy.height / map.height
-        context.drawImage(
-          tile,
-          (bounds.left - map.left) * x,
-          (bounds.top - map.top) * y,
-          bounds.width * x,
-          bounds.height * y,
-        )
-      }
-    }
-    context.drawImage(stage, 0, 0, copy.width, copy.height)
-    const pixels = context.getImageData(0, 0, copy.width, copy.height).data
-    const colors = new Set<number>()
-    for (let i = 0; i < pixels.length; i += 4)
-      colors.add(pixels[i]! * 65536 + pixels[i + 1]! * 256 + pixels[i + 2]!)
-    return colors.size
-  })
-  expect(colors).toBeGreaterThan(16)
+  // A screenshot samples the composed view, including the retained WebGL
+  // terrain whose drawing buffer is discarded after presentation.
+  const shot = await canvas.screenshot()
+  const pixels = await sharp(shot).resize(16, 16).removeAlpha().raw().toBuffer()
+  const colors = new Set<number>()
+  for (let i = 0; i < pixels.length; i += 3)
+    colors.add(pixels[i]! * 65536 + pixels[i + 1]! * 256 + pixels[i + 2]!)
+  expect(colors.size).toBeGreaterThan(16)
   await expect(canvas).toHaveAttribute('data-traveller-x', before.travellerX!)
   await expect(canvas).toHaveAttribute('data-traveller-y', before.travellerY!)
 }
@@ -424,7 +401,11 @@ export async function verifyWorldPresentation(
   await expect(canvas).toHaveAttribute('data-camera-x', /\d/)
   await verifyWorldTerrainRecovery(canvas)
   await expect(canvas).toHaveAttribute('data-retained-ground', 'true')
-  await expect(workspace.locator('[data-world-ground-plane] canvas').first()).toBeAttached()
+  await expect(
+    workspace
+      .locator('[data-world-ground-plane]:not([hidden]) canvas, [data-world-terrain-mesh]')
+      .first(),
+  ).toBeVisible()
   if (info.project.name === 'mobile-chromium') await openWorldTab(page, /^Nearby/)
   const coordinates = workspace.locator('[data-world-coordinates]')
   await expect(coordinates).toHaveCount(1)

@@ -113,3 +113,49 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   await expect(control('Variant')).toHaveValue(variant)
   await expect(confirm).toBeDisabled()
 })
+
+test('@painted-wardrobe creates and reloads a modular portrait and sprites', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'laptop-chromium', 'Exercise desktop and phone creation.')
+  test.slow()
+  const suffix = Date.now()
+    .toString()
+    .slice(-8)
+    .replace(/\d/g, (digit) => String.fromCharCode(65 + Number(digit)))
+  await createVerifiedAccountAndSignIn({
+    page,
+    email: `modular-wardrobe-${info.project.name}-${Date.now()}@example.com`,
+    password: 'Painted-wardrobe-browser-2026!',
+  })
+  await page.getByRole('link', { name: 'Create Character' }).first().click()
+  await page.getByLabel('Character name').fill(`Wayfarer ${suffix}`)
+  await page.getByRole('button', { name: 'Build my character' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Character appearance' })
+  await dialog.getByRole('button', { name: 'Customize Human', exact: true }).click()
+  const control = (name: string) => dialog.getByRole('combobox', { name, exact: true })
+  await control('Clothing style').selectOption('pine')
+  await control('Clothing color').selectOption('cedar')
+  await control('Hair color').selectOption('silver')
+  await control('Headwear style').selectOption('hunterhood')
+  const portrait = dialog.getByAltText('Neutral appearance portrait')
+  await expect(portrait).toHaveAttribute('src', /\/8\/.*pine\.cedar.*hunterhood.*silver/)
+  const imageUrl = (await portrait.getAttribute('src'))!
+  await expect(dialog.getByRole('group', { name: 'Gameplay previews' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Use this appearance' }).click()
+  await expect(dialog).toBeHidden({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Choose your discipline' }).click()
+  const review = page.getByRole('button', { name: 'Review character' })
+  await allocateCreationPoints(page)
+  await review.click()
+  await page.getByRole('button', { name: 'Create character' }).click()
+  await expect(page).toHaveURL(/\/game\/haven$/)
+  await page.goto('/game/account/titles')
+  const saved = await page.request.get('/api/account/appearance')
+  expect(saved.ok()).toBe(true)
+  expect((await saved.json()).appearance.imageUrl).toBe(imageUrl)
+  await page.getByRole('button', { name: 'Design sprite', exact: true }).click()
+  await expect(control('Clothing color')).toHaveValue('cedar')
+  await expect(control('Hair color')).toHaveValue('silver')
+  await expect(control('Headwear style')).toHaveValue('hunterhood')
+})
