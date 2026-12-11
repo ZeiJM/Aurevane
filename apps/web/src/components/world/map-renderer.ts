@@ -37,6 +37,7 @@ import {
   worldCanvasImage,
   worldDressingArtVersion,
   worldMapArtSource,
+  regionalGround,
   type DecodedWorldImage,
   type WorldMapImage,
 } from './map-art-source'
@@ -171,6 +172,7 @@ import {
 } from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
+import { createCore4SectorMap } from './core4-sector-map'
 import { settlementComposition } from './map-settlement-composition'
 import {
   buildSettlementGround,
@@ -283,17 +285,6 @@ const groundColours: Record<string, string> = {
   'starfall-highlands': '#7c7c77',
   'umbral-march': '#608b51',
   [ASTERWAKE_REGION_ID]: '#566454',
-}
-const regionalGround: Readonly<Partial<Record<string, number>>> = {
-  'aureth-crown': 0,
-  'verdant-expanse': 1,
-  frostmere: 2,
-  'starfall-highlands': 3,
-  emberreach: 4,
-  'glasswind-desert': 5,
-  'hollow-coast': 6,
-  'umbral-march': 7,
-  [ASTERWAKE_REGION_ID]: 6,
 }
 type MaterialCell = Pick<WorldCell, 'x' | 'y' | 'terrain'>
 function terrainMaterialPainter(
@@ -926,6 +917,7 @@ export function createMapRenderer(
   groundPlane?: HTMLDivElement,
   terrainMeshes?: HTMLDivElement,
   allowSoftwareWebGL = false,
+  preferSectorMap = false,
 ) {
   // These surfaces paint Aurevane's existing art. Pixi presents them together
   // when WebGL is available, and they remain the complete Canvas fallback.
@@ -936,6 +928,7 @@ export function createMapRenderer(
   const retainedGround = groundPlane
     ? createRetainedGround(groundPlane, compactStage ? 5_000_000 : 8_000_000)
     : null
+  const sectorMap = preferSectorMap && groundPlane ? createCore4SectorMap(groundPlane) : null
   let core4Terrain: Awaited<ReturnType<typeof createCore4TravelTerrain>> | null = null
   canvas.dataset.worldFrameOutput = 'canvas'
   let slowWebGLFrames = 0
@@ -1553,8 +1546,10 @@ export function createMapRenderer(
   load('props', 'v03')
   load('painterly-landmarks', 'v01')
   load('rounded-outcrops', 'v01')
-  load('painterly-wildlife', 'v01')
-  load('painterly-wildlife-extra', 'v01')
+  if (!sectorMap) {
+    load('painterly-wildlife', 'v01')
+    load('painterly-wildlife-extra', 'v01')
+  }
   load('living-trees', 'v03')
   const loadRegionalArt = () => {
     if (
@@ -1834,6 +1829,8 @@ export function createMapRenderer(
             ? Math.max(area, 1_500_000)
             : 4_000_000
     const deviceRatio = window.devicePixelRatio || 1
+    if (sectorMap && !view.position.sectorId.startsWith('ferry:'))
+      return Math.min(deviceRatio, 1, Math.sqrt(490_000 / area))
     // Large standard-density desktop scenes can spend much longer submitting
     // the stage canvas than painting it. Size it once per viewport, so two
     // travelling players submit fewer pixels without resizing mid-walk.
@@ -3188,7 +3185,11 @@ export function createMapRenderer(
     const retainedIdentityContext = shareMovingSurface ? null : identityContext
     const personContext = retainedIdentityContext ?? ctx
     const personRatio = movingSharedSurface && shareMovingSurface ? ratio : identityRatio
-    const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
+    const current = renderSectors.find((sector) => sector.id === view.position.sectorId)
+    // Ferry decks retain their own projection, vessel artwork and boarding hit targets.
+    const deck = view.position.sectorId.startsWith('ferry:')
+    const sectorScene = current && !deck ? sectorMap : null
+    if (!sectorScene && sectorMap) sectorMap.clear()
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
     const chartedFrame =
@@ -3293,25 +3294,30 @@ export function createMapRenderer(
     activeVisibleTerrainIds = nextVisibleTerrainIds
     // All visible layers must fit together. Otherwise higher-resolution terrain
     // evicts the next visible layer and rebuilds the entire scene every frame.
-    const budgetScale = Math.sqrt(
-      7_800_000 /
-        (Math.max(
-          1,
-          visible.reduce(
-            (sum, sector) =>
-              sum +
-              GRID_WIDTH * GRID_HEIGHT +
-              [...(featurePlacements.get(sector.id)?.values() ?? [])].reduce((area, placement) => {
-                if (!placement?.bridgeStrips?.length) return area
-                const bounds = bridgeBounds(placement.bridgeStrips)
-                return area + bounds.width * bounds.height
-              }, 0),
-            0,
-          ),
-        ) *
-          rasterTile *
-          rasterTile),
-    )
+    const budgetScale = sectorScene
+      ? 1
+      : Math.sqrt(
+          7_800_000 /
+            (Math.max(
+              1,
+              visible.reduce(
+                (sum, sector) =>
+                  sum +
+                  GRID_WIDTH * GRID_HEIGHT +
+                  [...(featurePlacements.get(sector.id)?.values() ?? [])].reduce(
+                    (area, placement) => {
+                      if (!placement?.bridgeStrips?.length) return area
+                      const bounds = bridgeBounds(placement.bridgeStrips)
+                      return area + bounds.width * bounds.height
+                    },
+                    0,
+                  ),
+                0,
+              ),
+            ) *
+              rasterTile *
+              rasterTile),
+        )
     const requestedScale = Math.min(ratio, Math.floor(budgetScale * 10) / 10)
     // Fractional backing pixels multiply antialiasing at each liquid-cell clip,
     // exposing dark ground as a grid. Keep each cached cell pixel-aligned while
@@ -3324,6 +3330,7 @@ export function createMapRenderer(
     visibleGroundIds = new Set(visible.map((sector) => sector.id))
     const backingPixels = canvas.width * canvas.height
     const cacheStationaryGround =
+      !sectorScene &&
       !ferryFrame &&
       backingPixels > 0 &&
       backingPixels <= 4_000_000 &&
@@ -3344,7 +3351,7 @@ export function createMapRenderer(
     // publication and arrival. The chart remains drawable while detail bakes.
     const pendingDetail = new Map<string, WorldAtlasCell>()
     let groundReadyThisFrame = false
-    if (chartedFrame) {
+    if (chartedFrame && !sectorScene && !ferryFrame) {
       const waiting: { sector: WorldSectorView; key: string; distance: number }[] = []
       for (const sector of visible) {
         if (!sector.charted) continue
@@ -3404,6 +3411,7 @@ export function createMapRenderer(
       }
     } else cancelMovingGround()
     const refittedGround =
+      !sectorScene &&
       !deferGroundRefinement &&
       pendingDetail.size === 0 &&
       !groundReadyThisFrame &&
@@ -3413,6 +3421,7 @@ export function createMapRenderer(
     chartRefreshBudget = deferGroundRefinement || pendingGroundRefinement ? 0 : 1
     const seaCamera = { x: camera.x + pan.x, y: camera.y + pan.y }
     const hasOpaqueGround =
+      !sectorScene &&
       !ferryFrame &&
       chartedFrame &&
       publicGroundCoversViewport(
@@ -3475,11 +3484,31 @@ export function createMapRenderer(
     ) {
       groundLayer = retainedGround?.present(tiles, chunkWidth, chunkHeight, ratio, warmTerrain)
     }
+    if (sectorScene && current) {
+      const presentation = sectorScene.present({
+        sectors: renderSectors,
+        current,
+        atlas: chartedTerrain,
+        origin: sectorOrigin,
+        screen,
+        width,
+        height,
+        tile,
+        ratio,
+        landTexture: !deferGroundRefinement ? sceneryArt('regional-ground') : undefined,
+      })
+      for (const id of presentation.charted) chartThisFrame.add(id)
+      groundLayer = { visible: true, waiting: presentation.waiting }
+      if (timing) {
+        timing.sectorRastersPainted = presentation.painted
+        timing.sectorRastersRetained = presentation.chunks
+      }
+    }
     if (groundLayer && warmTerrain && canRetainGround) warmGroundAfter = now + 250
     groundBehindStage = groundLayer?.visible ?? false
     waitingForGroundLayer = groundLayer?.waiting ?? false
     if (!groundBehindStage || gpuGround) retainedGround?.hide()
-    const terrainRenderer = gpuGround ? 'core4-mesh' : 'canvas'
+    const terrainRenderer = sectorScene ? 'core4-sector-map' : gpuGround ? 'core4-mesh' : 'canvas'
     if (canvas.dataset.worldTerrainRenderer !== terrainRenderer)
       canvas.dataset.worldTerrainRenderer = terrainRenderer
     if (groundBehindStage !== groundLayerActive) {
@@ -3520,7 +3549,7 @@ export function createMapRenderer(
           : '#233d3c'
       ctx.fillRect(0, 0, width, height)
     }
-    if (!ferryFrame && chartedFrame && !hasOpaqueGround) {
+    if (!sectorScene && !ferryFrame && chartedFrame && !hasOpaqueGround) {
       openSeaVisible = true
       const material = images.get('ocean-swell')
       const paint = (context: CanvasRenderingContext2D, width: number, height: number) =>
@@ -3673,6 +3702,7 @@ export function createMapRenderer(
       phaseAt = ended
     }
     const cacheScenery =
+      !sectorScene &&
       width < 600 &&
       tile < 32 &&
       ratio > 1 &&
@@ -3781,6 +3811,7 @@ export function createMapRenderer(
       scenery.push(item)
     }
     const needsSummitDetail = (feature: (typeof mountains)[number]) =>
+      !sectorScene &&
       quality !== 'low' &&
       (feature.index === 1 || feature.index === 5) &&
       feature.heightTiles * tile * ratio > 384 &&
@@ -4024,6 +4055,9 @@ export function createMapRenderer(
               })
             }
             if (cell.terrain !== 't' && cell.terrain !== '#') continue
+            // The retained terrain already carries the canopy and ridge colors.
+            // A sparse set of depth-sorted silhouettes gives the player scale.
+            if (sectorScene && hashString(`${sector.id}:${cell.x}:${cell.y}`) % 3 !== 0) continue
             if (shore && shore(cell.x + 0.5, cell.y + 0.75) < 0.71) continue
             // Open the dock itself and its view-side approach across sector seams.
             if (
@@ -4589,6 +4623,7 @@ export function createMapRenderer(
       }
       if (
         ambient &&
+        !sectorScene &&
         waterCells < budget.water &&
         sector.regionId !== ASTERWAKE_REGION_ID &&
         !sector.id.startsWith('ferry:')
@@ -4741,7 +4776,7 @@ export function createMapRenderer(
       pose: WildlifePose
     }[] = []
     const daylight = worldDayPhase(visualMinuteOfDay)
-    if (paintedWildlife?.naturalWidth || paintedWildlifeExtra?.naturalWidth)
+    if (!sectorScene && (paintedWildlife?.naturalWidth || paintedWildlifeExtra?.naturalWidth))
       for (const sector of visible) {
         const origin = sectorOrigin(sector)
         for (const animal of wildlife.get(sector) ?? []) {
@@ -6424,7 +6459,7 @@ export function createMapRenderer(
     frameTimes.push(cost)
     if (frameTimes.length > 120) frameTimes.shift()
     drawn++
-    if (chartedFrame && !ferryFrame && walkRasterPressure < 8) warmChartGround(now)
+    if (!sectorScene && chartedFrame && !ferryFrame && walkRasterPressure < 8) warmChartGround(now)
     // Native throughput checks need completed frames, not the rounded batch
     // used by the ordinary low-frequency statistics. Timing remains opt-in.
     if (canvas.dataset.renderDiagnostics === 'frames') canvas.dataset.renderFrames = String(drawn)
@@ -6611,7 +6646,7 @@ export function createMapRenderer(
   }
   // Give the first Canvas frame to the player before probing the GPU and
   // loading the mesh runtime. Devices without WebGL never download it.
-  if (terrainMeshes && typeof WebGLRenderingContext !== 'undefined')
+  if (!sectorMap && terrainMeshes && typeof WebGLRenderingContext !== 'undefined')
     warmTerrainFrame = requestAnimationFrame(() => {
       warmTerrainFrame = requestAnimationFrame(() => {
         warmTerrainFrame = undefined
@@ -7213,6 +7248,7 @@ export function createMapRenderer(
       disposed = true
       if (warmTerrainFrame !== undefined) cancelAnimationFrame(warmTerrainFrame)
       disposeTerrainMeshes()
+      sectorMap?.clear()
       groundProjections.dispose()
       decodeRequests.abort()
       sceneryDecodeQueue.length = 0

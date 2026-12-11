@@ -31,9 +31,23 @@ const server = await createServer({
           response.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1">
           <style>body{margin:0;background:#0d2438;display:grid;place-items:center;min-height:100svh}
           canvas{display:block;width:min(100vw,1120px);height:min(100svh,675px)}
-          .globe canvas{width:min(91vw,670px);height:auto;aspect-ratio:1}</style>
-          <body><canvas></canvas><script type="module">
-          if(['globe','uncharted'].includes(new URLSearchParams(location.search).get('scene')))document.body.classList.add('globe');
+          .globe canvas{width:min(91vw,670px);height:auto;aspect-ratio:1}
+          .local-map{position:relative;overflow:hidden}
+          .ground,.ground>div{position:absolute;inset:0;pointer-events:none}
+          .local-map canvas{position:relative}
+          .ground canvas{position:absolute}</style>
+          <body><div class="local-map"><canvas></canvas></div><script type="module">
+          const query = new URLSearchParams(location.search);
+          if(['globe','uncharted'].includes(query.get('scene')))document.body.classList.add('globe');
+          if(query.get('renderer')==='sector'){
+            const ground=document.createElement('div');
+            ground.className='ground';
+            ground.innerHTML='<div data-fixture-ground hidden></div>';
+            const local = document.querySelector('.local-map');
+            local.prepend(ground);
+            local.querySelector('canvas').dataset.characterName='Pathfinder';
+            local.querySelector('canvas').dataset.portrait='/api/media/appearance/7/human-m-0001.v1/neutral.svg';
+          }
           await import('/e2e/fixtures/isola-archipelago-harness.ts');</script></body></html>`)
         })
       },
@@ -155,6 +169,47 @@ try {
       console.log(`${frame} ${scene}: rendered and loaded ${asset}`)
       await page.close()
     }
+
+    const page = await browser.newPage({ ...options, reducedMotion: 'reduce' })
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=coast&renderer=sector`)
+    const stage = page.locator('.local-map > canvas')
+    const ground = page.locator('[data-fixture-ground]')
+    await page.waitForSelector('[data-world-terrain-renderer="core4-sector-map"]')
+    await page.waitForLoadState('networkidle')
+    assert.ok(await ground.locator('canvas').count())
+    const chunk = await ground.locator('canvas:visible').last().elementHandle()
+    assert.ok(chunk)
+    const originalWidth = await chunk.evaluate((element) => element.style.width)
+    await stage.hover()
+    await page.mouse.wheel(0, -150)
+    await page.waitForFunction(
+      ([element, width]) => element.isConnected && element.style.width !== width,
+      [chunk, originalWidth],
+    )
+    const bounds = await stage.boundingBox()
+    assert.ok(bounds)
+    await stage.click({ position: { x: bounds.width / 2, y: bounds.height / 2 + 25 } })
+    await page.waitForSelector('[data-destination]')
+    await page.screenshot({ path: resolve(evidence, `${frame}-core4-coast.png`) })
+    console.log(`${frame} Core 4 coast: retained terrain through zoom and resolved a travel click`)
+
+    const harborArt = page.waitForResponse(
+      (response) => response.url().endsWith('/isola-ferry-terminal-v03.webp') && response.ok(),
+    )
+    const ferryArt = page.waitForResponse(
+      (response) => /ferry-travel-hull-[a-z-]+-v01\.webp$/.test(response.url()) && response.ok(),
+    )
+    await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=harbor&renderer=sector`)
+    await page.waitForSelector('[data-world-terrain-renderer="core4-sector-map"]')
+    await Promise.all([harborArt, ferryArt])
+    await page.waitForLoadState('networkidle')
+    assert.ok(await ground.locator('canvas:visible').count())
+    assert.deepEqual(errors, [], `${frame} Core 4 coast and harbor`)
+    await page.screenshot({ path: resolve(evidence, `${frame}-core4-harbor.png`) })
+    await page.close()
+    console.log(`${frame} Core 4 harbor: retained terrain and painted the terminal and ferry`)
   }
 } finally {
   await browser.close()

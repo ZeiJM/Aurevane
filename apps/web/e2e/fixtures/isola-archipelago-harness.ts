@@ -17,7 +17,8 @@ import { ATLAS_COLUMNS, ATLAS_ROWS, wrappedColumnDistance } from '@/world/topolo
 import type { WorldSectorView, WorldView } from '@/world/types'
 
 const canvas = document.querySelector('canvas')!
-const mode = new URLSearchParams(location.search).get('scene')
+const query = new URLSearchParams(location.search)
+const mode = query.get('scene')
 const artwork = '/media/art/world/archipelago/isola-globe-v04.webp'
 if (mode === 'globe' || mode === 'uncharted') {
   const camera =
@@ -165,12 +166,25 @@ if (mode === 'globe' || mode === 'uncharted') {
       weatherOverride: 'clear',
     }),
   }
+  const ground = document.querySelector<HTMLDivElement>('[data-fixture-ground]') ?? undefined
   const renderer = createMapRenderer(
     canvas,
     new WorldMotion(view, performance.now()),
     view,
+    (position) => {
+      canvas.dataset.destination = JSON.stringify(position)
+    },
     () => {},
-    () => {},
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    ground,
+    undefined,
+    false,
+    query.get('renderer') === 'sector',
   )
   if (!renderer) throw new Error('World canvas unavailable')
   document.body.dataset.ready = 'true'
