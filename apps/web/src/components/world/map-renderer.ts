@@ -938,6 +938,7 @@ export function createMapRenderer(
     : null
   let core4Terrain: Awaited<ReturnType<typeof createCore4TravelTerrain>> | null = null
   canvas.dataset.worldFrameOutput = 'canvas'
+  let slowWebGLFrames = 0
   let warmTerrainFrame: number | undefined
   let groundLayerActive = false
   let waitingForGroundLayer = false
@@ -6468,15 +6469,28 @@ export function createMapRenderer(
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
     const pacedWalking = quality !== 'low' && (cameraMoving || (quality === 'high' && remoteMoving))
-    if (quality !== 'low' && groundBusy) {
+    if (core4Terrain && groundBusy && !allowSoftwareWebGL && priorWalkRaf !== null) {
+      // A single hitch can occur on either backend. Fall back for this map only
+      // when successive refreshes repeatedly miss the interactive frame budget.
+      const missed = rafAt - priorWalkRaf >= 50 || callbackAt - rafAt >= 50
+      slowWebGLFrames = missed ? slowWebGLFrames + 2 : Math.max(0, slowWebGLFrames - 1)
+      if (slowWebGLFrames >= 16) {
+        disposeTerrainMeshes()
+        dirty = true
+      }
+    } else slowWebGLFrames = 0
+    if (groundBusy) {
       // Canvas submission can run late even when draw() returned quickly. It
       // can miss the refresh after a skipped paint or delay callback entry
       // without changing the timestamp of the scheduled refresh.
       const latePaint =
         priorWalkRaf !== null && (callbackAt - rafAt >= 16 || rafAt - priorWalkRaf >= 25)
-      walkRasterPressure = latePaint
-        ? Math.min(18, walkRasterPressure + 14)
-        : Math.max(0, walkRasterPressure - 1)
+      walkRasterPressure =
+        quality === 'low'
+          ? 0
+          : latePaint
+            ? Math.min(18, walkRasterPressure + 14)
+            : Math.max(0, walkRasterPressure - 1)
       priorWalkRaf = rafAt
     } else {
       priorWalkRaf = null
@@ -6592,8 +6606,8 @@ export function createMapRenderer(
   function disposeTerrainMeshes() {
     const terrain = core4Terrain
     core4Terrain = null
-    terrain?.dispose()
     setFrameOutput('canvas')
+    terrain?.dispose()
   }
   // Give the first Canvas frame to the player before probing the GPU and
   // loading the mesh runtime. Devices without WebGL never download it.
@@ -6615,6 +6629,18 @@ export function createMapRenderer(
       failIfMajorPerformanceCaveat: !allowSoftwareWebGL,
     })
     if (!context) return
+    if (!allowSoftwareWebGL) {
+      const info = context.getExtension('WEBGL_debug_renderer_info')
+      const backend = String(
+        context.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER),
+      )
+      if (
+        /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i.test(backend)
+      ) {
+        context.getExtension('WEBGL_lose_context')?.loseContext()
+        return
+      }
+    }
     try {
       const { createCore4TravelTerrain } = await import('./core4-travel-terrain')
       if (disposed || context.isContextLost()) {
