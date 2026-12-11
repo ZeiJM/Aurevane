@@ -94,6 +94,7 @@ export function WorldMap({
       (held) => callbacks.current.onHeldMovementChange?.(held),
       groundPlane.current ?? undefined,
       terrainMeshes.current ?? undefined,
+      process.env.NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST === '1',
     )
     if (!map) return
     renderer.current = map

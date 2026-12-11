@@ -1,4 +1,5 @@
 import {
+  combatNeighbors,
   combatProjectedPosition,
   combatTileDistance,
   type CombatBoardTopology,
@@ -46,6 +47,46 @@ export interface CombatPlacement {
   position: GridPosition
   facing: BattleFacing
   movementProfileId: string
+  footprint?: 2 | 3
+}
+
+export function combatPlacementTiles(
+  placement: Pick<CombatPlacement, 'position' | 'footprint'>,
+): GridPosition[] {
+  const { x, y } = placement.position
+  if (!placement.footprint) return [placement.position]
+  const width = placement.footprint === 3 ? 3 : 2
+  return Array.from({ length: width * width }, (_, index) => ({
+    x: x + (index % width),
+    y: y + Math.floor(index / width),
+  }))
+}
+
+export function canOccupyCombatFootprint(
+  state: TacticalBattleState,
+  placement: CombatPlacement,
+): boolean {
+  return combatFootprintLandingIssue(state, placement) === null
+}
+
+export function combatFootprintLandingIssue(
+  state: TacticalBattleState,
+  placement: CombatPlacement,
+): 'out-of-bounds' | 'blocked-terrain' | 'occupied-tile' | null {
+  const profile = getMovementProfile(state, placement.movementProfileId)
+  for (const position of combatPlacementTiles(placement)) {
+    if (!isWithinBoard(state, position)) return 'out-of-bounds'
+    if (getTraversalCost(state, getTile(state, position).terrainId, profile) === null)
+      return 'blocked-terrain'
+    const occupied = state.placements.some(
+      (other) =>
+        other.combatantId !== placement.combatantId &&
+        state.battle.combatants.some((unit) => unit.id === other.combatantId && unit.hp > 0) &&
+        combatPlacementTiles(other).some((tile) => positionsEqual(tile, position)),
+    )
+    if (occupied) return 'occupied-tile'
+  }
+  return null
 }
 
 export interface TacticalBattleState {
@@ -176,6 +217,7 @@ export function evaluateCurrentMovementPath(
   allowanceCostMode: MovementAllowanceCostMode = 'terrain-weight',
   statBalancePolicyVersion?: 1,
   airborneJumpPolicyVersion?: 1,
+  hollow = false,
 ): MovementPathPreview {
   assertValidTacticalBattleState(state)
 
@@ -221,7 +263,14 @@ export function evaluateCurrentMovementPath(
         break
       }
 
-      if (combatTileDistance(previous, current, state.topology) !== 1) {
+      const wrapped =
+        hollow &&
+        !positionsEqual(previous, current) &&
+        combatNeighbors(previous, state.topology, state).some((tile) =>
+          positionsEqual(tile, current),
+        )
+      const intermediate = hollow && index < copiedPath.length - 1
+      if (combatTileDistance(previous, current, state.topology) !== 1 && !wrapped) {
         issues.push({
           code: 'non-adjacent-step',
           stepIndex: index,
@@ -246,6 +295,7 @@ export function evaluateCurrentMovementPath(
       }
 
       if (
+        !intermediate &&
         !canEnterElevation(
           previousTile.elevation,
           currentTile.elevation,
@@ -263,7 +313,11 @@ export function evaluateCurrentMovementPath(
       }
 
       const occupyingCombatant = getLivingOccupantId(state, current)
-      if (occupyingCombatant !== null && occupyingCombatant !== turn.combatantId) {
+      if (
+        (!intermediate && occupyingCombatant !== null && occupyingCombatant !== turn.combatantId) ||
+        (placement.footprint &&
+          !canOccupyCombatFootprint(state, { ...placement, position: current }))
+      ) {
         issues.push({
           code: 'occupied-tile',
           stepIndex: index,
@@ -326,6 +380,7 @@ export function moveCurrentCombatant(
   allowanceCostMode: MovementAllowanceCostMode = 'terrain-weight',
   statBalancePolicyVersion?: 1,
   airborneJumpPolicyVersion?: 1,
+  hollow = false,
 ): TacticalBattleTransition {
   const preview = evaluateCurrentMovementPath(
     state,
@@ -333,6 +388,7 @@ export function moveCurrentCombatant(
     allowanceCostMode,
     statBalancePolicyVersion,
     airborneJumpPolicyVersion,
+    hollow,
   )
   if (!preview.legal) {
     const issue = preview.issues[0]
@@ -672,12 +728,26 @@ function collectPlacementIssues(issues: TacticalBoardIssue[], state: TacticalBat
     const combatant = state.battle.combatants.find(
       (candidate) => candidate.id === placement.combatantId,
     )
+    if (placement.footprint !== undefined && placement.footprint !== 2 && placement.footprint !== 3)
+      issues.push({
+        field: `${prefix}.footprint`,
+        message: 'Footprint must be two or three tiles wide.',
+      })
     if (combatant?.hp !== 0) {
-      const key = positionKey(placement.position)
-      if (positionKeys.has(key)) {
-        issues.push({ field: `${prefix}.position`, message: 'Two combatants cannot share a tile.' })
+      for (const position of combatPlacementTiles(placement)) {
+        const key = positionKey(position)
+        if (positionKeys.has(key))
+          issues.push({
+            field: `${prefix}.position`,
+            message: 'Two combatants cannot share a tile.',
+          })
+        if (!isWithinBoard(state, position) && placement.footprint)
+          issues.push({
+            field: `${prefix}.footprint`,
+            message: 'The footprint extends outside the board.',
+          })
+        positionKeys.add(key)
       }
-      positionKeys.add(key)
     }
 
     const tile = state.tiles.find((candidate) =>
@@ -778,7 +848,7 @@ export function getLivingOccupantId(
   return (
     state.placements.find(
       (placement) =>
-        positionsEqual(placement.position, position) &&
+        combatPlacementTiles(placement).some((tile) => positionsEqual(tile, position)) &&
         state.battle.combatants.find((combatant) => combatant.id === placement.combatantId)?.hp !==
           0,
     )?.combatantId ?? null

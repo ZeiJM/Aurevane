@@ -1,6 +1,8 @@
-import { Container, ImageSource, Mesh, MeshGeometry, Texture, WebGLRenderer } from 'pixi.js'
+import { Container, ImageSource, Mesh, MeshGeometry, Sprite, Texture, WebGLRenderer } from 'pixi.js'
 import type { RetainedGroundTile } from './map-retained-ground'
 import type { StaticMapRaster } from './map-static-raster'
+import { projectMapPoint } from './map-projection'
+import type { MapPoint } from './world-motion'
 
 interface Viewport {
   width: number
@@ -10,9 +12,41 @@ interface Viewport {
   chunkHeight: number
 }
 
+interface PaintedLayer {
+  canvas: HTMLCanvasElement
+  x: number
+  y: number
+  width: number
+  height: number
+  changed: boolean
+}
+
+function createPaintedLayer() {
+  const sprite = new Sprite(Texture.EMPTY)
+  let source: ImageSource | undefined
+  return {
+    sprite,
+    update(layer: PaintedLayer | undefined) {
+      sprite.visible = Boolean(layer)
+      if (!layer) return
+      if (source?.resource !== layer.canvas) {
+        if (source) sprite.texture.destroy(true)
+        source = new ImageSource({ resource: layer.canvas, scaleMode: 'linear' })
+        sprite.texture = new Texture({ source })
+      } else if (layer.changed) source.update()
+      sprite.position.set(layer.x, layer.y)
+      sprite.width = layer.width
+      sprite.height = layer.height
+    },
+    dispose() {
+      sprite.destroy({ texture: Boolean(source), textureSource: Boolean(source) })
+    },
+  }
+}
+
 /** Core 4 travel.ts and primitives/terrain.ts retain terrain meshes in a world container
- * and add the next sector separately from rendering. Aurevane supplies its painted
- * rasters and continuous camera as the texture and position of each mesh. */
+ * and add the next sector separately from rendering. The same scene presents the
+ * painted foreground and any native-density identities above the retained terrain. */
 export async function createCore4TravelTerrain(
   mount: HTMLDivElement,
   context: WebGLRenderingContext,
@@ -42,13 +76,22 @@ export async function createCore4TravelTerrain(
 
   const background = document.createElement('canvas')
   const backdrop = background.getContext('2d', { alpha: false })!
-  background.dataset.worldTerrainBackdrop = ''
+  const oceanMargin = 56
+  let oceanFrame: { camera: MapPoint; tile: number; key: string; at: number | null } | undefined
   renderer.canvas.dataset.worldTerrainMesh = ''
-  for (const layer of [background, renderer.canvas]) {
-    Object.assign(layer.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' })
-    mount.append(layer)
-  }
-  const stage = new Container({ eventMode: 'none' })
+  Object.assign(renderer.canvas.style, {
+    position: 'absolute',
+    inset: '0',
+    width: '100%',
+    height: '100%',
+  })
+  mount.append(renderer.canvas)
+  const scene = new Container({ eventMode: 'none' })
+  const terrain = new Container()
+  const ocean = createPaintedLayer()
+  const foreground = createPaintedLayer()
+  const identity = createPaintedLayer()
+  scene.addChild(ocean.sprite, terrain, foreground.sprite, identity.sprite)
   const chunks = new Map<StaticMapRaster, { mesh: Mesh; pixels: number }>()
   let pixels = 0
   let geometry: MeshGeometry | null = null
@@ -66,13 +109,12 @@ export async function createCore4TravelTerrain(
     if (!entry) return
     chunks.delete(raster)
     pixels -= entry.pixels
-    stage.removeChild(entry.mesh)
+    terrain.removeChild(entry.mesh)
     entry.mesh.destroy({ texture: true, textureSource: true })
     previous = []
   }
 
   function clear() {
-    hide()
     for (const raster of chunks.keys()) remove(raster)
   }
 
@@ -86,13 +128,11 @@ export async function createCore4TravelTerrain(
   renderer.canvas.addEventListener('webglcontextlost', lose)
 
   return {
-    backdrop,
-    background,
-    hide,
     clear,
     remove,
     has: (raster: StaticMapRaster) => chunks.has(raster),
-    present(tiles: readonly RetainedGroundTile[], next: Viewport, warm: boolean) {
+    prepare(tiles: readonly RetainedGroundTile[], next: Viewport, warm: boolean) {
+      terrain.visible = false
       if (lost) return { visible: false, waiting: false }
       if (
         viewport?.chunkWidth !== next.chunkWidth ||
@@ -109,11 +149,11 @@ export async function createCore4TravelTerrain(
         viewport.ratio !== next.ratio
       ) {
         renderer.resize(next.width, next.height, next.ratio)
-        background.width = Math.ceil(next.width * next.ratio)
-        background.height = Math.ceil(next.height * next.ratio)
+        oceanFrame = undefined
         previous = []
       }
       viewport = next
+      if (!tiles.length) return { visible: false, waiting: false }
 
       const active = new Set(tiles.map(({ raster }) => raster))
       for (const raster of chunks.keys()) if (!active.has(raster)) remove(raster)
@@ -142,7 +182,7 @@ export async function createCore4TravelTerrain(
         if (pixels + area <= pixelLimit) {
           const source = new ImageSource({ resource: raster, scaleMode: 'linear' })
           const mesh = new Mesh({ geometry: geometry!, texture: new Texture({ source }) })
-          stage.addChild(mesh)
+          terrain.addChild(mesh)
           chunks.set(raster, { mesh, pixels: area })
           pixels += area
           renderer.texture.initSource(source)
@@ -158,26 +198,82 @@ export async function createCore4TravelTerrain(
         // The shared scene transform moves the ground under the same world camera
         // as actors and picking. Chunk meshes keep their relative positions.
         const origin = ready[0]!
-        stage.position.set(origin.x, origin.y)
+        terrain.position.set(origin.x, origin.y)
         for (const tile of ready) {
           const { mesh } = chunks.get(tile.raster)!
           mesh.position.set(tile.x - origin.x, tile.y - origin.y)
           mesh.visible = true
         }
-        renderer.render(stage)
         previous = ready
       }
-      if (mount.hidden) mount.hidden = false
+      terrain.visible = true
       return { visible: true, waiting }
+    },
+    paintOcean(
+      camera: MapPoint,
+      tile: number,
+      key: string,
+      at: number | null,
+      paint: (context: CanvasRenderingContext2D, width: number, height: number) => void,
+    ): PaintedLayer | undefined {
+      if (!viewport) return
+      const width = viewport.width + oceanMargin * 2
+      const height = viewport.height + oceanMargin * 2
+      const shift =
+        oceanFrame && projectMapPoint(oceanFrame.camera, camera, { x: 0, y: 0 }, tile, 0, 0)
+      // The moving coast has continuous camera motion. Reposition the same sea
+      // texture through the intervening frames and refresh it at the swell pace.
+      if (
+        oceanFrame &&
+        shift &&
+        oceanFrame.tile === tile &&
+        oceanFrame.key === key &&
+        Math.abs(shift.x) < oceanMargin &&
+        Math.abs(shift.y) < oceanMargin &&
+        (at === null || (oceanFrame.at !== null && at - oceanFrame.at < 110))
+      ) {
+        return {
+          canvas: background,
+          x: shift.x - oceanMargin,
+          y: shift.y - oceanMargin,
+          width,
+          height,
+          changed: false,
+        }
+      }
+      const ratio = Math.min(0.72, viewport.ratio)
+      const pixelWidth = Math.ceil(width * ratio),
+        pixelHeight = Math.ceil(height * ratio)
+      if (background.width !== pixelWidth) background.width = pixelWidth
+      if (background.height !== pixelHeight) background.height = pixelHeight
+      backdrop.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0)
+      paint(backdrop, width, height)
+      oceanFrame = { camera, tile, key, at }
+      return { canvas: background, x: -oceanMargin, y: -oceanMargin, width, height, changed: true }
+    },
+    present(stage: HTMLCanvasElement, sea?: PaintedLayer, identities?: PaintedLayer) {
+      if (lost || !viewport) return false
+      const { width, height } = viewport
+      const fullLayer = { x: 0, y: 0, width, height, changed: true }
+      ocean.update(sea)
+      foreground.update({ ...fullLayer, canvas: stage })
+      identity.update(identities)
+      renderer.render(scene)
+      if (mount.hidden) mount.hidden = false
+      return true
     },
     dispose() {
       if (disposed) return
       disposed = true
       renderer.canvas.removeEventListener('webglcontextlost', lose)
+      hide()
       clear()
       geometry?.destroy(true)
-      stage.destroy()
-      background.remove()
+      ocean.dispose()
+      foreground.dispose()
+      identity.dispose()
+      terrain.destroy()
+      scene.destroy()
       renderer.canvas.remove()
       renderer.destroy()
     },

@@ -1,3 +1,4 @@
+import { isExclusiveCombatTag } from './combat-exclusive-tags'
 import { isCleanseChilledEffect } from './gameplay-tags'
 import type { CombatTargetSpec } from './actions'
 import { type CombatEffectTarget, validateCombatEffectTarget } from './combat-effect-recipients'
@@ -29,6 +30,8 @@ export function withAuthoredEffectTarget<T extends TargetedEffect>(
   effect: T,
   target: CombatEffectTarget,
 ): T & { target: CombatEffectTarget } {
+  if (isExclusiveCombatTag(effect.type))
+    throw new TypeError('This exclusive effect uses the recipient assigned by its source.')
   if (isCleanseChilledEffect(effect) && target !== 'self')
     throw new TypeError('This retained Chilled-only cleanse supports only Self.')
   const recipient =

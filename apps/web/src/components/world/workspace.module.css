@@ -199,6 +199,12 @@
   overflow: hidden;
   pointer-events: none;
 }
+.groundLayer:has(+ .canvas[data-world-frame-output='pixi']:focus-visible)::after {
+  position: absolute;
+  inset: 1px;
+  border: 2px solid #7ca8a5;
+  content: '';
+}
 .groundPlane {
   position: absolute;
   inset: 0;

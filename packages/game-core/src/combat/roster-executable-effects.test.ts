@@ -1,3 +1,4 @@
+import { INVOKED_TAG_IDS, STARLESS_TAG_IDS } from './combat-exclusive-tags'
 import { expect, it } from 'vitest'
 import { COMBAT_TAG_REGISTRY, type CombatTagPayload } from './combat-tag-registry'
 import {
@@ -497,6 +498,8 @@ const cases: ExecutableEffectCase[] = [
 // The later inert Loot contract is executed in combat-universal-support.test.ts.
 // A finite list keeps every other registry entry subject to executable roster coverage.
 const outsideOctober10Roster = [
+  ...INVOKED_TAG_IDS,
+  ...STARLESS_TAG_IDS,
   'endure',
   'reversal',
   'weak-point',

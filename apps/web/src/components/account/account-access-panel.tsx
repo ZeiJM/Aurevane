@@ -4,7 +4,7 @@ import { InterfaceIcon } from '@/components/interface-icon'
 
 import { GameButton } from '@aurevane/ui'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useId, useState, useSyncExternalStore } from 'react'
 
 import { createSupabaseBrowserClient, type BrowserSupabaseConfig } from '@/lib/supabase/client'
 import {
@@ -33,6 +33,12 @@ export function AccountAccessPanel({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(initialMessage)
   const [messageTone, setMessageTone] = useState<MessageTone>('neutral')
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+  const formDisabled = !hydrated || busy
   const emailId = useId()
   const passwordId = useId()
 
@@ -56,7 +62,7 @@ export function AccountAccessPanel({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (!authConfig || busy) return
+    if (!authConfig || formDisabled) return
 
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') ?? '').trim()
@@ -219,7 +225,7 @@ export function AccountAccessPanel({
         </div>
       )}
 
-      <form className={styles.form} onSubmit={submit}>
+      <form className={styles.form} method="post" onSubmit={submit}>
         <label htmlFor={emailId}>
           <span>Email</span>
           <input
@@ -233,7 +239,7 @@ export function AccountAccessPanel({
             inputMode="email"
             enterKeyHint="next"
             required
-            disabled={busy}
+            disabled={formDisabled}
           />
         </label>
 
@@ -248,7 +254,7 @@ export function AccountAccessPanel({
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               enterKeyHint="go"
               required
-              disabled={busy}
+              disabled={formDisabled}
             />
           </label>
         ) : null}
@@ -264,7 +270,12 @@ export function AccountAccessPanel({
           </button>
         ) : null}
 
-        <GameButton className={styles.submit} type="submit" disabled={busy} aria-busy={busy}>
+        <GameButton
+          className={styles.submit}
+          type="submit"
+          disabled={formDisabled}
+          aria-busy={busy}
+        >
           {mode !== 'signin' ? <InterfaceIcon name="arrow" /> : null}
           {busy
             ? 'Please wait…'

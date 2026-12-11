@@ -586,7 +586,7 @@ test('phone pages and pure/mixed skill controls have balanced readable layouts',
       await page.reload()
       await page.getByTestId('primary-build-panel').getByRole('button').click()
       const discipline = page.getByRole('dialog', { name: 'Discipline Management' })
-      await selectDiscipline(discipline, 'Secondary', 'Lifebinder')
+      await selectDiscipline(discipline, 'Secondary', 'Aura Weaver')
       await expect(page.getByRole('status')).toContainText('Discipline changes committed.')
       await testInfo.attach('phone-discipline-preview', {
         body: await page.screenshot(),

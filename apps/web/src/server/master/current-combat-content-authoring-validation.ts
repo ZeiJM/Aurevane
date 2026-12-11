@@ -1,3 +1,9 @@
+import {
+  isStarlessTag,
+  isInvokedTag,
+  type ExclusiveTagSource,
+} from '@aurevane/game-core/combat/combat-exclusive-tags'
+import { starlessEyeId } from '@aurevane/game-core/content/starless-crown'
 import { currentEffectRequirementIssues } from '@/lib/combat-whole-requirements'
 import { combatCategoryForAuthoring, combatCategoryIssues } from '@/lib/combat-category-authoring'
 import type { CombatContentKind } from '@aurevane/db/combat-content'
@@ -36,26 +42,46 @@ function exclusiveSupportIssues(kind: CombatContentKind, definition: unknown) {
       code: 'RETIRED_BASIC_ACTION',
       message: 'Guard is retired as a Support Action. Its Guarded effect remains available.',
     })
-  function visit(value: unknown, path: string) {
+  const eye =
+    kind === 'item' && object(definition) && typeof definition.id === 'string'
+      ? starlessEyeId(definition.id)
+      : null
+  function visit(value: unknown, path: string, source?: ExclusiveTagSource) {
     if (Array.isArray(value)) {
-      value.forEach((entry, index) => visit(entry, `${path}[${index}]`))
+      value.forEach((entry, index) => visit(entry, `${path}[${index}]`, source))
       return
     }
     if (!object(value)) return
     if (
-      (typeof value.type === 'string' && !currentEffectSourceAllowed(value.type, contentId)) ||
+      (typeof value.type === 'string' &&
+        !currentEffectSourceAllowed(value.type, contentId, source)) ||
       (object(value.summonProfile) && !currentEffectSourceAllowed('summon', contentId))
     ) {
       const summon = value.type === 'summon' || object(value.summonProfile)
+      const starless = isStarlessTag(value.type)
       issues.push({
         path,
-        code: 'EXCLUSIVE_SUPPORT_EFFECT',
-        message: summon
-          ? 'Summon belongs to Invocation. Choose another effect for this current source.'
-          : 'Loot belongs to Pilfer. Choose another effect for this current source.',
+        code:
+          starless || isInvokedTag(value.type)
+            ? 'EXCLUSIVE_TAG_SOURCE'
+            : 'EXCLUSIVE_SUPPORT_EFFECT',
+        message: starless
+          ? 'This Starless effect belongs to its designated Eye command.'
+          : isInvokedTag(value.type)
+            ? 'This Invoked effect belongs to its designated Incarnation.'
+            : summon
+              ? 'Summon belongs to Invocation. Choose another effect for this current source.'
+              : 'Loot belongs to Pilfer. Choose another effect for this current source.',
       })
     }
-    for (const [key, entry] of Object.entries(value)) visit(entry, path ? `${path}.${key}` : key)
+    for (const [key, entry] of Object.entries(value))
+      visit(
+        entry,
+        path ? `${path}.${key}` : key,
+        !path && key === 'crownAbility' && eye
+          ? { kind: 'starless-crown', id: `starless-crown.${eye}` }
+          : source,
+      )
   }
   visit(definition, '')
   return issues

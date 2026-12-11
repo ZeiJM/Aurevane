@@ -157,7 +157,8 @@ function FocusBadges({
 
 interface DisciplineLibraryProps {
   options: readonly {
-    definition: Pick<DisciplineDefinitionView, 'id' | 'name' | 'media'>
+    definition: Pick<DisciplineDefinitionView, 'id' | 'name' | 'media'> &
+      Partial<Pick<DisciplineDefinitionView, 'summary'>>
     profile?: { corePolicy?: DisciplineAttributePolicy }
   }[]
   refreshPrimaryId?: string
@@ -222,36 +223,43 @@ export function DisciplineLibrary({
       ) : null}
       <div className={styles.rosterGrid}>
         {options.map(({ definition, profile }) => (
-          <button
-            key={definition.id}
-            type="button"
-            className={styles.disciplineCard}
-            data-selected={selectedId === definition.id}
-            aria-pressed={selectedId === definition.id}
-            aria-label={`Select ${definition.name} as ${activeSlot === 'primary' ? 'Primary' : 'Secondary'} Discipline`}
-            disabled={
-              busy ||
-              (disabled && !(activeSlot === 'primary' && definition.id === refreshPrimaryId))
-            }
-            onClick={() =>
-              activeSlot === 'primary'
-                ? onSelect(definition.id, selectedSecondaryId)
-                : onSelect(selectedPrimaryId, definition.id)
-            }
-          >
-            <FoundationDisciplineSigil
-              disciplineId={definition.id}
-              media={definition.media}
-              className={styles.cardSigil}
-            />
-            <span className={styles.cardCopy}>
-              <strong>
-                {selectedId === definition.id ? <span aria-hidden="true">✓ </span> : null}
-                {definition.name}
-              </strong>
-              <FocusBadges disciplineId={definition.id} policy={profile?.corePolicy} />
-            </span>
-          </button>
+          <div className={styles.libraryChoice} key={definition.id}>
+            <button
+              type="button"
+              className={styles.disciplineCard}
+              data-selected={selectedId === definition.id}
+              aria-pressed={selectedId === definition.id}
+              aria-label={`Select ${definition.name} as ${activeSlot === 'primary' ? 'Primary' : 'Secondary'} Discipline`}
+              disabled={
+                busy ||
+                (disabled && !(activeSlot === 'primary' && definition.id === refreshPrimaryId))
+              }
+              onClick={() =>
+                activeSlot === 'primary'
+                  ? onSelect(definition.id, selectedSecondaryId)
+                  : onSelect(selectedPrimaryId, definition.id)
+              }
+            >
+              <FoundationDisciplineSigil
+                disciplineId={definition.id}
+                media={definition.media}
+                className={styles.cardSigil}
+              />
+              <span className={styles.cardCopy}>
+                <strong>
+                  {selectedId === definition.id ? <span aria-hidden="true">✓ </span> : null}
+                  {definition.name}
+                </strong>
+                <FocusBadges disciplineId={definition.id} policy={profile?.corePolicy} />
+              </span>
+            </button>
+            {definition.summary ? (
+              <details className={styles.libraryLore}>
+                <summary aria-label={`Read lore for ${definition.name}`}>Lore</summary>
+                <p>{committedDisciplineSummary(definition.summary)}</p>
+              </details>
+            ) : null}
+          </div>
         ))}
       </div>
     </section>
@@ -342,6 +350,7 @@ export function CharacterDisciplineBuildPanel({
       if (!isCurrentSync()) return
       const response = await fetch('/api/character/build/disciplines', {
         method: 'GET',
+        headers: { Accept: 'application/vnd.aurevane.discipline-management+json' },
         cache: 'no-store',
       })
       const body = (await response.json()) as BuildCommitResponse
@@ -599,7 +608,10 @@ export function CharacterDisciplineBuildPanel({
       commitStarted = true
       const commitCompletion = fetch('/api/character/build/disciplines', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          Accept: 'application/vnd.aurevane.discipline-management+json',
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           expectedCharacterId: characterId,
           expectedBuildVersion: buildVersion,
@@ -941,6 +953,11 @@ export function CharacterDisciplineBuildPanel({
                             )}
                           </div>
                         </div>
+                        {currentSlotDefinition ? (
+                          <p className={styles.selectedLore}>
+                            {committedDisciplineSummary(currentSlotDefinition.summary)}
+                          </p>
+                        ) : null}
                         <div className={styles.statRows}>
                           {CHARACTER_ATTRIBUTE_IDS.map((id) => (
                             <div className={styles.statValue} key={id}>

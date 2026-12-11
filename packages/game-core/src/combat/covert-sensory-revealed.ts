@@ -1,4 +1,9 @@
-import { CURRENT_EFFECT_DURATION_MAXIMUM_TURNS } from './combat-effect-duration'
+import {
+  COVERT_STATUS_ID,
+  REVEALED_STATUS_ID,
+  CSR_STATUS_VERSION,
+  validateCsrDuration,
+} from './combat-csr-status-definitions'
 import { hasArmedCombatReversal } from './combat-reversal'
 import { combatStatusApplications } from './combat-status-applications'
 import { combatEvaluatedEffectRecipientIds } from './combat-effect-recipients'
@@ -16,11 +21,15 @@ import type {
   CombatTargetSelection,
 } from './actions-legacy'
 
-export const CSR_STATUS_VERSION = 1 as const
-export const CSR_MINIMUM_DURATION_OWNER_TURN_STARTS = 1 as const
-export const CSR_MAXIMUM_DURATION_OWNER_TURN_STARTS = CURRENT_EFFECT_DURATION_MAXIMUM_TURNS
-export const COVERT_STATUS_ID = 'covert' as const
-export const REVEALED_STATUS_ID = 'revealed' as const
+export {
+  createCovertStatusDefinition,
+  createRevealedStatusDefinition,
+  CSR_MINIMUM_DURATION_OWNER_TURN_STARTS,
+  CSR_MAXIMUM_DURATION_OWNER_TURN_STARTS,
+  CSR_STATUS_VERSION,
+  COVERT_STATUS_ID,
+  REVEALED_STATUS_ID,
+} from './combat-csr-status-definitions'
 
 /** A successful concealment cast protects its own receipts and future delayed packets. */
 export function protectCovertEstablishingAction<T extends CombatResolutionTransition>(
@@ -206,42 +215,6 @@ export interface CombatSensoryEffect {
   readonly recipient: 'primary-unit'
   readonly revealedDurationOwnerTurnStarts: number
   readonly increasedDamageTakenBasisPoints?: number
-}
-
-export function createCovertStatusDefinition(
-  durationOwnerTurnStarts: number,
-): CombatStatusDefinition {
-  validateCsrDuration(durationOwnerTurnStarts, 'Covert duration')
-  return {
-    id: COVERT_STATUS_ID,
-    version: CSR_STATUS_VERSION,
-    maximumStacks: 1,
-    durationOwnerTurnStarts,
-    damageTakenMultiplierBasisPoints: 10_000,
-    polarity: 'positive',
-    amplifyCopyable: true,
-    curseCopyable: false,
-    reactionClass: 'ordinary',
-    effectCategories: ['Buff', 'Stealth'],
-  }
-}
-
-export function createRevealedStatusDefinition(
-  durationOwnerTurnStarts: number,
-): CombatStatusDefinition {
-  validateCsrDuration(durationOwnerTurnStarts, 'Revealed duration')
-  return {
-    id: REVEALED_STATUS_ID,
-    version: CSR_STATUS_VERSION,
-    maximumStacks: 1,
-    durationOwnerTurnStarts,
-    damageTakenMultiplierBasisPoints: 10_000,
-    polarity: 'negative',
-    amplifyCopyable: false,
-    curseCopyable: false,
-    reactionClass: 'ordinary',
-    effectCategories: ['Debuff'],
-  }
 }
 
 export function hasCombatStatus(
@@ -633,18 +606,6 @@ function withRevealedDuration(
   })
   if (!found) throw new TypeError('Sensory requires a Revealed status definition.')
   return { ...content, statuses }
-}
-
-function validateCsrDuration(value: number, field: string): void {
-  if (
-    !Number.isSafeInteger(value) ||
-    value < CSR_MINIMUM_DURATION_OWNER_TURN_STARTS ||
-    value > CSR_MAXIMUM_DURATION_OWNER_TURN_STARTS
-  ) {
-    throw new RangeError(
-      `${field} must be an integer from 1 to ${CURRENT_EFFECT_DURATION_MAXIMUM_TURNS} owner-turn starts.`,
-    )
-  }
 }
 
 function compareIdentity(left: string, right: string): number {

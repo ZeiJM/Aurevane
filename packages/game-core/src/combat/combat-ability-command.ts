@@ -1,3 +1,21 @@
+import {
+  activeInvokedTechnique,
+  applyCombatIncarnation,
+  combatIncarnationIssue,
+} from './combat-incarnation'
+import {
+  filterInvokedDisciplinePackets,
+  hasInvokedEffect,
+  invokedInterposeBlocks,
+  recordInvokedInterpose,
+  recordInvokedResourceLoss,
+} from './combat-invoked-effects'
+import { rollCombatSkillAccuracyForTarget } from './combat-skill-accuracy'
+import { invokedSwordLocations, settleInvokedExecution } from './combat-invoked-sovereignty'
+import { applyStarlessEffect, starlessEffectSelectionIssue } from './starless-crown-effects'
+import { starlessAbilityEffect } from './combat-starless-definition'
+import { incarnationPresentation } from '../content/incarnation-roster'
+import type { StarlessEffect } from './combat-exclusive-tags'
 import { captureStarlessEcho, starlessCooldown } from './starless-crown-state'
 import type { DamageUpScope } from './combat-damage-up'
 import { combatItemStock, consumeCombatItemStock } from './combat-item-consumption'
@@ -178,6 +196,7 @@ interface Participant extends PreparedCombatAbilityParticipant {
 }
 export interface PreparedCombatAbilityCommand {
   readonly summon?: PreparedCanonicalSummon
+  readonly starless?: StarlessEffect
   readonly returnAnchor?: GridPosition
   readonly returnAnchors?: CombatRewindAnchors
   readonly movement?: PreparedCombatMove
@@ -253,7 +272,14 @@ export function combatAbilityUsageLimitReached(
 export function combatAbilityParticipant(
   state: Pick<
     CombatEncounterState,
-    'statusState' | 'terrainOverlays' | 'tactical' | 'abilityCooldownScopeVersion'
+    | 'statusState'
+    | 'terrainOverlays'
+    | 'tactical'
+    | 'abilityCooldownScopeVersion'
+    | 'invokedEffects'
+    | 'incarnations'
+    | 'capturedAbilitySources'
+    | 'abilityRuntime'
   >,
   source: CapturedCombatAbilitySource,
   behavior: AbilityBehavior,
@@ -286,7 +312,12 @@ export function combatAbilityParticipant(
             : intrinsic,
       }
     }),
-    cooldown: combatAbilityCooldown(state, source, behavior.cooldown),
+    cooldown:
+      hasInvokedEffect(state, source.ownerCombatantId, 'invoked-cooldown-nullification') &&
+      activeInvokedTechnique(state, source.ownerCombatantId)?.sourceInstanceId ===
+        source.sourceInstanceId
+        ? null
+        : combatAbilityCooldown(state, source, behavior.cooldown),
     source,
     behavior,
     triggerId,
@@ -329,6 +360,17 @@ export function combatAbilityParticipantIssues(
       code: 'source-disabled',
       message: 'Current Support Skills replace Guard and reserve Summon for Invocation.',
     })
+  if (
+    source.sourceKind === 'starless-crown' &&
+    (!input.state.starlessCrownPolicyVersion ||
+      !input.state.abilityRuntime?.activeSourceIds.includes(source.sourceInstanceId) ||
+      !(input.state as Partial<StatDrivenCombatEncounterState>).statBridge)
+  )
+    issues.push({ code: 'source-disabled', message: 'The Eye is not equipped in this battle.' })
+  if (source.sourceKind === 'incarnation') {
+    const message = combatIncarnationIssue(input.state, source, behavior)
+    if (message) issues.push({ code: 'requirement-not-met', message })
+  }
   if (combatSealBlocksSkill(input.state, input.actorId, source.sourceKind, behavior.classification))
     issues.push({
       code: 'skill-sealed',
@@ -612,7 +654,22 @@ export function prepareCombatAbilityCommand(
     returnAnchor,
     returnAnchors,
   )
-  const composed = composeCombatModifiers(input, action, geometry, participant)
+  const composition =
+    participant.source?.sourceKind === 'incarnation'
+      ? { action, participants: [], modifierSuppressions: [] }
+      : composeCombatModifiers(input, action, geometry, participant)
+  const composed =
+    participant.source?.sourceKind === 'discipline-skill' && participant.activation === 'manual'
+      ? {
+          ...composition,
+          action: filterInvokedDisciplinePackets(
+            input.state,
+            input.actorId,
+            composition.action,
+            participant.sourceInstanceId,
+          ),
+        }
+      : composition
   const participants = [participant, ...composed.participants]
   const costs = aggregateCombatAbilityCosts(participants)
   const evaluation = evaluateCombatAction(
@@ -668,11 +725,33 @@ export function prepareCombatAbilityCommand(
     ...evaluation.issues,
     ...participants.flatMap((row) => combatAbilityParticipantIssues(input, row)),
     ...combatAbilityCostIssues(input, costs),
+    ...(participant.activation === 'manual' &&
+    (participant.source?.sourceKind === 'discipline-skill' ||
+      (!participant.source && action.sourceType === 'discipline-skill')) &&
+    invokedInterposeBlocks(input.state, input.actorId)
+      ? [
+          {
+            code: 'requirement-not-met' as const,
+            message: 'Interpose requires a Basic Skill before this Discipline Skill.',
+          },
+        ]
+      : []),
   ]
   if (evaluation.actorId !== input.actorId)
     issues.push({
       code: 'source-owner-mismatch',
       message: 'Manual command requires the authoritative current owner.',
+    })
+  const manifest = participant.behavior?.effects.find(
+    ({ payload }) => payload.type === 'invoked-manifest-sword',
+  )?.payload
+  if (
+    manifest?.type === 'invoked-manifest-sword' &&
+    invokedSwordLocations(input.state, participant.behavior!).length < manifest.swords
+  )
+    issues.push({
+      code: 'requirement-not-met',
+      message: 'The battlefield has too few available sword locations.',
     })
   if (participant.behavior) {
     const requirementsContext = {
@@ -783,6 +862,19 @@ export function prepareCombatAbilityCommand(
         )
       : undefined
   if (summon?.issue) issues.push(summon.issue)
+  const starless =
+    participant.source?.sourceKind === 'starless-crown'
+      ? starlessAbilityEffect(participant.source.definition)
+      : undefined
+  if (starless && !issues.length) {
+    const issue = starlessEffectSelectionIssue(
+      input.state as StatDrivenCombatEncounterState,
+      starless,
+      input.selection,
+      input.content,
+    )
+    if (issue) issues.push({ code: 'requirement-not-met', message: issue })
+  }
   if (!returnAnchors && !returnAnchor && evaluation.legal)
     returnAnchors = captureCombatRewindAnchors(
       evaluationState,
@@ -792,6 +884,7 @@ export function prepareCombatAbilityCommand(
     )
   return {
     ...(summon ? { summon } : {}),
+    ...(starless ? { starless } : {}),
     action: composed.action,
     ...(returnAnchor ? { returnAnchor } : {}),
     ...(returnAnchors ? { returnAnchors } : {}),
@@ -903,6 +996,10 @@ export function commitCombatAbilityCommand(
       },
     },
   }
+  const payerBefore = released.tactical.battle.combatants.find((unit) => unit.id === input.actorId)!
+  const payerAfter = paid.tactical.battle.combatants.find((unit) => unit.id === input.actorId)!
+  for (const resource of ['hp', 'mp'] as const)
+    paid = recordInvokedResourceLoss(paid, payerBefore, resource, payerAfter[resource])
   let guard = prepared.context.triggerGuard
   const tracking = paid.abilityRuntime ?? {
     schemaVersion: 1 as const,
@@ -1064,10 +1161,24 @@ export function commitCombatAbilityCommand(
         ? input.root.source.audioCueKey
         : input.root.source.basic?.media.audioCueKey
       : undefined
+  const authored = rootParticipant.source?.incarnationPresentation
+  const presentation =
+    authored && rootParticipant.behavior
+      ? incarnationPresentation(prepared.action.id, rootParticipant.behavior.id, authored)
+      : undefined
   const attempt: CombatResolutionEvent = {
     event: 'combat_action_used',
     actionId: prepared.action.id,
     actorId: input.actorId,
+    ...(rootParticipant.source?.sourceKind === 'incarnation' && rootParticipant.behavior
+      ? {
+          incarnationBehaviorId: rootParticipant.behavior.id,
+          incarnationContentVersion: rootParticipant.contentVersion,
+          ...(presentation
+            ? { incarnationArtworkId: presentation.artId, incarnationSoundId: presentation.soundId }
+            : {}),
+        }
+      : {}),
     ...(audioCueKey === undefined ? {} : { audioCueKey }),
     ...(input.trigger?.triggeringCombatantId
       ? { triggeringActorId: input.trigger.triggeringCombatantId }
@@ -1112,11 +1223,130 @@ export function commitCombatAbilityCommand(
   const drainOutcomes = (
     native: CombatResolutionTransition,
     nativeGuard: typeof guard,
+    hitCombatantIds?: ReadonlySet<string>,
   ): CombatResolutionTransition => {
     session.guard = nativeGuard
+    const interrupted = native.events.some((event) => event.event === 'combat_action_interrupted')
+    if (rootParticipant.activation === 'manual' && !interrupted) {
+      const source = rootParticipant.source
+      const kind = source?.sourceKind
+      const basic =
+        kind === 'basic' ||
+        (kind === 'equipment' &&
+          source?.equipment?.roles.attack === rootParticipant.behavior?.id) ||
+        (!source && ['basic-action', 'basic-attack'].includes(prepared.action.sourceType))
+      const discipline =
+        kind === 'discipline-skill' ||
+        (!source && prepared.action.sourceType === 'discipline-skill')
+      if (basic || discipline)
+        native = {
+          ...native,
+          state: recordInvokedInterpose(native.state, input.actorId, basic ? 1 : -1),
+        }
+    }
     if (prepared.summon && !summonSettled) {
       summonSettled = true
       native = resolveCanonicalSummon(native, prepared.summon)
+    }
+    if (
+      prepared.starless &&
+      !native.events.some((event) => event.event === 'combat_action_interrupted')
+    ) {
+      const result = applyStarlessEffect(
+        native.state as StatDrivenCombatEncounterState,
+        input.actorId,
+        prepared.starless,
+        input.selection,
+        input.content,
+        { id: prepared.action.id, version: prepared.action.version },
+        createCombatNativeAbilityRuntime(native.state, input.content),
+      )
+      native = { ...native, state: result.state, events: [...native.events, ...result.events] }
+    }
+    if (
+      rootParticipant.source?.sourceKind === 'incarnation' &&
+      rootParticipant.behavior &&
+      !native.events.some((event) => event.event === 'combat_action_interrupted')
+    ) {
+      const effectTarget = prepared.evaluation.primaryCombatantId
+      const requiresHit = rootParticipant.behavior.effects.some(({ payload }) =>
+        ['invoked-interpose', 'invoked-heavenly-seal', 'invoked-earthly-seal'].includes(
+          payload.type,
+        ),
+      )
+      const isStrike = rootParticipant.behavior.effects.some(
+        ({ payload }) => payload.type === 'invoked-execution',
+      )
+      const previousEffects = native.state.invokedEffects
+      const accuracy =
+        requiresHit &&
+        effectTarget &&
+        native.state.tactical.battle.combatants.some(
+          (unit) => unit.id === effectTarget && unit.hp > 0,
+        )
+          ? rollCombatSkillAccuracyForTarget(
+              native.state,
+              { ...prepared.action, accuracyMode: 'per-target' },
+              input.actorId,
+              effectTarget,
+              input.content,
+            )
+          : null
+      native = {
+        ...native,
+        state: applyCombatIncarnation(
+          accuracy?.state ?? native.state,
+          rootParticipant.source,
+          rootParticipant.behavior,
+          effectTarget,
+          isStrike
+            ? !!effectTarget && hitCombatantIds?.has(effectTarget) === true
+            : !requiresHit || accuracy?.event?.hit === true,
+        ),
+        events: accuracy?.event ? [...native.events, accuracy.event] : native.events,
+      }
+      if (isStrike && effectTarget && hitCombatantIds?.has(effectTarget)) {
+        const execution = settleInvokedExecution(
+          native.state,
+          input.actorId,
+          effectTarget,
+          rootParticipant.behavior,
+        )
+        native = {
+          ...native,
+          state: execution.state,
+          events: [...native.events, ...execution.events],
+        }
+      }
+      const created = Object.entries(native.state.invokedEffects ?? {}).flatMap(([id, effects]) =>
+        effects.flatMap((effect) => {
+          const before = previousEffects?.[id] ?? []
+          if (
+            before.includes(effect) ||
+            effect.sourceInstanceId !== rootParticipant.source?.sourceInstanceId ||
+            effect.appliedOnTurn !== native.state.tactical.battle.turnNumber
+          )
+            return []
+          return [
+            {
+              event: 'status_applied' as const,
+              expiryBoundary: 'owner-turn-end' as const,
+              actionId: rootParticipant.abilityId,
+              sourceCombatantId: input.actorId,
+              targetCombatantId: id,
+              statusId: effect.payload.type,
+              stacks:
+                effect.payload.type === 'invoked-judgement'
+                  ? effects.filter((row) => row.payload.type === effect.payload.type).length
+                  : 1,
+              remainingOwnerTurnStarts: effect.remainingTurns,
+              refreshed: before.some((row) => row.payload.type === effect.payload.type),
+              stacked: effect.payload.type === 'invoked-judgement',
+            },
+          ]
+        }),
+      )
+      native = { ...native, events: [...native.events, ...created] }
     }
     let state = native.state
     const visibility = combatSourceCommandVisibility(input.state, input.actorId)
@@ -1384,6 +1614,8 @@ export function commitCombatAbilityCommand(
     input.state.starlessCrownPolicyVersion === 1 &&
     input.root.kind === 'canonical' &&
     input.root.source.sourceKind === 'discipline-skill' &&
+    activeInvokedTechnique(input.state, input.actorId)?.sourceInstanceId !==
+      input.root.source.sourceInstanceId &&
     rootParticipant.behavior?.activation === 'manual' &&
     !prepared.movement &&
     !prepared.summon &&

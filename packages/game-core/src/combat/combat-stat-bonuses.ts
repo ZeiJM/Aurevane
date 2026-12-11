@@ -1,4 +1,4 @@
-import { hasStarlessStatSplit } from './starless-crown-state'
+import { starlessStatBasisPoints } from './starless-crown-state'
 import type { CombatEncounterState } from './actions-legacy'
 import type { StatDrivenCombatProfile } from './stat-driven-combat'
 import { combatAbilitySubject } from './combat-behavior-runtime'
@@ -67,7 +67,8 @@ export function effectiveCombatStatProfile(
       throw new RangeError('Effective stat exceeds safe integer range.')
     effective[field] = field === 'evasion' ? Math.min(10000, value) : value
   }
-  if (hasStarlessStatSplit(state, combatantId)) {
+  const statBasisPoints = starlessStatBasisPoints(state, combatantId)
+  if (statBasisPoints !== 10000) {
     for (const key of [
       'accuracy',
       'evasion',
@@ -79,7 +80,8 @@ export function effectiveCombatStatProfile(
       'criticalChance',
       'statusResistance',
     ] as const) {
-      if (effective[key] !== undefined) effective[key] = Math.floor(effective[key]! / 2)
+      if (effective[key] !== undefined)
+        effective[key] = Number((BigInt(effective[key]!) * BigInt(statBasisPoints)) / 10000n)
     }
   }
   return effective
@@ -99,10 +101,11 @@ export function captureCombatTurnMovementBonus<T extends CombatEncounterState>(s
     ),
   )
   const actor = battle.combatants.find((row) => row.id === turn.combatantId)!
-  const split = hasStarlessStatSplit(state, actor.id)
+  const statBasisPoints = starlessStatBasisPoints(state, actor.id)
+  const split = statBasisPoints !== 10000
   if (!bonus && !hasStatSource && !split) return state
   const fullMovement = actor.baseMovementBudget + bonus
-  const maximum = split ? Math.floor(fullMovement / 2) : fullMovement
+  const maximum = split ? Math.floor((fullMovement * statBasisPoints) / 10000) : fullMovement
   if (!Number.isSafeInteger(maximum))
     throw new RangeError('Movement allowance exceeds safe integer range.')
   return {

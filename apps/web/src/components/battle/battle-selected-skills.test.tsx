@@ -235,11 +235,11 @@ describe('battle Skill presentation', () => {
       /<strong>Empty<\/strong><div[^>]*data-battle-cockpit-controls="true"[^>]*><button[^>]*aria-label="About selected Skill slot 1"[^>]*>i<\/button>[\s\S]*?<span[^>]*>4<\/span>/,
     )
     expect(markup).toMatch(
-      /<strong>Severance \/ Ascension<\/strong><div[^>]*data-battle-cockpit-controls="true"[^>]*><button[^>]*>i<\/button>[\s\S]*?<span[^>]*>9<\/span>/,
+      /<strong>Incarnation<\/strong><div[^>]*data-battle-cockpit-controls="true"[^>]*><button[^>]*>i<\/button>[\s\S]*?<span[^>]*>9<\/span>/,
     )
   })
 
-  it('renders four hotkey slots followed by power and supernatural information, without replacing basic commands', () => {
+  it('renders four hotkey slots and the unbound Incarnation reader', () => {
     const markup = renderToStaticMarkup(
       <BattleSelectedSkills
         runtime={{ ...runtime, techniques: [{ ...technique, cooldownOwnerTurns: 1 }] }}
@@ -252,8 +252,8 @@ describe('battle Skill presentation', () => {
     expect(markup).toContain('data-battle-skill-slot="4"')
     expect(markup).toContain('data-battle-skill-hotkey="4"')
     expect(markup).toContain('About Forceful Strike')
-    expect(markup).toContain('Vanguard')
-    expect(markup).toContain('Severance / Ascension')
+    expect(markup).toContain('Steelvow')
+    expect(markup).toContain('No Incarnation is bound to this character.')
     expect(markup).not.toContain('Coming soon')
   })
 })

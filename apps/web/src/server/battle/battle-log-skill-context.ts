@@ -172,6 +172,31 @@ export async function attachRecordedBattleLogSkillContext(
         recordedActionId(entry, event) !== entry.actionId
       )
         return entry
+      if (
+        entry.eventType === 'combat_action_used' &&
+        typeof event.incarnationBehaviorId === 'string'
+      ) {
+        const display = incarnationPresentation(entry.actionId, event.incarnationBehaviorId)
+        if (display)
+          return {
+            ...entry,
+            actionLabel: display.name,
+            actionContext: {
+              family: display.family,
+              skillId: entry.actionId,
+              contentId: `incarnation.${display.id}`,
+              contentVersion:
+                typeof event.incarnationContentVersion === 'number'
+                  ? event.incarnationContentVersion
+                  : 1,
+              name: display.name,
+              artworkKey: `incarnation.${typeof event.incarnationArtworkId === 'string' ? event.incarnationArtworkId : display.artId}.art.v1`,
+              description: '',
+              flavor: null,
+              battleText: '{actor} uses {ability}.',
+            },
+          }
+      }
       const equipment = captures.filter(
         (source) =>
           source.ownerCombatantId === entry.actorCombatantId &&
@@ -766,3 +791,4 @@ async function attachRecordedSummonSkillContext(
     }),
   }
 }
+import { incarnationPresentation } from '@aurevane/game-core/content/incarnation-roster'

@@ -137,6 +137,8 @@ jobs:
             select public.activate_phase4_discipline_rebalance_v1();
           "
       - name: Build the production web bundle
+        env:
+          NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST: '1'
         run: pnpm --filter @aurevane/web build
       - name: Verify authenticated quests, NPC admission and painted wardrobe
         id: story

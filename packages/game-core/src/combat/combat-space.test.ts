@@ -38,6 +38,27 @@ describe('flat-top battle geometry', () => {
     )
   })
 
+  it('keeps edge neighbors reciprocal on a wrapped battlefield', () => {
+    const origin = { x: 0, y: 0 }
+    const bounds = { width: 8, height: 6 }
+    const neighbors = combatNeighbors(origin, hex, bounds)
+    expect(neighbors).toHaveLength(6)
+    expect(neighbors).toEqual(
+      expect.arrayContaining([
+        { x: 7, y: 5 },
+        { x: 0, y: 5 },
+      ]),
+    )
+    for (const neighbor of neighbors)
+      expect(combatNeighbors(neighbor, hex, bounds)).toContainEqual(origin)
+    expect(combatNeighbors(origin, undefined, bounds)).toEqual([
+      { x: 1, y: 0 },
+      { x: 7, y: 0 },
+      { x: 0, y: 1 },
+      { x: 0, y: 5 },
+    ])
+  })
+
   it('keeps the old square distance and four legal line commands', () => {
     const origin = { x: 2, y: 1 },
       diagonal = { x: 3, y: 0 }

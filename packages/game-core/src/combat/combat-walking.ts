@@ -1,4 +1,5 @@
 import { isAnchoredCombatSummon } from './combat-effect-state'
+import { hasInvokedEffect, settleInvokedHorizonCrossing } from './combat-invoked-effects'
 import { allocateSummonDamageCommand } from './combat-summon-potency'
 import { combatStatusApplications } from './combat-status-applications'
 import type {
@@ -215,16 +216,20 @@ export function evaluatePreparedCombatWalking(
   options: Pv1fMovementQuoteOptions = {},
 ) {
   const movementTactical = airborneMovementTactical(prepared, content, options.maximumElevation)
+  const currentId = prepared.tactical.battle.currentTurn?.combatantId
+  const hollow = !!currentId && hasInvokedEffect(prepared, currentId, 'invoked-boundary-traversal')
   let movement = evaluateCurrentMovementPath(
     movementTactical,
     path,
     options.independentAllowance ? 'skill-entered-tiles' : 'entered-tiles',
     prepared.statBalancePolicyVersion,
     prepared.airborneJumpPolicyVersion,
+    hollow,
   )
   const modifiers = combatWalkingModifiers(prepared, content)
   if (
     options.requiresLineOfSight &&
+    !hasInvokedEffect(prepared, movement.combatantId, 'invoked-ignore-line-of-sight') &&
     path[0] &&
     path
       .slice(1)
@@ -281,6 +286,7 @@ export function evaluatePreparedCombatWalking(
     : { traversedTiles: 0, triggeredTicks: 0, damage: 0, willDefeat: false }
   if (
     movement.legal &&
+    !hollow &&
     !options.ignorePoisonForecast &&
     poisonForecast.traversedTiles < path.length - 1
   ) {
@@ -344,6 +350,68 @@ export function executePreparedCombatWalking(
       requiresLineOfSight: options.requiresLineOfSight,
     })
   const nativeHooks = options.nativeHooks
+  if (hasInvokedEffect(prepared, actorId, 'invoked-boundary-traversal')) {
+    const quote = evaluatePreparedCombatWalking(prepared, movementPath, content, {
+      ...options,
+      ignorePoisonForecast: true,
+    })
+    const spentEconomy = options.committed ? 0 : quote.economyCost
+    const actor = prepared.tactical.battle.combatants.find((unit) => unit.id === actorId)!
+    if (
+      !quote.movement.legal ||
+      spentEconomy >
+        (actor.temporaryResources.find((row) => row.key === PV1F_ACTION_ECONOMY_RESOURCE_KEY)
+          ?.current ?? 0)
+    )
+      return { state: prepared, events: [], spentEconomy: 0 }
+    const moved = moveCurrentCombatant(
+      airborneMovementTactical(prepared, content, options.maximumElevation),
+      movementPath,
+      options.independentAllowance ? 'skill-entered-tiles' : 'entered-tiles',
+      prepared.statBalancePolicyVersion,
+      prepared.airborneJumpPolicyVersion,
+      true,
+    )
+    let live = reattachStatDrivenCombatBridge(
+      {
+        ...prepared,
+        tactical: { ...moved.state, movementProfiles: prepared.tactical.movementProfiles },
+      },
+      prepared.statBridge,
+    )
+    live = reattachStatDrivenCombatBridge(
+      observeCombatNativeMutation(
+        nativeHooks,
+        prepared,
+        { state: live, events: moved.events },
+        { triggeringCombatantId: actorId, affectedCombatantIds: [actorId] },
+      ).state,
+      prepared.statBridge,
+    )
+    const events: CombatResolutionEvent[] = [...moved.events]
+    for (let index = 1; index < movementPath.length; index++) {
+      if (
+        live.tactical.battle.currentTurn?.combatantId !== actorId ||
+        !live.tactical.battle.combatants.some((unit) => unit.id === actorId && unit.hp > 0)
+      )
+        break
+      const crossing = settleInvokedHorizonCrossing(
+        live,
+        actorId,
+        movementPath[index - 1]!,
+        movementPath[index]!,
+      )
+      live = reattachStatDrivenCombatBridge(crossing.state, prepared.statBridge)
+      const effects = resolveCombatMovementStepEffects(live, actorId, content, {
+        nativeHooks,
+        deferCompletion: Boolean(nativeHooks),
+        skipGround: index < movementPath.length - 1,
+      })
+      live = reattachStatDrivenCombatBridge(effects.state, prepared.statBridge)
+      events.push(...crossing.events, ...effects.events)
+    }
+    return { state: live, events, spentEconomy }
+  }
   let next = prepared
   let spentEconomy = 0
   const movementEvents: CombatResolutionEvent[] = []
@@ -361,6 +429,7 @@ export function executePreparedCombatWalking(
     const position = movementPath[index]!
     if (
       options.requiresLineOfSight &&
+      !hasInvokedEffect(next, actorId, 'invoked-ignore-line-of-sight') &&
       !hasCombatTargetLineOfSight(next.tactical, movementPath[0]!, position, next.terrainOverlays)
     )
       break
@@ -416,10 +485,12 @@ export function executePreparedCombatWalking(
       },
       next.statBridge,
     )
+    const crossing = settleInvokedHorizonCrossing(next, actorId, movementPath[index - 1]!, position)
+    next = reattachStatDrivenCombatBridge(crossing.state, next.statBridge)
     next = observeCombatNativeMutation(
       nativeHooks,
       beforeStep,
-      { state: next, events: moved.events },
+      { state: next, events: [...moved.events, ...crossing.events] },
       {
         ...(options.committed
           ? {
@@ -433,6 +504,7 @@ export function executePreparedCombatWalking(
     ).state as typeof next
     spentEconomy += stepCost
     movementEvents.push(...moved.events)
+    movementEffectEvents.push(...crossing.events)
     const resolved = resolveCombatMovementStepEffects(next, actorId, content, {
       nativeHooks,
       deferCompletion: Boolean(nativeHooks),

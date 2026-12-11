@@ -7,8 +7,21 @@ import {
   type CombatDirection,
 } from './combat-space'
 import {
+  finishInvokedEffects,
+  invokedAbsoluteDemiseDue,
+  invokedHorizonAllows,
+  hasInvokedEffect,
+  invokedTurnEndLoss,
+  readInvokedResourceCeiling,
+  settleInvokedLoss,
+  steadyStateProtects,
+  type AppliedInvokedEffect,
+} from './combat-invoked-effects'
+import { finishIncarnationOwnerTurn, type CombatIncarnationState } from './combat-incarnation'
+import { invokedSovereignDamage } from './combat-invoked-sovereignty'
+import {
   finishStarlessOwnerTurn,
-  hasStarlessStatSplit,
+  starlessStatBasisPoints,
   removeStarlessStatus,
   starlessBoundPartner,
   starlessCooldown,
@@ -25,7 +38,7 @@ import {
   validateCombatRuinState,
   type CombatRuinState,
 } from './combat-ruin'
-import { attachCombatEffectProvenance } from './combat-effect-provenance'
+import { attachCombatEffectProvenance, attachCrownStatusReceipts } from './combat-effect-provenance'
 import { rollCombatCritical, combatEffectAllowsCritical } from './combat-critical'
 import {
   normalizeCombatGroundContacts,
@@ -366,6 +379,8 @@ import {
 } from './battle-state'
 import {
   canEnterElevation,
+  combatFootprintLandingIssue,
+  combatPlacementTiles,
   getMovementProfile,
   movementTraversalCostAt,
   getLivingOccupantId,
@@ -397,6 +412,8 @@ export type CombatTargetShape =
   | { kind: 'all' }
 
 export interface CombatTargetSpec {
+  /** Captured Discipline source only. */
+  invokedDomainRestriction?: true
   /** Current explicit All packets honor friendly fire and facing-based caster displacement. */
   allTargetPolicyVersion?: 1
   /** Private materialized Reveal targeting; never accepted as authoring. */
@@ -628,6 +645,7 @@ export interface CombatStatusInstance extends CombatStatusTuning {
     ruinApplicationId?: number
     sourceCommandVisibility?: CombatSourceCommandVisibility
     privateSharedLifetime?: true
+    provenance?: CombatEffectInstanceProvenance
     originalDurationTurns?: number
     stacks: number
     sourceCombatantId: string
@@ -723,6 +741,7 @@ export interface PendingCombatEffect {
   statusDurationScope?: 'rounds'
   copyProvenance?: CombatActionProvenance
   copyEffectOrdinal?: number
+  crownStatusSource?: { action: CombatActionProvenance; effectOrdinal: number }
   sourceCommandVisibility?: CombatSourceCommandVisibility
   copySource?: {
     combatantId: string
@@ -750,6 +769,8 @@ export interface PendingCombatEffect {
 }
 
 export interface CombatEncounterState {
+  invokedEffects?: Readonly<Record<string, readonly AppliedInvokedEffect[]>>
+  incarnations?: Readonly<Record<string, CombatIncarnationState>>
   starlessCrown?: StarlessCombatState
   starlessCrownPolicyVersion?: 1
   itemConsumptionState?: CombatItemConsumptionState
@@ -996,7 +1017,15 @@ export type CombatResolutionEvent = (
       position: GridPosition
     }
   | SkillCooldownEvent
-  | { event: 'combat_action_used'; actionId: string; actorId: string }
+  | {
+      event: 'combat_action_used'
+      actionId: string
+      actorId: string
+      incarnationBehaviorId?: string
+      incarnationContentVersion?: number
+      incarnationArtworkId?: string
+      incarnationSoundId?: string
+    }
   | {
       event: 'combat_action_interrupted'
       actionId: string
@@ -1291,9 +1320,10 @@ export function synchronizeCombatInitiative<T extends CombatEncounterState>(stat
     const tempo =
       battle.roundInitiativeModifiers?.find((row) => row.combatantId === unit.id)?.amount ?? 0
     const initiative = combatStatBonus(state, unit.id, 'initiative')
-    const bonus = hasStarlessStatSplit(state, unit.id)
-      ? initiative - Math.ceil((unit.initiative + tempo + initiative) / 2)
-      : initiative
+    const statBasisPoints = starlessStatBasisPoints(state, unit.id)
+    const bonus =
+      initiative -
+      Math.ceil(((unit.initiative + tempo + initiative) * (10000 - statBasisPoints)) / 10000)
     if (!wet.length) return bonus ? [{ combatantId: unit.id, amount: bonus }] : []
     if (
       state.elementalDamagePolicyVersion !== 2 &&
@@ -1863,15 +1893,22 @@ export function applyCurrentBurnBacklash(
     backlashActionId,
     backlash,
   )
-  state = barrier.state
-  const hpAfter = actor.hp - barrier.remainingDamage
+  const invocation = settleInvokedLoss(
+    barrier.state,
+    actor,
+    'hp',
+    actor.hp - barrier.remainingDamage,
+    actorId,
+  )
+  state = invocation.state
+  const hpAfter = invocation.unit.hp
   const damageEvent: CombatResolutionEvent = {
     event: 'damage_applied',
     actionId: backlashActionId,
     sourceCombatantId: actorId,
     targetCombatantId: actorId,
-    amount: actor.hp - hpAfter,
-    ...captureDamageOverkill(barrier.damageBeforeHpLimit, actor.hp - hpAfter),
+    amount: invocation.lossAmount,
+    ...captureDamageOverkill(barrier.damageBeforeHpLimit, invocation.lossAmount),
     hpBefore: actor.hp,
     hpAfter,
     ...(state.dotTriggerPolicyVersion !== undefined
@@ -1882,13 +1919,19 @@ export function applyCurrentBurnBacklash(
     hpAfter === 0 ? defeatCurrentCombatant(battleForEffectStacking(state), actorId) : null
   const after = defeated
     ? withBattle(state, defeated.state)
-    : withUpdatedCombatant(state, actorId, { ...actor, hp: hpAfter })
+    : withUpdatedCombatant(state, actorId, invocation.unit)
   const shared = content
     ? settleIndirectSoulBindingDamage(after, barrier, actorId, backlashActionId, content)
     : { state: after, events: [] }
   return {
     state: shared.state,
-    events: [...barrier.events, damageEvent, ...(defeated?.events ?? []), ...shared.events],
+    events: [
+      ...barrier.events,
+      damageEvent,
+      ...invocation.events,
+      ...(defeated?.events ?? []),
+      ...shared.events,
+    ],
   }
 }
 
@@ -2732,7 +2775,7 @@ function applyCombatRoundBoundary(
         after: applied.state,
         events: applied.events,
       })
-      const lineaged =
+      const copied =
         pending.copyProvenance && pending.effect.type === 'copy-statuses' && recipients[0]
           ? attachCombatStatusCopyProvenance(
               resolutionState,
@@ -2750,6 +2793,15 @@ function applyCombatRoundBoundary(
               pending.copyEffectOrdinal ?? 0,
             )
           : filtered.state
+      const lineaged =
+        pending.crownStatusSource && pending.effect.type === 'apply-status'
+          ? attachCrownStatusReceipts(copied, filtered.events as CombatResolutionEvent[], {
+              ...pending.crownStatusSource,
+              actionId: pending.actionId,
+              statusId: pending.effect.statusId,
+              plannedRecipients: recipients,
+            })
+          : copied
       const command = { sourceCombatantId: pending.actorId, actionId: pending.actionId }
       const directState =
         pending.percentageDotCommandId !== undefined
@@ -2976,10 +3028,27 @@ export function endCombatTurn(
   let outgoingBarrier =
     state.modularSkillPolicyVersion === 1 ? currentBarrierAmount(state, outgoingId) : 0
   const linked = starlessBoundPartner(state, outgoingId) !== null
-  const hpAfterTickDamage = (hp: number, damage: number) => {
+  const guarded = !!state.invokedEffects?.[outgoingId]?.length
+  let forecastState = state
+  let forecastUnit = outgoing
+  const hpAfterTickDamage = (hp: number, damage: number, sourceId?: string) => {
+    if (hp <= 0) return 0
+    if (sourceId) damage = invokedSovereignDamage(forecastState, sourceId, damage)
     if (linked) damage -= Math.floor(damage / 2)
     const absorbed = Math.min(outgoingBarrier, damage)
     outgoingBarrier -= absorbed
+    if (guarded) {
+      const tick = settleInvokedLoss(
+        forecastState,
+        { ...forecastUnit, hp },
+        'hp',
+        hp - (damage - absorbed),
+        sourceId ?? outgoingId,
+      )
+      forecastState = tick.state
+      forecastUnit = tick.unit
+      return tick.unit.hp
+    }
     return Math.max(0, hp - (damage - absorbed))
   }
   // Predict the existing deterministic ticks for selection only. They are committed below.
@@ -2990,36 +3059,71 @@ export function endCombatTurn(
       if (!periodic || hp <= 0) return hp
       const amount = periodic.amount * status.stacks
       return periodic.type === 'damage'
-        ? hpAfterTickDamage(hp, amount)
+        ? hpAfterTickDamage(hp, amount, status.sourceCombatantId)
         : Math.min(outgoing.maxHp, hp + incomingHealingAmount(state, outgoingId, amount, content))
     },
     outgoing.hp,
   )
   const bleedEndTurn = advanceCurrentBleedEndTurn(state, outgoingId)
   const burnEndTurn = advanceCurrentBurnEndTurn(state, outgoingId)
-  const outgoingHpAfterTicks = linked
-    ? [
-        ...currentPoisonEndTurnInstances(state, outgoingId).map(currentPoisonTickDamage),
-        ...bleedEndTurn.stacks.map(currentBleedTickDamage),
-        ...burnEndTurn.ticks.map((tick) => tick.damage),
-      ].reduce(hpAfterTickDamage, legacyOutgoingHpAfterTicks)
-    : hpAfterTickDamage(
-        legacyOutgoingHpAfterTicks,
-        currentPoisonEndTurnDamage(state, outgoingId) +
-          bleedEndTurn.stacks.reduce((sum, row) => sum + currentBleedTickDamage(row), 0) +
-          burnEndTurn.damage,
-      )
+  const outgoingHpAfterTicks =
+    guarded || !!state.invokedEffects
+      ? [
+          ...currentPoisonEndTurnInstances(state, outgoingId).map((row) => ({
+            source: row.sourceCombatantId,
+            amount: currentPoisonTickDamage(row),
+          })),
+          ...bleedEndTurn.stacks.map((row) => ({
+            source: row.sourceCombatantId,
+            amount: currentBleedTickDamage(row),
+          })),
+          ...burnEndTurn.ticks.map(({ instance, damage }) => ({
+            source: instance.sourceCombatantId,
+            amount: damage,
+          })),
+        ].reduce(
+          (hp, row) => hpAfterTickDamage(hp, row.amount, row.source),
+          legacyOutgoingHpAfterTicks,
+        )
+      : linked
+        ? [
+            ...currentPoisonEndTurnInstances(state, outgoingId).map(currentPoisonTickDamage),
+            ...bleedEndTurn.stacks.map(currentBleedTickDamage),
+            ...burnEndTurn.ticks.map((tick) => tick.damage),
+          ].reduce((hp, amount) => hpAfterTickDamage(hp, amount), legacyOutgoingHpAfterTicks)
+        : hpAfterTickDamage(
+            legacyOutgoingHpAfterTicks,
+            currentPoisonEndTurnDamage(state, outgoingId) +
+              bleedEndTurn.stacks.reduce((sum, row) => sum + currentBleedTickDamage(row), 0) +
+              burnEndTurn.damage,
+          )
+  const demise = invokedAbsoluteDemiseDue(state, outgoingId, state.tactical.battle.turnNumber)
+  const invokedLoss = invokedTurnEndLoss(state, outgoing, 'hp', state.tactical.battle.turnNumber)
+  const hpAfterInvokedLoss = invokedLoss.reduce((hp, effect) => {
+    if (hp <= 0) return 0
+    const tick = settleInvokedLoss(
+      forecastState,
+      { ...forecastUnit, hp },
+      'hp',
+      hp - effect.amount,
+      effect.sourceId,
+    )
+    forecastState = tick.state
+    forecastUnit = tick.unit
+    return tick.unit.hp
+  }, outgoingHpAfterTicks)
+  const wouldLeaveCurrent = demise || hpAfterInvokedLoss === 0
   let ended = endTurn(
     battleForEffectStacking(state),
     [],
-    outgoingDefeatedAtTurnEnd || outgoingHpAfterTicks === 0,
+    outgoingDefeatedAtTurnEnd || wouldLeaveCurrent,
   )
   const summonBoundary = preparePendingSummonsForRound(state, ended.state.round)
   if (summonBoundary.state !== state)
     ended = endTurn(
       battleForEffectStacking(summonBoundary.state),
       [],
-      outgoingDefeatedAtTurnEnd || outgoingHpAfterTicks === 0,
+      outgoingDefeatedAtTurnEnd || wouldLeaveCurrent,
     )
   let nextState = withBattle(summonBoundary.state, ended.state)
   const events: CombatResolutionEvent[] = [...ended.events, ...summonBoundary.events]
@@ -3034,6 +3138,13 @@ export function endCombatTurn(
   const recovery = resolveEndOfTurnRecovery(nextState, outgoingId, content, nativeHooks)
   nextState = recovery.state
   events.push(...recovery.events)
+  const manifestation = resolveInvokedTurnEnd(
+    nextState,
+    outgoingId,
+    state.tactical.battle.turnNumber,
+  )
+  nextState = manifestation.state
+  events.push(...manifestation.events)
   const reversalExpiry = endCombatReversalOwnerTurn(
     nextState,
     outgoingId,
@@ -3045,6 +3156,7 @@ export function endCombatTurn(
   const ownerExpiry = expireOwnerTurnEndStatuses(nextState, outgoingId, content, nativeHooks)
   nextState = finishStarlessOwnerTurn(ownerExpiry.state, outgoingId, state.tactical.battle.round)
   events.push(...ownerExpiry.events)
+  nextState = finishIncarnationOwnerTurn(nextState, outgoing, state.tactical.battle.turnNumber)
   const expirySettledNewRound = nextState.tactical.battle.round !== roundBeforeOwnerExpiry
   const barriers = advanceBarrierLifetimes(nextState, {
     kind: 'owner-turn',
@@ -3555,6 +3667,19 @@ export function validateCombatEncounterState(
               throw new TypeError('Invalid pending Copy provenance.')
             createCombatActionProvenance(pending.copyProvenance)
           }
+          if (pending.crownStatusSource !== undefined) {
+            const { action, effectOrdinal } = pending.crownStatusSource
+            if (
+              pending.effect.type !== 'apply-status' ||
+              action.sourceKind !== 'starless-crown' ||
+              action.actionDefinitionId !== 'starless-crown.vorathiel' ||
+              action.sourceCombatantId !== pending.actorId ||
+              !Number.isSafeInteger(effectOrdinal) ||
+              effectOrdinal < 0
+            )
+              throw new TypeError('Invalid pending Crown status source.')
+            createCombatActionProvenance(action)
+          }
           if (
             pending.elementalResistedRecipientIds !== undefined &&
             (state.elementalDamagePolicyVersion === undefined ||
@@ -4052,7 +4177,11 @@ export function resolveCombatTargeting(
   issues: readonly CombatActionIssue[]
 } {
   const issues: CombatActionIssue[] = []
-  const origin = getPlacement(state.tactical, actorId).position
+  const actorPlacement = getPlacement(state.tactical, actorId)
+  const origin = actorPlacement.position
+  const origins = combatPlacementTiles(actorPlacement)
+  if (hasInvokedEffect(state, actorId, 'invoked-ignore-line-of-sight'))
+    spec = { ...spec, requiresLineOfSight: false }
   const area =
     (spec.geometryVersion === 2 || spec.geometryVersion === 3) && spec.shape.kind !== 'single'
   if (
@@ -4116,7 +4245,14 @@ export function resolveCombatTargeting(
         issues,
       )
       if (!primary.position) continue
-      collectSpatialTargetIssues(state, actorId, spec, primary.position, issues)
+      collectSpatialTargetIssues(
+        state,
+        actorId,
+        spec,
+        primary.position,
+        issues,
+        primary.combatantId,
+      )
       tiles.push(primary.position)
       if (selected.kind !== 'tile' && primary.combatantId) selectedIds.push(primary.combatantId)
       if (spec.geometryVersion === 3) {
@@ -4162,7 +4298,17 @@ export function resolveCombatTargeting(
   let affectedTiles: readonly GridPosition[] = []
   if (area) {
     try {
-      affectedTiles = resolveCombatTargetFootprint(state.tactical, origin, spec, selection)
+      affectedTiles = origins
+        .flatMap((from) =>
+          filterCombatTargetSpatialFootprint(
+            state.tactical,
+            from,
+            spec,
+            resolveCombatTargetFootprint(state.tactical, from, spec, selection),
+            state.terrainOverlays,
+          ),
+        )
+        .filter((tile, index, all) => all.findIndex((row) => positionsEqual(row, tile)) === index)
     } catch {
       issues.push({
         code: 'invalid-target-kind',
@@ -4171,16 +4317,17 @@ export function resolveCombatTargeting(
           : 'Choose a cardinal Line direction or activate Circle/All.',
       })
     }
-    affectedTiles = filterCombatTargetSpatialFootprint(
-      state.tactical,
-      origin,
-      spec,
-      affectedTiles,
-      state.terrainOverlays,
-    )
   } else {
     primary = resolvePrimaryTarget(state, actorId, spec, selection, content, issues)
-    if (primary.position) collectSpatialTargetIssues(state, actorId, spec, primary.position, issues)
+    if (primary.position)
+      collectSpatialTargetIssues(
+        state,
+        actorId,
+        spec,
+        primary.position,
+        issues,
+        primary.combatantId,
+      )
     if (primary.position && issues.length === 0)
       affectedTiles = resolveCombatTargetFootprint(state.tactical, origin, spec, selection)
   }
@@ -4262,6 +4409,12 @@ function resolvePrimaryTarget(
         message: 'The selected combatant does not satisfy the action team policy.',
       })
     }
+    if (spec.invokedDomainRestriction && !invokedHorizonAllows(state, actorId, target.id))
+      issues.push({
+        code: 'target-team-not-allowed',
+        message:
+          'The horizon boundary prevents this Discipline Skill from reaching the selected unit.',
+      })
 
     return {
       position: { ...getPlacement(state.tactical, target.id).position },
@@ -4296,8 +4449,47 @@ function collectSpatialTargetIssues(
   spec: CombatTargetSpec,
   targetPosition: GridPosition,
   issues: CombatActionIssue[],
+  targetId: string | null = null,
 ): void {
-  const actorPosition = getPlacement(state.tactical, actorId).position
+  const actorPlacement = getPlacement(state.tactical, actorId)
+  const actorPosition = actorPlacement.position
+  const targetPlacement =
+    targetId && spec.kind === 'unit' ? getPlacement(state.tactical, targetId) : null
+  if (actorPlacement.footprint || targetPlacement?.footprint) {
+    const targets = targetPlacement ? combatPlacementTiles(targetPlacement) : [targetPosition]
+    const combinations = combatPlacementTiles(actorPlacement).flatMap((from) =>
+      targets.map((to) => ({ from, to })),
+    )
+    const inRange = combinations.filter(({ from, to }) => {
+      const distance = combatTileDistance(from, to, state.tactical.topology)
+      return distance >= spec.minimumRange && distance <= spec.maximumRange
+    })
+    const validElevation = inRange.filter(
+      ({ from, to }) =>
+        spec.maximumElevationDifference === null ||
+        Math.abs(getTile(state.tactical, from).elevation - getTile(state.tactical, to).elevation) <=
+          spec.maximumElevationDifference,
+    )
+    if (!inRange.length)
+      issues.push({
+        code: 'target-out-of-range',
+        message: 'The selected target is outside the action range.',
+      })
+    else if (!validElevation.length)
+      issues.push({
+        code: 'target-elevation-invalid',
+        message: 'The elevation difference exceeds the action target limit.',
+      })
+    else if (
+      spec.requiresLineOfSight &&
+      !validElevation.some(({ from, to }) => hasBaselineLineOfSight(state, from, to))
+    )
+      issues.push({
+        code: 'line-of-sight-blocked',
+        message: 'Blocking terrain interrupts line of sight to the selected target.',
+      })
+    return
+  }
   const distance = combatTileDistance(actorPosition, targetPosition, state.tactical.topology)
   if (!Number.isSafeInteger(distance))
     throw new RangeError('Combat target distance exceeds the safe integer range.')
@@ -4411,7 +4603,9 @@ function resolveAffectedCombatants(
 
   return state.tactical.placements
     .filter((placement) =>
-      affectedTiles.some((position) => positionsEqual(position, placement.position)),
+      combatPlacementTiles(placement).some((tile) =>
+        affectedTiles.some((position) => positionsEqual(position, tile)),
+      ),
     )
     .filter((placement) => {
       const target = getCombatant(state.tactical.battle, placement.combatantId)
@@ -6691,7 +6885,7 @@ function applyEffectNative(
       state,
       actorId,
       recipientId,
-      uncappedAmount,
+      invokedSovereignDamage(state, actorId, uncappedAmount),
       content,
       options.summonDamageCommandId,
     )
@@ -6762,13 +6956,21 @@ function applyEffectNative(
               },
             ]
           : []
-    const barrierState = observeCombatNativeMutation(
+    let barrierState = observeCombatNativeMutation(
       hooks,
       state,
       { state: barrier.state, events: barrierEvents },
       facts,
     ).state
-    const hpAfter = Math.max(0, target.hp - barrier.remainingDamage)
+    const invocation = settleInvokedLoss(
+      barrierState,
+      target,
+      'hp',
+      target.hp - barrier.remainingDamage,
+      actorId,
+    )
+    barrierState = invocation.state
+    const hpAfter = invocation.unit.hp
     const family =
       options.attackFamily ??
       (effect.defenseKind ? (effect.defenseKind === 'ward' ? 'mystic' : 'physical') : undefined)
@@ -6798,8 +7000,8 @@ function applyEffectNative(
       ...(state.pierceCriticalPolicyVersion === 1 ? { critical } : {}),
       sourceCombatantId: actorId,
       targetCombatantId: recipientId,
-      amount: target.hp - hpAfter,
-      ...captureDamageOverkill(barrier.remainingDamage, target.hp - hpAfter),
+      amount: invocation.lossAmount,
+      ...captureDamageOverkill(barrier.remainingDamage, invocation.lossAmount),
       hpBefore: target.hp,
       hpAfter,
     }
@@ -6818,7 +7020,7 @@ function applyEffectNative(
         hooks,
         barrierState,
         {
-          state: withUpdatedCombatant(barrierState, recipientId, { ...target, hp: hpAfter }),
+          state: withUpdatedCombatant(barrierState, recipientId, invocation.unit),
           events: [damageReceipt],
         },
         { ...facts, barrierAbsorbedDamage: barrier.absorbed },
@@ -6879,6 +7081,7 @@ function applyEffectNative(
         ...ruinRemovalEvents,
         ...barrierEvents,
         damageReceipt,
+        ...invocation.events,
         ...removed.events,
         ...(defeatedCurrent?.events ?? []),
         ...sharing.events,
@@ -6954,9 +7157,30 @@ function applyEffectNative(
       (state.elementalDamagePolicyVersion !== 2 && isCleanseChilledEffect(effect))
         ? [...new Set([...resolvedCombatRemovalStatusIds(effect, content), 'suppress'])]
         : resolvedCombatRemovalStatusIds(effect, content)
-    const removedStatusIds = getStatusRow(state, recipientId)
-      .statuses.filter((status) => statusIds.includes(status.statusId))
-      .map((status) => status.statusId)
+    const removedStatusIds: string[] = []
+    const withOrdinaryRemoval = (status: CombatStatusInstance): CombatStatusInstance[] => {
+      if (!statusIds.includes(status.statusId)) return [status]
+      if (!status.applicationModifiers) {
+        if (steadyStateProtects(state, recipientId, status.provenance)) return [status]
+        removedStatusIds.push(status.statusId)
+        return []
+      }
+      const protectedApplications = status.applicationModifiers.filter((row) =>
+        steadyStateProtects(state, recipientId, row.provenance),
+      )
+      if (protectedApplications.length === status.applicationModifiers.length) return [status]
+      removedStatusIds.push(status.statusId)
+      if (!protectedApplications.length) return []
+      const last = protectedApplications.at(-1)!
+      return [
+        {
+          ...status,
+          ...last,
+          stacks: protectedApplications.reduce((sum, row) => sum + row.stacks, 0),
+          applicationModifiers: protectedApplications,
+        },
+      ]
+    }
     const removesCurrentPoison =
       resolvedCombatRemovalStatusIds(effect, content).includes('poison') &&
       hasCurrentPoison(state, recipientId)
@@ -6966,14 +7190,51 @@ function applyEffectNative(
     const removesCurrentBurn =
       resolvedCombatRemovalStatusIds(effect, content).includes('burn') &&
       hasCurrentBurn(state, recipientId)
-    if (removesCurrentPoison) removedStatusIds.push('poison')
-    if (removesCurrentBleed) removedStatusIds.push('bleed')
-    if (removesCurrentBurn) removedStatusIds.push('burn')
-
-    let nextState = removeStatuses(state, recipientId, statusIds)
-    if (removesCurrentPoison) nextState = removeCurrentPoisonState(nextState, recipientId)
-    if (removesCurrentBleed) nextState = removeCurrentBleedState(nextState, recipientId)
-    if (removesCurrentBurn) nextState = removeCurrentBurnState(nextState, recipientId)
+    let nextState: CombatEncounterState = {
+      ...state,
+      statusState: state.statusState.map((row) =>
+        row.combatantId === recipientId
+          ? { ...row, statuses: row.statuses.flatMap(withOrdinaryRemoval) }
+          : row,
+      ),
+    }
+    const dots = nextState.effectState
+    if (hasInvokedEffect(state, recipientId, 'invoked-steady-state') && dots) {
+      const retain = (dot: {
+        targetCombatantId: string
+        provenance?: CombatEffectInstanceProvenance
+      }) =>
+        dot.targetCombatantId !== recipientId ||
+        steadyStateProtects(state, recipientId, dot.provenance)
+      const poison = removesCurrentPoison ? dots.poison?.filter(retain) : dots.poison
+      const bleed = removesCurrentBleed ? dots.bleed?.filter(retain) : dots.bleed
+      const burn = removesCurrentBurn ? dots.burn?.filter(retain) : dots.burn
+      if (poison?.length !== dots.poison?.length) removedStatusIds.push('poison')
+      if (bleed?.length !== dots.bleed?.length) removedStatusIds.push('bleed')
+      if (burn?.length !== dots.burn?.length) removedStatusIds.push('burn')
+      nextState = {
+        ...nextState,
+        effectState: {
+          ...dots,
+          poison,
+          bleed,
+          burn,
+        },
+      }
+    } else {
+      if (removesCurrentPoison) {
+        removedStatusIds.push('poison')
+        nextState = removeCurrentPoisonState(nextState, recipientId)
+      }
+      if (removesCurrentBleed) {
+        removedStatusIds.push('bleed')
+        nextState = removeCurrentBleedState(nextState, recipientId)
+      }
+      if (removesCurrentBurn) {
+        removedStatusIds.push('burn')
+        nextState = removeCurrentBurnState(nextState, recipientId)
+      }
+    }
 
     return {
       state: nextState,
@@ -7085,13 +7346,20 @@ function applySoulBindingDamage(
   const target = getCombatant(state.tactical.battle, targetId)
   if (target.hp <= 0) return { state, events: [] }
   const barrier = absorbDirectDamageWithBarrier(state, targetId, amount)
-  const hpAfter = Math.max(0, target.hp - barrier.remainingDamage)
+  const invocation = settleInvokedLoss(
+    barrier.state,
+    target,
+    'hp',
+    target.hp - barrier.remainingDamage,
+    actorId,
+  )
+  const hpAfter = invocation.unit.hp
   const damage = {
     event: 'damage_applied' as const,
     actionId,
     sourceCombatantId: actorId,
     targetCombatantId: targetId,
-    amount: target.hp - hpAfter,
+    amount: invocation.lossAmount,
     hpBefore: target.hp,
     hpAfter,
   }
@@ -7111,15 +7379,15 @@ function applySoulBindingDamage(
         ]
       : [damage]
   if (hpAfter === 0 && state.tactical.battle.currentTurn?.combatantId === targetId) {
-    const defeated = defeatCombatActionActor(barrier.state, targetId, content, hooks, damage)
+    const defeated = defeatCombatActionActor(invocation.state, targetId, content, hooks, damage)
     return { state: defeated.state, events: [...events, ...defeated.events] }
   }
   return observeCombatNativeMutation(
     hooks,
     state,
     {
-      state: withUpdatedCombatant(barrier.state, targetId, { ...target, hp: hpAfter }),
-      events,
+      state: withUpdatedCombatant(invocation.state, targetId, invocation.unit),
+      events: [...events, ...invocation.events],
     },
     {
       actionId,
@@ -7147,9 +7415,11 @@ function rewindLandingBlockReason(
     )
   )
     return 'rooted'
-  const occupant = getLivingOccupantId(state.tactical, destination)
-  if (occupant !== null && occupant !== actorId) return 'occupied'
-  if (movementTraversalCostAt(state.tactical, actorId, destination) === null) return 'impassable'
+  const issue = combatFootprintLandingIssue(state.tactical, {
+    ...getPlacement(state.tactical, actorId),
+    position: destination,
+  })
+  if (issue) return issue === 'occupied-tile' ? 'occupied' : 'impassable'
   return canRewindIntoTile(state, actorId, destination, content) ? null : 'elevation'
 }
 
@@ -7781,19 +8051,35 @@ function resolveEndOfTurnStatuses(
               { content },
             )
           : null
+      const invoked = barrier
+        ? settleInvokedLoss(
+            barrier.state,
+            target,
+            'hp',
+            target.hp - barrier.remainingDamage,
+            status.sourceCombatantId,
+          )
+        : null
       const hpAfter =
         definition.endOfTurn.type === 'damage'
-          ? target.hp - barrier!.remainingDamage
-          : Math.min(
-              target.maxHp,
-              target.hp + incomingHealingAmount(nextState, combatantId, amount, content),
+          ? invoked!.unit.hp
+          : Math.max(
+              target.hp,
+              Math.min(
+                readInvokedResourceCeiling(nextState, target, 'hp'),
+                target.hp + incomingHealingAmount(nextState, combatantId, amount, content),
+              ),
             )
       const beforeTick = nextState
       if (barrier) {
-        nextState = barrier.state
+        nextState = invoked!.state
         events.push(...barrier.events)
       }
-      nextState = withUpdatedCombatant(nextState, combatantId, { ...target, hp: hpAfter })
+      nextState = withUpdatedCombatant(
+        nextState,
+        combatantId,
+        invoked?.unit ?? { ...target, hp: hpAfter },
+      )
       events.push({
         event: definition.endOfTurn.type === 'damage' ? 'damage_applied' : 'healing_applied',
         actionId: `status.${status.statusId}`,
@@ -7802,8 +8088,8 @@ function resolveEndOfTurnStatuses(
           : {}),
         sourceCombatantId: status.sourceCombatantId,
         targetCombatantId: combatantId,
-        amount: Math.abs(target.hp - hpAfter),
-        ...(barrier ? captureDamageOverkill(barrier.damageBeforeHpLimit, target.hp - hpAfter) : {}),
+        amount: invoked?.lossAmount ?? Math.abs(target.hp - hpAfter),
+        ...(barrier ? captureDamageOverkill(barrier.damageBeforeHpLimit, invoked!.lossAmount) : {}),
         hpBefore: target.hp,
         hpAfter,
       })
@@ -7826,7 +8112,7 @@ function resolveEndOfTurnStatuses(
         nativeHooks,
       )
       nextState = shared.state
-      events.push(...shared.events)
+      events.push(...(invoked?.events ?? []), ...shared.events)
     }
     if (definition.endOfTurn.type === 'damage' && target.hp > 0) {
       const revealed = removeGameplayTags(
@@ -7911,18 +8197,25 @@ function resolveCurrentEndOfTurnDots(
       amount,
       { content, commandId: commands.get(key) },
     )
-    nextState = barrier.state
-    const hpAfter = target.hp - barrier.remainingDamage
+    const invoked = settleInvokedLoss(
+      barrier.state,
+      target,
+      'hp',
+      target.hp - barrier.remainingDamage,
+      sourceCombatantId,
+    )
+    nextState = invoked.state
+    const hpAfter = invoked.unit.hp
     events.push(...barrier.events)
-    nextState = withUpdatedCombatant(nextState, combatantId, { ...target, hp: hpAfter })
+    nextState = withUpdatedCombatant(nextState, combatantId, invoked.unit)
     events.push({
       event: 'damage_applied',
       actionId,
       ...captureCounterReturn(beforeTick, combatantId),
       sourceCombatantId,
       targetCombatantId: combatantId,
-      amount: target.hp - hpAfter,
-      ...captureDamageOverkill(barrier.damageBeforeHpLimit, target.hp - hpAfter),
+      amount: invoked.lossAmount,
+      ...captureDamageOverkill(barrier.damageBeforeHpLimit, invoked.lossAmount),
       hpBefore: target.hp,
       hpAfter,
       ...(state.effectTimingPolicy || state.effectStackingPolicyVersion === 1
@@ -7942,6 +8235,7 @@ function resolveCurrentEndOfTurnDots(
         prepaid: true,
       },
     ).state
+    events.push(...invoked.events)
     const shared = settleIndirectSoulBindingDamage(
       nextState,
       barrier,
@@ -8019,6 +8313,60 @@ function resolveCurrentEndOfTurnDots(
       instance.summonDamageCommandId,
     )
   return { state: nextState, events }
+}
+
+function resolveInvokedTurnEnd(
+  state: CombatEncounterState,
+  id: string,
+  turnNumber: number,
+): CombatResolutionTransition {
+  const events: CombatResolutionEvent[] = []
+  let unit = getCombatant(state.tactical.battle, id)
+  const demise = invokedAbsoluteDemiseDue(state, id, turnNumber)
+  for (const resource of ['hp', 'mp'] as const) {
+    const loss =
+      demise && resource === 'hp'
+        ? [{ sourceId: id, actionId: 'incarnation.forsaken-boundary', amount: unit.hp }]
+        : invokedTurnEndLoss(state, unit, resource, turnNumber)
+    for (const row of loss) {
+      if (!row.amount || unit.hp <= 0) break
+      const before = unit[resource]
+      const applied = settleInvokedLoss(
+        state,
+        unit,
+        resource,
+        before - row.amount,
+        row.sourceId,
+        demise,
+      )
+      state = withUpdatedCombatant(applied.state, id, applied.unit)
+      unit = applied.unit
+      events.push(
+        resource === 'hp'
+          ? {
+              event: 'damage_applied',
+              actionId: row.actionId,
+              sourceCombatantId: row.sourceId,
+              targetCombatantId: id,
+              hpBefore: before,
+              hpAfter: unit.hp,
+              amount: Math.max(0, before - unit.hp),
+            }
+          : {
+              event: 'resource_changed',
+              actionId: row.actionId,
+              sourceCombatantId: row.sourceId,
+              targetCombatantId: id,
+              resource: 'mp',
+              before,
+              after: unit.mp,
+              delta: unit.mp - before,
+            },
+        ...applied.events,
+      )
+    }
+  }
+  return { state: finishInvokedEffects(state, id, turnNumber), events }
 }
 
 /** Internal whole-command consequence seam, shared with native movement. */
@@ -8893,24 +9241,15 @@ function applyDisplacement(
                 (selfVector ? selfVector.y * selfMultiplier : horizontal ? 0 : Math.sign(dy)) *
                   directionMultiplier,
             }
-    const tile = nextState.tactical.tiles.find((candidate) => samePosition(candidate.position, to))
-    const override =
-      tile && profile.terrainCostOverrides.find((row) => row.terrainId === tile.terrainId)
-    const terrainCost = tile
-      ? override
-        ? override.traversalCost
-        : nextState.tactical.terrains.find((row) => row.id === tile.terrainId)?.traversalCost
-      : null
-
     if (!groundAnchor && !selfVector && effect.direction === 'pull' && samePosition(to, source))
       stopReason = 'occupied-tile'
-    else if (!tile) stopReason = 'out-of-bounds'
-    else if (terrainCost == null) stopReason = 'blocked-terrain'
-    else if (getLivingOccupantId(nextState.tactical, to) !== null) stopReason = 'occupied-tile'
-    else if (
+    else
+      stopReason = combatFootprintLandingIssue(nextState.tactical, { ...placement, position: to })
+    if (
+      !stopReason &&
       !canEnterElevation(
         getTile(nextState.tactical, current).elevation,
-        tile.elevation,
+        getTile(nextState.tactical, to).elevation,
         airborneJump(nextState, recipientId, profile.maxElevationStep, content),
         nextState.statBalancePolicyVersion,
         nextState.airborneJumpPolicyVersion,
@@ -9036,6 +9375,7 @@ export function resolveCombatMovementStepEffects(
     preview?: boolean
     deferCompletion?: boolean
     nativeHooks?: CombatNativeExecutionHooks
+    skipGround?: boolean
   } = {},
 ): CombatResolutionTransition {
   const poison = resolvePoisonMovementStep(
@@ -9044,6 +9384,7 @@ export function resolveCombatMovementStepEffects(
     content,
     options.preview ? undefined : options.nativeHooks,
   )
+  if (options.skipGround) return poison
   const ground = resolveGroundAtPosition(
     poison.state,
     combatantId,
@@ -9598,8 +9939,15 @@ function resolvePoisonMovementStep(
         currentPoisonTickDamage(poison),
         { content, commandId: commands.get(key) },
       )
-      nextState = barrier.state
-      const hpAfter = target.hp - barrier.remainingDamage
+      const invoked = settleInvokedLoss(
+        barrier.state,
+        target,
+        'hp',
+        target.hp - barrier.remainingDamage,
+        poison.sourceCombatantId,
+      )
+      nextState = invoked.state
+      const hpAfter = invoked.unit.hp
       const defeatsCurrentActor =
         hpAfter === 0 &&
         nextState.tactical.battle.lifecycle === 'active' &&
@@ -9609,7 +9957,7 @@ function resolvePoisonMovementStep(
         : null
       nextState = defeatTransition
         ? withBattle(nextState, defeatTransition.state)
-        : withUpdatedCombatant(nextState, combatantId, { ...target, hp: hpAfter })
+        : withUpdatedCombatant(nextState, combatantId, invoked.unit)
       events.push(...barrier.events)
       events.push({
         event: 'damage_applied',
@@ -9620,25 +9968,27 @@ function resolvePoisonMovementStep(
           : {}),
         sourceCombatantId: poison.sourceCombatantId,
         targetCombatantId: combatantId,
-        amount: target.hp - hpAfter,
-        ...captureDamageOverkill(barrier.damageBeforeHpLimit, target.hp - hpAfter),
+        amount: invoked.lossAmount,
+        ...captureDamageOverkill(barrier.damageBeforeHpLimit, invoked.lossAmount),
         hpBefore: target.hp,
         hpAfter,
         ...(state.dotTriggerPolicyVersion !== undefined
           ? { damageTrigger: 'poison-movement' as const }
           : {}),
       })
+      const damageReceipt = events.at(-1)!
 
       nextState = observeCombatNativeMutation(
         nativeHooks,
         beforeTick,
-        { state: nextState, events: [...barrier.events, events[events.length - 1]!] },
+        { state: nextState, events: [...barrier.events, damageReceipt, ...invoked.events] },
         {
           triggeringCombatantId: poison.sourceCombatantId,
           affectedCombatantIds: [combatantId],
           prepaid: true,
         },
       ).state
+      events.push(...invoked.events)
       const shared = settleIndirectSoulBindingDamage(
         nextState,
         barrier,
@@ -9800,7 +10150,7 @@ function applyImmediateRecovery(
               ? effect.amount
               : incomingHealingAmount(state, recipientId, effect.amount, content),
             0,
-            target.maxHp,
+            Math.max(target.hp, readInvokedResourceCeiling(state, target, 'hp')),
           )
     return {
       state: withUpdatedCombatant(state, recipientId, { ...target, hp: hpAfter }),
@@ -9817,7 +10167,7 @@ function applyImmediateRecovery(
       ],
     }
   }
-  const mpAfter =
+  const candidateMp =
     alreadyCaptured && target.hp <= 0
       ? target.mp
       : addClampedSafeInteger(
@@ -9828,10 +10178,14 @@ function applyImmediateRecovery(
               ? -percentageRecoveryAmount(target.maxMp, Math.abs(effect.delta))
               : effect.delta,
           0,
-          target.maxMp,
+          effect.delta > 0
+            ? Math.max(target.mp, readInvokedResourceCeiling(state, target, 'mp'))
+            : target.maxMp,
         )
+  const loss = settleInvokedLoss(state, target, 'mp', candidateMp, actorId)
+  const mpAfter = loss.unit.mp
   return {
-    state: withUpdatedCombatant(state, recipientId, { ...target, mp: mpAfter }),
+    state: withUpdatedCombatant(loss.state, recipientId, loss.unit),
     events: [
       {
         event: 'resource_changed',
@@ -10105,30 +10459,37 @@ function releaseExpiredCombatEndure(
         'status.endure.release',
         amount,
       )
-      const hpAfter = target.hp - barrier.remainingDamage
+      const invoked = settleInvokedLoss(
+        barrier.state,
+        target,
+        'hp',
+        target.hp - barrier.remainingDamage,
+        combatantId,
+      )
+      const hpAfter = invoked.unit.hp
       const receipt: Extract<CombatResolutionEvent, { event: 'damage_applied' }> = {
         event: 'damage_applied',
         actionId: 'status.endure.release',
         sourceCombatantId: combatantId,
         targetCombatantId: targetId,
-        amount: target.hp - hpAfter,
-        ...captureDamageOverkill(barrier.damageBeforeHpLimit, target.hp - hpAfter),
+        amount: invoked.lossAmount,
+        ...captureDamageOverkill(barrier.damageBeforeHpLimit, invoked.lossAmount),
         hpBefore: target.hp,
         hpAfter,
         ...captureCounterReturn(prior, targetId),
       }
       const defeated =
-        hpAfter === 0 && barrier.state.tactical.battle.currentTurn?.combatantId === targetId
-          ? defeatCombatActionActor(barrier.state, targetId, content, nativeHooks, receipt)
+        hpAfter === 0 && invoked.state.tactical.battle.currentTurn?.combatantId === targetId
+          ? defeatCombatActionActor(invoked.state, targetId, content, nativeHooks, receipt)
           : null
       let changed = defeated?.state ?? {
-        ...barrier.state,
+        ...invoked.state,
         tactical: createTacticalBattleState({
           ...barrier.state.tactical,
           battle: {
             ...barrier.state.tactical.battle,
             combatants: barrier.state.tactical.battle.combatants.map((unit) =>
-              unit.id === targetId ? { ...unit, hp: hpAfter } : unit,
+              unit.id === targetId ? invoked.unit : unit,
             ),
           },
         }),
@@ -10136,7 +10497,7 @@ function releaseExpiredCombatEndure(
       changed = observeCombatNativeMutation(
         nativeHooks,
         prior,
-        { state: changed, events: [...barrier.events, receipt] },
+        { state: changed, events: [...barrier.events, receipt, ...invoked.events] },
         {
           actionId: 'status.endure.release',
           triggeringCombatantId: combatantId,
@@ -10154,7 +10515,7 @@ function releaseExpiredCombatEndure(
         nativeHooks,
       )
       state = shared.state
-      receipts.push(...barrier.events, receipt, ...shared.events)
+      receipts.push(...barrier.events, receipt, ...invoked.events, ...shared.events)
       counterReceipts.push(...barrier.events, receipt, ...shared.events)
       if (receipt.amount > 0) {
         const revealed = removeGameplayTags(

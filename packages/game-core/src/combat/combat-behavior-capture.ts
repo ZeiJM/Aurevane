@@ -1,3 +1,11 @@
+import { parseIncarnationAbility } from './combat-incarnation-definitions'
+import {
+  isIncarnationId,
+  parseAuthoredIncarnationPresentation,
+  type AuthoredIncarnationPresentation,
+} from '../content/incarnation-roster'
+import { STARLESS_EYE_IDS } from '../content/starless-crown'
+import { parseStarlessAbility, starlessAbilityId } from './combat-starless-definition'
 import { parseRuntimeItemDefinition } from '../content/items'
 import { EQUIPMENT_POSITIONS } from '../character/item-inventory'
 import { finalizedContentMediaIssues, type FinalizedContentMediaSlots } from './content-media'
@@ -29,6 +37,7 @@ export interface CapturedCombatAbilitySource {
   readonly sourceDisciplineId?: string
   readonly tags: readonly string[]
   readonly definition: AbilityDefinition
+  readonly incarnationPresentation?: AuthoredIncarnationPresentation
   readonly audioCueKey?: string | null
   readonly media?: FinalizedContentMediaSlots
   readonly basic?: BasicSkillDefinition
@@ -37,6 +46,10 @@ export interface CapturedCombatAbilitySource {
     readonly unit: BattleEquipmentUnit
     readonly roles: Partial<Record<EquipmentActionRole, string>>
   }
+  /** Admitted Definitions for a battle-local grant. Only the current grant is executable. */
+  readonly invocationPool?: Readonly<
+    Record<'ascension' | 'severence', readonly CapturedCombatAbilitySource[]>
+  >
 }
 
 export function captureEquipmentAbilitySource(
@@ -92,10 +105,12 @@ export function captureCombatAbilitySource(
           'sourceDisciplineId',
           'tags',
           'definition',
+          'incarnationPresentation',
           'basic',
           'media',
           'audioCueKey',
           'equipment',
+          'invocationPool',
         ].includes(key),
     ) ||
     !Array.isArray(input.tags) ||
@@ -118,6 +133,18 @@ export function captureCombatAbilitySource(
       input.audioCueKey.length > 256)
   )
     throw new TypeError('invalid-captured-audio-cue')
+  const incarnationId =
+    typeof input.abilityId === 'string' && input.abilityId.startsWith('incarnation.')
+      ? input.abilityId.slice('incarnation.'.length)
+      : undefined
+  if (
+    input.incarnationPresentation !== undefined &&
+    (input.sourceKind !== 'incarnation' || !isIncarnationId(incarnationId))
+  )
+    throw new TypeError('Invalid Incarnation presentation source.')
+  const authoredPresentation = isIncarnationId(incarnationId)
+    ? parseAuthoredIncarnationPresentation(input.incarnationPresentation, incarnationId)
+    : undefined
   const result: CapturedCombatAbilitySource = {
     schemaVersion: 1,
     sourceInstanceId: actionDefinitionId(input.sourceInstanceId),
@@ -129,13 +156,65 @@ export function captureCombatAbilitySource(
       ? {}
       : { sourceDisciplineId: actionDefinitionId(input.sourceDisciplineId) }),
     tags: [...input.tags],
+    ...(authoredPresentation === undefined
+      ? {}
+      : { incarnationPresentation: authoredPresentation }),
     ...(input.audioCueKey === undefined ? {} : { audioCueKey: input.audioCueKey }),
-    definition: parseAbilityDefinition(input.definition),
+    definition: parseAbilityDefinition(
+      input.definition,
+      input.sourceKind === 'starless-crown' || input.sourceKind === 'incarnation'
+        ? { kind: input.sourceKind, id: input.abilityId }
+        : undefined,
+    ),
     ...(input.media
       ? { media: JSON.parse(JSON.stringify(input.media)) as FinalizedContentMediaSlots }
       : {}),
     ...(input.basic === undefined ? {} : { basic: parseBasicSkillDefinition(input.basic) }),
     ...(input.equipment === undefined ? {} : { equipment: structuredClone(input.equipment) }),
+  }
+  if (result.sourceKind === 'incarnation') {
+    if (result.sourceDisciplineId || result.basic || result.equipment)
+      throw new TypeError('Invalid Incarnation ability capture.')
+    parseIncarnationAbility(result.definition, result.abilityId)
+  }
+  if (input.invocationPool !== undefined) {
+    if (
+      result.sourceKind !== 'incarnation' ||
+      result.abilityId !== 'incarnation.the-unwritten' ||
+      input.invocationPool === null ||
+      Object.keys(input.invocationPool).length !== 2
+    )
+      throw new TypeError('Invalid Incarnation Skill pool.')
+    const parsePool = (rows: readonly CapturedCombatAbilitySource[]) => {
+      if (!Array.isArray(rows) || rows.length > 256)
+        throw new TypeError('Invalid Incarnation Skill pool.')
+      const captures = rows.map((row) => {
+        if (
+          row?.invocationPool ||
+          row?.sourceKind !== 'discipline-skill' ||
+          row.ownerCombatantId !== result.ownerCombatantId ||
+          !row.sourceDisciplineId
+        )
+          throw new TypeError('Invalid Incarnation pool source.')
+        return captureCombatAbilitySource(row)
+      })
+      if (new Set(captures.map((row) => row.abilityId)).size !== captures.length)
+        throw new TypeError('Duplicate Incarnation pool Skill.')
+      return captures.sort((left, right) => left.abilityId.localeCompare(right.abilityId))
+    }
+    return {
+      ...result,
+      invocationPool: {
+        ascension: parsePool(input.invocationPool.ascension),
+        severence: parsePool(input.invocationPool.severence),
+      },
+    }
+  }
+  if (result.sourceKind === 'starless-crown') {
+    const eye = STARLESS_EYE_IDS.find((entry) => starlessAbilityId(entry) === result.abilityId)
+    if (!eye || result.sourceDisciplineId || result.basic || result.equipment)
+      throw new TypeError('Invalid Starless Crown ability capture.')
+    parseStarlessAbility(result.definition, eye)
   }
   if (result.equipment) {
     const { unit, roles } = result.equipment

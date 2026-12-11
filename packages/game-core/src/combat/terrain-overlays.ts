@@ -167,6 +167,7 @@ export function setTerrainOverlay(
   sourceCombatantId: string,
   actionId: string,
   skillApSurcharge?: number,
+  durationRounds?: number,
 ): { state: CombatEncounterState; events: readonly CombatTerrainEvent[] } {
   const previous = terrainOverlayAt(state, position)
   if (previous?.kind === 'void') return { state, events: [] }
@@ -189,7 +190,7 @@ export function setTerrainOverlay(
       kind === 'steam' &&
       terrainOverlayAt(state, position)?.kind === 'frozen'
         ? terrainOverlayAt(state, position)!.remainingRoundBoundaries
-        : COMBAT_TERRAIN_OVERLAY_DETAILS[kind].roundBoundaries,
+        : (durationRounds ?? COMBAT_TERRAIN_OVERLAY_DETAILS[kind].roundBoundaries),
   }
   return {
     state: {

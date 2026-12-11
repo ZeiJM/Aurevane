@@ -925,9 +925,10 @@ export function createMapRenderer(
   onHeldMovementChange?: (held: boolean) => void,
   groundPlane?: HTMLDivElement,
   terrainMeshes?: HTMLDivElement,
+  allowSoftwareWebGL = false,
 ) {
-  // Compose the stage with the separate identity canvas. Front-buffered
-  // drawing can show a partially drawn frame while ground layers are submitted.
+  // These surfaces paint Aurevane's existing art. Pixi presents them together
+  // when WebGL is available, and they remain the complete Canvas fallback.
   const context = canvas.getContext('2d', { alpha: Boolean(groundPlane), desynchronized: false })
   if (!context) return null
   const compactStage = canvas.clientWidth < 600 || window.matchMedia('(pointer: coarse)').matches
@@ -936,6 +937,7 @@ export function createMapRenderer(
     ? createRetainedGround(groundPlane, compactStage ? 5_000_000 : 8_000_000)
     : null
   let core4Terrain: Awaited<ReturnType<typeof createCore4TravelTerrain>> | null = null
+  canvas.dataset.worldFrameOutput = 'canvas'
   let warmTerrainFrame: number | undefined
   let groundLayerActive = false
   let waitingForGroundLayer = false
@@ -1846,7 +1848,7 @@ export function createMapRenderer(
   // The native-density identity surface can be much larger than the terrain
   // raster on a phone. A lone traveller does not need a viewport of transparent
   // pixels. Use a fixed center area so walking does not resize it every frame.
-  let identitySurface = { compact: false, left: 0, top: 0, w: 0, h: 0 }
+  let identitySurface = { compact: false, left: 0, top: 0, w: 0, h: 0, x: 0, y: 0 }
   function fitIdentitySurface(compact: boolean, realign = false) {
     if (!identityCanvas || !identityContext) return
     const displayWidth = compact ? Math.min(344, width) : width
@@ -1865,16 +1867,16 @@ export function createMapRenderer(
       h === identitySurface.h
     )
       return
-    identitySurface = { compact, left, top, w, h }
     if (identityCanvas.width !== w) identityCanvas.width = w
     if (identityCanvas.height !== h) identityCanvas.height = h
     // Align the surface to the same physical grid as the terrain's DOM box.
     identityCanvas.style.width = `${w / identityRatio}px`
     identityCanvas.style.height = `${h / identityRatio}px`
     const bounds = canvas.getBoundingClientRect()
-    const x = Math.round(bounds.left * identityRatio) + left
-    const y = Math.round(bounds.top * identityRatio) + top
-    identityCanvas.style.transform = `translate(${x / identityRatio - bounds.left}px, ${y / identityRatio - bounds.top}px)`
+    const x = (Math.round(bounds.left * identityRatio) + left) / identityRatio - bounds.left
+    const y = (Math.round(bounds.top * identityRatio) + top) / identityRatio - bounds.top
+    identitySurface = { compact, left, top, w, h, x, y }
+    identityCanvas.style.transform = `translate(${x}px, ${y}px)`
     paintedIdentity = null
     paintedIdentityBounds = null
   }
@@ -3211,7 +3213,11 @@ export function createMapRenderer(
     surfaceRain = advanceSurfaceRain(surfaceRain ?? rainTarget, rainTarget, windElapsed)
     const surfaceWeather = { rain: surfaceRain, windSpeed: wind.speed }
     const budget = mapQualityBudgets[quality]
-    const richAtmosphere = budget.clouds && (width >= 600 || quality === 'high')
+    const effects =
+      core4Terrain && deferGroundRefinement && walkRasterPressure >= 16
+        ? mapQualityBudgets.low
+        : budget
+    const richAtmosphere = effects.clouds && (width >= 600 || quality === 'high')
     const colosseum = grandDiscoveries.find((site) => site.id === 'remote-colosseum')
     if (colosseum) {
       const item = {
@@ -3424,51 +3430,54 @@ export function createMapRenderer(
     const canComposeCoast = Boolean(
       core4Terrain && chartedFrame && !ferryFrame && view.geography === 'isola-archipelago-v1',
     )
-    if ((hasOpaqueGround || canComposeCoast) && rasterZoomAt === null) {
-      const tiles = visible.flatMap((sector) => {
-        const ready = cache.get(sector.id)
-        // Blend an updating chunk on the foreground while the unchanged meshes continue.
-        if (groundBlend?.id === sector.id) return []
-        if (!ready || ready.key !== groundKey(sector)) return []
-        const point = screen(sectorOrigin(sector))
-        return [{ id: sector.id, raster: ready.ground, ...point, required: groundInView(point) }]
-      })
-      const covers = !visible.some(
+    const canRetainGround = (hasOpaqueGround || canComposeCoast) && rasterZoomAt === null
+    const tiles = canRetainGround
+      ? visible.flatMap((sector) => {
+          const ready = cache.get(sector.id)
+          // Blend an updating chunk above the unchanged meshes.
+          if (groundBlend?.id === sector.id) return []
+          if (core4Terrain && sector.cells.length !== GRID_WIDTH * GRID_HEIGHT) return []
+          if (!ready || ready.key !== groundKey(sector)) return []
+          const point = screen(sectorOrigin(sector))
+          return [{ id: sector.id, raster: ready.ground, ...point, required: groundInView(point) }]
+        })
+      : []
+    const warmTerrain =
+      !deferGroundRefinement ||
+      (now >= warmGroundAfter && walkRasterPressure < 8 && performance.now() - start < 6)
+    let groundLayer
+    if (core4Terrain) {
+      try {
+        groundLayer = core4Terrain.prepare(
+          tiles,
+          { width, height, ratio, chunkWidth, chunkHeight },
+          warmTerrain,
+        )
+        gpuGround = groundLayer.visible
+        if (gpuGround)
+          for (const tile of tiles)
+            if (tile.required && core4Terrain.has(tile.raster)) meshSectors.add(tile.id)
+      } catch {
+        disposeTerrainMeshes()
+      }
+    }
+    if (
+      !core4Terrain &&
+      canRetainGround &&
+      hasOpaqueGround &&
+      !groundBlend &&
+      !visible.some(
         (sector) =>
           groundInView(screen(sectorOrigin(sector))) &&
           cache.get(sector.id)?.key !== groundKey(sector),
       )
-      if (covers || core4Terrain) {
-        const warm =
-          !deferGroundRefinement ||
-          (now >= warmGroundAfter && walkRasterPressure < 8 && performance.now() - start < 6)
-        let layer
-        if (core4Terrain) {
-          try {
-            layer = core4Terrain.present(
-              tiles,
-              { width, height, ratio, chunkWidth, chunkHeight },
-              warm,
-            )
-            gpuGround = layer.visible
-            if (gpuGround)
-              for (const tile of tiles) {
-                if (tile.required && core4Terrain.has(tile.raster)) meshSectors.add(tile.id)
-              }
-          } catch {
-            disposeTerrainMeshes()
-          }
-        }
-        if (!core4Terrain && covers && hasOpaqueGround && !groundBlend) {
-          layer = retainedGround?.present(tiles, chunkWidth, chunkHeight, ratio, warm)
-        }
-        if (warm) warmGroundAfter = now + 250
-        groundBehindStage = layer?.visible ?? false
-        waitingForGroundLayer = layer?.waiting ?? false
-      }
+    ) {
+      groundLayer = retainedGround?.present(tiles, chunkWidth, chunkHeight, ratio, warmTerrain)
     }
+    if (groundLayer && warmTerrain && canRetainGround) warmGroundAfter = now + 250
+    groundBehindStage = groundLayer?.visible ?? false
+    waitingForGroundLayer = groundLayer?.waiting ?? false
     if (!groundBehindStage || gpuGround) retainedGround?.hide()
-    if (!gpuGround) core4Terrain?.hide()
     const terrainRenderer = gpuGround ? 'core4-mesh' : 'canvas'
     if (canvas.dataset.worldTerrainRenderer !== terrainRenderer)
       canvas.dataset.worldTerrainRenderer = terrainRenderer
@@ -3480,9 +3489,7 @@ export function createMapRenderer(
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
     const gpuOcean = gpuGround && !hasOpaqueGround ? core4Terrain : null
-    if (core4Terrain) core4Terrain.background.hidden = !gpuOcean
-    const groundContext = gpuOcean?.backdrop ?? ctx
-    if (gpuOcean) groundContext.setTransform(ratio, 0, 0, ratio, 0, 0)
+    let seaLayer
     if (ferryFrame && current) {
       openSeaVisible = true
       const origin = sectorOrigin(current)
@@ -3514,22 +3521,29 @@ export function createMapRenderer(
     }
     if (!ferryFrame && chartedFrame && !hasOpaqueGround) {
       openSeaVisible = true
-      if (gpuOcean) {
-        groundContext.fillStyle = '#284b57'
-        groundContext.fillRect(0, 0, width, height)
-      }
-      paintOpenSea(
-        groundContext,
-        width,
-        height,
-        tile,
-        seaCamera,
-        now,
-        ambient,
-        surfaceWeather,
-        quality === 'low' ? 18 : 48,
-        images.get('ocean-swell'),
-      )
+      const material = images.get('ocean-swell')
+      const paint = (context: CanvasRenderingContext2D, width: number, height: number) =>
+        paintOpenSea(
+          context,
+          width,
+          height,
+          tile,
+          seaCamera,
+          now,
+          ambient,
+          surfaceWeather,
+          quality === 'low' ? 18 : 48,
+          material,
+        )
+      if (gpuOcean)
+        seaLayer = gpuOcean.paintOcean(
+          seaCamera,
+          tile,
+          `${quality}:${weather}:${ambient}:${material?.naturalWidth ?? 0}`,
+          ambient ? now : null,
+          paint,
+        )
+      else paint(ctx, width, height)
     }
     let remainingBreakers = budget.surf * 4
     const paintShoreSurf = (column: number, row: number, p: MapPoint) => {
@@ -3582,8 +3596,8 @@ export function createMapRenderer(
             p.y + GRID_HEIGHT * tile * MAP_Y < -1
           )
             continue
-          groundContext.save()
-          groundContext.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
+          ctx.save()
+          ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
           let edges = chartCoasts.get(sector.id)
           if (!edges) {
             edges =
@@ -3600,7 +3614,7 @@ export function createMapRenderer(
           const address = { atlasColumn: sector.column, atlasRow: sector.row }
           if (edges.length)
             paintCoastSea(
-              groundContext,
+              ctx,
               edges,
               tile,
               now,
@@ -3612,8 +3626,8 @@ export function createMapRenderer(
               address,
             )
           if (!cache.get(sector.id)?.publicSurface) chartThisFrame.add(sector.id)
-          paintChartGround(groundContext, sector)
-          groundContext.restore()
+          paintChartGround(ctx, sector)
+          ctx.restore()
           paintShoreSurf(sector.column, sector.row, p)
         }
     }
@@ -4740,7 +4754,7 @@ export function createMapRenderer(
             p.x > width + 40 ||
             p.y < 0 ||
             p.y > height ||
-            wildlifeCount >= budget.wildlife
+            wildlifeCount >= effects.wildlife
           )
             continue
           wildlifeCount++
@@ -5337,7 +5351,7 @@ export function createMapRenderer(
     }
     // The camera changes depth order as the avatar walks. Give wind its own
     // stable pass so crossing the shadow budget never snaps a canopy upright.
-    const foliage = ambient ? budget.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
+    const foliage = ambient ? effects.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
     let detailedScenery = 0
     let glimmerCount = 0
     let townLightCount = 0
@@ -5653,7 +5667,7 @@ export function createMapRenderer(
         }
         ctx.restore()
       }
-      if (item.forge && ambient && budget.clouds) {
+      if (item.forge && ambient && effects.clouds) {
         const x = item.width * 0.12
         const y = -item.height * 0.22
         const radius = item.width * 0.082
@@ -5664,7 +5678,7 @@ export function createMapRenderer(
         ctx.fillStyle = glow
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
       }
-      if (item.townLight && ambient && budget.clouds && townLightCount < 5) {
+      if (item.townLight && ambient && effects.clouds && townLightCount < 5) {
         townLightCount++
         paintTownLight(
           ctx,
@@ -5678,7 +5692,7 @@ export function createMapRenderer(
           daylight === 'Night',
         )
       }
-      if (item.voidGlimmer && ambient && budget.clouds && glimmerCount < 6) {
+      if (item.voidGlimmer && ambient && effects.clouds && glimmerCount < 6) {
         glimmerCount++
         paintVoidGlimmer(
           ctx,
@@ -5692,7 +5706,7 @@ export function createMapRenderer(
           weather,
         )
       }
-      if (item.chimney && ambient && budget.clouds) {
+      if (item.chimney && ambient && effects.clouds) {
         chimneyPuff ??= createChimneyPuff()
         paintChimneySmoke(
           ctx,
@@ -5716,7 +5730,7 @@ export function createMapRenderer(
           item.height,
           now,
           wind.speed,
-          budget.clouds,
+          effects.clouds,
           item.waterfallStyle,
         )
       ctx.restore()
@@ -5883,7 +5897,7 @@ export function createMapRenderer(
     }
     if (ambient) {
       canvas.dataset.precipitationParticles = String(
-        paintPrecipitation(ctx, width, height, now, weather, regionId, wind, budget.weather),
+        paintPrecipitation(ctx, width, height, now, weather, regionId, wind, effects.weather),
       )
       canvas.dataset.terrainMotes = String(
         paintTerrainAtmosphere(
@@ -5895,7 +5909,7 @@ export function createMapRenderer(
           heatEmitters,
           (point) => screen({ x: wrappedMapX(point.x, camera.x), y: point.y }),
           wind,
-          budget.weather,
+          effects.weather,
         ),
       )
       paintWeatherVeil(
@@ -5912,7 +5926,7 @@ export function createMapRenderer(
       const temperate = !['glasswind-desert', 'emberreach', 'frostmere'].includes(regionId)
       const motes = airborneMoteProfile(weather, petals)
       if (motes) ctx.fillStyle = motes.colour
-      for (let i = 0; i < (temperate && motes ? Math.ceil(14 * budget.weather) : 0); i++) {
+      for (let i = 0; i < (temperate && motes ? Math.ceil(14 * effects.weather) : 0); i++) {
         const phase = (now / (11000 + i * 370) + i * 0.13) % 1
         const span = width + 160
         const x = ((((i * 137 + wind.offset * motes!.drift) % span) + span) % span) - 80,
@@ -6317,6 +6331,30 @@ export function createMapRenderer(
         paintedIdentityBounds = identityBounds
       } else ctx.restore()
     }
+    if (core4Terrain) {
+      try {
+        const shown = core4Terrain.present(
+          canvas,
+          seaLayer,
+          retainedIdentityContext && identityCanvas
+            ? {
+                canvas: identityCanvas,
+                x: identitySurface.x,
+                y: identitySurface.y,
+                width: identitySurface.w / identityRatio,
+                height: identitySurface.h / identityRatio,
+                changed: repaintAllIdentities || Boolean(poseBounds),
+              }
+            : undefined,
+        )
+        if (!shown) throw new Error('World frame could not be presented')
+        setFrameOutput('pixi')
+      } catch {
+        disposeTerrainMeshes()
+        draw(now, rafAt, remoteMoving)
+        return
+      }
+    }
     const ended = performance.now()
     paintedProjections.push({
       // Native input queued during this paint still refers to the preceding
@@ -6545,11 +6583,17 @@ export function createMapRenderer(
     )
       frame = requestAnimationFrame(loop)
   }
+  function setFrameOutput(output: 'pixi' | 'canvas') {
+    if (canvas.dataset.worldFrameOutput === output) return
+    canvas.dataset.worldFrameOutput = output
+    canvas.style.opacity = output === 'pixi' ? '0' : ''
+    if (identityCanvas) identityCanvas.style.opacity = canvas.style.opacity
+  }
   function disposeTerrainMeshes() {
     const terrain = core4Terrain
     core4Terrain = null
-    terrain?.hide()
     terrain?.dispose()
+    setFrameOutput('canvas')
   }
   // Give the first Canvas frame to the player before probing the GPU and
   // loading the mesh runtime. Devices without WebGL never download it.
@@ -6568,6 +6612,7 @@ export function createMapRenderer(
       antialias: false,
       stencil: true,
       powerPreference: 'low-power',
+      failIfMajorPerformanceCaveat: !allowSoftwareWebGL,
     })
     if (!context) return
     try {

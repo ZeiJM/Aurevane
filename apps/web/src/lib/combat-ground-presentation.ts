@@ -1,3 +1,4 @@
+import { isExclusiveCombatTag } from '@aurevane/game-core/combat/combat-exclusive-tags'
 import type {
   CombatActionDefinition,
   CombatEffectDefinition,
@@ -111,6 +112,7 @@ export function currentGroundBehaviorPresentation(
   const source = {
     target: behavior.targeting ? canonicalAbilityTargetSpec(behavior.targeting) : undefined,
     effects: behavior.effects.map(({ payload }) =>
+      isExclusiveCombatTag(payload.type) ||
       ['stat-bonus', 'move', 'damage-bonus', 'summon', 'reversal'].includes(payload.type)
         ? (payload as unknown as MatureSkillEffectDefinition)
         : nativeCombatTagPayload(payload),

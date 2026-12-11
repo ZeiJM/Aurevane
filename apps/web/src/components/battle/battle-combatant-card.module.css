@@ -120,6 +120,20 @@
   background: #eab468cc;
   border-right: 1px solid #ecd4a0;
 }
+.vitals .chamberLine,
+.vitals .chamberSeal {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+.vitals .chamberLine {
+  width: 1px;
+  background: #f1eddbb0;
+}
+.vitals .chamberSeal {
+  border-left: 2px solid #fa9fa7;
+  background: repeating-linear-gradient(130deg, #9e3b577a 0 3px, #2b1526b0 3px 6px);
+}
 .vitals b {
   display: block;
   height: 100%;

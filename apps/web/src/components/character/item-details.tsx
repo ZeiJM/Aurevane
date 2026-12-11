@@ -76,6 +76,12 @@ export function ItemDetails({
                   : 'N/A'}
             </dd>
           </div>
+          {starlessRelic && item.reports.length ? (
+            <div>
+              <dt>Equip cost</dt>
+              <dd>{item.qualityPoints} QP</dd>
+            </div>
+          ) : null}
           {battleUses !== null ? (
             <div>
               <dt>Uses per battle</dt>
@@ -114,7 +120,7 @@ export function ItemDetails({
             : undefined
         }
         itemId={item.id}
-        itemCharacteristics={item}
+        itemCharacteristics={starlessRelic && item.reports.length ? undefined : item}
         supportBehaviorId={
           item.itemClass === 'weapon' ? item.actions.support?.behaviorId : undefined
         }

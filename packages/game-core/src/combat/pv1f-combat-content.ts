@@ -3,7 +3,7 @@ import { PHASE4_STATUSES } from './status-content'
 import {
   createCovertStatusDefinition,
   createRevealedStatusDefinition,
-} from './covert-sensory-revealed'
+} from './combat-csr-status-definitions'
 
 export const PV1F_STATUS_MAXIMUM_STACKS = 3 as const
 

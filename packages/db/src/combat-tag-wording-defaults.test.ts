@@ -6,7 +6,6 @@ import {
   COMBAT_PRESENTATION_TAG_IDS,
   SUPPORTED_COMBAT_STATUS_IDS,
   combatEffectPresentationId,
-  REGISTERED_EFFECT_TAGS,
 } from '../../game-core/src/combat/combat-effect-identities'
 import { isCleanseChilledEffect } from '../../game-core/src/combat/gameplay-tags'
 import {
@@ -97,7 +96,7 @@ it('seeds only tag metadata and preserves an existing publication, floor and rev
         "select count(*)::integer n from app_private.combat_content_records where content_kind='tag' and builtin_version=1",
       )
     ).rows[0]!.n,
-  ).toBe(REGISTERED_EFFECT_TAGS.length)
+  ).toBe(defaultCombatTagDefinitions().length + 1)
   // Applied metadata remains addressable after a current authoring default retires.
   expect(defaultCombatTagDefinitions().some((row) => row.tagId === 'cleanse-chilled')).toBe(false)
   expect((await read('tag.cleanse-chilled')).builtin.contentVersion).toBe(1)

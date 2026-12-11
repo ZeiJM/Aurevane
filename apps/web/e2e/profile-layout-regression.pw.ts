@@ -372,8 +372,8 @@ test('a populated hybrid loadout keeps all four Techniques and management action
   await expect(page.locator('[data-arsenal-workspace]')).toBeVisible()
   await page.locator('[data-testid="primary-build-panel"] > button').click()
   const management = page.getByRole('dialog', { name: 'Discipline Management', exact: true })
-  await selectDiscipline(management, 'Secondary', 'Lifebinder')
-  await expect(page.getByTestId('secondary-discipline-chip')).toHaveText('Lifebinder')
+  await selectDiscipline(management, 'Secondary', 'Aura Weaver')
+  await expect(page.getByTestId('secondary-discipline-chip')).toHaveText('Aura Weaver')
   await management.getByRole('button', { name: 'Close', exact: true }).click()
   await page.locator('[data-testid="skill-build-panel"] > button').click()
   const techniques = page.getByRole('dialog', { name: 'Techniques', exact: true })
@@ -447,7 +447,7 @@ test('a populated hybrid loadout keeps all four Techniques and management action
     0,
   )
   await page.goto('/game/nexus')
-  await expect(page.getByTestId('secondary-discipline-chip')).toHaveText('Lifebinder')
+  await expect(page.getByTestId('secondary-discipline-chip')).toHaveText('Aura Weaver')
   const loadout = page.locator('[data-arsenal-workspace]')
   const equippedOverview = loadout.locator(
     '[data-arsenal-technique-row="true"][data-equipped="true"]',

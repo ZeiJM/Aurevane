@@ -330,7 +330,7 @@ function selectedSecondary(
 
 function resolvedPrimaryEntry(
   id: string,
-  context: CharacterBuildContext,
+  context: Pick<CharacterBuildContext, 'current' | 'availablePrimaries'>,
   refreshCurrent = false,
 ): PrimaryDisciplineCatalogEntry {
   if (id === context.current.definition.id && !refreshCurrent) {
@@ -345,7 +345,7 @@ function resolvedPrimaryEntry(
 
 function resolvedSecondaryDefinition(
   id: string | null,
-  context: CharacterBuildContext,
+  context: Pick<CharacterBuildContext, 'currentSecondary' | 'availableSecondaries'>,
 ): DisciplineDefinition | null {
   if (id === null) return null
   if (id === context.currentSecondary?.id) return context.currentSecondary
@@ -470,6 +470,32 @@ export async function loadCharacterIdentityBuild(
       masteredAt: null,
     }),
     currentSecondary: build.secondaryDefinition,
+  }
+}
+
+export async function loadDisciplineManagementContext(
+  userId: string,
+  character: PersistedCharacter,
+  repository: Pick<CharacterBuildRepository, 'findActiveBuild' | 'listDisciplines'>,
+) {
+  const [build, catalog] = await Promise.all([
+    repository.findActiveBuild(userId, character.id),
+    repository.listDisciplines(userId, character.id),
+  ])
+  if (!build || build.characterId !== character.id)
+    throw persistenceUnavailable('The character build is unavailable right now.')
+  return {
+    build,
+    current: calculatePreview(character, {
+      definition: build.primaryDefinition,
+      profile: build.primaryProfile,
+      masteredAt:
+        catalog.find((entry) => entry.definition.id === build.primaryDefinition.id)?.masteredAt ??
+        null,
+    }),
+    currentSecondary: build.secondaryDefinition,
+    ...availableCatalog(catalog),
+    attunement: buildAttunementView(build),
   }
 }
 
@@ -901,7 +927,7 @@ export async function saveCharacterDisciplineSkills(
   return { ...next, replayed: saved.replayed }
 }
 
-export async function changeCharacterDisciplines(
+export async function commitCharacterDisciplines(
   userId: string,
   character: PersistedCharacter,
   input: {
@@ -911,9 +937,9 @@ export async function changeCharacterDisciplines(
     idempotencyKey: string
   },
   repository: CharacterBuildRepository,
-): Promise<DisciplineChangeResult> {
+) {
   validateCommitInput(input)
-  const context = await loadCharacterBuildContext(userId, character, repository)
+  const context = await loadDisciplineManagementContext(userId, character, repository)
 
   const hasPrimaryInput = Object.prototype.hasOwnProperty.call(input, 'primaryDisciplineId')
   const hasSecondaryInput = Object.prototype.hasOwnProperty.call(input, 'secondaryDisciplineId')
@@ -971,7 +997,7 @@ export async function changeCharacterDisciplines(
     )
     .digest('hex')}`
 
-  const changed = await repository.changeDisciplines({
+  return repository.changeDisciplines({
     userId,
     characterId: character.id,
     expectedBuildVersion: input.expectedBuildVersion,
@@ -982,7 +1008,20 @@ export async function changeCharacterDisciplines(
     idempotencyKey: input.idempotencyKey,
     requestFingerprint,
   })
+}
 
+export async function changeCharacterDisciplines(
+  userId: string,
+  character: PersistedCharacter,
+  input: {
+    expectedBuildVersion: number
+    primaryDisciplineId?: string
+    secondaryDisciplineId?: string | null
+    idempotencyKey: string
+  },
+  repository: CharacterBuildRepository,
+): Promise<DisciplineChangeResult> {
+  const changed = await commitCharacterDisciplines(userId, character, input, repository)
   const next = await loadCharacterBuildContext(userId, character, repository)
   return { ...next, replayed: changed.replayed }
 }

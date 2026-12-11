@@ -31,6 +31,9 @@ export function BattleCombatantCard({
     (row) => row.combatantId === participant.combatantId,
   )
   if (!combatant) return null
+  const chambers = battle.snapshot.invokedStatuses?.find(
+    (row) => row.combatantId === combatant.id,
+  )?.chambers
   const statuses =
     battle.snapshot.statusState.find((row) => row.combatantId === participant.combatantId)
       ?.statuses ?? []
@@ -108,12 +111,17 @@ export function BattleCombatantCard({
               ? proposedCosts[resource]
               : 0
           const segment = proposedResourceSegment(combatant[resource], meterMaximum, proposed)
+          const partition = chambers?.[resource]
+          const cap =
+            partition && partition.ceiling < maximum
+              ? `, recovery capped at ${partition.ceiling}`
+              : ''
           return (
             <div key={resource} data-resource={resource}>
               <span aria-hidden="true">{resource.toUpperCase()}</span>
               <i
                 role="meter"
-                aria-label={`${resource.toUpperCase()} ${current} / ${maximum}${barrierLabel}`}
+                aria-label={`${resource.toUpperCase()} ${current} / ${maximum}${barrierLabel}${cap}`}
                 aria-valuemin={0}
                 aria-valuenow={current}
                 aria-valuemax={meterMaximum}
@@ -142,6 +150,30 @@ export function BattleCombatantCard({
                     title={`${proposed} ${resource.toUpperCase()} proposed spend`}
                     aria-hidden="true"
                     style={{ left: `${segment.left}%`, width: `${segment.width}%` }}
+                  />
+                ) : null}
+                {partition
+                  ? Array.from({ length: partition.chambers - 1 }, (_, index) => {
+                      const threshold = Math.floor((maximum * (index + 1)) / partition.chambers)
+                      return (
+                        <em
+                          key={index}
+                          className={styles.chamberLine}
+                          aria-hidden="true"
+                          style={{ left: `${meterPercent(threshold, meterMaximum)}%` }}
+                        />
+                      )
+                    })
+                  : null}
+                {cap && partition ? (
+                  <em
+                    className={styles.chamberSeal}
+                    aria-hidden="true"
+                    title={`Recovery capped at ${partition.ceiling}`}
+                    style={{
+                      left: `${meterPercent(partition.ceiling, meterMaximum)}%`,
+                      width: `${meterPercent(maximum - partition.ceiling, meterMaximum)}%`,
+                    }}
                   />
                 ) : null}
                 <span className={styles.value} aria-hidden="true">

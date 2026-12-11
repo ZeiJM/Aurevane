@@ -11,6 +11,7 @@ import type {
 } from './actions'
 import { validateCombatStatusDefinition } from './combat-authoring-validation'
 import { healingDownAdjustedRecovery } from './combat-recovery-modifiers'
+import { readInvokedResourceCeiling } from './combat-invoked-effects'
 
 const ABSORB_BASIS_POINTS = 10_000
 const ABSORB_HP_ACTION_ID = 'status.absorb-hp.current.v1'
@@ -39,8 +40,18 @@ export function applyCommittedAbsorbRecovery(
       state.healingDownPolicyVersion === 1
         ? healingDownAdjustedRecovery(state, targetId, amount, content)
         : amount
-    const hpRecovery = recoveryAmount(damage, rates.hp, target.maxHp - target.hp, reduceRecovery)
-    const mpRecovery = recoveryAmount(damage, rates.mp, target.maxMp - target.mp, reduceRecovery)
+    const hpRecovery = recoveryAmount(
+      damage,
+      rates.hp,
+      readInvokedResourceCeiling(state, target, 'hp') - target.hp,
+      reduceRecovery,
+    )
+    const mpRecovery = recoveryAmount(
+      damage,
+      rates.mp,
+      readInvokedResourceCeiling(state, target, 'mp') - target.mp,
+      reduceRecovery,
+    )
     if (hpRecovery === 0 && mpRecovery === 0) continue
 
     const hpAfter = target.hp + hpRecovery

@@ -1,3 +1,5 @@
+import { IncarnationReport } from '@/components/character/incarnation-report'
+import { readCharacterIncarnation } from '@/server/character/incarnation-store'
 import { AccountBannedError } from '@aurevane/game-core/errors'
 import { availableSupernaturalChoiceTransitions } from '@aurevane/game-core/character/supernatural-content'
 import { buildCharacterProfileReadModel } from '@aurevane/game-core/character/profile'
@@ -177,8 +179,18 @@ export default async function CharacterProfilePage() {
           : [],
       )
     : []
+  const incarnation = await readCharacterIncarnation(character.id)
   return (
     <CharacterProfileShell
+      incarnation={
+        incarnation ? (
+          <IncarnationReport
+            incarnationId={incarnation.id}
+            definition={incarnation.definition}
+            presentation={incarnation.presentation}
+          />
+        ) : null
+      }
       profile={buildCharacterProfileReadModel(character, levelCurve)}
       attributeAllocation={attributeAllocation}
       disciplineBuild={{

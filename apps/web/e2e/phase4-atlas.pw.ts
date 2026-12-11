@@ -98,7 +98,7 @@ test('illustrated Manual Atlas is public and fits each supported viewport', asyn
     cards.locator('dd').filter({ hasText: /^Playable in the current test$/ }),
   ).toHaveCount(17)
 
-  for (const name of ['Vanguard', 'Cinderweaver', 'Chronist', 'Spellwright']) {
+  for (const name of ['Steelvow', 'Cinderweaver', 'Chronist', 'Spellwright']) {
     const card = cards.filter({ has: page.getByRole('heading', { name, exact: true }) })
     await card.scrollIntoViewIfNeeded()
     expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(

@@ -16,8 +16,39 @@ export interface AudioAssetDescriptor {
   preload: AudioPreload
 }
 
+const invocationCues = [
+  'salvaged-time',
+  'living-script',
+  'lifestream',
+  'soul-chambers',
+  'interpose',
+  'sovereigns-blades',
+  'titan-form',
+  'unending-world',
+  'borrowed-time',
+  'forbidden-script',
+  'final-testament',
+  'fractured-mortality',
+  'split-moment-heaven',
+  'split-moment-earth',
+  'executioners-blade',
+  'hollow-form',
+  'inverted-world',
+  'soul-reversal',
+] as const
+
 const AUDIO_ASSETS = [
   ...skillFxAudioAssets,
+  ...invocationCues.map((cue) => ({
+    id: `incarnation.${cue}.audio.v1`,
+    kind: 'sfx' as const,
+    channel: 'sfx' as const,
+    status: 'approved' as const,
+    requestId: 'AUDIO-INCARNATIONS-20261210',
+    src: `/media/audio/sfx/incarnations/${cue}-v01.ogg`,
+    loop: false,
+    preload: 'none' as const,
+  })),
   {
     id: 'music.foundation.title',
     kind: 'music',

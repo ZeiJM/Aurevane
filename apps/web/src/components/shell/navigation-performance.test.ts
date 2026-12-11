@@ -29,7 +29,7 @@ describe('authenticated navigation performance contracts', () => {
     expect(profile).not.toContain('resolveCurrentCharacterSkillDetails')
     expect(profile).not.toContain('readCombatEffectTimingPolicy')
     expect(nexus).toMatch(
-      /Promise\.allSettled\(\[\s*readCombatEffectTimingPolicy\(\),\s*disciplineBuildPromise,\s*disciplineBuildPromise\.then\(\(build\) =>\s*resolveCurrentCharacterSkillDetails\(build\.disciplineSkills, contentResolver\),\s*\),\s*resolveCurrentSupportActionPresentation\(contentResolver\)/,
+      /Promise\.allSettled\(\[\s*readCombatEffectTimingPolicy\(\),\s*readCharacterIncarnation\(character\.id\),\s*disciplineBuildPromise,\s*disciplineBuildPromise\.then\(\(build\) =>\s*resolveCurrentCharacterSkillDetails\(build\.disciplineSkills, contentResolver\),\s*\),\s*resolveCurrentSupportActionPresentation\(contentResolver\)/,
     )
   })
 

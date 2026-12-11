@@ -1025,6 +1025,8 @@ const PRIVATE_BATTLE_STATE_KEYS = [
   'nextReversalAttackCommandId',
   'capturedAbilitySources',
   'starlessCrown',
+  'incarnations',
+  'invokedEffects',
   'abilityRuntime',
   'itemConsumptionState',
   'reversalState',

@@ -79,10 +79,17 @@ export function combatStep(
 export function combatNeighbors(
   origin: GridPosition,
   topology?: CombatBoardTopology,
+  wrap?: { width: number; height: number },
 ): GridPosition[] {
   const directions =
     topology === 'hex-odd-q' ? hexDirections : (['east', 'west', 'south', 'north'] as const)
-  return directions.map((direction) => combatStep(origin, direction, 1, topology)!)
+  const neighbors = directions.map((direction) => combatStep(origin, direction, 1, topology)!)
+  return wrap
+    ? neighbors.map(({ x, y }) => ({
+        x: (x + wrap.width) % wrap.width,
+        y: (y + wrap.height) % wrap.height,
+      }))
+    : neighbors
 }
 
 export function combatDirectionBetween(

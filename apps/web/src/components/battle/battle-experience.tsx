@@ -20,6 +20,7 @@ import { useSelectedBattleItem } from './use-selected-battle-item'
 import { BattleSummonPortrait } from './battle-summon-portrait'
 
 import { STARLESS_AP_COMMAND } from '@aurevane/game-core/content/starless-crown'
+import { INVOKED_CLAIM_ACTION } from '@aurevane/game-core/combat/combat-invoked-sovereignty'
 import { BattleCockpitInfoProvider, BattlePreviewInfoMenu } from './battle-cockpit-info'
 
 import { BATTLE_MOBILE_LAYOUT_QUERY, useDesktopBattleLayout } from './battle-responsive-layout'
@@ -654,6 +655,20 @@ function BattleExperienceContent({
   const capabilities = useMemo(() => deriveBattleCapabilities(runtime), [runtime])
   const viewModel = useMemo(() => buildBattleViewModel(battle, runtime), [battle, runtime])
   const localCombatantId = viewModel.localCombatantId
+  const incarnation = battle.snapshot.incarnationCommands?.find(
+    (entry) => entry.combatantId === localCombatantId,
+  )
+  const [incarnationAim, setIncarnationAim] = useState<{
+    actionId: string
+    behaviorId: string
+    battleVersion: number
+  } | null>(null)
+  const generatedSkill = incarnation?.generated
+  const [armedGeneratedId, setArmedGeneratedId] = useState<string | null>(null)
+  const generatedActionId = armedGeneratedId === generatedSkill?.id ? armedGeneratedId : null
+  const invokedEffects = battle.snapshot.invokedStatuses?.find(
+    (entry) => entry.combatantId === localCombatantId,
+  )
   const starless = useMemo(
     () => battle.snapshot.starlessCommands?.find((entry) => entry.combatantId === localCombatantId),
     [battle.snapshot.starlessCommands, localCombatantId],
@@ -958,6 +973,12 @@ function BattleExperienceContent({
     localCombatantId && battleState.currentTurn?.combatantId === localCombatantId,
   )
   const actionEconomy = localTurn ? Number(readEconomy(localCombatant)) : 0
+  const economyCapacity = Math.max(
+    100,
+    localCombatant?.temporaryResources.find((row) => row.key === 'pv1f.action-economy')?.maximum ??
+      100,
+  )
+
   const planningDisabled =
     !localTurn ||
     battleState.lifecycle !== 'active' ||
@@ -978,8 +999,9 @@ function BattleExperienceContent({
   const selectedHealTechnique =
     selectableTechniques.find((technique) => technique.id === effectiveHealActionId) ??
     (selectableSpecial?.id === effectiveHealActionId ? selectableSpecial : undefined)
-  const activeTechnique =
-    mode === 'attack'
+  const activeTechnique = generatedActionId
+    ? null
+    : mode === 'attack'
       ? selectedAttackTechnique
       : mode === 'guard'
         ? selectedDefenseTechnique
@@ -995,11 +1017,12 @@ function BattleExperienceContent({
           ? effectiveHealActionId
           : null
   const meaningActionId =
-    mode === 'attack'
+    generatedActionId ??
+    (mode === 'attack'
       ? selectedAttackActionId
       : mode === 'guard'
         ? selectedDefenseActionId
-        : effectiveHealActionId
+        : effectiveHealActionId)
   const meaningGroups = manualActionTargets.filter((row) => row.actionId === meaningActionId)
   const meaningGroup =
     selectedBehavior?.actionId === meaningActionId
@@ -1062,7 +1085,9 @@ function BattleExperienceContent({
   }, [])
 
   const clearPlanning = useCallback(
-    (nextMode: Mode = 'none') => {
+    (nextMode: Mode = 'none', nextGeneratedId: string | null = null) => {
+      setIncarnationAim(null)
+      setArmedGeneratedId(nextGeneratedId)
       setItemsOpen(false)
       setCostPreviewInvalidated(false)
       setInfoSelectionVersion((version) => version + 1)
@@ -1557,7 +1582,7 @@ function BattleExperienceContent({
             battleActionCooldownTurns(body.battle, runtime, localCombatantId, intent.actionId) ===
               0) &&
           ['move', 'attack', 'guard', 'recover'].includes(modeRef.current)
-        clearPlanning(keepAction ? modeRef.current : 'none')
+        clearPlanning(keepAction ? modeRef.current : 'none', keepAction ? generatedActionId : null)
         if (
           keepAction &&
           ((intent.kind === 'action' && !intent.movementPath) || intent.kind === 'ability-prime')
@@ -1659,6 +1684,7 @@ function BattleExperienceContent({
       battle,
       clearPlanning,
       commitPending,
+      generatedActionId,
       handleApiFailure,
       localCombatantId,
       localTurn,
@@ -1693,7 +1719,15 @@ function BattleExperienceContent({
         maximumRange: actionId === BASIC_ATTACK_ID ? 1 : 0,
         target: actionId === BASIC_ATTACK_ID ? undefined : PV1F_GUARD_ACTION.target,
       }
-      if (!skill && !isBasic) return { ...native, unavailable: true }
+      if (actionId === INVOKED_CLAIM_ACTION)
+        return {
+          ...native,
+          unavailable: !battle.snapshot.sovereignSwords?.claim?.affordable,
+        }
+      const admitted = manualActionTargets.some(
+        (row) => row.ownerCombatantId === localCombatantId && row.actionId === actionId,
+      )
+      if (!skill && !isBasic && !admitted) return { ...native, unavailable: true }
       const resolved = resolveBattleCapturedSkill(
         native,
         manualActionTargets,
@@ -1829,6 +1863,11 @@ function BattleExperienceContent({
         isTextEntryTarget(keyboardCode === undefined ? null : document.activeElement, keyboardCode)
       )
         return
+      if (
+        intent.kind === 'action' &&
+        (intent.actionId === incarnation?.actionId || intent.actionId === INVOKED_CLAIM_ACTION)
+      )
+        replaceModifierDraft(null)
       if (intent.kind === 'action' || intent.kind === 'ability-prime') {
         if (actionAttackBlocked(intent.actionId, intent.behaviorId)) {
           setNotice('Attacks are currently locked.')
@@ -1879,8 +1918,10 @@ function BattleExperienceContent({
       actionDescriptor,
       actionAttackBlocked,
       hasStarlessCommand,
+      incarnation?.actionId,
       manualActionTargets,
       commitValue,
+      replaceModifierDraft,
     ],
   )
 
@@ -1946,23 +1987,24 @@ function BattleExperienceContent({
   ])
 
   const armAction = useCallback(
-    (nextMode: 'attack' | 'guard' | 'recover', actionId: string) => {
+    (nextMode: 'attack' | 'guard' | 'recover', actionId: string, generatedBehaviorId?: string) => {
       if (planningDisabled || executionLock.current) return
-      if (actionAttackBlocked(actionId, basicBehaviorId(actionId))) {
+      if (actionAttackBlocked(actionId, generatedBehaviorId ?? basicBehaviorId(actionId))) {
         setNotice('Attacks are currently locked.')
         return
       }
       if (actionCooldownTurns(actionId) > 0) return
-      const descriptor = actionDescriptor(actionId, undefined, modifierDraftRef.current)
+      const descriptor = actionDescriptor(actionId, generatedBehaviorId, modifierDraftRef.current)
       abandonOtherModifierDraft(descriptor)
       const commandMode = descriptor.classification
         ? battleModifierActionMode(descriptor)
         : nextMode
-      if (commandMode === 'attack') setSelectedAttackActionId(actionId)
+      if (generatedBehaviorId) setSelectedBehavior({ actionId, behaviorId: generatedBehaviorId })
+      else if (commandMode === 'attack') setSelectedAttackActionId(actionId)
       else if (commandMode === 'guard') setSelectedDefenseActionId(actionId)
       else if (commandMode === 'recover') setSelectedTechniqueHealId(actionId)
-      clearPlanning(commandMode)
-      if (controlledAvailabilityForAction(actionId).chooseAction) {
+      clearPlanning(commandMode, generatedBehaviorId ? actionId : null)
+      if (!generatedBehaviorId && controlledAvailabilityForAction(actionId).chooseAction) {
         replaceModifierDraft(null)
         setSelectedBehavior(null)
         setNotice('Choose another action for this ability. No action has been used.')
@@ -2214,7 +2256,8 @@ function BattleExperienceContent({
   )
 
   const currentActionId =
-    mode === 'none' && modifierDraft
+    generatedActionId ??
+    (mode === 'none' && modifierDraft
       ? modifierDraft.context.actionId
       : mode === 'move'
         ? 'basic.move'
@@ -2222,7 +2265,7 @@ function BattleExperienceContent({
           ? selectedAttackActionId
           : mode === 'guard'
             ? selectedDefenseActionId
-            : effectiveHealActionId
+            : effectiveHealActionId)
   const behaviorChoices = manualActionTargets.filter(
     (choice) => choice.actionId === currentActionId,
   )
@@ -2329,7 +2372,7 @@ function BattleExperienceContent({
       pluralSelection.current = next
       if (next) void requestPreview(next)
       else {
-        clearPlanning(mode)
+        clearPlanning(mode, generatedActionId)
         setActionMovementDraft(actionMovementDraft)
         setNotice('Select targets, then confirm.')
       }
@@ -2337,6 +2380,7 @@ function BattleExperienceContent({
     [
       clearPlanning,
       executeIntent,
+      generatedActionId,
       localCombatantId,
       maximumSelections,
       mode,
@@ -2431,6 +2475,27 @@ function BattleExperienceContent({
   const handleTile = useCallback(
     (position: BattleGridPosition, keyboardCode?: string) => {
       const placement = placementByTile.get(positionKey(position))
+      if (incarnationAim?.battleVersion === battle.battleVersion) {
+        if (planningDisabled || executionLock.current) return
+        if (
+          !placement ||
+          viewModel.participantByCombatant.get(placement.combatantId)?.teamIndex === localTeamIndex
+        ) {
+          setNotice('Choose an enemy for this Incarnation.')
+          return
+        }
+        setIncarnationAim(null)
+        void executeIntent(
+          {
+            kind: 'action',
+            actionId: incarnationAim.actionId,
+            behaviorId: incarnationAim.behaviorId,
+            target: { kind: 'unit', combatantId: placement.combatantId },
+          },
+          keyboardCode,
+        )
+        return
+      }
       if (
         placement &&
         viewModel.participantByCombatant.get(placement.combatantId)?.teamIndex !== localTeamIndex
@@ -2580,7 +2645,7 @@ function BattleExperienceContent({
             !descriptor.groundIntentCapable &&
             !placement)
         ) {
-          clearPlanning(mode)
+          clearPlanning(mode, generatedActionId)
           if (descriptor.move) setActionMovementDraft(actionMovementDraft)
           setNotice(
             battleSkillTargetSpec(descriptor)?.shape.kind === 'line'
@@ -2607,6 +2672,7 @@ function BattleExperienceContent({
       clearPlanning,
       currentActionId,
       executeIntent,
+      generatedActionId,
       submitTargetGesture,
       localCombatantId,
       localPlacement,
@@ -2618,6 +2684,7 @@ function BattleExperienceContent({
       requestPreview,
       selection,
       selectedUnitId,
+      incarnationAim,
       starlessTarget,
       echoKind,
       echoShape,
@@ -2809,7 +2876,9 @@ function BattleExperienceContent({
           {
             openInfo: (selector) => {
               const trigger = document.querySelector<HTMLButtonElement>(selector)
-              trigger?.click()
+              if (trigger) trigger.click()
+              else if (selector === '[data-battle-reader-shortcut="supernatural"]')
+                document.querySelector<HTMLElement>('[data-incarnation-slot]')?.focus()
             },
             activate: (actionId, category) => {
               const nextMode =
@@ -3152,6 +3221,13 @@ function BattleExperienceContent({
               <span data-battle-turn-clock-slot="true" />
               <span>Action Economy</span>
               <strong>{actionEconomy} AP</strong>
+              {incarnation?.debt ? (
+                <small>
+                  {incarnation.debt.active
+                    ? 'AP Debt'
+                    : `Next turn · ${incarnation.debt.allowance} AP`}
+                </small>
+              ) : null}
               {localTurn && proposedCost > 0 ? (
                 <small data-battle-proposed-ap="true" title={`${proposedCost} AP proposed spend`}>
                   − {proposedCost}
@@ -3166,15 +3242,29 @@ function BattleExperienceContent({
               role="progressbar"
               aria-label="Action Economy remaining"
               aria-valuemin={0}
-              aria-valuemax={100}
+              aria-valuemax={economyCapacity}
               aria-valuenow={actionEconomy}
             >
-              <span style={{ width: `${actionEconomy}%` }} />
+              <span
+                style={{ width: `${(Math.min(100, actionEconomy) / economyCapacity) * 100}%` }}
+              />
+              {actionEconomy > 100 ? (
+                <span
+                  aria-label="Additional AP"
+                  style={{
+                    position: 'absolute',
+                    left: `${(100 / economyCapacity) * 100}%`,
+                    top: 0,
+                    width: `${((actionEconomy - 100) / economyCapacity) * 100}%`,
+                    background: '#6ee7fa',
+                  }}
+                />
+              ) : null}
               {localTurn && proposedCost > 0 ? (
                 <i
                   style={{
-                    left: `${Math.max(0, actionEconomy - proposedCost)}%`,
-                    width: `${Math.min(actionEconomy, proposedCost)}%`,
+                    left: `${(Math.max(0, actionEconomy - proposedCost) / economyCapacity) * 100}%`,
+                    width: `${(Math.min(actionEconomy, proposedCost) / economyCapacity) * 100}%`,
                   }}
                 />
               ) : null}
@@ -3399,6 +3489,8 @@ function BattleExperienceContent({
                   const participant = placement
                     ? viewModel.participantByCombatant.get(placement.combatantId)
                     : null
+                  const tokenAnchor =
+                    !placement || positionsEqual(placement.position, tile.position)
                   const combatant = placement ? combatantById.get(placement.combatantId) : null
                   const pathIndex = pathByTile.get(key) ?? -1
                   const reachable =
@@ -3468,6 +3560,24 @@ function BattleExperienceContent({
                     )
                   const terrain = battleTerrainSurface(tile.terrainId)
                   const overlay = terrainOverlayAt(battle.snapshot, tile.position)
+                  const horizons = battle.snapshot.horizons ?? []
+                  const eastHorizon = horizons.findLast(
+                    (line) => line.axis === 'vertical' && line.coordinate === tile.position.x,
+                  )
+                  const southHorizon = horizons.findLast(
+                    (line) => line.axis === 'horizontal' && line.coordinate === tile.position.y,
+                  )
+                  const sword = battle.snapshot.sovereignSwords?.objectives.find((entry) =>
+                    positionsEqual(entry.position, tile.position),
+                  )
+                  const swordOwner = sword?.claimantId
+                    ? viewModel.participantByCombatant.get(sword.claimantId)
+                    : null
+                  const judgement = placement
+                    ? battle.snapshot.invokedStatuses?.find(
+                        (entry) => entry.combatantId === placement.combatantId,
+                      )?.judgement
+                    : 0
 
                   return (
                     <button
@@ -3497,6 +3607,14 @@ function BattleExperienceContent({
                       }
                       data-terrain={terrain}
                       data-terrain-overlay={overlay?.kind}
+                      data-horizon-column={
+                        eastHorizon && (eastHorizon.inverted ? 'inverted' : 'unending')
+                      }
+                      data-horizon-row={
+                        southHorizon && (southHorizon.inverted ? 'inverted' : 'unending')
+                      }
+                      data-titan-anchor={tokenAnchor ? placement?.footprint : undefined}
+                      data-titan-footprint={!!placement?.footprint || undefined}
                       data-elevation={tile.elevation > 0 || undefined}
                       data-terrace-height={tile.elevation > 0 ? tile.elevation : undefined}
                       data-reachable={reachable || undefined}
@@ -3570,7 +3688,28 @@ function BattleExperienceContent({
                         </i>
                       ) : null}
                       {tile.elevation > 0 ? <span className={styles.elevation}>▲</span> : null}
-                      {participant && placement && combatant && combatant.hp > 0 ? (
+                      {sword ? (
+                        <i
+                          className={styles.sovereignSword}
+                          title={
+                            swordOwner
+                              ? `Sword held by ${swordOwner.name}`
+                              : 'Unclaimed Sovereign Sword'
+                          }
+                          style={{
+                            color: swordOwner
+                              ? pvpParticipantAccent(
+                                  swordOwner.teamIndex,
+                                  swordOwner.seatIndex,
+                                  viewModel.teamCount,
+                                )
+                              : '#f7dca1',
+                          }}
+                        >
+                          ⚔
+                        </i>
+                      ) : null}
+                      {participant && placement && tokenAnchor && combatant && combatant.hp > 0 ? (
                         <BattleFacingIndicator
                           facing={placement.facing}
                           accent={pvpParticipantAccent(
@@ -3580,7 +3719,7 @@ function BattleExperienceContent({
                           )}
                         />
                       ) : null}
-                      {participant && placement ? (
+                      {participant && placement && tokenAnchor ? (
                         <BattlefieldWalkingToken
                           className={styles.unit}
                           style={
@@ -3613,6 +3752,9 @@ function BattleExperienceContent({
                           }}
                         >
                           <strong>{participant.name}</strong>
+                          {judgement ? (
+                            <small className={styles.judgement}>{judgement} Judgement</small>
+                          ) : null}
                         </BattlefieldWalkingToken>
                       ) : null}
                     </button>
@@ -3943,7 +4085,171 @@ function BattleExperienceContent({
                     }}
                   />
                 </div>
+                {incarnation ? (
+                  <div
+                    className={styles.incarnationDock}
+                    data-soul-state={incarnation.soulState}
+                    data-incarnation-slot="true"
+                    role="group"
+                    aria-label="Incarnation commands"
+                    tabIndex={-1}
+                  >
+                    {incarnation.artwork ? (
+                      <Image src={incarnation.artwork} width={48} height={48} alt="" />
+                    ) : null}
+                    <span>
+                      <strong>{incarnation.label}</strong>
+                      <small>
+                        {incarnation.name} · {incarnation.activated ? 'Committed' : 'Dormant'}
+                      </small>
+                    </span>
+                    {incarnation.scriptActive ? (
+                      generatedSkill?.behaviors.length ? (
+                        generatedSkill.behaviors.map((entry) => (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            aria-pressed={
+                              generatedActionId === generatedSkill.id &&
+                              selectedBehavior?.behaviorId === entry.id
+                            }
+                            disabled={
+                              planningDisabled ||
+                              actionAttackBlocked(generatedSkill.id, entry.id) ||
+                              entry.costs.some(
+                                ({ resource, amount }) =>
+                                  amount >
+                                  (resource === 'ap'
+                                    ? actionEconomy
+                                    : resource === 'mp'
+                                      ? (localCombatant?.mp ?? 0)
+                                      : (localCombatant?.hp ?? 0) - 1),
+                              )
+                            }
+                            onClick={() => armAction('attack', generatedSkill.id, entry.id)}
+                          >
+                            {generatedSkill.id.split('.').at(-1)!.replace(/[-_]/g, ' ')}
+                            {generatedSkill.behaviors.length > 1 ? ` · ${entry.id}` : ''}
+                          </button>
+                        ))
+                      ) : (
+                        <small>No eligible Skill this turn.</small>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        title={incarnation.reason ?? undefined}
+                        disabled={
+                          planningDisabled ||
+                          !!incarnation.reason ||
+                          incarnation.costs.some(
+                            ({ resource, amount }) =>
+                              amount >
+                              (resource === 'ap'
+                                ? actionEconomy
+                                : resource === 'hp'
+                                  ? (localCombatant?.hp ?? 0) - 1
+                                  : (localCombatant?.mp ?? 0)),
+                          )
+                        }
+                        onClick={() => {
+                          clearPlanning()
+                          if (incarnation.target !== 'self') {
+                            setIncarnationAim({
+                              actionId: incarnation.actionId,
+                              behaviorId: incarnation.behaviorId,
+                              battleVersion: battle.battleVersion,
+                            })
+                            setNotice(`Choose an enemy for ${incarnation.name}.`)
+                          } else
+                            void executeIntent({
+                              kind: 'action',
+                              actionId: incarnation.actionId,
+                              behaviorId: incarnation.behaviorId,
+                              target: { kind: 'self' },
+                            })
+                        }}
+                      >
+                        {incarnation.actionId
+                          ? `Use · ${incarnation.costs.find((row) => row.resource === 'ap')?.amount ?? 0} AP`
+                          : 'Activate'}
+                        {incarnation.verticalBehaviorId ? ' · Horizontal' : ''}
+                      </button>
+                    )}
+                    {incarnation.verticalBehaviorId ? (
+                      <button
+                        type="button"
+                        disabled={
+                          planningDisabled ||
+                          !!incarnation.reason ||
+                          actionEconomy <
+                            (incarnation.costs.find((row) => row.resource === 'ap')?.amount ?? 0)
+                        }
+                        onClick={() => {
+                          clearPlanning()
+                          void executeIntent({
+                            kind: 'action',
+                            actionId: incarnation.actionId,
+                            behaviorId: incarnation.verticalBehaviorId!,
+                            target: { kind: 'self' },
+                          })
+                        }}
+                      >
+                        Use · {incarnation.costs.find((row) => row.resource === 'ap')?.amount ?? 0}{' '}
+                        AP · Vertical
+                      </button>
+                    ) : null}
+                    {incarnation.canReverse ? (
+                      <button
+                        type="button"
+                        disabled={planningDisabled || actionEconomy < 10}
+                        onClick={() => {
+                          clearPlanning()
+                          void executeIntent({
+                            kind: 'action',
+                            actionId: incarnation.actionId,
+                            behaviorId: 'soul-reversal',
+                            target: { kind: 'self' },
+                          })
+                        }}
+                      >
+                        Soul Reversal · 10 AP
+                      </button>
+                    ) : null}
+                    {incarnation.reason ? <small role="status">{incarnation.reason}</small> : null}
+                    {invokedEffects?.chambers ? (
+                      <small>
+                        {(['hp', 'mp'] as const)
+                          .flatMap((resource) => {
+                            const info = invokedEffects.chambers?.[resource]
+                            return info
+                              ? [
+                                  `${resource.toUpperCase()} · ${info.chambers} chambers · ${info.ceiling} ceiling`,
+                                ]
+                              : []
+                          })
+                          .join(' / ')}
+                      </small>
+                    ) : null}
+                  </div>
+                ) : null}
+                {battle.snapshot.sovereignSwords?.claim ? (
+                  <button
+                    type="button"
+                    disabled={planningDisabled || !battle.snapshot.sovereignSwords.claim.affordable}
+                    onClick={() =>
+                      void executeIntent({
+                        kind: 'action',
+                        actionId: INVOKED_CLAIM_ACTION,
+                        target: { kind: 'self' },
+                      })
+                    }
+                  >
+                    Claim Sword · {battle.snapshot.sovereignSwords.claim.cost} AP
+                  </button>
+                ) : null}
                 <BattleSelectedSkills
+                  hasIncarnation={Boolean(incarnation)}
                   runtime={runtime}
                   activeId={inspectedAbility?.id ?? activeTechnique?.id}
                   disabled={planningDisabled}
@@ -4040,7 +4346,9 @@ function BattleExperienceContent({
             </button>
           ) : null}
           <div className={styles.footerActions} data-battle-footer-actions="true">
-            {['move', 'attack', 'guard', 'recover'].includes(mode) && behaviorChoices.length > 1 ? (
+            {!generatedActionId &&
+            ['move', 'attack', 'guard', 'recover'].includes(mode) &&
+            behaviorChoices.length > 1 ? (
               <label className={bridgeStyles.targetChoices}>
                 Action{' '}
                 <select
