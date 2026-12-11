@@ -313,7 +313,6 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
       width,
       height,
       tile,
-      ratio,
       landTexture,
     }: {
       sectors: readonly WorldSectorView[]
@@ -324,7 +323,6 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
       width: number
       height: number
       tile: number
-      ratio: number
       landTexture?: WorldMapImage
     }) {
       const nextDomain = mapSceneDomain(current)
@@ -471,13 +469,15 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
       if (movedAnchor) anchor = base
       const group = anchor!
       const point = screen(group)
-      const snap = (value: number) => Math.round(value * ratio) / ratio
+      // These canvases compose on display pixels, independently of the foreground backing store.
+      const pixelRatio = window.devicePixelRatio || 1
+      const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio
       const leftAt = (column: number) => snap((column * GRID_WIDTH - group.x) * MAP_X * tile)
       const topAt = (row: number) => snap((row * GRID_HEIGHT - group.y) * MAP_Y * tile)
       for (const [id, { canvas, column, row }] of chunks) {
         const hidden = !visible.has(id)
         if (canvas.hidden !== hidden) canvas.hidden = hidden
-        if (!movedAnchor && painted === 0 && tile === scale && density === ratio) continue
+        if (!movedAnchor && painted === 0 && tile === scale && density === pixelRatio) continue
         const left = leftAt(column)
         const top = topAt(row)
         canvas.style.left = `${left}px`
@@ -486,10 +486,16 @@ export function createCore4SectorMap(plane: HTMLDivElement) {
         canvas.style.height = `${topAt(row + 1) - top}px`
       }
       scale = tile
-      density = ratio
+      density = pixelRatio
       plane.style.transform = `translate3d(${snap(point.x)}px, ${snap(point.y)}px, 0)`
       plane.hidden = false
-      return { charted, chunks: chunks.size, painted, waiting }
+      return {
+        charted,
+        chunks: chunks.size,
+        painted,
+        waiting,
+        textured: Boolean(material) && !waiting,
+      }
     },
   }
 }

@@ -3494,11 +3494,12 @@ export function createMapRenderer(
         width,
         height,
         tile,
-        ratio,
         landTexture: !deferGroundRefinement ? sceneryArt('regional-ground') : undefined,
       })
       for (const id of presentation.charted) chartThisFrame.add(id)
       groundLayer = { visible: true, waiting: presentation.waiting }
+      const artStatus = presentation.textured ? 'ready' : 'loading'
+      if (canvas.dataset.worldSectorArt !== artStatus) canvas.dataset.worldSectorArt = artStatus
       if (timing) {
         timing.sectorRastersPainted = presentation.painted
         timing.sectorRastersRetained = presentation.chunks

@@ -176,7 +176,14 @@ try {
     await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=coast&renderer=sector`)
     const stage = page.locator('.local-map > canvas')
     const ground = page.locator('[data-fixture-ground]')
-    await page.waitForSelector('[data-world-terrain-renderer="core4-sector-map"]')
+    await page.waitForFunction(() => {
+      const stage = document.querySelector('.local-map > canvas')
+      return (
+        stage?.dataset.worldTerrainRenderer === 'core4-sector-map' &&
+        stage.dataset.worldSectorArt === 'ready' &&
+        Number(stage.dataset.embodiedActors) > 0
+      )
+    })
     await page.waitForLoadState('networkidle')
     assert.ok(await ground.locator('canvas').count())
     const chunk = await ground.locator('canvas:visible').last().elementHandle()
@@ -202,7 +209,14 @@ try {
       (response) => /ferry-travel-hull-[a-z-]+-v01\.webp$/.test(response.url()) && response.ok(),
     )
     await page.goto(`http://127.0.0.1:${port}/isola-fixture?scene=harbor&renderer=sector`)
-    await page.waitForSelector('[data-world-terrain-renderer="core4-sector-map"]')
+    await page.waitForFunction(() => {
+      const stage = document.querySelector('.local-map > canvas')
+      return (
+        stage?.dataset.worldTerrainRenderer === 'core4-sector-map' &&
+        stage.dataset.worldSectorArt === 'ready' &&
+        Number(stage.dataset.embodiedActors) > 0
+      )
+    })
     await Promise.all([harborArt, ferryArt])
     await page.waitForLoadState('networkidle')
     assert.ok(await ground.locator('canvas:visible').count())
