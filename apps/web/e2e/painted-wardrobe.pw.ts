@@ -30,6 +30,12 @@ test('@painted-wardrobe saves an authored pose variant using one token', async (
   await page.getByRole('button', { name: 'Build my character' }).click()
   const dialog = page.getByRole('dialog', { name: 'Character appearance' })
   await dialog.getByRole('radio', { name: isMobile ? 'Female' : 'Male', exact: true }).check()
+  for (const label of ['Gender', 'Painted appearance']) {
+    await expect(dialog.locator('legend', { hasText: label })).toHaveCSS(
+      'color',
+      'rgb(230, 214, 175)',
+    )
+  }
   const battlePoses = dialog.getByRole('group', { name: 'Battle poses' })
   await expect(battlePoses.locator('figcaption')).toHaveText([
     'Idle',

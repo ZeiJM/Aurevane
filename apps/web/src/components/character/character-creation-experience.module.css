@@ -126,7 +126,7 @@
   padding: 0;
   border: 0;
 }
-.choiceGroup legend,
+.choiceGroup > legend,
 .field > span,
 .previewLabel {
   margin-bottom: 0.35rem;
