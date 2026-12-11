@@ -159,7 +159,14 @@ export function AppearanceBuilder({
         <div className={styles.gameplay} role="group" aria-label="Gameplay previews">
           <div className={styles.battle}>
             <div role="group" aria-label="Field previews">
-              <PosePreview manifest={preview} size={70} facing="south" pose="walk" label="Field" />
+              <PosePreview
+                manifest={preview}
+                size={70}
+                facing="south"
+                pose="walk"
+                label="Field"
+                worldWalk
+              />
             </div>
             <div className={styles.battlePoses} role="group" aria-label="Battle poses">
               {APPEARANCE_POSES.map((pose) => (

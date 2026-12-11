@@ -69,9 +69,17 @@ it('round trips both authored variants and serves their own expression and sprit
 })
 
 it.each(
-  (['human-m-0001', 'human-f-0011', 'vesperkin-f-0001', 'myrrel-m-0002'] as const).flatMap(
-    (character) => ['cardinal', 'diagonal'].map((atlas) => ({ character, atlas })),
-  ),
+  [
+    'human-m-0001',
+    'human-f-0011',
+    'elf-f-0001',
+    'fae-m-0001',
+    'mountain-orc-m-0001',
+    'vesperkin-f-0001',
+    'pelagari-f-0001',
+    'myrrel-m-0002',
+    'kithren-f-0001',
+  ].flatMap((character) => ['cardinal', 'diagonal'].map((atlas) => ({ character, atlas }))),
 )(
   'keeps $character registered throughout the authored $atlas World walk',
   async ({ character, atlas }) => {

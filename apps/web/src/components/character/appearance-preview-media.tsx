@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import {
+  APPEARANCE_FACINGS,
   APPEARANCE_FRAME,
   APPEARANCE_MOTION_FRAME,
   APPEARANCE_READY_CYCLE_MS,
@@ -10,6 +11,7 @@ import {
   type AppearanceManifest,
   type AppearancePose,
 } from '@/appearance/appearance-manifest'
+import { AUTHORED_WORLD_MOTION } from '@/appearance/appearance-world-motion-layout'
 import { appearancePreviewAsset } from './appearance-preview-assets'
 import readyStyles from './appearance-ready-stance.module.css'
 import styles from './appearance-builder.module.css'
@@ -25,11 +27,7 @@ export function AppearancePortraitPreview({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       className={styles.portrait}
-      src={
-        expression === 'neutral' && manifest.blueprint.v === 6 && manifest.blueprint.modular
-          ? manifest.neutralUrl
-          : appearancePreviewAsset(manifest, expression)
-      }
+      src={appearancePreviewAsset(manifest, expression)}
       alt={expression.charAt(0).toUpperCase() + expression.slice(1) + ' appearance portrait'}
       width={120}
       height={120}
@@ -44,6 +42,7 @@ export function PosePreview({
   pose,
   label,
   animateIdle = false,
+  worldWalk = false,
 }: {
   manifest: AppearanceManifest
   size: number
@@ -51,9 +50,20 @@ export function PosePreview({
   pose: AppearancePose
   label: string
   animateIdle?: boolean
+  worldWalk?: boolean
 }) {
-  const { columns, rows, frames } = APPEARANCE_MOTION_FRAME
-  const { column, row } = appearanceMotionFrameIndex(facing, pose, 0)
+  const worldAtlas = worldWalk && pose === 'walk' && manifest.blueprint.v === 7
+  const { columns, rows, frames } = worldAtlas
+    ? {
+        columns: AUTHORED_WORLD_MOTION.frames + 1,
+        rows: AUTHORED_WORLD_MOTION.facings,
+        frames: AUTHORED_WORLD_MOTION.frames,
+      }
+    : APPEARANCE_MOTION_FRAME
+  const { column, row } = worldAtlas
+    ? { column: 1, row: APPEARANCE_FACINGS.indexOf(facing) }
+    : appearanceMotionFrameIndex(facing, pose, 0)
+  const src = worldAtlas ? manifest.worldMotionAtlas : manifest.motionAtlas
   const continuous = pose === 'idle' || pose === 'walk'
   const frameCount = continuous ? frames : APPEARANCE_FRAME.frames
   const animate = pose !== 'idle' || animateIdle
@@ -68,7 +78,7 @@ export function PosePreview({
         data-preview-motion={animate ? pose : undefined}
         style={
           {
-            backgroundImage: 'url("' + manifest.motionAtlas + '")',
+            backgroundImage: `url("${src}")`,
             backgroundSize: columns * 100 + '% ' + rows * 100 + '%',
             '--sprite-width': size + 'px',
             '--first-frame': (100 * column) / (columns - 1) + '%',

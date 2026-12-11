@@ -5,7 +5,6 @@ import {
   APPEARANCE_ASSET_PREFIX,
   appearanceManifestFromImageUrl,
   compileAppearanceManifest,
-  isPlayerAppearanceBlueprint,
   type AppearanceBlueprint,
 } from './appearance-manifest'
 
@@ -50,7 +49,6 @@ export function liveCharacterAppearanceUrl(
   )
     return source
   const recipe = appearanceManifestFromImageUrl(source)?.blueprint
-  if (isPlayerAppearanceBlueprint(recipe)) return compileAppearanceManifest(recipe).neutralUrl
   return compileAppearanceManifest(authoredPresentation(recipe, portraitRef, initialGender))
     .neutralUrl
 }

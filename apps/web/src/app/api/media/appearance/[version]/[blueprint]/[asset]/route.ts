@@ -59,8 +59,7 @@ export async function GET(
     renderAppearanceAsset(
       blueprint,
       asset,
-      illustrated ||
-        (blueprint.v === 6 && (blueprint.modular || hasOriginalFeaturedArt(blueprint))),
+      illustrated || (blueprint.v === 6 && hasOriginalFeaturedArt(blueprint)),
       posed || filename === 'neutral.svg',
     ),
     {

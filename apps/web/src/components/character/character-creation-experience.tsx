@@ -26,12 +26,9 @@ import {
   authoredAppearance,
   authoredCharacter,
   defaultAuthoredAppearance,
+  type AuthoredAppearanceBlueprint,
 } from '@/appearance/appearance-authored-catalog'
-import { appearanceGenderForIdentity } from '@/appearance/appearance-gender'
-import {
-  compileAppearanceManifest,
-  type PlayerAppearanceBlueprint,
-} from '@/appearance/appearance-manifest'
+import { compileAppearanceManifest } from '@/appearance/appearance-manifest'
 import { AppearancePortraitPreview } from './appearance-preview-media'
 import { AppearanceBuilderDialog } from './appearance-builder-dialog'
 import { AurevaneImage } from '@/components/media/aurevane-image'
@@ -73,7 +70,7 @@ export function CharacterCreationExperience({
   const [step, setStep] = useState<Step>('identity')
   const [name, setName] = useState('')
   const [presentationId, setPresentationId] = useState<CharacterPresentationId>('masculine')
-  const [manualLook, setManualLook] = useState<PlayerAppearanceBlueprint | null>(null)
+  const [manualLook, setManualLook] = useState<AuthoredAppearanceBlueprint | null>(null)
   const [foundationDisciplineId, setFoundationDisciplineId] = useState(
     disciplines[0]?.id ?? 'vanguard',
   )
@@ -93,10 +90,7 @@ export function CharacterCreationExperience({
 
   const gender = presentationId === 'masculine' ? 'masculine' : 'feminine'
   const selectedLook = manualLook ?? defaultAuthoredAppearance(gender)
-  const selectedCharacter =
-    selectedLook.v === 7
-      ? authoredCharacter(selectedLook.character)!
-      : { label: 'Custom appearance', race: 'human' as const }
+  const selectedCharacter = authoredCharacter(selectedLook.character)!
   const selectedAppearance = compileAppearanceManifest(selectedLook)
   const portraitChoices = Object.keys(APPEARANCE_RACES).flatMap(
     (race) =>
@@ -293,7 +287,6 @@ export function CharacterCreationExperience({
               <div className={styles.choiceGroup} data-portrait-library="true">
                 <h2 className={styles.collectionHeading}>Choose your visage</h2>
                 <AppearanceBuilderDialog
-                  modular
                   label="Build my character"
                   confirmLabel="Use this appearance"
                   initialGender={gender}
@@ -301,11 +294,7 @@ export function CharacterCreationExperience({
                   onConfirm={(look) => {
                     changed()
                     setManualLook(look)
-                    setPresentationId(
-                      look.v === 7
-                        ? authoredCharacter(look.character)!.gender
-                        : appearanceGenderForIdentity(look.identity),
-                    )
+                    setPresentationId(authoredCharacter(look.character)!.gender)
                   }}
                 />
                 <div className={styles.portraitGrid} data-portrait-grid="true" key={presentationId}>
@@ -314,18 +303,14 @@ export function CharacterCreationExperience({
                       key={option.key}
                       className={styles.portraitChoice}
                       data-selected={
-                        selectedLook.v === 7 &&
-                        selectedLook.character === option.key &&
-                        selectedLook.variant === 1
+                        selectedLook.character === option.key && selectedLook.variant === 1
                       }
                       title={option.label}
                     >
                       <input
                         aria-label={option.label}
                         checked={
-                          selectedLook.v === 7 &&
-                          selectedLook.character === option.key &&
-                          selectedLook.variant === 1
+                          selectedLook.character === option.key && selectedLook.variant === 1
                         }
                         name="portrait"
                         onChange={() => {

@@ -4,7 +4,6 @@ import { AurevaneError } from '@aurevane/game-core/errors'
 
 import {
   compileAppearanceManifest,
-  isPlayerAppearanceBlueprint,
   parseAppearanceBlueprint,
 } from '@/appearance/appearance-manifest'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -52,7 +51,7 @@ export async function commitCharacterAppearance(input: {
   blueprint: unknown
 }) {
   const blueprint = parseAppearanceBlueprint(input.blueprint)
-  if (!isPlayerAppearanceBlueprint(blueprint))
+  if (blueprint?.v !== 7)
     throw new AurevaneError('INVALID_REQUEST', 'Choose an available painted appearance.')
   const imageUrl = compileAppearanceManifest(blueprint).neutralUrl
   const { data, error } = await createSupabaseAdminClient().rpc('commit_character_appearance_v4', {

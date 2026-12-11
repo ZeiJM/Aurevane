@@ -7,8 +7,7 @@ import {
   type AppearanceExpression,
 } from '@/appearance/appearance-manifest'
 
-/** Like the Core 4 character media cache, reuse pending and completed requests
- * for identical immutable assets. A load failure must never poison the cache. */
+/** Reuse pending and completed requests for identical immutable preview assets. */
 export function createAppearancePreviewCache(load: (src: string) => Promise<void>, limit = 28) {
   const assets = new Map<string, Promise<void>>()
   return (src: string) => {
@@ -57,16 +56,13 @@ export function appearancePreviewAsset(
 
 export async function loadAppearanceCandidate(blueprint: AppearanceBlueprint) {
   const manifest = compileAppearanceManifest(blueprint)
-  if (blueprint.v === 6 && blueprint.modular) {
-    await Promise.all([manifest.neutralUrl, manifest.motionAtlas].map(loadPreviewAsset))
-    return manifest
-  }
   const images = new Set([
     ...APPEARANCE_EXPRESSIONS.map((asset) => appearancePreviewAsset(manifest, asset)),
     appearancePreviewAsset(manifest, 'icon'),
     manifest.atlas,
     manifest.motionAtlas,
   ])
+  if (blueprint.v === 7) images.add(manifest.worldMotionAtlas)
   await Promise.all([...images].map(loadPreviewAsset))
   return manifest
 }

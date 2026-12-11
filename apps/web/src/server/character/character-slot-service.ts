@@ -2,7 +2,6 @@ import 'server-only'
 
 import {
   compileAppearanceManifest,
-  isPlayerAppearanceBlueprint,
   parseAppearanceBlueprint,
 } from '@/appearance/appearance-manifest'
 import { throwCombatContentAdmissionError } from '../combat/combat-content-admission-error'
@@ -196,7 +195,7 @@ export async function createCharacterInSlot(command: {
   const seed = validation.value
 
   const blueprint = parseAppearanceBlueprint(command.appearance)
-  if (command.appearance !== undefined && !isPlayerAppearanceBlueprint(blueprint)) {
+  if (command.appearance !== undefined && blueprint?.v !== 7) {
     throw new AurevaneError('INVALID_REQUEST', 'Choose an available painted appearance.')
   }
   const appearanceUrl = blueprint ? compileAppearanceManifest(blueprint).neutralUrl : null

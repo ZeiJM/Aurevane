@@ -24,7 +24,6 @@
 }
 
 .dialog .builder :is(button, select, input),
-.dialog .builderModes button,
 .dialog > header button,
 .dialog > footer button {
   min-height: var(--control-height);
@@ -138,69 +137,6 @@
   align-items: start;
   gap: var(--gap);
   margin-block: var(--gap);
-}
-
-.builderModes {
-  display: flex;
-  gap: 0.45rem;
-  margin-block-start: var(--gap);
-}
-
-.dialog .builderModes [aria-pressed='true'] {
-  background: #36544e;
-  border-color: #d3a56c;
-}
-
-.modularBuilder {
-  grid-template-areas: 'preview controls';
-}
-
-.preview .modularPortrait {
-  width: min(100%, 19rem);
-  margin-inline: auto;
-  text-align: center;
-}
-
-.modularPortrait img {
-  width: 100%;
-  max-width: none;
-  height: auto;
-  margin-block-end: 0.35rem;
-  border: 1px solid #a78b5c;
-}
-
-.modularPoses {
-  display: flex;
-  justify-content: center;
-  gap: var(--gap);
-}
-
-.modularParts {
-  min-width: 0;
-  margin: 0 0 0.65rem;
-  padding: 0.45rem 0.55rem 0.6rem;
-  border: 1px solid #596158;
-  border-radius: 0.45rem;
-}
-
-.modularParts legend {
-  padding-inline: 0.28rem;
-  color: #edc78d;
-  font-size: 0.8rem;
-}
-
-@media (width < 36rem) {
-  .preview .modularPortrait {
-    width: min(100%, 12.5rem);
-  }
-
-  .dialog:has(.modularBuilder) .dialogFooter {
-    position: sticky;
-    z-index: 1;
-    bottom: calc(-1 * var(--dialog-padding));
-    padding-block: var(--dialog-padding);
-    background: #182f38;
-  }
 }
 
 .toolbar {
