@@ -159,10 +159,13 @@ test('saved short World cycle and weather expiry reach the live refresh, map and
             .getByLabel('World conditions', { exact: true })
             .evaluate((label) => {
               const stage = document.querySelector('canvas[data-world-stage]')
+              const lightLayer = stage?.parentElement?.querySelector('[data-world-light-layer]')
               return {
                 text: (label as HTMLElement).innerText,
                 precipitation: stage?.getAttribute('data-precipitation') ?? null,
-                nightPaint: stage?.getAttribute('data-observed-night-paint') ?? null,
+                nightPaint: lightLayer
+                  ? getComputedStyle(lightLayer).backgroundColor
+                  : (stage?.getAttribute('data-observed-night-paint') ?? null),
               }
             })
           const expectedPrecipitation = precipitationKind(env.weather, region) ?? 'none'

@@ -3262,6 +3262,10 @@ export function createMapRenderer(
         self: true,
       })
     if (clickedDestination && now - clickedDestination.at >= 450) clickedDestination = null
+    // The nameplates and their frame metadata must describe the same projection.
+    recordSample(sample, now)
+    canvas.dataset.frameStarted = String(start)
+    canvas.dataset.frameNow = String(now)
     const prepared = performance.now()
     const result = travelScene.present({
       current,
@@ -3296,10 +3300,7 @@ export function createMapRenderer(
     sectorSceneAnimated = result.animated
     paintedChart = result.terrain.charted
     visibleGroundIds = new Set(result.visible)
-    recordSample(sample, now)
     canvas.dataset.embodiedActors = String(result.embodied)
-    canvas.dataset.frameNow = String(now)
-    canvas.dataset.frameStarted = String(start)
     canvas.dataset.mapQuality = quality
     canvas.dataset.precipitation = result.precipitation
     canvas.dataset.precipitationParticles = String(result.particles)

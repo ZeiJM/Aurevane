@@ -347,6 +347,7 @@ export function createNewEngineTravelScene(
   const actorFrames = createMapActorFrames()
   const sceneryLayer = document.createElement('canvas')
   const lightLayer = document.createElement('div')
+  lightLayer.dataset.worldLightLayer = ''
   const margin = 132
   Object.assign(sceneryLayer.style, { position: 'absolute', left: '0', top: '0' })
   Object.assign(lightLayer.style, { position: 'absolute', inset: '0' })
