@@ -469,6 +469,67 @@ describe('battle turn quality rules', () => {
     expect(loweredGuard(firstMiss.state, 'player')?.remainingOwnerTurnStarts).toBe(1)
   })
 
+  it('gives ranked players one idle turn of grace and settles the next consecutive miss once', () => {
+    const initial = {
+      ...encounter(),
+      rankedDuelPolicyVersion: 1 as const,
+      effectTimingPolicy: { version: 1 as const, modes: {} },
+    }
+    const grace = timeoutPvpTurn(initial)
+    expect(grace.state.tactical.battle.lifecycle).toBe('active')
+    expect(grace.events).toContainEqual(
+      expect.objectContaining({ event: 'pvp_lowered_guard_applied', combatantId: 'player' }),
+    )
+    const returned = finishPv1fTurn(grace.state, 'west').state
+    const reloaded = JSON.parse(JSON.stringify(returned)) as typeof returned
+    const forfeited = timeoutPvpTurn(reloaded)
+
+    expect(forfeited.state.rankedDuelPolicyVersion).toBe(1)
+    expect(forfeited.state.tactical.battle).toMatchObject({
+      lifecycle: 'completed',
+      currentTurn: null,
+      turnNumber: reloaded.tactical.battle.turnNumber,
+    })
+    expect(forfeited.events).toContainEqual({
+      event: 'ranked_duel_forfeited',
+      combatantId: 'player',
+    })
+    expect(
+      forfeited.events.filter((event) => (event as { event: string }).event === 'battle_completed'),
+    ).toEqual([{ event: 'battle_completed', winningTeamId: 'team:1' }])
+    expect(() => timeoutPvpTurn(forfeited.state)).toThrow('requires an active turn')
+  })
+
+  it('grants a fresh ranked grace turn after a successful action, even if that turn expires', () => {
+    const initial = { ...encounter(), rankedDuelPolicyVersion: 1 as const }
+    const firstMiss = timeoutPvpTurn(initial).state
+    const returned = finishPv1fTurn(firstMiss, 'west').state
+    const acted = executePv1fAction(returned, PV1F_BASIC_ATTACK_ID, {
+      kind: 'unit',
+      combatantId: 'opponent',
+    }).state
+    const activeTimeout = timeoutPvpTurn(acted)
+    expect(activeTimeout.events).toContainEqual({
+      event: 'pvp_turn_timed_out',
+      combatantId: 'player',
+      consecutiveMisses: 0,
+      hadActivity: true,
+    })
+    expect(activeTimeout.events).not.toContainEqual(
+      expect.objectContaining({ event: 'pvp_lowered_guard_applied' }),
+    )
+
+    const nextIdleTurn = finishPv1fTurn(activeTimeout.state, 'west').state
+    const grace = timeoutPvpTurn(nextIdleTurn)
+    expect(grace.state.tactical.battle.lifecycle).toBe('active')
+    expect(grace.events).toContainEqual({
+      event: 'pvp_turn_timed_out',
+      combatantId: 'player',
+      consecutiveMisses: 1,
+      hadActivity: false,
+    })
+  })
+
   it('expires Lowered Guard when the combatant returns, then reapplies on another timeout', () => {
     const firstPlayerMiss = timeoutPvpTurn(encounter('pvp')).state
     const opponentMiss = timeoutPvpTurn(firstPlayerMiss).state

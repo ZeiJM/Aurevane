@@ -45,7 +45,7 @@ import {
   resolveSector,
   visibleSectors,
 } from './world-content'
-import { worldArchiveEntries } from './world-archive'
+import { projectWorldArchive } from './world-archive'
 import { projectWorldFerry, publicIsolaFerryLanes, worldFerryDock } from './world-ferry'
 import { atlasAddress } from '@/world/atlas'
 import { archipelagoDiscoveries } from '@/world/archipelago-discoveries'
@@ -846,7 +846,7 @@ export function projectWorld(
     })),
     interactions: localWorldInteractions(state),
     anchors,
-    archive: worldArchiveEntries(state),
+    ...projectWorldArchive(state),
     battleSessionId: null,
     movementBlocked: null,
     environment,

@@ -35,7 +35,9 @@ export async function enforceBattleTurnDeadline(
   if (tick.timedOut) {
     throw new AurevaneError(
       'INVALID_REQUEST',
-      'Your turn timer expired. The battle has advanced to the next combatant.',
+      tick.battle?.snapshot.tactical.battle.lifecycle === 'completed'
+        ? 'The turn timer expired and the battle ended.'
+        : 'Your turn timer expired. The battle has advanced to the next combatant.',
     )
   }
 }

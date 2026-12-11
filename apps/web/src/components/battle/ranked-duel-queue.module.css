@@ -27,3 +27,29 @@
 .actions button {
   min-height: 2.75rem;
 }
+
+.ladder {
+  margin: 1rem auto 0;
+  max-width: 34rem;
+}
+
+.ladder table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ladder :is(th, td) {
+  border-bottom: 1px solid currentColor;
+  padding: 0.4rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ladderOptIn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-block: 0.6rem;
+  text-align: start;
+}

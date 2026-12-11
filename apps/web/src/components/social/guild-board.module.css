@@ -1,0 +1,228 @@
+.board {
+  display: grid;
+  gap: 0.85rem;
+  min-inline-size: 0;
+  max-inline-size: 80rem;
+  color: #20282b;
+}
+
+.banner {
+  display: grid;
+  align-content: end;
+  min-block-size: clamp(9rem, 21vw, 14rem);
+  padding: clamp(1rem, 3vw, 2.15rem);
+  border: 1px solid #8e7754;
+  border-radius: 0.7rem;
+  background:
+    linear-gradient(90deg, #201813ed 4%, #201813ba 42%, #20181319 84%),
+    #403226 url('/media/art/adventure/tavern-hearth-v01.webp') center 52% / cover;
+}
+
+.bannerCopy {
+  display: grid;
+  gap: 0.2rem;
+  max-inline-size: 35rem;
+  color: #fff4df;
+  overflow-wrap: anywhere;
+}
+
+.bannerCopy h1 {
+  margin: 0;
+  font: 650 clamp(2.35rem, 5vw, 4rem) / 1 var(--av-font-display);
+}
+
+.bannerCopy p {
+  margin: 0;
+  color: #fbecce;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  text-shadow: 0 1px 0.25rem #1b1411;
+}
+
+.content {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.toolbar,
+.confirmation,
+.row,
+.panelHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.9rem;
+}
+
+.toolbar,
+.confirmation {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #abada4;
+  border-radius: 0.45rem;
+  background: #e8e9df;
+}
+
+.toolbar p,
+.confirmation p,
+.feedback p {
+  margin: 0;
+}
+
+.feedback {
+  margin-block: 0.35rem 0.55rem;
+  color: #233738;
+}
+
+.feedback p[role='alert'] {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #a17062;
+  border-radius: 0.45rem;
+  background: #f5e0d9;
+  color: #632b24;
+}
+
+.confirmation {
+  margin-block-end: 0.6rem;
+  border-color: #aa8554;
+  background: #f3e6ce;
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 0.65rem;
+}
+
+.panel {
+  min-inline-size: 0;
+  padding: clamp(0.8rem, 2vw, 1.3rem);
+  border: 1px solid #adb4af;
+  border-block-start: 2px solid #aa8d60;
+  border-radius: 0.45rem;
+  background: #f1f0e6;
+  overflow-wrap: anywhere;
+}
+
+.panel h2 {
+  margin: 0;
+  font: 650 1.5rem / 1.15 var(--av-font-display);
+}
+
+.panel h3 {
+  margin-block: 0.95rem 0.3rem;
+  font-size: 0.95rem;
+}
+
+.panel p,
+.panelHeading span {
+  margin: 0.42rem 0;
+  color: #414e51;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.list {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  padding: 0.55rem 0;
+  border-block-start: 1px solid #cbcec3;
+}
+
+.identity {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.identity small {
+  color: #414e51;
+  font-size: 0.79rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.form {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  margin-block-start: 0.65rem;
+}
+
+.form label {
+  font-weight: 650;
+}
+
+.form input {
+  min-inline-size: 0;
+  inline-size: min(100%, 17rem);
+  min-block-size: 2.75rem;
+  padding-inline: 0.65rem;
+  border: 1px solid #70807b;
+  border-radius: 0.4rem;
+  background: #fffcf3;
+  color: #20282b;
+}
+
+.content button {
+  min-block-size: 2.75rem;
+  padding-inline: 0.65rem;
+  border: 1px solid #758080;
+  border-radius: 0.4rem;
+  background: #faf9ee;
+  color: #203130;
+  font: inherit;
+  font-weight: 625;
+  cursor: pointer;
+}
+
+.content button.primary {
+  border-color: #38524f;
+  background: #294846;
+  color: #fff8e9;
+}
+
+.content button:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+
+.content :is(button, input):focus-visible {
+  outline: 2px solid #8a4c11;
+  outline-offset: 2px;
+}
+
+.membershipAction {
+  margin-block-start: 0.8rem;
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 48rem) {
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar,
+  .confirmation {
+    align-items: start;
+  }
+}

@@ -787,6 +787,8 @@ export interface CombatEncounterState {
   nextReversalAttackCommandId?: number
   capturedAbilitySources?: readonly CapturedCombatAbilitySource[]
   abilityRuntime?: CombatAbilityRuntimeState
+  /** Ranked admissions pin the equipment stat bands before ability startup. */
+  arenaTemperingPolicyVersion?: 1
   /** Current element settlement; absent snapshots keep historical interactions. */
   elementalDamagePolicyVersion?: 1 | 2
   /** Current active Initiative changes affect only future eligible turns. */
@@ -3419,6 +3421,7 @@ export function validateCombatEncounterState(
       })
   }
   for (const field of [
+    'arenaTemperingPolicyVersion',
     'frozenGroundPolicyVersion',
     'airbornePolicyVersion',
     'airborneJumpPolicyVersion',

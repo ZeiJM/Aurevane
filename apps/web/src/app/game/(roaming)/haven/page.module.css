@@ -230,3 +230,9 @@
     border-block-start: 1px solid #90a5af8a;
   }
 }
+
+.departureActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

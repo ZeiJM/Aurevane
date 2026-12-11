@@ -33,7 +33,7 @@ export interface PvpTurnClockView {
   combatantId: string | null
   deadlineAt: string | null
   expired: boolean
-  turnTimerSeconds: PvpTurnTimerSeconds
+  turnTimerSeconds: PvpTurnTimerSeconds | 45
 }
 
 export interface PvpTurnClockTick {
@@ -61,7 +61,13 @@ function deterministicIdempotencyKey(value: unknown): string {
 function parseClock(value: unknown): PvpTurnClockView | null {
   if (!isObject(value) || typeof value.active !== 'boolean') return null
   const turnTimerSeconds = value.turn_timer_seconds
-  if (turnTimerSeconds !== null && turnTimerSeconds !== 60 && turnTimerSeconds !== 120) return null
+  if (
+    turnTimerSeconds !== null &&
+    turnTimerSeconds !== 45 &&
+    turnTimerSeconds !== 60 &&
+    turnTimerSeconds !== 120
+  )
+    return null
   if (!value.active) {
     return {
       active: false,
@@ -74,7 +80,7 @@ function parseClock(value: unknown): PvpTurnClockView | null {
   }
   const turnNumber = Number(value.turn_number)
   if (
-    (turnTimerSeconds !== 60 && turnTimerSeconds !== 120) ||
+    turnTimerSeconds === null ||
     !Number.isSafeInteger(turnNumber) ||
     turnNumber < 1 ||
     typeof value.combatant_id !== 'string' ||
@@ -159,7 +165,7 @@ export async function tickPvpTurnClock(
   const current = await repository.findBattleSession(userId, battleSessionId)
   if (!current)
     throw new AurevaneError('FORBIDDEN', 'That PvP battle is not available to this account.')
-  let state = readEncounter(current.snapshot)
+  const state = readEncounter(current.snapshot)
   const turn = state.tactical.battle.currentTurn
   if (
     state.tactical.battle.lifecycle !== 'active' ||
@@ -171,9 +177,12 @@ export async function tickPvpTurnClock(
     return { clock, battle: null, timedOut: false }
   }
 
-  const consecutive = await previousTurnWasMissed(userId, battleSessionId, turn.combatantId)
-  if (!consecutive) state = resetPvpMissedTurnStreak(state)
-  const resolved = timeoutPvpTurn(state)
+  const timeoutState =
+    state.rankedDuelPolicyVersion === 1 ||
+    (await previousTurnWasMissed(userId, battleSessionId, turn.combatantId))
+      ? state
+      : resetPvpMissedTurnStreak(state)
+  const resolved = timeoutPvpTurn(timeoutState)
   const timeoutIdentity = {
     command: 'pvp.timeout.v1',
     battleSessionId,
@@ -197,7 +206,7 @@ export async function tickPvpTurnClock(
 
       privacyJournal: state.capturedAbilitySources?.length
         ? buildBattlePrivacyJournalInput({
-            before: state,
+            before: timeoutState,
             after: resolved.state,
             commandKind: 'system',
             events: resolved.events,

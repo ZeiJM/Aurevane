@@ -19,7 +19,9 @@ import { loadSelectedCharacter } from '@/server/character/selected-character'
 import { loadCharacterIdentityRailContext } from '@/server/character/character-identity-rail-context'
 import { readWorld } from '@/server/world/world-repository'
 export const dynamic = 'force-dynamic'
-export default async function WorldMapPage() {
+export default async function WorldMapPage({
+  searchParams,
+}: { searchParams?: Promise<{ destination?: string | string[] }> } = {}) {
   const readiness = getCurrentAccountServicesReadiness(
     getOptionalPublicSupabaseConfig(),
     (await headers()).get('host'),
@@ -53,12 +55,18 @@ export default async function WorldMapPage() {
     throw error
   }
   const [identity, world] = loaded
+  const requestedDestination = (await searchParams)?.destination
+  const destination =
+    typeof requestedDestination === 'string'
+      ? world.view.atlas?.find((sector) => sector.charted && sector.id === requestedDestination)?.id
+      : undefined
   const portrait = liveCharacterAppearanceUrl(identity.imageUrl, character.portraitRef)
   return (
     <div className={styles.layout} data-world-shell>
       <CharacterIdentityCard {...identity} />
       <WorldWorkspace
-        key={character.id}
+        key={destination ? `${character.id}:${destination}` : character.id}
+        initialDestination={destination}
         initialView={world.view}
         character={{ name: character.name, portrait }}
       />

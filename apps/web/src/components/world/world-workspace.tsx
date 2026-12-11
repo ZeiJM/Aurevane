@@ -181,14 +181,16 @@ const subscribeWorldShifterLayout = (changed: () => void) => {
 
 export function WorldWorkspace({
   initialView,
+  initialDestination,
   character,
 }: {
   initialView: WorldView
+  initialDestination?: string
   character: { name: string; portrait: string }
 }) {
   const router = useRouter(),
     [view, setView] = useState(initialView),
-    [mode, setMode] = useState<'local' | 'global'>('local')
+    [mode, setMode] = useState<'local' | 'global'>(initialDestination ? 'global' : 'local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [desktopActivityExpanded, setDesktopActivityExpanded] = useState(false)
@@ -252,7 +254,7 @@ export function WorldWorkspace({
     [selectedPlayer, setSelectedPlayer] = useState<string | null>(null),
     [settings, setSettings] = useState(false),
     [visiblePlayerIds, setVisiblePlayerIds] = useState<string[] | null>(null),
-    [destinationId, setDestinationId] = useState<string | null>(null),
+    [destinationId, setDestinationId] = useState<string | null>(initialDestination ?? null),
     [confirmDestinationId, setConfirmDestinationId] = useState<string | null>(null),
     [sectorJump, setSectorJump] = useState('')
   const [animate, setAnimate] = useState(true),
@@ -270,7 +272,7 @@ export function WorldWorkspace({
   const controller = useRef<WorldController | null>(null),
     livePresence = useRef<WorldLivePresence | null>(null),
     acceptedAt = useRef(0),
-    localViewActive = useRef(true),
+    localViewActive = useRef(!initialDestination),
     keyboardHeld = useRef(false)
   const sceneCovered = useCallback(
     (current: WorldView) => {
@@ -1715,6 +1717,7 @@ export function WorldWorkspace({
             />
           ) : (
             <WorldGlobe
+              initialFocus={destinationId === initialDestination ? initialDestination : undefined}
               view={{ ...view, position: approvedPosition }}
               showLocationLabels={showLocationLabels}
               zoom={globeZoom}

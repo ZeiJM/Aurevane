@@ -1275,6 +1275,17 @@ function sanitizePersistedEvent(record: BattleEventRecord): BattleLogEntry | nul
         ],
       })
     }
+    case 'ranked_duel_forfeited': {
+      const actorCombatantId = stringValue(event.combatantId)
+      return createEntry(record, eventType, {
+        message: `${combatantLabel(event.combatantId)} forfeited the duel after two inactive turns.`,
+        messageTemplate: '{actor} forfeited the duel after two inactive turns.',
+        actorCombatantId,
+        kind: 'system',
+        headline: 'Inactivity Forfeit',
+        tone: 'warning',
+      })
+    }
     case 'pvp_combatant_surrendered': {
       const actorCombatantId = stringValue(event.combatantId)
       return createEntry(record, eventType, {

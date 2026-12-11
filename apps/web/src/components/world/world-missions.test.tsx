@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { projectWorld } from '@/server/world/world-service'
+import { FRONTIER_APPROACH } from '@/world/catalog'
 import { newWorldState } from '@/world/travel'
 import { VERDANT_SETTLEMENT } from '@/server/world/world-objectives'
 import type { WorldView } from '@/world/types'
@@ -87,3 +88,34 @@ it.each(['claim-restoration', 'claim-hunt-reward'] as const)(
     expect(render({ ...view, objectives: [quest], interactions: [] })).toContain('Start Auto-path')
   },
 )
+
+it('shows Archive provenance and reveals the set reconstruction only after both sources', () => {
+  const state = { ...newWorldState(), position: FRONTIER_APPROACH }
+  expect(render(projectWorld(state, [], 1000))).not.toContain('aria-label="Archive"')
+
+  const surveyed = { ...state, completedObjectives: ['last-survey'] }
+  const partial = render(projectWorld(surveyed, [], 1000))
+  expect(partial).toContain('aria-label="Archive"')
+  expect(partial).toContain('Last reliable survey')
+  expect(partial).toContain('1 of 2 sources recorded')
+  expect(partial).toContain('Umbral March · Field survey')
+  expect(partial).not.toContain('Weathered Observatory')
+  expect(partial).not.toContain('Current reconstruction')
+
+  const complete = render(
+    projectWorld(
+      {
+        ...surveyed,
+        completedObjectives: ['last-survey', 'first-observation'],
+        warpedDiscoveries: ['warped-observation-orchard'],
+      },
+      [],
+      1000,
+    ),
+  )
+  expect(complete).toContain('2 of 2 sources recorded')
+  expect(complete).toContain('Current reconstruction')
+  expect(complete).toContain('<h4>Weathered Observatory</h4>')
+  expect(complete).toContain('Direct field observation')
+  expect(complete).toContain('<h3>The Meteor Lily</h3>')
+})

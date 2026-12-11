@@ -6,9 +6,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RankedDuelAction, RankedDuelView } from '@/server/battle/ranked-duel-service'
 
 import styles from './ranked-duel-queue.module.css'
+import { RankedDuelStandings } from './ranked-duel-standings'
 
 const statusText = {
-  idle: 'Elimination against one other player. Spectating is closed during the pilot.',
+  idle: 'Elimination against one other player. Gear bonuses are tempered and turns last 45 seconds.',
   busy: 'Finish your current battle, spectating session, or match offer before joining.',
   queued: 'Looking for an opponent. Keep Arena Queue open to stay in the queue.',
   offered: 'Opponent found. Accept within 30 seconds.',
@@ -111,7 +112,7 @@ export function RankedDuelQueue() {
       {view ? (
         <dl className={styles.record}>
           <div>
-            <dt>Rating</dt>
+            <dt>Match rating</dt>
             <dd>{view.rating}</dd>
           </div>
           <div>
@@ -182,6 +183,7 @@ export function RankedDuelQueue() {
           </button>
         ) : null}
       </div>
+      {state === 'idle' ? <RankedDuelStandings /> : null}
     </section>
   )
 }

@@ -44,13 +44,16 @@ beforeAll(async () => {
     '20260820130000_pvp_lobbies_and_spectation.sql',
     '20260820161500_pvp_function_ambiguity_hardening.sql',
     '20260820223000_pvp_battle_persistence_and_quality.sql',
+    '20260821024756_pvp_turn_timer_options.sql',
     '20260821170000_pvp_spectator_persistence_and_chat.sql',
     '20260821170100_pvp_spectator_active_lock.sql',
     '20260821180500_battle_intent_retry_hardening.sql',
+    '20260822122209_pvp_turn_handoff_contention_fix.sql',
     '20260823033500_pvp_spectator_join_ambiguity_fix.sql',
     '20260824020500_pvp_lobby_unseat_reseat.sql',
     '20260826164500_pvp_lobby_join_preserve_ready.sql',
     '20261211220200_ranked_duel_pilot.sql',
+    '20261211220300_ranked_duel_turn_clock.sql',
   ]) {
     await db.exec(
       readFileSync(new URL(`../../../supabase/migrations/${migration}`, import.meta.url), 'utf8'),
@@ -112,6 +115,8 @@ async function createBattle(lobbyId: string, actor: Account, ranked = true) {
         rulesVersion: 1,
         contentVersion: 1,
         lifecycle: 'active',
+        turnNumber: 1,
+        currentTurn: { combatantId: participants[0]?.combatant_id },
         rng: { algorithm: 'xorshift32-v1', seed: 7, state: 7, draws: 0 },
         combatants: participants.map((member) => ({
           id: member.combatant_id,
@@ -198,6 +203,66 @@ it('requires both players and protects the staged lobby, then reconnects to exac
   expect(rows).toEqual([{ spectator: null, admitted: 0, ranked: true }])
 })
 
+it('persists the ranked clock at admission and a turn change, and keeps repeat ticks read-only', async () => {
+  const id = await createOffer()
+  await queue(first, 'accept', id)
+  await queue(second, 'accept', id)
+  const { battle_session_id: session } = await createBattle(id, first)
+  const {
+    rows: [initial],
+  } = await db.query<{ combatant_id: string; duration: number }>(
+    `select combatant_id, extract(epoch from deadline_at - updated_at)::int duration
+     from app_private.pvp_turn_clocks where battle_session_id = $1`,
+    [session],
+  )
+  expect(initial).toMatchObject({ duration: 45 })
+  const read = async (account: Account) => {
+    const { rows } = await db.query<{ clock: unknown }>(
+      'select public.ensure_pvp_turn_clock_v1($1,$2) clock',
+      [account.user, session],
+    )
+    return rows[0]!.clock
+  }
+  expect(await read(third)).toBeNull()
+  const started = await read(first)
+  expect(started).toMatchObject({ active: true, turn_number: 1, turn_timer_seconds: 45 })
+  expect(await read(second)).toEqual(started)
+
+  await db.query(
+    `update app_private.pvp_turn_clocks set deadline_at = clock_timestamp() - interval '1 second'
+     where battle_session_id = $1`,
+    [session],
+  )
+  await db.query(
+    'update app_private.battle_sessions set current_snapshot = current_snapshot where id = $1',
+    [session],
+  )
+  expect(await read(second)).toMatchObject({ turn_number: 1, expired: true })
+
+  const nextActor = `character:${initial!.combatant_id.endsWith(first.character) ? second.character : first.character}`
+  await db.query(
+    `update app_private.battle_sessions set current_snapshot = jsonb_set(
+       jsonb_set(current_snapshot, '{tactical,battle,turnNumber}', '2'),
+       '{tactical,battle,currentTurn,combatantId}', to_jsonb($2::text)) where id = $1`,
+    [session, nextActor],
+  )
+  expect(await read(first)).toMatchObject({
+    turn_number: 2,
+    combatant_id: nextActor,
+    expired: false,
+  })
+  await reject(
+    () =>
+      db.query(
+        `update app_private.battle_sessions set current_snapshot = current_snapshot - 'rankedDuelPolicyVersion' where id = $1`,
+        [session],
+      ),
+    'RANKED_DUEL_POLICY_CHANGED',
+  )
+  await finishBattle(session, 'team:1', 2)
+  expect(await read(first)).toEqual({ active: false, turn_timer_seconds: null })
+})
+
 it('expires offline entries and rejects decisions for a declined or elapsed offer', async () => {
   await queue(third, 'join')
   await db.query(
@@ -269,6 +334,13 @@ it('applies a ranked win once, applies draw Elo, and keeps casual results out of
     ])
   }
   const casual = await createBattle(casualLobby.id, third, false)
+  const {
+    rows: [casualClock],
+  } = await db.query<{ clock: unknown }>('select public.ensure_pvp_turn_clock_v1($1,$2) clock', [
+    third.user,
+    casual.battle_session_id,
+  ])
+  expect(casualClock!.clock).toMatchObject({ active: true, turn_timer_seconds: 60 })
   const {
     rows: [visible],
   } = await db.query<{ spectator: object | null }>(

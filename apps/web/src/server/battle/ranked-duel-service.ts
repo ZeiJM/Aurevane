@@ -38,6 +38,9 @@ export async function updateRankedDuelQueue(
   if (error?.code === '42501') {
     throw new AurevaneError('FORBIDDEN', 'Select an available character to enter the arena queue.')
   }
+  if (error?.message === 'RANKED_SEASON_CLOSED') {
+    throw new AurevaneError('INVALID_REQUEST', 'The arena is between ranked seasons.')
+  }
   if (error || !data) {
     throw new AurevaneError(
       'PERSISTENCE_UNAVAILABLE',

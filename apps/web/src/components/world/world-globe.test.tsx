@@ -89,6 +89,30 @@ beforeEach(() => {
   capture.sphere = undefined
 })
 
+it('centers the requested charted sector on entry without invoking selection or travel', () => {
+  const home = atlasCell(30, 20, 'Home')
+  const destination = atlasCell(40, 24, 'Meeting place')
+  const onSelect = vi.fn()
+  const renderFocused = (charted: boolean) =>
+    renderToStaticMarkup(
+      createElement(WorldGlobe, {
+        view: viewFor([home, { ...destination, charted }]),
+        initialFocus: destination.id,
+        selected: charted ? destination.id : null,
+        onSelect,
+        zoom: 0.94,
+        zoomLocked: false,
+        onZoom: vi.fn(),
+      }),
+    )
+  renderFocused(true)
+  const focus = globeSectorCenter(destination.coordinate, 128, 64)
+  expect(capture.sphere?.camera).toEqual(focus)
+  renderFocused(false)
+  expect(capture.sphere?.camera).not.toEqual(focus)
+  expect(onSelect).not.toHaveBeenCalled()
+})
+
 describe('globe geographic labels', () => {
   it('gives public towns distinct painted regional markers at their exact anchors', () => {
     const atlas = atlasSectors().map((sector) => ({

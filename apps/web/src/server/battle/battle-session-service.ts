@@ -83,6 +83,7 @@ import {
   finishPv1fTurn,
   preparePv1fTurnEconomy,
 } from '@aurevane/game-core/combat/pv1f-action-economy'
+import { resetPvpMissedTurnStreak } from '@aurevane/game-core/combat/pvp-quality'
 import {
   createCharacterDerivedCombatProfile,
   createDuelBalancedCombatEncounterState,
@@ -1312,7 +1313,13 @@ export function createBattleSessionService({
       }
 
       assertPlayerControlledTurn(state, current.controlledCombatantIds)
-      const resolved = await resolveIntent(state, command.intent, combatContentResolver)
+      // Timeouts read the turn activity marker. A manual handoff must clear the streak before
+      // changing actors, and the candidate is persisted only if the handoff succeeds.
+      const commandState =
+        state.rankedDuelPolicyVersion === 1 && command.intent.kind === 'face'
+          ? resetPvpMissedTurnStreak(state)
+          : state
+      const resolved = await resolveIntent(commandState, command.intent, combatContentResolver)
       const resolvedIssues = validateStatDrivenCombatEncounterState(resolved.state)
       if (resolvedIssues.length > 0) {
         throw new AurevaneError(

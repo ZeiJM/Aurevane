@@ -383,6 +383,7 @@ export async function startPvpLobbyWithQuality(
   const encounter = {
     ...createPvpEncounter(roster, lobby.teamSizes, settings, buildAuthority, elevationPolicy),
     battlefieldWeather: weather,
+    ...(options.rankedDuel ? { arenaTemperingPolicyVersion: 1 as const } : {}),
   }
   encounter.battlefieldElevationPolicy = elevationPolicy
   encounter.effectTimingPolicy = catalogue?.policy ?? (await readCombatEffectTimingPolicy())

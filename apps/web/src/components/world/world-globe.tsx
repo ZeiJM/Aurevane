@@ -57,6 +57,7 @@ export const warmWorldGlobeArtwork = (geography?: WorldView['geography']) => {
 }
 export function WorldGlobe({
   view,
+  initialFocus,
   selected,
   selectedArrival,
   onSelect,
@@ -66,6 +67,7 @@ export function WorldGlobe({
   onZoom,
 }: {
   view: WorldView
+  initialFocus?: string
   selected: string | null
   selectedArrival?: WorldPosition
   onSelect: (id: string | null) => void
@@ -94,7 +96,12 @@ export function WorldGlobe({
           longitude: 0,
           latitude: 0,
         }))
-  const [camera, setCamera] = useState(location)
+  const [camera, setCamera] = useState(() => {
+    const focus =
+      initialFocus && view.atlas?.find((sector) => sector.charted && sector.id === initialFocus)
+    const center = focus && globeSectorCenter(focus.coordinate, ATLAS_COLUMNS, ATLAS_ROWS)
+    return center || location
+  })
   const [ferryTime, setFerryTime] = useState<{ serverNow: number; now: number }>()
   useEffect(() => {
     const started = performance.now()

@@ -1,10 +1,17 @@
-## Competitive systems
+## Consolidated roadmap systems
 
-The Owner set the implementation order on December 11, 2026. Ranked PvP comes first, followed by economy, social, and nations.
+Draft PR [#1082](https://github.com/ZeiJM/Aurevane/pull/1082) is the shared review for the full outstanding roadmap. The Owner's requested implementation order starts with ranked PvP, followed by economy, social, and nations. The [combined design](docs/superpowers/specs/2026-12-11-roadmap-systems-design.md) covers each system's player decisions, mechanics, authority, and acceptance evidence.
 
-The first ranked ticket is a 1v1 Elimination pilot in Battle Hall → Arena Queue. It uses the existing duel, turn clock, and reconnect flow. Players queue as one account with their selected character. Both need to accept a 30-second offer. Account ratings start at 1000 and are settled from committed wins, losses, and draws. Pilot matches are closed to spectators.
+| Workstream | First integrated slice | Broader work |
+| --- | --- | --- |
+| Ranked PvP | Battle Hall 1v1, timed acceptance, saved reconnect, 45-second turns, Arena Tempering and inactivity forfeits, account rating, preseason standings and opt-in listing | 2v2, tournaments, season operations, competitive spectator delay, population and balance proof |
+| Economy | Workshop crafting from existing materials into usable consumables | Authored gathering, richer recipes and provenance, enchantment, commerce and commissions |
+| Social and nations | Guild creation, invitation and roster with leadership transfer. Owner-authored nations, allegiance and campaigns grounded in World Event evidence | Guild projects and treasury, cohesive relationship presentation, civic and campaign content, nation conflict after population proof |
+| Co-op and expeditions | Persistent party roster and timed ready checks. Eastern Watch Survey uses a frozen roster and shared progress through authoritative World positions | Shared tactical expeditions, bosses, private frontier progression, extraction and loot |
+| Living World | Archive Fragment Sets reconstruct existing recorded world discoveries without exposing unseen sources | More approved evidence and contextual regional quest/vendor content, first-session and return-loop human acceptance |
+| Engine and Incarnations | Integrates the draft travel, hex, painted-sprite, Nexus and Starless report branches into the same review | Signed-in and physical-device performance, final champion/battle balance, production release |
 
-The server flag `AUREVANE_RANKED_DUEL_PILOT=1` enables the queue in a test environment with the pilot migration. Full ranked rollout also needs Arena Tempering, competitive timeout and abandonment rules, population testing under PV-5, and a season policy. 2v2, leaderboards, tournaments, and delayed spectation are subsequent ranked tickets.
+Local, disposable, and hosted results remain scoped to the source on which they ran. The server flag `AUREVANE_RANKED_DUEL_PILOT=1` enables ranked in a test environment with the pilot migrations. Product acceptance, real population/load checks, authoring review, migration installation, and Closed Alpha approval remain separately tracked in the design.
 
 ## Incarnations and Starless Crown
 

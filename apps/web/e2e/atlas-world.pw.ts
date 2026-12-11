@@ -841,6 +841,20 @@ test('expired training releases travel without claiming XP and frontier discover
   ).toBe('0')
   place(initial.characterId, 'umbral-march', 6, 0)
   await reloadWorld(page)
+  const frontier = await world(page)
+  const recordSurvey = await page.request.post('/api/world', {
+    data: {
+      characterId: initial.characterId,
+      expectedVersion: frontier.version,
+      commandId: randomUUID(),
+      intent: { kind: 'tick' },
+    },
+  })
+  expect(recordSurvey.ok()).toBe(true)
+  await reloadWorld(page)
+  const archive = page.getByRole('region', { name: 'Archive' })
+  await expect(archive).toContainText('1 of 2 sources recorded')
+  await expect(archive).not.toContainText('Weathered Observatory')
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Cross into uncharted territory' }).click()
   await expectLocation(page, 'Beyond the Last Map')
@@ -861,7 +875,10 @@ test('expired training releases travel without claiming XP and frontier discover
   place(initial.characterId, survey.id, 11, 1, false)
   await reloadWorld(page)
   const observation = await world(page)
-  expect(observation.archive).toEqual([])
+  expect(observation.archive).toEqual([
+    expect.objectContaining({ id: 'field-observation-last-survey', provenance: 'Field survey' }),
+  ])
+  expect(observation.archiveFragmentSets?.[0]?.reconstruction).toBeUndefined()
   expect(observation.anchors).toEqual([])
   const recordObservation = await page.request.post('/api/world', {
     data: {
@@ -873,15 +890,17 @@ test('expired training releases travel without claiming XP and frontier discover
   })
   expect(recordObservation.ok()).toBe(true)
   await reloadWorld(page)
-  const archive = page.getByRole('region', { name: 'Archive' })
   await expect(archive).toContainText('Weathered Observatory')
   await expect(archive).toContainText('Field Observation')
+  await expect(archive).toContainText('2 of 2 sources recorded')
+  await expect(archive).toContainText('Current reconstruction')
   const archived = await world(page)
   expect(archived.archive).toEqual([
     expect.objectContaining({
       id: 'field-observation-first-observation',
       provenance: 'Direct field observation',
     }),
+    expect.objectContaining({ id: 'field-observation-last-survey', provenance: 'Field survey' }),
   ])
   expect(archived.anchors).toEqual([
     expect.objectContaining({
@@ -895,7 +914,8 @@ test('expired training releases travel without claiming XP and frontier discover
   const archivedVersion = archived.version
   await reloadWorld(page)
   expect((await world(page)).version).toBe(archivedVersion)
-  await expect(page.getByRole('region', { name: 'Archive' })).toContainText('Weathered Observatory')
+  await expect(archive).toContainText('Weathered Observatory')
+  await expect(archive).toContainText('2 of 2 sources recorded')
   await expect(page.getByRole('region', { name: 'Frontier Anchors' })).toContainText(
     'Weathered Observatory',
   )

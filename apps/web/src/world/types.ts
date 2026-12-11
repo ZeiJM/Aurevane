@@ -209,6 +209,15 @@ export interface WorldArchiveEntry {
   summary: string
   provenance: string
 }
+export interface WorldArchiveFragmentSet {
+  id: string
+  version: number
+  title: string
+  /** References only sources already in the viewer's Archive. */
+  recordedEntryIds: readonly string[]
+  totalSources: number
+  reconstruction?: string
+}
 export interface WorldPlayer {
   characterId: string
   name: string
@@ -323,6 +332,7 @@ export interface WorldView {
   interactions: WorldInteraction[]
   anchors: WorldAnchorDiscovery[]
   archive: WorldArchiveEntry[]
+  archiveFragmentSets?: WorldArchiveFragmentSet[]
   battleSessionId: string | null
   movementBlocked: string | null
   /** Server-owned day/night clock and weather, identical for every player. */
