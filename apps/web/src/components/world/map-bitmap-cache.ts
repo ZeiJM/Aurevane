@@ -5,7 +5,7 @@ export function createMapBitmapCache<T extends Bitmap>(maximumIdlePixels: number
   let idlePixels = 0
   const pixels = (bitmap: Bitmap) => bitmap.width * bitmap.height
 
-  // Core 4 leases shared scene resources. Keep a small idle budget for returning
+  // The new engine leases shared scene resources. Keep a small idle budget for returning
   // from the globe, and release only resources that no mounted scene can paint.
   function lease(url: string, entry: { bitmap: T; references: number }) {
     let active = true

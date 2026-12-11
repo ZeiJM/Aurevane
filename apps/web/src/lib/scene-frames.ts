@@ -1,4 +1,4 @@
-/** Core 4 shares one browser frame between scene subscribers. Aurevane’s existing
+/** The new engine shares one browser frame between scene subscribers. Aurevane’s existing
  * renderers keep their own cadence and request the frames they actually need. */
 export function createSceneFrameQueue(
   schedule: (callback: FrameRequestCallback) => number,

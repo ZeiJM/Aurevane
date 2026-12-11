@@ -16,7 +16,7 @@ AUREVANE should feel like a premium tactical fantasy game that happens to run in
 
 The visual target is mature, atmospheric, readable, tactile, and original. The world should feel inhabited and storied. Interfaces may borrow the density and clarity of strong persistent browser RPGs, but AUREVANE must have its own fantasy identity, geometry, materials, iconography, composition, and motion language.
 
-`https://www.theninja-rpg.com/` is a quality and UX benchmark for a polished browser RPG. Aurevane uses its own art, interface layouts, characters, text and setting. The Owner separately authorized reuse of the Core 4 rendering and character-builder source code supplied for Aurevane.
+`https://www.theninja-rpg.com/` is a quality and UX benchmark for a polished browser RPG. Aurevane uses its own art, interface layouts, characters, text and setting. The Owner separately authorized reuse of the supplied rendering and character-builder source code in Aurevane’s new engine.
 
 ## 2. Core Design Principles
 

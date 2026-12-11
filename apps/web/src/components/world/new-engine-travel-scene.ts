@@ -17,8 +17,8 @@ import type {
   WorldSectorView,
   WorldView,
 } from '@/world/types'
-import { createCore4SectorMap } from './core4-sector-map'
-import { boundsOverlap } from './core4-travel-bounds'
+import { createNewEngineSectorMap } from './new-engine-sector-map'
+import { boundsOverlap } from './new-engine-travel-bounds'
 import { createMapActorFrames } from './map-actor-frames'
 import {
   authoredWorldWalkFacing,
@@ -54,12 +54,12 @@ import { isWaterTerrain } from './map-water'
 import { paintPrecipitation, precipitationKind, worldWindTarget } from './map-weather'
 import { mapPoint, type MapPoint, type WorldMotion } from './world-motion'
 
-// Core 4 travel.ts and frameLoop.ts at 4c4d923.
+// Travel timing reference for the new engine at 4c4d923.
 const MAX_FRAME_RATE = 60
 const AMBIENT_FRAME_RATE = 30
 const STILL_FRAME_RATE = 1
 
-export const core4TravelFrameRate = (state: {
+export const newEngineTravelFrameRate = (state: {
   isFrozen: boolean
   isMoving: boolean
   clipFrameRate: number
@@ -330,10 +330,10 @@ type ActorPose = {
   phase: number | null
 }
 
-/** Travel scene modeled on Core 4 travel.ts at 4c4d923. Terrain owns retained
+/** The new engine travel scene follows the upstream travel.ts at 4c4d923. Terrain owns retained
  * sector lifetimes, scenery is culled, actors are composed last, and each scene
  * frame consumes a read-only World snapshot and the authoritative motion clock. */
-export function createCore4TravelScene(
+export function createNewEngineTravelScene(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   plane: HTMLDivElement,
@@ -342,7 +342,7 @@ export function createCore4TravelScene(
   localAtlas: (src: string) => WorldMapImage | null,
   vesselArt: (id: string) => HTMLImageElement | undefined,
 ) {
-  const ground = createCore4SectorMap(plane)
+  const ground = createNewEngineSectorMap(plane)
   const terrainArt = new WeakMap<WorldSectorView, Sprite[]>()
   const actorFrames = createMapActorFrames()
   const sceneryLayer = document.createElement('canvas')

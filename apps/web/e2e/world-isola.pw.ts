@@ -99,7 +99,7 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
   await page.reload()
   if (process.env.AUREVANE_WORLD_MESH_TEST === '1') {
     const stage = page.locator('canvas[data-world-stage]')
-    await expect(stage).toHaveAttribute('data-world-terrain-renderer', 'core4-mesh', {
+    await expect(stage).toHaveAttribute('data-world-terrain-renderer', 'new-engine-mesh', {
       timeout: 15_000,
     })
     const mesh = page.locator('canvas[data-world-terrain-mesh]')
@@ -108,7 +108,7 @@ test('opens the painted Isola Atlas and authorizes boarding only at the regional
     await expect(stage).toHaveCSS('opacity', '0')
     await expect(page.locator('canvas[data-world-identity]')).toHaveCSS('opacity', '0')
     await expect(mesh).toHaveCSS('opacity', '1')
-    await stage.screenshot({ path: info.outputPath('isola-core4-terrain.png') })
+    await stage.screenshot({ path: info.outputPath('isola-new-engine-terrain.png') })
     await mesh.evaluate((element) => {
       const canvas = element as HTMLCanvasElement
       const loss = canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')

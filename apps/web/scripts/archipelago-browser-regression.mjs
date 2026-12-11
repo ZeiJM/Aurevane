@@ -179,8 +179,8 @@ try {
     await page.waitForFunction(() => {
       const stage = document.querySelector('.local-map > canvas')
       return (
-        stage?.dataset.worldMapScene === 'core4-travel' &&
-        stage.dataset.worldTerrainRenderer === 'core4-sector-map' &&
+        stage?.dataset.worldMapScene === 'new-engine-travel' &&
+        stage.dataset.worldTerrainRenderer === 'new-engine-sector-map' &&
         stage.dataset.worldSectorArt === 'ready' &&
         Number(stage.dataset.embodiedActors) > 0
       )
@@ -211,8 +211,10 @@ try {
       row + 1,
     )
     await page.waitForSelector('[data-destination]')
-    await page.screenshot({ path: resolve(evidence, `${frame}-core4-coast.png`) })
-    console.log(`${frame} Core 4 coast: retained terrain through zoom and resolved a travel click`)
+    await page.screenshot({ path: resolve(evidence, `${frame}-new-engine-coast.png`) })
+    console.log(
+      `${frame} new engine coast: retained terrain through zoom and resolved a travel click`,
+    )
 
     const harborArt = page.waitForResponse(
       (response) => response.url().endsWith('/isola-ferry-terminal-v03.webp') && response.ok(),
@@ -224,8 +226,8 @@ try {
     await page.waitForFunction(() => {
       const stage = document.querySelector('.local-map > canvas')
       return (
-        stage?.dataset.worldMapScene === 'core4-travel' &&
-        stage.dataset.worldTerrainRenderer === 'core4-sector-map' &&
+        stage?.dataset.worldMapScene === 'new-engine-travel' &&
+        stage.dataset.worldTerrainRenderer === 'new-engine-sector-map' &&
         stage.dataset.worldSectorArt === 'ready' &&
         Number(stage.dataset.embodiedActors) > 0
       )
@@ -233,10 +235,10 @@ try {
     await Promise.all([harborArt, ferryArt])
     await page.waitForLoadState('networkidle')
     assert.ok(await ground.locator('canvas:visible').count())
-    assert.deepEqual(errors, [], `${frame} Core 4 coast and harbor`)
-    await page.screenshot({ path: resolve(evidence, `${frame}-core4-harbor.png`) })
+    assert.deepEqual(errors, [], `${frame} new engine coast and harbor`)
+    await page.screenshot({ path: resolve(evidence, `${frame}-new-engine-harbor.png`) })
     await page.close()
-    console.log(`${frame} Core 4 harbor: retained terrain and painted the terminal and ferry`)
+    console.log(`${frame} new engine harbor: retained terrain and painted the terminal and ferry`)
   }
 } finally {
   await browser.close()

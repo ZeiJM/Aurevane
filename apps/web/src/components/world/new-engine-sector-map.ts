@@ -79,7 +79,7 @@ function terrainColor(kind: string, region: string) {
   }
 }
 
-/** Core 4 terrainElevation.ts at 4c4d923. Use its bounded multi-source flood on Aurevane's cells. */
+/** Bounded multi-source flood for the new engine, adapted from terrainElevation.ts at 4c4d923. */
 function flood<T>(seeds: T[], reach: number, around: (tile: T) => T[]) {
   const distances = new Map(seeds.map((tile) => [tile, 0]))
   const queue = [...seeds]
@@ -123,7 +123,7 @@ function materialAt(
   return { kind, region, color: terrainColor(kind, region) }
 }
 
-// This halo provides both cross-sector color blending and the full reach of Core 4's coast field.
+// This halo provides both cross-sector color blending and the full reach of the new engine's coast field.
 const BORDER = WATER_FIELD_REACH + 1
 const FIELD_WIDTH = GRID_WIDTH + BORDER * 2
 const FIELD_HEIGHT = GRID_HEIGHT + BORDER * 2
@@ -276,9 +276,9 @@ interface Chunk {
   row: number
 }
 
-// Core 4 travel.ts retains a sector scope by source and reconciles its neighbors
+// The new engine retains a sector scope by source and reconciles its neighbors
 // as the window moves. Canvas chunks let the same scene run without WebGL.
-export function createCore4SectorMap(plane: HTMLDivElement) {
+export function createNewEngineSectorMap(plane: HTMLDivElement) {
   const chunks = new Map<string, Chunk>()
   let domain: string | undefined
   let source: readonly WorldSectorView[] | undefined

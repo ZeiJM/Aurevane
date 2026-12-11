@@ -1836,8 +1836,8 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     position: ground[i]!,
   }))
   const identity = page.locator('canvas[data-world-identity]')
-  const core4 = (await canvas.getAttribute('data-world-map-scene')) === 'core4-travel'
-  const portraits = core4 ? canvas : identity
+  const usesNewEngine = (await canvas.getAttribute('data-world-map-scene')) === 'new-engine-travel'
+  const portraits = usesNewEngine ? canvas : identity
   await portraits.evaluate((el) => {
     // Follow each original portrait through the crop canvas and its immutable bitmap.
     // Count it only when the identity canvas actually paints that portrait.
@@ -1898,7 +1898,7 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     expectedWidth: Math.round(el.clientWidth * window.devicePixelRatio),
     expectedHeight: Math.round(el.clientHeight * window.devicePixelRatio),
   }))
-  if (core4) {
+  if (usesNewEngine) {
     await expect(identity).toBeHidden()
     expect(
       await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),

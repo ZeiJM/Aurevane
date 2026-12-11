@@ -20,8 +20,8 @@ import {
 import { createGroundProjectionCache } from './map-ground-projection'
 import { drawGroundSurface } from './map-ground-surface'
 import { createRetainedGround } from './map-retained-ground'
-import { boundsOverlap } from './core4-travel-bounds'
-import type { createCore4TravelTerrain } from './core4-travel-terrain'
+import { boundsOverlap } from './new-engine-travel-bounds'
+import type { createNewEngineTravelTerrain } from './new-engine-travel-terrain'
 import {
   createStaticRasterLayer,
   releaseStaticRaster,
@@ -172,7 +172,7 @@ import {
 } from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
-import { core4TravelFrameRate, createCore4TravelScene } from './core4-travel-scene'
+import { newEngineTravelFrameRate, createNewEngineTravelScene } from './new-engine-travel-scene'
 import { settlementComposition } from './map-settlement-composition'
 import {
   buildSettlementGround,
@@ -932,7 +932,7 @@ export function createMapRenderer(
   const sectorMapIsActive = () => sectorMapEnabled && !view.position.sectorId.startsWith('ferry:')
   let sectorSceneActive = false
   let sectorSceneAnimated = false
-  let core4Terrain: Awaited<ReturnType<typeof createCore4TravelTerrain>> | null = null
+  let newEngineTerrain: Awaited<ReturnType<typeof createNewEngineTravelTerrain>> | null = null
   canvas.dataset.worldFrameOutput = 'canvas'
   let slowWebGLFrames = 0
   let warmTerrainFrame: number | undefined
@@ -1418,7 +1418,7 @@ export function createMapRenderer(
       chartWarmup = undefined
     }
     nextChartWarmupAt = 0
-    core4Terrain?.clear()
+    newEngineTerrain?.clear()
     retainedGround?.clear()
     waitingForGroundLayer = false
     finishGroundBlend()
@@ -2707,7 +2707,7 @@ export function createMapRenderer(
     }
     if (stale) {
       cachedPixels -= stale.pixels
-      core4Terrain?.remove(stale.ground)
+      newEngineTerrain?.remove(stale.ground)
       groundProjections.forget(stale.ground)
       if (groundBlend?.from !== stale.ground) releaseStaticRaster(stale.ground)
       for (const surface of stale.surfaces.values()) releaseStaticRaster(surface.canvas)
@@ -2724,7 +2724,7 @@ export function createMapRenderer(
         [...cache.keys()].find((id) => !visibleGroundIds.has(id)) ?? cache.keys().next().value!
       const entry = cache.get(oldest)!
       cachedPixels -= entry.pixels
-      core4Terrain?.remove(entry.ground)
+      newEngineTerrain?.remove(entry.ground)
       groundProjections.forget(entry.ground)
       releaseStaticRaster(entry.ground)
       for (const surface of entry.surfaces.values()) releaseStaticRaster(surface.canvas)
@@ -2865,7 +2865,7 @@ export function createMapRenderer(
       }
       const cellPixels = Math.round(rasterTile * groundScale)
       const ground = resample(entry.ground, GRID_WIDTH * cellPixels, GRID_HEIGHT * cellPixels)
-      core4Terrain?.remove(entry.ground)
+      newEngineTerrain?.remove(entry.ground)
       groundProjections.forget(entry.ground)
       releaseStaticRaster(entry.ground)
       const surfaces = new Map<string, LiquidSurface>()
@@ -3114,7 +3114,7 @@ export function createMapRenderer(
   }
   const travelScene =
     sectorMapEnabled && groundPlane
-      ? createCore4TravelScene(
+      ? createNewEngineTravelScene(
           canvas,
           ctx,
           groundPlane,
@@ -3208,8 +3208,8 @@ export function createMapRenderer(
       sectorSceneActive = true
       setFrameOutput('canvas')
       if (identityCanvas) identityCanvas.style.visibility = 'hidden'
-      canvas.dataset.worldMapScene = 'core4-travel'
-      canvas.dataset.worldTerrainRenderer = 'core4-sector-map'
+      canvas.dataset.worldMapScene = 'new-engine-travel'
+      canvas.dataset.worldTerrainRenderer = 'new-engine-sector-map'
       canvas.dataset.retainedGround = 'true'
     }
     const actors: Parameters<typeof travelScene.present>[0]['actors'] = []
@@ -3476,7 +3476,7 @@ export function createMapRenderer(
     const surfaceWeather = { rain: surfaceRain, windSpeed: wind.speed }
     const budget = mapQualityBudgets[quality]
     const effects =
-      core4Terrain && deferGroundRefinement && walkRasterPressure >= 16
+      newEngineTerrain && deferGroundRefinement && walkRasterPressure >= 16
         ? mapQualityBudgets.low
         : budget
     const richAtmosphere = effects.clouds && (width >= 600 || quality === 'high')
@@ -3690,7 +3690,7 @@ export function createMapRenderer(
     const meshSectors = new Set<string>()
     waitingForGroundLayer = false
     const canComposeCoast = Boolean(
-      core4Terrain && chartedFrame && !ferryFrame && view.geography === 'isola-archipelago-v1',
+      newEngineTerrain && chartedFrame && !ferryFrame && view.geography === 'isola-archipelago-v1',
     )
     const canRetainGround = (hasOpaqueGround || canComposeCoast) && rasterZoomAt === null
     const tiles = canRetainGround
@@ -3698,7 +3698,7 @@ export function createMapRenderer(
           const ready = cache.get(sector.id)
           // Blend an updating chunk above the unchanged meshes.
           if (groundBlend?.id === sector.id) return []
-          if (core4Terrain && sector.cells.length !== GRID_WIDTH * GRID_HEIGHT) return []
+          if (newEngineTerrain && sector.cells.length !== GRID_WIDTH * GRID_HEIGHT) return []
           if (!ready || ready.key !== groundKey(sector)) return []
           const point = screen(sectorOrigin(sector))
           return [{ id: sector.id, raster: ready.ground, ...point, required: groundInView(point) }]
@@ -3708,9 +3708,9 @@ export function createMapRenderer(
       !deferGroundRefinement ||
       (now >= warmGroundAfter && walkRasterPressure < 8 && performance.now() - start < 6)
     let groundLayer
-    if (core4Terrain) {
+    if (newEngineTerrain) {
       try {
-        groundLayer = core4Terrain.prepare(
+        groundLayer = newEngineTerrain.prepare(
           tiles,
           { width, height, ratio, chunkWidth, chunkHeight },
           warmTerrain,
@@ -3718,13 +3718,13 @@ export function createMapRenderer(
         gpuGround = groundLayer.visible
         if (gpuGround)
           for (const tile of tiles)
-            if (tile.required && core4Terrain.has(tile.raster)) meshSectors.add(tile.id)
+            if (tile.required && newEngineTerrain.has(tile.raster)) meshSectors.add(tile.id)
       } catch {
         disposeTerrainMeshes()
       }
     }
     if (
-      !core4Terrain &&
+      !newEngineTerrain &&
       canRetainGround &&
       hasOpaqueGround &&
       !groundBlend &&
@@ -3740,7 +3740,7 @@ export function createMapRenderer(
     groundBehindStage = groundLayer?.visible ?? false
     waitingForGroundLayer = groundLayer?.waiting ?? false
     if (!groundBehindStage || gpuGround) retainedGround?.hide()
-    const terrainRenderer = gpuGround ? 'core4-mesh' : 'canvas'
+    const terrainRenderer = gpuGround ? 'new-engine-mesh' : 'canvas'
     if (canvas.dataset.worldTerrainRenderer !== terrainRenderer)
       canvas.dataset.worldTerrainRenderer = terrainRenderer
     if (groundBehindStage !== groundLayerActive) {
@@ -3750,7 +3750,7 @@ export function createMapRenderer(
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
-    const gpuOcean = gpuGround && !hasOpaqueGround ? core4Terrain : null
+    const gpuOcean = gpuGround && !hasOpaqueGround ? newEngineTerrain : null
     let seaLayer
     if (ferryFrame && current) {
       openSeaVisible = true
@@ -6576,9 +6576,9 @@ export function createMapRenderer(
         paintedIdentityBounds = identityBounds
       } else ctx.restore()
     }
-    if (core4Terrain) {
+    if (newEngineTerrain) {
       try {
-        const shown = core4Terrain.present(
+        const shown = newEngineTerrain.present(
           canvas,
           seaLayer,
           retainedIdentityContext && identityCanvas
@@ -6682,7 +6682,7 @@ export function createMapRenderer(
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
     const pacedWalking = quality !== 'low' && (cameraMoving || (quality === 'high' && remoteMoving))
-    if (core4Terrain && groundBusy && !allowSoftwareWebGL && priorWalkRaf !== null) {
+    if (newEngineTerrain && groundBusy && !allowSoftwareWebGL && priorWalkRaf !== null) {
       // A single hitch can occur on either backend. Fall back for this map only
       // when successive refreshes repeatedly miss the interactive frame budget.
       const missed = rafAt - priorWalkRaf >= 50 || callbackAt - rafAt >= 50
@@ -6742,7 +6742,7 @@ export function createMapRenderer(
         ? 1000 /
           Math.min(
             pacedWalking ? pacedWalkFps : 60,
-            core4TravelFrameRate({
+            newEngineTravelFrameRate({
               isFrozen: !groundBusy && (!animate || reduced),
               isMoving: groundBusy,
               clipFrameRate: 0,
@@ -6828,8 +6828,8 @@ export function createMapRenderer(
     if (identityCanvas) identityCanvas.style.opacity = canvas.style.opacity
   }
   function disposeTerrainMeshes() {
-    const terrain = core4Terrain
-    core4Terrain = null
+    const terrain = newEngineTerrain
+    newEngineTerrain = null
     setFrameOutput('canvas')
     terrain?.dispose()
   }
@@ -6866,12 +6866,12 @@ export function createMapRenderer(
       }
     }
     try {
-      const { createCore4TravelTerrain } = await import('./core4-travel-terrain')
+      const { createNewEngineTravelTerrain } = await import('./new-engine-travel-terrain')
       if (disposed || context.isContextLost()) {
         context.getExtension('WEBGL_lose_context')?.loseContext()
         return
       }
-      const terrain = await createCore4TravelTerrain(
+      const terrain = await createNewEngineTravelTerrain(
         mount,
         context,
         compactStage ? 5_000_000 : 8_000_000,
@@ -6884,7 +6884,7 @@ export function createMapRenderer(
       )
       if (disposed) terrain.dispose()
       else {
-        core4Terrain = terrain
+        newEngineTerrain = terrain
         requestDraw()
       }
     } catch {

@@ -44,10 +44,10 @@ function createPaintedLayer() {
   }
 }
 
-/** Core 4 travel.ts and primitives/terrain.ts retain terrain meshes in a world container
- * and add the next sector separately from rendering. The same scene presents the
- * painted foreground and any native-density identities above the retained terrain. */
-export async function createCore4TravelTerrain(
+/** Following upstream travel.ts and primitives/terrain.ts, the new engine keeps
+ * its terrain meshes in a world container and adds each sector separately from
+ * rendering. The same scene presents the foreground and native-density identities. */
+export async function createNewEngineTravelTerrain(
   mount: HTMLDivElement,
   context: WebGLRenderingContext,
   pixelLimit: number,
@@ -293,7 +293,7 @@ function sameTerrainFrame(
   )
 }
 
-/** A textured Core 4 terrain mesh with duplicated edge UVs. The additional
+/** The new engine terrain mesh duplicates edge UVs. The additional
  * vertices carry only a subpixel bleed so neighboring chunks have no seam. */
 function terrainMeshGeometry(width: number, height: number, bleed: number) {
   const positions: number[] = []

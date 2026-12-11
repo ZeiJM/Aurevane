@@ -21,7 +21,7 @@ const squareVectors = {
   west: { x: -1, y: 0 },
 }
 
-// Flat-top odd-q coordinates and cube rounding are adapted from Core 4's hexgrid.
+// The new engine adapts flat-top odd-q coordinates and cube rounding from the upstream hexgrid.
 function toAxial({ x, y }: GridPosition) {
   return { q: x, r: y - Math.floor(x / 2) }
 }
