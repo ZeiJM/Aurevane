@@ -84,9 +84,7 @@ test('single-Discipline Nexus aligns its four selected slots and preserves locke
 async function assertDesktopOverviewGeometry(page: Page, testInfo: TestInfo, build: string) {
   const workspace = page.locator('[data-arsenal-workspace]')
   const incarnation = workspace.locator('[data-arsenal-panel="power"]')
-  await expect(
-    incarnation.getByRole('button', { name: 'Incarnation: Choose an Incarnation' }),
-  ).toBeVisible()
+  await expect(incarnation.getByRole('button', { name: 'Incarnation: None' })).toBeVisible()
   await expect(incarnation.locator('img')).toHaveCount(0)
   await expect(
     workspace.locator('[data-arsenal-panel="attunement"] [data-gameplay-art="attunement"]'),

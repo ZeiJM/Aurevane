@@ -121,6 +121,8 @@ export interface StatDrivenCombatBridgeStateV4 extends StatDrivenCombatBridgeSta
 
 export interface StatDrivenCombatEncounterState extends CombatEncounterState {
   statBridge: StatDrivenCombatBridgeState
+  /** Set by ranked duel admission and carried through subsequent snapshots. */
+  rankedDuelPolicyVersion?: 1
 }
 
 export interface StatDrivenCombatEncounterStateV1 extends CombatEncounterState {

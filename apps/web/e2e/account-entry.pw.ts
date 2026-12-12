@@ -13,7 +13,10 @@ test('account entry is responsive, focusable, stable, and media-safe', async ({ 
   await expect(artwork).toBeVisible()
   const artworkWidth = await artwork.evaluate(async (element) => {
     const imageUrl = /url\("([^"]+)"\)/.exec(getComputedStyle(element).backgroundImage)?.[1]
-    if (!imageUrl?.endsWith('mist-flats-v01.webp')) return 0
+    const expectedArt = matchMedia('(max-width: 760px)').matches
+      ? 'citadel-loggia-mobile-v01.webp'
+      : 'citadel-loggia-v01.webp'
+    if (!imageUrl?.endsWith(`/${expectedArt}`)) return 0
     const image = new Image()
     image.src = imageUrl
     await image.decode()

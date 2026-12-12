@@ -12,6 +12,7 @@ import {
   getActiveSpectatingForUser,
 } from '@/server/account/active-game-session'
 import { getAuthenticatedActor } from '@/server/auth/actor'
+import { isRankedDuelPilotEnabled } from '@/server/battle/ranked-duel-service'
 import { loadCharacterIdentityRailContext } from '@/server/character/character-identity-rail-context'
 import { readPublishedArenaNpcs } from '@/server/master/npc-design-store'
 import { loadSelectedCharacter } from '@/server/character/selected-character'
@@ -66,6 +67,7 @@ export default async function BattleLaunchPage({
       characterName={character.name}
       initialJoinKey={initialJoinKey}
       arenaNpcs={arenaNpcs}
+      rankedDuelEnabled={isRankedDuelPilotEnabled()}
     />
   )
 }

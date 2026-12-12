@@ -1,4 +1,12 @@
 import {
+  combatDirectionBetween,
+  combatDirections,
+  combatStep,
+  combatTileDistance,
+  hexSightBetween,
+  type CombatDirection,
+} from './combat-space'
+import {
   finishInvokedEffects,
   invokedAbsoluteDemiseDue,
   invokedHorizonAllows,
@@ -779,6 +787,8 @@ export interface CombatEncounterState {
   nextReversalAttackCommandId?: number
   capturedAbilitySources?: readonly CapturedCombatAbilitySource[]
   abilityRuntime?: CombatAbilityRuntimeState
+  /** Ranked admissions pin the equipment stat bands before ability startup. */
+  arenaTemperingPolicyVersion?: 1
   /** Current element settlement; absent snapshots keep historical interactions. */
   elementalDamagePolicyVersion?: 1 | 2
   /** Current active Initiative changes affect only future eligible turns. */
@@ -870,7 +880,7 @@ export type CombatTargetSelection =
   | { kind: 'self' }
   | { kind: 'unit'; combatantId: string }
   | { kind: 'tile'; position: GridPosition }
-  | { kind: 'direction'; direction: 'north' | 'east' | 'south' | 'west'; ground?: true }
+  | { kind: 'direction'; direction: CombatDirection; ground?: true }
   | { kind: 'activate'; ground?: true }
   | { kind: 'selections'; selections: readonly CombatOrdinaryTargetSelection[] }
 
@@ -1376,6 +1386,11 @@ export function elementalActionIntent<T extends CombatActionDefinition>(
   executionActorId?: string,
 ): T {
   if (action.groundContactPlan) return action
+  if (
+    selection.kind === 'direction' &&
+    !combatDirections(state.tactical.topology).includes(selection.direction)
+  )
+    return action
   if (action.target.geometryVersion === 3) {
     const actorId = executionActorId ?? state.tactical.battle.currentTurn?.combatantId
     const actor = state.tactical.battle.combatants.find((unit) => unit.id === actorId)
@@ -3278,7 +3293,7 @@ export function endCombatTurn(
 }
 
 export function resolveTargetShapeTiles(
-  tactical: Pick<TacticalBattleState, 'width' | 'height' | 'tiles'>,
+  tactical: Pick<TacticalBattleState, 'width' | 'height' | 'tiles' | 'topology'>,
   origin: GridPosition,
   selected: GridPosition,
   shape: CombatTargetShape,
@@ -3292,6 +3307,12 @@ export function resolveTargetShapeTiles(
 
   if (shape.kind === 'circle') {
     assertNonNegativeSafeInteger(shape.radius, 'circle radius')
+    if (tactical.topology === 'hex-odd-q')
+      return tactical.tiles
+        .filter(
+          (tile) => combatTileDistance(tile.position, selected, tactical.topology) <= shape.radius,
+        )
+        .map((tile) => ({ ...tile.position }))
     const radiusSquared = BigInt(shape.radius) * BigInt(shape.radius)
 
     return tactical.tiles
@@ -3305,22 +3326,14 @@ export function resolveTargetShapeTiles(
 
   if (shape.kind === 'all') throw new TypeError('All requires geometry version 2.')
   assertPositiveSafeInteger(shape.length, 'line length')
-  const dx = selected.x - origin.x
-  const dy = selected.y - origin.y
-  if ((dx === 0) === (dy === 0)) {
-    return []
-  }
+  const direction = combatDirectionBetween(origin, selected, tactical.topology)
+  if (!direction) return []
+  const distance = combatTileDistance(origin, selected, tactical.topology)
+  if (!Number.isSafeInteger(distance) || distance > shape.length) return []
 
-  const distance = Math.abs(dx) + Math.abs(dy)
-  if (!Number.isSafeInteger(distance) || distance > shape.length) {
-    return []
-  }
-
-  const stepX = Math.sign(dx)
-  const stepY = Math.sign(dy)
   const tiles: GridPosition[] = []
   for (let step = 1; step <= distance; step += 1) {
-    const position = { x: origin.x + stepX * step, y: origin.y + stepY * step }
+    const position = combatStep(origin, direction, step, tactical.topology)!
     if (!isWithinBoard(tactical, position)) return []
     tiles.push(position)
   }
@@ -3408,6 +3421,7 @@ export function validateCombatEncounterState(
       })
   }
   for (const field of [
+    'arenaTemperingPolicyVersion',
     'frozenGroundPolicyVersion',
     'airbornePolicyVersion',
     'airborneJumpPolicyVersion',
@@ -4301,7 +4315,9 @@ export function resolveCombatTargeting(
     } catch {
       issues.push({
         code: 'invalid-target-kind',
-        message: 'Choose a cardinal Line direction or activate Circle/All.',
+        message: state.tactical.topology
+          ? 'Choose a hex Line direction or activate Circle/All.'
+          : 'Choose a cardinal Line direction or activate Circle/All.',
       })
     }
   } else {
@@ -4448,7 +4464,7 @@ function collectSpatialTargetIssues(
       targets.map((to) => ({ from, to })),
     )
     const inRange = combinations.filter(({ from, to }) => {
-      const distance = manhattanDistance(from, to)
+      const distance = combatTileDistance(from, to, state.tactical.topology)
       return distance >= spec.minimumRange && distance <= spec.maximumRange
     })
     const validElevation = inRange.filter(
@@ -4477,7 +4493,9 @@ function collectSpatialTargetIssues(
       })
     return
   }
-  const distance = manhattanDistance(actorPosition, targetPosition)
+  const distance = combatTileDistance(actorPosition, targetPosition, state.tactical.topology)
+  if (!Number.isSafeInteger(distance))
+    throw new RangeError('Combat target distance exceeds the safe integer range.')
   if (distance < spec.minimumRange || distance > spec.maximumRange) {
     issues.push({
       code: 'target-out-of-range',
@@ -5215,6 +5233,7 @@ function resolveActionEffects(
             placement.position,
             placement.facing,
             source.position,
+            nextState.tactical.topology,
           )
           return (
             relation !== 'front' &&
@@ -7620,6 +7639,7 @@ function resolveDamageAmount(
       targetPlacement.position,
       targetPlacement.facing,
       actorPlacement.position,
+      state.tactical.topology,
     )
     amount = scaleByBasisPoints(amount, effect.facingModifiersBasisPoints[relation])
   }
@@ -7633,7 +7653,12 @@ function resolveDamageAmount(
   if (skillDamage && actorId !== recipientId && amount > 0 && blindsideStatuses.length > 0) {
     const source = getPlacement(state.tactical, actorId)
     const target = getPlacement(state.tactical, recipientId)
-    const relation = classifyFacingRelation(target.position, target.facing, source.position)
+    const relation = classifyFacingRelation(
+      target.position,
+      target.facing,
+      source.position,
+      state.tactical.topology,
+    )
     const statuses = blindsideStatuses
     for (const status of state.effectStackingPolicyVersion === 1
       ? statuses
@@ -8982,14 +9007,6 @@ function addEffectApplications(current: number, added: number): number {
   return Number(total)
 }
 
-function manhattanDistance(left: GridPosition, right: GridPosition): number {
-  const distance = Math.abs(left.x - right.x) + Math.abs(left.y - right.y)
-  if (!Number.isSafeInteger(distance)) {
-    throw new RangeError('Combat target distance exceeds the safe integer range.')
-  }
-  return distance
-}
-
 function positionsEqual(left: GridPosition, right: GridPosition): boolean {
   return left.x === right.x && left.y === right.y
 }
@@ -9206,16 +9223,27 @@ function applyDisplacement(
     const dx = current.x - source.x
     const dy = current.y - source.y
     const horizontal = Math.abs(dx) >= Math.abs(dy)
-    const to = {
-      x:
-        current.x +
-        (selfVector ? selfVector.x * selfMultiplier : horizontal ? Math.sign(dx) : 0) *
-          directionMultiplier,
-      y:
-        current.y +
-        (selfVector ? selfVector.y * selfMultiplier : horizontal ? 0 : Math.sign(dy)) *
-          directionMultiplier,
-    }
+    const topology = state.tactical.topology
+    const previousHex =
+      topology && !selfVector ? (hexSightBetween(source, current).at(-1) ?? source) : undefined
+    const outward = previousHex && combatDirectionBetween(previousHex, current, topology)
+    const to =
+      topology && selfVector && allFacing
+        ? combatStep(current, allFacing, directionMultiplier * selfMultiplier, topology)!
+        : topology && outward
+          ? effect.direction === 'pull'
+            ? previousHex!
+            : combatStep(current, outward, 1, topology)!
+          : {
+              x:
+                current.x +
+                (selfVector ? selfVector.x * selfMultiplier : horizontal ? Math.sign(dx) : 0) *
+                  directionMultiplier,
+              y:
+                current.y +
+                (selfVector ? selfVector.y * selfMultiplier : horizontal ? 0 : Math.sign(dy)) *
+                  directionMultiplier,
+            }
     if (!groundAnchor && !selfVector && effect.direction === 'pull' && samePosition(to, source))
       stopReason = 'occupied-tile'
     else
@@ -10415,7 +10443,7 @@ function releaseExpiredCombatEndure(
       )
       .filter((unit) => {
         const at = state.tactical.placements.find((row) => row.combatantId === unit.id)?.position
-        return at && Math.abs(at.x - origin.x) + Math.abs(at.y - origin.y) <= profile.radiusTiles
+        return at && combatTileDistance(at, origin, state.tactical.topology) <= profile.radiusTiles
       })
       .map((unit) => unit.id)
       .sort()

@@ -1,5 +1,7 @@
 'use client'
 
+import { combatTileDistance } from '@aurevane/game-core/combat/combat-space'
+
 import { useEffect } from 'react'
 
 import styles from './battle-feedback-assist.module.css'
@@ -54,11 +56,14 @@ function updateAttackRange(playerName: string) {
   )
   const player = playerTile ? parseTilePosition(playerTile) : null
   if (!player) return
+  const topology = playerTile?.closest('[data-board-topology="hex-odd-q"]')
+    ? 'hex-odd-q'
+    : undefined
 
   for (const tile of tiles) {
     const candidate = parseTilePosition(tile)
     if (!candidate) continue
-    const distance = Math.abs(candidate.x - player.x) + Math.abs(candidate.y - player.y)
+    const distance = combatTileDistance(candidate, player, topology)
     if (distance !== 1) continue
 
     const label = tile.getAttribute('aria-label') ?? ''

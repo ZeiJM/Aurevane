@@ -11,6 +11,21 @@ export {
   type CombatBonusStat,
 } from './combat-stat-bonus-definition'
 
+// V1 preserves typical single-item bonuses and discounts the excess across the whole loadout.
+const arenaTemperingBandsV1: Readonly<
+  Record<CombatBonusStat, readonly [untempered: number, maximum: number]>
+> = {
+  movement: [2, 2],
+  jump: [1, 2],
+  'physical-power': [20, 40],
+  'mystic-power': [20, 40],
+  'physical-defense': [32, 64],
+  'mystic-defense': [32, 64],
+  evasion: [500, 1000],
+  initiative: [6, 12],
+}
+const arenaTemperingExcessDivisorV1 = 4
+
 /** Source-owned live contribution. Base profiles remain literal, including after reload. */
 export function combatStatBonus(
   state: CombatEncounterState,
@@ -21,6 +36,9 @@ export function combatStatBonus(
   if (!owner || owner.hp <= 0 || state.tactical.battle.lifecycle !== 'active') return 0
   const context = { owner: combatAbilitySubject(state, combatantId) }
   let total = 0
+  let equipment = 0
+  const band = state.arenaTemperingPolicyVersion === 1 ? arenaTemperingBandsV1[stat] : undefined
+  const rawMaximum = band ? band[0] + (band[1] - band[0]) * arenaTemperingExcessDivisorV1 : 0
   for (const source of state.capturedAbilitySources ?? []) {
     if (
       source.ownerCombatantId !== combatantId ||
@@ -36,11 +54,22 @@ export function combatStatBonus(
         continue
       for (const { payload } of behavior.effects) {
         if (payload.type !== 'stat-bonus' || payload.stat !== stat) continue
+        if (band && source.sourceKind === 'equipment') {
+          // Legal bonuses are positive, so raw amounts beyond the last band need no sum.
+          equipment += Math.min(payload.amount, rawMaximum - equipment)
+          continue
+        }
         total += payload.amount
         if (!Number.isSafeInteger(total))
           throw new RangeError('Passive stat total exceeds safe integer range.')
       }
     }
+  }
+  if (band && equipment > 0) {
+    const fullValue = Math.min(equipment, band[0])
+    total += fullValue + Math.floor((equipment - fullValue) / arenaTemperingExcessDivisorV1)
+    if (!Number.isSafeInteger(total))
+      throw new RangeError('Passive stat total exceeds safe integer range.')
   }
   return total
 }

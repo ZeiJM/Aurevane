@@ -1,6 +1,7 @@
 import type { Page, Request, Response, TestInfo, WebSocket } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import type { WorldPosition, WorldView } from '../src/world/types'
+import { readWorldMotionDiagnostics } from './world-render-diagnostics'
 
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -268,18 +269,9 @@ export function worldPresenceDiagnostics() {
     async captureMotion() {
       for (const [observer, page] of pages) {
         try {
-          motion[observer] = await page.locator('canvas[data-world-stage]').evaluate(
-            (el) => ({
-              remote: JSON.parse(el.getAttribute('data-test-remote-draws') ?? '[]'),
-              moving: JSON.parse(el.getAttribute('data-test-moving-observer-draws') ?? '[]'),
-              renderTimings: JSON.parse(el.getAttribute('data-test-render-timings') ?? '[]'),
-              longTasks: JSON.parse(
-                el.getAttribute('data-test-moving-observer-long-tasks') ?? '[]',
-              ),
-            }),
-            undefined,
-            { timeout: 1000 },
-          )
+          motion[observer] = await page
+            .locator('canvas[data-world-stage]')
+            .evaluate(readWorldMotionDiagnostics, undefined, { timeout: 1000 })
         } catch {
           record({ observer, phase: 'motion-unavailable' })
         }

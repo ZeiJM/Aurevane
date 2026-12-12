@@ -3,7 +3,9 @@ import { advanceCombatGroundAreas } from './combat-ground-areas'
 import { createCombatNativeAbilityRuntime } from './combat-ability-command'
 import { refreezeCapturedCombatAbilityState } from './combat-behavior-runtime'
 import { observeCombatNativeMutation } from './combat-native-mutations'
+import { removeDefeatedCombatSummons } from './combat-summons'
 import { executeCombatAction, type CombatActionDefinition } from './actions'
+import { finishCombatNativeConsequences } from './actions-legacy'
 import {
   reorderBattleInitiative,
   type BattleCombatant,
@@ -20,6 +22,7 @@ import {
 export const PVP_MISSED_TURN_STREAK_KEY = 'pvp.missed-turn-streak' as const
 export const AI_MISSED_TURN_STREAK_KEY = 'ai.missed-turn-streak' as const
 export const PVP_LOWERED_GUARD_STATUS_ID = 'lowered-guard' as const
+const RANKED_DUEL_MISSES_TO_FORFEIT = 2
 
 const APPLY_LOWERED_GUARD: CombatActionDefinition = {
   id: 'battle.lowered-guard.apply',
@@ -83,6 +86,8 @@ export function timeoutPvpTurn(state: StatDrivenCombatEncounterState): PvpQualit
     label: 'PvP',
     loweredGuardEveryTimeout: true,
     loweredGuardDurationOwnerTurnStarts: 1,
+    forfeitAfterMisses:
+      state.rankedDuelPolicyVersion === 1 ? RANKED_DUEL_MISSES_TO_FORFEIT : undefined,
   })
 }
 
@@ -188,6 +193,7 @@ function timeoutTrackedTurn(
     label: string
     loweredGuardEveryTimeout: boolean
     loweredGuardDurationOwnerTurnStarts: number | null
+    forfeitAfterMisses?: number
   },
 ): PvpQualityTransition {
   const turn = state.tactical.battle.currentTurn
@@ -279,6 +285,11 @@ function timeoutTrackedTurn(
     return { state: nextState, events }
   }
 
+  if (options.forfeitAfterMisses !== undefined && nextStreak >= options.forfeitAfterMisses) {
+    const forfeited = forfeitRankedDuel(nextState, actor)
+    return { state: forfeited.state, events: [...events, ...forfeited.events] }
+  }
+
   const placement = nextState.tactical.placements.find(
     (candidate) => candidate.combatantId === actor.id,
   )
@@ -288,6 +299,34 @@ function timeoutTrackedTurn(
   return {
     state: ended.state,
     events: [...events, ...ended.events],
+  }
+}
+
+function forfeitRankedDuel(
+  state: StatDrivenCombatEncounterState,
+  actor: BattleCombatant,
+): PvpQualityTransition {
+  // End the whole side, including any summons. A forfeited turn does not trigger end-turn actions.
+  const battle = {
+    ...state.tactical.battle,
+    combatants: state.tactical.battle.combatants.map((combatant) =>
+      combatant.teamId === actor.teamId ? { ...combatant, hp: 0 } : combatant,
+    ),
+  }
+  const completed = finishCombatNativeConsequences({
+    ...state,
+    tactical: { ...state.tactical, battle },
+  })
+  const cleaned = removeDefeatedCombatSummons(
+    reattachStatDrivenCombatBridge(pruneCombatEndure(completed.state), state.statBridge),
+  )
+  return {
+    state: refreezeCapturedCombatAbilityState(cleaned.state),
+    events: [
+      { event: 'ranked_duel_forfeited', combatantId: actor.id },
+      ...cleaned.events,
+      ...completed.events,
+    ],
   }
 }
 

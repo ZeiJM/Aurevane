@@ -1,0 +1,42 @@
+.page {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(0.8rem, 3vw, 2rem);
+  color: var(--av-mist-ink);
+}
+
+.header,
+.panel {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+}
+
+.header :is(h1, p),
+.panel :is(h2, p, ul, ol) {
+  margin: 0;
+}
+
+.panel {
+  border: 1px solid var(--av-mist-line);
+  border-radius: 0.9rem;
+  padding: 1rem;
+  background: var(--av-mist-paper);
+}
+
+.route {
+  padding-left: 1.4rem;
+}
+
+.route [aria-current] {
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}

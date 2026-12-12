@@ -1,3 +1,5 @@
+import { newBattlefieldTopology } from './battlefield-topology'
+import { combatTileDistance } from '@aurevane/game-core/combat/combat-space'
 import {
   projectBattleIncarnationCommands,
   projectBattleInvokedEffects,
@@ -81,6 +83,7 @@ import {
   finishPv1fTurn,
   preparePv1fTurnEconomy,
 } from '@aurevane/game-core/combat/pv1f-action-economy'
+import { resetPvpMissedTurnStreak } from '@aurevane/game-core/combat/pvp-quality'
 import {
   createCharacterDerivedCombatProfile,
   createDuelBalancedCombatEncounterState,
@@ -349,6 +352,8 @@ function createVerticalSliceEncounter(
   elevationPolicy: BattlefieldElevationPolicy,
 ): StatDrivenCombatEncounterState {
   const arena = getTacticalHallArena(arenaId)
+  const standard = battleHallRecordId === 'recruit-sparring' && arena.scale === 'duel'
+  const topology = standard ? newBattlefieldTopology() : undefined
   const playerCombatantId = `character:${character.id}`
   const recruits = [
     ...Array.from({ length: allyCount }, (_, index) => ({
@@ -441,9 +446,8 @@ function createVerticalSliceEncounter(
       .filter((tile) => !occupied.has(`${tile.position.x}:${tile.position.y}`))
       .sort(
         (a, b) =>
-          Math.abs(a.position.x - origin.x) +
-            Math.abs(a.position.y - origin.y) -
-            (Math.abs(b.position.x - origin.x) + Math.abs(b.position.y - origin.y)) ||
+          combatTileDistance(a.position, origin, topology) -
+            combatTileDistance(b.position, origin, topology) ||
           a.position.x - b.position.x ||
           a.position.y - b.position.y,
       )
@@ -461,22 +465,23 @@ function createVerticalSliceEncounter(
   const encounter = createCombatEncounterState(
     createTacticalBattleState({
       battle,
+      topology,
       width: arena.width,
       height: arena.height,
       terrains: P2_2_VERTICAL_SLICE_TERRAINS,
-      tiles:
-        battleHallRecordId === 'recruit-sparring' && arena.scale === 'duel'
-          ? createStandardBattlefieldTiles({
-              elevationPolicy,
-              width: arena.width,
-              height: arena.height,
-              seed: battle.rng.seed,
-              spawns: [
-                arena.playerSpawn,
-                ...recruitPlacements.map((placement) => placement.position),
-              ],
-            })
-          : randomizeRaisedTileHeights(arena.tiles, battle.rng.seed, elevationPolicy),
+      tiles: standard
+        ? createStandardBattlefieldTiles({
+            elevationPolicy,
+            topology,
+            width: arena.width,
+            height: arena.height,
+            seed: battle.rng.seed,
+            spawns: [
+              arena.playerSpawn,
+              ...recruitPlacements.map((placement) => placement.position),
+            ],
+          })
+        : randomizeRaisedTileHeights(arena.tiles, battle.rng.seed, elevationPolicy),
       movementProfiles: [
         playerMovementProfile,
         {
@@ -1308,7 +1313,13 @@ export function createBattleSessionService({
       }
 
       assertPlayerControlledTurn(state, current.controlledCombatantIds)
-      const resolved = await resolveIntent(state, command.intent, combatContentResolver)
+      // Timeouts read the turn activity marker. A manual handoff must clear the streak before
+      // changing actors, and the candidate is persisted only if the handoff succeeds.
+      const commandState =
+        state.rankedDuelPolicyVersion === 1 && command.intent.kind === 'face'
+          ? resetPvpMissedTurnStreak(state)
+          : state
+      const resolved = await resolveIntent(commandState, command.intent, combatContentResolver)
       const resolvedIssues = validateStatDrivenCombatEncounterState(resolved.state)
       if (resolvedIssues.length > 0) {
         throw new AurevaneError(

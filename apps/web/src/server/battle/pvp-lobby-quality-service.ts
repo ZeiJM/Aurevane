@@ -1,3 +1,4 @@
+import { newBattlefieldTopology } from './battlefield-topology'
 import { throwItemRpcError } from '@/server/character/supabase-character-items-repository'
 import { throwCoreConversionAdmissionError } from './core-conversion-admission-error'
 import { createBattleUsageProvenance } from './usage-balance-provenance'
@@ -88,6 +89,12 @@ function mapRpcError(error: { code?: string; message?: string }): never {
   const message = error.message ?? ''
   if (error.code === '42501') {
     throw new AurevaneError('FORBIDDEN', 'That PvP lobby is not available to this account.')
+  }
+  if (message === 'RANKED_OFFER_EXPIRED') {
+    throw new AurevaneError('INVALID_REQUEST', 'This match offer expired. Join the queue again.')
+  }
+  if (message === 'RANKED_PLAYER_BUSY') {
+    throw new AurevaneError('INVALID_REQUEST', 'A player has already entered another battle.')
   }
   if (message.includes('PVP_INVALID_SEAT')) {
     throw new AurevaneError('INVALID_REQUEST', 'That PvP seat is not available in this format.')
@@ -199,6 +206,7 @@ function createPvpEncounter(
   elevationPolicy: BattlefieldElevationPolicy = defaultBattlefieldElevationPolicy(),
 ) {
   const { width, height } = pvpMapProfile(settings.mapSize)
+  const topology = newBattlefieldTopology()
   const spawnRows = roster.map(({ member }) => ({
     member,
     spawn: spawnFor(
@@ -279,11 +287,13 @@ function createPvpEncounter(
       createCombatEncounterState(
         createTacticalBattleState({
           battle,
+          topology,
           width,
           height,
           terrains: P2_2_VERTICAL_SLICE_TERRAINS,
           tiles: createStandardBattlefieldTiles({
             elevationPolicy,
+            topology,
             width,
             height,
             seed: battle.rng.seed,
@@ -317,6 +327,7 @@ function createPvpEncounter(
 export async function startPvpLobbyWithQuality(
   userId: string,
   lobbyId: string,
+  options: { rankedDuel?: boolean } = {},
 ): Promise<{ battleSessionId: string; battleKey: string }> {
   const lobby = await getPvpLobby(userId, lobbyId)
   if (lobby.status === 'active' && lobby.battleSessionId && lobby.battleKey) {
@@ -365,13 +376,14 @@ export async function startPvpLobbyWithQuality(
     combatContentResolver,
   )
   const [elevation, weather] = await Promise.all([
-    readBattlefieldElevationPolicy(),
+    options.rankedDuel ? defaultBattlefieldElevationPolicy() : readBattlefieldElevationPolicy(),
     readBattlefieldWeather(),
   ])
   const elevationPolicy = parseBattlefieldElevationPolicy(elevation)
   const encounter = {
     ...createPvpEncounter(roster, lobby.teamSizes, settings, buildAuthority, elevationPolicy),
     battlefieldWeather: weather,
+    ...(options.rankedDuel ? { arenaTemperingPolicyVersion: 1 as const } : {}),
   }
   encounter.battlefieldElevationPolicy = elevationPolicy
   encounter.effectTimingPolicy = catalogue?.policy ?? (await readCombatEffectTimingPolicy())
@@ -414,8 +426,9 @@ export async function startPvpLobbyWithQuality(
   )
   const battle = snapshot.tactical.battle
   const supabase = createSupabaseAdminClient()
+  const casualRpc = startup ? 'create_pvp_battle_session_v2' : 'create_pvp_battle_session_v1'
   const { data, error } = await supabase.rpc(
-    startup ? 'create_pvp_battle_session_v2' : 'create_pvp_battle_session_v1',
+    options.rankedDuel ? 'create_ranked_duel_session_v1' : casualRpc,
     {
       p_actor_user_id: userId,
       p_lobby_id: lobbyId,

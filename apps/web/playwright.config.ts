@@ -29,6 +29,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:3100',
     trace: 'retain-on-failure',
+    ...(process.env.AUREVANE_WORLD_MESH_TEST === '1'
+      ? { launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } }
+      : {}),
   },
   projects: [
     {

@@ -1,23 +1,19 @@
 import type { HTMLAttributes, PointerEvent } from 'react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 // Exercise the component's real input handlers without starting its renderer.
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useRef: (current: unknown) => ({ current }),
   useEffect: () => undefined,
+  useEffectEvent: (callback: () => unknown) => callback,
   useMemo: (calculate: () => unknown) => calculate(),
   useState: (current: unknown) => [current, vi.fn()],
 }))
+vi.mock('@/lib/scene-frames', () => ({
+  sceneFrames: { request: vi.fn(() => 1), cancel: vi.fn() },
+}))
 import { SphericalView } from './spherical-view'
-
-beforeEach(() =>
-  vi.stubGlobal(
-    'requestAnimationFrame',
-    vi.fn(() => 1),
-  ),
-)
-afterEach(() => vi.unstubAllGlobals())
 
 function scene() {
   const activate = vi.fn()

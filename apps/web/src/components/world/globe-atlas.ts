@@ -140,16 +140,15 @@ let detailCache:
     }
   | undefined
 
-export function globeAtlasDetailPixels(
+export function globeAtlasDetailKey(
   atlas: readonly WorldAtlasCell[],
   columns: number,
   rows: number,
-  painting?: GlobePainting,
 ) {
   // World confirmations deserialize an equivalent overview every 200ms. Keep
   // just one public image; repeated confirmations must not rebuild millions of
   // terrain pixels, and a changed liquid footprint must invalidate immediately.
-  const key =
+  return (
     `${columns}:${rows}:` +
     atlas
       .filter((cell) => cell.charted)
@@ -158,6 +157,16 @@ export function globeAtlasDetailPixels(
           `${cell.id}:${cell.column}:${cell.row}:${cell.regionId}:${cell.waterTiles ?? ''}:${cell.townId ?? ''}:${cell.settlementOutskirtsOf ?? ''}`,
       )
       .join('|')
+  )
+}
+
+export function globeAtlasDetailPixels(
+  atlas: readonly WorldAtlasCell[],
+  columns: number,
+  rows: number,
+  painting?: GlobePainting,
+) {
+  const key = globeAtlasDetailKey(atlas, columns, rows)
   if (detailCache?.key === key && detailCache.painting === painting) return detailCache.image
   const scale = GLOBE_DETAIL_SCALE,
     width = columns * scale,
@@ -175,10 +184,16 @@ export function globeAtlasDetailPixels(
   )
   const asterwakeCenter = atlas.find((c) => c.charted && c.id === ASTERWAKE_GOLDEN_TREE.sectorId)
   if (asterwakeCenter) anchors.set(ASTERWAKE_REGION_ID, asterwakeCenter)
+  // Four neighbours per detail pixel. Index only charted cells once rather
+  // than constructing millions of string addresses in the fallback worker.
   const mask = new Float32Array(columns * rows)
+  const chart = new Array<WorldAtlasCell | undefined>(mask.length)
   for (const cell of cells.values())
-    if (cell.column >= 0 && cell.column < columns && cell.row >= 0 && cell.row < rows)
-      mask[cell.row * columns + cell.column] = 1
+    if (cell.column >= 0 && cell.column < columns && cell.row >= 0 && cell.row < rows) {
+      const offset = cell.row * columns + cell.column
+      mask[offset] = 1
+      chart[offset] = cell
+    }
   const weights = [1, 4, 6, 4, 1]
   const horizontal = new Float32Array(mask.length),
     coastField = new Float32Array(mask.length)
@@ -247,10 +262,12 @@ export function globeAtlasDetailPixels(
       forest = 0,
       snow = 0,
       settlement = 0
+    let sampledRegion: string | undefined
     const rgb = [0, 0, 0]
     for (let dy = 0; dy <= 1; dy++)
       for (let dx = 0; dx <= 1; dx++) {
-        const neighbor = cells.get(`${(((left + dx) % columns) + columns) % columns}:${top + dy}`)
+        const column = (((left + dx) % columns) + columns) % columns
+        const neighbor = chart[(top + dy) * columns + column]
         if (!neighbor) continue
         const weight = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy)
         coverage += weight
@@ -260,8 +277,11 @@ export function globeAtlasDetailPixels(
         if (neighbor.regionId === 'frostmere') snow += weight
         settlement += weight * (neighbor.townId ? 1 : neighbor.settlementOutskirtsOf ? 0.45 : 0)
         const color = colors[neighbor.regionId] ?? fallback
-        const anchor = anchors.get(neighbor.regionId)
-        if (material) {
+        // Adjacent cells in the same region use the same swatch coordinates
+        // for this pixel. Sample the material once and keep the original blend.
+        if (material && neighbor.regionId !== sampledRegion) {
+          sampledRegion = neighbor.regionId
+          const anchor = anchors.get(neighbor.regionId)
           let offset = x / scale - (anchor?.column ?? 0)
           offset -= Math.round(offset / columns) * columns
           const island = neighbor.regionId === ASTERWAKE_REGION_ID
@@ -340,24 +360,29 @@ export function globeAtlasDetailPixels(
         const x = cell.column * scale + sx,
           y = cell.row * scale + sy
         const surface = surfaceAt(x + 0.5, y + 0.5, base)
-        const anchor = anchors.get(cell.regionId)
-        const u = x / scale - (anchor?.column ?? 0),
-          v = y / scale - (anchor?.row ?? 0)
-        const height = globeRangeHeight(u, v)
-        const light = globeRangeHeight(u - 0.07, v - 0.07) - globeRangeHeight(u + 0.07, v + 0.07)
+        // The painted swatches already contain relief. Only synthesize it if
+        // the artwork failed to load, keeping the same grain in either path.
         const grain = (hash(x, y) - 0.5) * 0.016
-        const forestPatch = smooth(0.28, 0.72, noise(x * 0.023, y * 0.023))
-        const forestGrain = (noise(x * 0.18, y * 0.18) - 0.5) * 0.045
-        let shade =
-          0.95 +
-          (noise(x * 0.019, y * 0.019) - 0.5) * 0.12 +
-          grain -
-          surface.forest * (forestPatch * 0.19 + forestGrain)
-        shade =
-          shade * (1 - surface.mountain) +
-          (0.68 + height * 0.36 + light * 2.7 + grain) * surface.mountain
-        const snow = material ? 0 : surface.snow * smooth(0.43, 0.9, height) * 105
-        if (material) shade = 0.97 + grain * 0.2
+        let shade = 0.97 + grain * 0.2
+        let snow = 0
+        if (!material) {
+          const anchor = anchors.get(cell.regionId)
+          const u = x / scale - (anchor?.column ?? 0),
+            v = y / scale - (anchor?.row ?? 0)
+          const height = globeRangeHeight(u, v)
+          const light = globeRangeHeight(u - 0.07, v - 0.07) - globeRangeHeight(u + 0.07, v + 0.07)
+          const forestPatch = smooth(0.28, 0.72, noise(x * 0.023, y * 0.023))
+          const forestGrain = (noise(x * 0.18, y * 0.18) - 0.5) * 0.045
+          shade =
+            0.95 +
+            (noise(x * 0.019, y * 0.019) - 0.5) * 0.12 +
+            grain -
+            surface.forest * (forestPatch * 0.19 + forestGrain)
+          shade =
+            shade * (1 - surface.mountain) +
+            (0.68 + height * 0.36 + light * 2.7 + grain) * surface.mountain
+          snow = surface.snow * smooth(0.43, 0.9, height) * 105
+        }
         const coverage = island
           ? (islandShore?.(((sx + 0.5) * GRID_WIDTH) / scale, ((sy + 0.5) * GRID_HEIGHT) / scale) ??
             1)

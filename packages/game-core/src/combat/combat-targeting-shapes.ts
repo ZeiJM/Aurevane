@@ -1,3 +1,4 @@
+import { combatDirections, combatStep, combatTileDistance, hexSightBetween } from './combat-space'
 import type { AbilityBehavior } from './combat-definition'
 import { resolveTargetShapeTiles } from './actions-legacy'
 import type {
@@ -106,8 +107,11 @@ export function canonicalCombatEffectRecipients(
   return effect.recipient === 'primary-unit' ? { ...effect, recipient: 'affected-units' } : effect
 }
 
-export const combatCardinalDirections = ['north', 'east', 'south', 'west'] as const
-export type CombatTargetFootprintBoard = Pick<TacticalBattleState, 'width' | 'height' | 'tiles'> &
+export { combatCardinalDirections } from './combat-space'
+export type CombatTargetFootprintBoard = Pick<
+  TacticalBattleState,
+  'width' | 'height' | 'tiles' | 'topology'
+> &
   Partial<Pick<TacticalBattleState, 'placements'>>
 
 export type CombatTargetSpatialBoard = CombatTargetFootprintBoard &
@@ -118,11 +122,36 @@ type TargetTerrainOverlay = { kind: string; position: GridPosition }
 
 /** Shared spatial checks accept viewer-safe board data and never require the private RNG. */
 export function hasCombatTargetLineOfSight(
-  tactical: Pick<TacticalBattleState, 'tiles' | 'terrains'>,
+  tactical: Pick<TacticalBattleState, 'tiles' | 'terrains' | 'topology'>,
   origin: GridPosition,
   target: GridPosition,
   overlays: readonly TargetTerrainOverlay[] = [],
 ): boolean {
+  const points =
+    tactical.topology === 'hex-odd-q'
+      ? hexSightBetween(origin, target)
+      : squareSightBetween(origin, target)
+  for (const point of points) {
+    const tile = tactical.tiles.find(
+      (tile) => tile.position.x === point.x && tile.position.y === point.y,
+    )
+    const terrain = tactical.terrains.find((terrain) => terrain.id === tile?.terrainId)
+    if (!terrain) throw new Error(`Unknown terrain ${tile?.terrainId}.`)
+    if (
+      terrain.traversalCost === null ||
+      overlays.some(
+        (overlay) =>
+          (overlay.kind === 'steam' || overlay.kind === 'void') &&
+          overlay.position.x === point.x &&
+          overlay.position.y === point.y,
+      )
+    )
+      return false
+  }
+  return true
+}
+
+function squareSightBetween(origin: GridPosition, target: GridPosition) {
   const points: GridPosition[] = []
   let x = origin.x
   let y = origin.y
@@ -144,24 +173,7 @@ export function hasCombatTargetLineOfSight(
       y += sy
     }
   }
-  for (const point of points.slice(1, -1)) {
-    const tile = tactical.tiles.find(
-      (tile) => tile.position.x === point.x && tile.position.y === point.y,
-    )
-    const terrain = tactical.terrains.find((terrain) => terrain.id === tile?.terrainId)
-    if (!terrain) throw new Error(`Unknown terrain ${tile?.terrainId}.`)
-    if (
-      terrain.traversalCost === null ||
-      overlays.some(
-        (overlay) =>
-          (overlay.kind === 'steam' || overlay.kind === 'void') &&
-          overlay.position.x === point.x &&
-          overlay.position.y === point.y,
-      )
-    )
-      return false
-  }
-  return true
+  return points.slice(1, -1)
 }
 
 export function filterCombatTargetSpatialFootprint(
@@ -249,19 +261,20 @@ export function resolveCombatTargetFootprint(
   }
   const shape = spec.shape
   if (shape.kind === 'line') {
-    if (selection.kind !== 'direction' || !combatCardinalDirections.includes(selection.direction))
-      throw new TypeError('Line requires a cardinal direction.')
+    if (
+      selection.kind !== 'direction' ||
+      !combatDirections(tactical.topology).includes(selection.direction)
+    )
+      throw new TypeError('Line requires a direction on the current board.')
     if (
       !Number.isSafeInteger(shape.length) ||
       shape.length < 1 ||
       shape.length > MAXIMUM_COMBAT_LINE_LENGTH
     )
       throw new RangeError(`Line length must be from one to ${MAXIMUM_COMBAT_LINE_LENGTH}.`)
-    const dx = selection.direction === 'east' ? 1 : selection.direction === 'west' ? -1 : 0
-    const dy = selection.direction === 'south' ? 1 : selection.direction === 'north' ? -1 : 0
     const tiles: GridPosition[] = []
     for (let step = 1; step <= shape.length; step++) {
-      const position = { x: origin.x + step * dx, y: origin.y + step * dy }
+      const position = combatStep(origin, selection.direction, step, tactical.topology)!
       if (
         !tactical.tiles.some(
           (tile) => tile.position.x === position.x && tile.position.y === position.y,
@@ -277,10 +290,10 @@ export function resolveCombatTargetFootprint(
   validateCombatCircleRadius(shape.radius)
   return tactical.tiles
     .filter((tile) => {
-      const distance = Math.max(
-        Math.abs(tile.position.x - origin.x),
-        Math.abs(tile.position.y - origin.y),
-      )
+      const distance =
+        tactical.topology === 'hex-odd-q'
+          ? combatTileDistance(tile.position, origin, tactical.topology)
+          : Math.max(Math.abs(tile.position.x - origin.x), Math.abs(tile.position.y - origin.y))
       return distance >= 1 && distance <= shape.radius
     })
     .map((tile) => ({ ...tile.position }))
@@ -293,7 +306,10 @@ export function enumerateCombatTargetSelections(
 ): readonly CombatTargetSelection[] {
   if (spec.geometryVersion === 2 || spec.geometryVersion === 3) {
     if (spec.shape.kind === 'line')
-      return combatCardinalDirections.map((direction) => ({ kind: 'direction', direction }))
+      return combatDirections(state.tactical.topology).map((direction) => ({
+        kind: 'direction',
+        direction,
+      }))
     if (spec.shape.kind === 'circle' || spec.shape.kind === 'all') return [{ kind: 'activate' }]
   }
   if (spec.geometryVersion === 3) {

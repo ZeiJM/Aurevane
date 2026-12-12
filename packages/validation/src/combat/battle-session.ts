@@ -25,6 +25,13 @@ const manualModifiersSchema = z
   )
 const gridPositionSchema = z.object({ x: safeInteger, y: safeInteger }).strict()
 const battleFacingSchema = z.enum(['north', 'east', 'south', 'west'])
+const combatAimDirectionSchema = z.enum([
+  ...battleFacingSchema.options,
+  'north-east',
+  'south-east',
+  'south-west',
+  'north-west',
+])
 const tacticalHallArenaIdSchema = z.enum([
   'basic-training-floor',
   'duel-yard',
@@ -47,7 +54,7 @@ const combatTargetSelectionSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('direction'),
-      direction: battleFacingSchema,
+      direction: combatAimDirectionSchema,
       ground: z.literal(true).optional(),
     })
     .strict(),

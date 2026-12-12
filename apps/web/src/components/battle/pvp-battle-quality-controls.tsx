@@ -5,24 +5,16 @@ import { createPortal } from 'react-dom'
 import { useDesktopBattleLayout } from './battle-responsive-layout'
 import { battleReturnNavigation } from './battle-return-navigation'
 
+import type { PvpTurnClockView } from '@/server/battle/pvp-battle-quality-service'
 import type { PvpBattleMetadata } from '@/server/battle/pvp-lobby-service'
 import type { BattleSessionView } from '@/server/battle/battle-session-service'
 
 import './pvp-battle-quality-controls.module.css'
 import surrenderStyles from './battle-surrender-dialog.module.css'
 
-interface ClockView {
-  active: boolean
-  turnNumber: number | null
-  combatantId: string | null
-  deadlineAt: string | null
-  expired: boolean
-  turnTimerSeconds: 60 | 120 | null
-}
-
 interface TickResponse {
   tick?: {
-    clock: ClockView
+    clock: PvpTurnClockView
     battle: BattleSessionView | null
     timedOut: boolean
   }
@@ -40,7 +32,7 @@ const CLOCK_DEADLINE_GRACE_MS = 150
 const CLOCK_MIN_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5000
 
-function nextClockRefreshDelay(clock: ClockView): number | null {
+function nextClockRefreshDelay(clock: PvpTurnClockView): number | null {
   if (!clock.active || !clock.deadlineAt) return null
   const deadline = new Date(clock.deadlineAt).getTime()
   if (!Number.isFinite(deadline)) return CLOCK_RECONNECT_BASE_MS
@@ -57,7 +49,7 @@ export function PvpBattleQualityControls({
   initialBattle: BattleSessionView
   metadata: PvpBattleMetadata
 }) {
-  const [clock, setClock] = useState<ClockView | null>(null)
+  const [clock, setClock] = useState<PvpTurnClockView | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [battle, setBattle] = useState<BattleSessionView | null>(initialBattle)
   const [error, setError] = useState<string | null>(null)

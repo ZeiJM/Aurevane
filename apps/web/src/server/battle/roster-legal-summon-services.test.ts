@@ -69,7 +69,7 @@ const unit = (state: State, id: string) =>
   state.tactical.battle.combatants.find((u) => u.id === id)!
 const summon = (state: State) => state.effectState?.summons?.[0]
 
-async function fixture(scenario: (typeof cases)[number]) {
+async function fixture(scenario: (typeof cases)[number], ranked = false) {
   const duel = await createLegalRosterDuel({
     kit,
     opponentKit,
@@ -100,6 +100,7 @@ async function fixture(scenario: (typeof cases)[number]) {
   const quality = scenario.context === 'pvp' ? createPvpQualityResources : createAiQualityResources
   let state: State = copy({
     ...initial,
+    ...(ranked ? { rankedDuelPolicyVersion: 1 as const } : {}),
     buildAuthority: duel.authority,
     tactical: {
       ...initial.tactical,
@@ -218,7 +219,7 @@ async function fixture(scenario: (typeof cases)[number]) {
       combatant_id: t.combatantId,
       deadline_at: at,
       expired: expiredTurn === state.tactical.battle.turnNumber,
-      turn_timer_seconds: 60,
+      turn_timer_seconds: ranked ? 45 : 60,
     }
   }
   adapters.repository = repository
@@ -228,15 +229,12 @@ async function fixture(scenario: (typeof cases)[number]) {
       staleClock = null
       return { data: result, error: null }
     }
-    if (name === 'get_ai_timeout_context_v1' || name === 'get_pvp_timeout_context_v1')
+    if (!ranked && (name === 'get_ai_timeout_context_v1' || name === 'get_pvp_timeout_context_v1'))
       return { data: { previous_turn_missed: false }, error: null }
     throw Error(`Unexpected external RPC ${name}`)
   })
-  const tick = () =>
-    (scenario.context === 'pvp' ? tickPvpTurnClock : tickAiTurnClock)(
-      owner.character.userId,
-      sessionId,
-    )
+  const tick = (userId = owner.character.userId) =>
+    (scenario.context === 'pvp' ? tickPvpTurnClock : tickAiTurnClock)(userId, sessionId)
   const spawn = async () => {
     const before = copy(state),
       command = intent(owner.actorId, {
@@ -301,6 +299,53 @@ async function fixture(scenario: (typeof cases)[number]) {
     },
   }
 }
+
+it('persists ranked grace resets and settles concurrent inactivity ticks once with a living summon', async () => {
+  const f = await fixture({ name: 'ranked duel', level: 1, context: 'pvp' }, true)
+  const { child } = await f.spawn()
+  await f.face()
+  await f.advance(f.owner.actorId)
+
+  f.expire()
+  await f.tick()
+  expect(eventsOf(f.commits.at(-1)!.events, 'pvp_turn_timed_out')).toEqual([
+    expect.objectContaining({ combatantId: f.owner.actorId, consecutiveMisses: 1 }),
+  ])
+  await f.advance(f.owner.actorId)
+  await f.face()
+  await f.advance(f.owner.actorId)
+
+  f.expire()
+  await f.tick()
+  expect(eventsOf(f.commits.at(-1)!.events, 'pvp_turn_timed_out')).toEqual([
+    expect.objectContaining({ combatantId: f.owner.actorId, consecutiveMisses: 1 }),
+  ])
+  await f.advance(f.owner.actorId)
+  expect(summon(f.state)?.combatantId).toBe(child.combatantId)
+
+  const before = f.version
+  const invalid = f.intent(f.owner.actorId, {
+    kind: 'action',
+    actionId: 'unknown',
+    target: { kind: 'self' },
+  })
+  await expect(f.service().submitIntent(invalid)).rejects.toThrow()
+  expect(f.version).toBe(before)
+  f.expire()
+  await Promise.all([f.tick(), f.tick(f.opponent.character.userId)])
+  expect(f.version).toBe(before + 1)
+  expect(f.state.tactical.battle.lifecycle).toBe('completed')
+  expect(summon(f.state)).toBeUndefined()
+  const events = f.commits.at(-1)!.events
+  expect(eventsOf(events, 'ranked_duel_forfeited')).toEqual([
+    { event: 'ranked_duel_forfeited', combatantId: f.owner.actorId },
+  ])
+  expect(eventsOf(events, 'battle_completed')).toEqual([
+    { event: 'battle_completed', winningTeamId: unit(f.state, f.opponent.actorId).teamId },
+  ])
+  expect((await f.tick()).timedOut).toBe(false)
+  expect(f.version).toBe(before + 1)
+})
 
 it.each(cases)(
   '$name persists one earned summon across replay, reload and five real AI turns',

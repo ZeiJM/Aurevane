@@ -580,8 +580,13 @@ export function registerWorldArtReviewCases({
     const identity = page.locator('canvas[data-world-identity]')
     const sample = async () =>
       identity.evaluate((el) => {
-        const canvas = el as HTMLCanvasElement,
-          style = getComputedStyle(canvas)
+        const canvas = el as HTMLCanvasElement
+        const stage = canvas.previousElementSibling as HTMLCanvasElement
+        const presented =
+          stage.dataset.worldFrameOutput === 'pixi'
+            ? stage.parentElement!.querySelector('canvas[data-world-terrain-mesh]')!
+            : canvas
+        const style = getComputedStyle(presented)
         return {
           width: canvas.width,
           height: canvas.height,

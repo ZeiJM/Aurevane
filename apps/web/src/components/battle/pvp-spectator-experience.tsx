@@ -1,5 +1,7 @@
 'use client'
 
+import { battlefieldBoardStyle, battlefieldTileStyle } from './battlefield-board-layout'
+
 import { battlefieldSceneryId, battlefieldSceneryStyle } from '@/media/battlefield-scenery'
 
 import { BattlefieldWalkingToken } from './battlefield-walking-token'
@@ -189,13 +191,8 @@ function PvpSpectatorExperienceContent({
     ? (tactical.terrains.find((terrain) => terrain.id === selectedTile.terrainId) ?? null)
     : null
 
-  const boardStyle = {
-    gridTemplateColumns: `repeat(${tactical.width}, minmax(0, 1fr))`,
-    gridTemplateRows: `repeat(${tactical.height}, minmax(0, 1fr))`,
-    aspectRatio: `${tactical.width} / ${tactical.height}`,
-    '--battle-columns': tactical.width,
-    '--battle-rows': tactical.height,
-  } as CSSProperties
+  const boardStyle = battlefieldBoardStyle(tactical)
+  const combatantById = new Map(battleState.combatants.map((unit) => [unit.id, unit]))
 
   const teamSummaries = Array.from({ length: teamCount }, (_, teamIndex) => {
     const members = spectator.participants.filter(
@@ -475,6 +472,7 @@ function PvpSpectatorExperienceContent({
                 className={styles.board}
                 style={boardStyle}
                 data-board-auto-fit={`${tactical.width}x${tactical.height}`}
+                data-board-topology={tactical.topology}
               >
                 {tactical.tiles.map((tile) => {
                   const key = positionKey(tile.position)
@@ -482,11 +480,7 @@ function PvpSpectatorExperienceContent({
                   const participant = placement
                     ? presentationByCombatant.get(placement.combatantId)
                     : undefined
-                  const combatant = placement
-                    ? battleState.combatants.find(
-                        (candidate) => candidate.id === placement.combatantId,
-                      )
-                    : undefined
+                  const combatant = placement ? combatantById.get(placement.combatantId) : undefined
                   const terrain = battleTerrainSurface(tile.terrainId)
                   const overlay = terrainOverlayAt(battle.snapshot, tile.position)
                   const x = tile.position.x + 1
@@ -501,6 +495,7 @@ function PvpSpectatorExperienceContent({
                     <button
                       type="button"
                       className={styles.tile}
+                      style={battlefieldTileStyle(tile.position, tactical.topology)}
                       data-battle-tile={key}
                       data-terrain={terrain}
                       data-terrain-overlay={overlay?.kind}
@@ -517,6 +512,12 @@ function PvpSpectatorExperienceContent({
                       aria-label={`Tile ${x}, ${y}; ${tile.terrainId}; elevation ${tile.elevation}${participant ? `; occupied by ${participant.name}` : ''}${overlay ? `; ${terrainOverlayDescription(overlay)}` : ''}${battleGroundAreaLabel(battle.snapshot.groundAreas, tactical.battle.round, tile.position)}`}
                       aria-pressed={selected}
                     >
+                      {tactical.topology ? (
+                        <>
+                          <span data-battle-hex-surface aria-hidden="true" />
+                          <span data-battle-hex-hit aria-hidden="true" />
+                        </>
+                      ) : null}
                       <BattleTerraceTerrain
                         terrain={terrain}
                         height={tile.elevation}
@@ -531,7 +532,7 @@ function PvpSpectatorExperienceContent({
                       />
                       {overlay ? (
                         <i data-terrain-overlay-marker="true" aria-hidden="true">
-                          {overlay.kind === 'frozen' ? '❄' : '≋'}
+                          {overlay.kind === 'frozen' ? '❄' : overlay.kind === 'void' ? '◈' : '≋'}
                           {overlay.remainingRoundBoundaries}
                         </i>
                       ) : null}

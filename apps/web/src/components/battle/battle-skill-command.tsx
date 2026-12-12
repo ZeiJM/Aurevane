@@ -114,6 +114,7 @@ export function BattleSkillCommand({
   itemAction,
   behaviorId,
   unavailableReason,
+  information,
 }: {
   slot: BattleCommandSlot
   hotkey: string
@@ -134,6 +135,7 @@ export function BattleSkillCommand({
   itemAction?: BattleItemPresentation | null
   behaviorId?: string
   unavailableReason?: string | null
+  information?: ReactNode
   children?: ReactNode
 }) {
   const timingPolicy = useSkillEffectTimingPolicy()
@@ -338,7 +340,9 @@ export function BattleSkillCommand({
           consumeOutsideClick
           className={styles.infoTrigger}
         >
-          {itemAction ? (
+          {information !== undefined ? (
+            information
+          ) : itemAction ? (
             <BattleItemReport item={itemAction} />
           ) : (
             <>

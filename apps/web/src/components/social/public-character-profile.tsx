@@ -11,6 +11,7 @@ import type {
 
 import { formatLastSeenAt, readableDisciplineName } from './online-users-directory-utils'
 import styles from './public-character-profile.module.css'
+import { VowbondProfileLink } from './vowbond-profile-link'
 
 type PublicCharacter = OnlineCharacter | CharacterPresenceDirectoryEntry
 
@@ -104,6 +105,7 @@ export function PublicCharacterProfile({
             <dt>EXP</dt>
             <dd>{character.xp?.toLocaleString('en-US') ?? 'Unavailable'}</dd>
           </div>
+          <VowbondProfileLink key={character.characterId} characterId={character.characterId} />
           <div className={styles.presence}>
             <dt>Presence</dt>
             <dd>

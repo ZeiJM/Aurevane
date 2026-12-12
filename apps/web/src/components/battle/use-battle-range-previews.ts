@@ -1,5 +1,7 @@
 'use client'
 
+import { type CombatBoardTopology } from '@aurevane/game-core/combat/combat-space'
+
 import { useEffect, useMemo, useState } from 'react'
 import type { BattleIntent } from '@aurevane/validation/combat/battle-session'
 import type { BattleActionPreview } from '@/server/battle/battle-preview-service'
@@ -19,6 +21,7 @@ export function useBattleRangePreviews({
   actorId,
   skill,
   combatants,
+  topology,
   enabled,
   selectedIntent,
   selectedPreview,
@@ -28,6 +31,7 @@ export function useBattleRangePreviews({
   actorId: string | null
   skill: BattleRangePreviewSkill | null
   combatants: readonly BattleRangePreviewCombatant[]
+  topology?: CombatBoardTopology
   enabled: boolean
   selectedIntent: BattleIntent | null
   selectedPreview: BattleActionPreview | null
@@ -68,7 +72,7 @@ export function useBattleRangePreviews({
           }
         : null
     const { intents, usesSelected } = splitBattleRangePreviews(
-      enabled ? battleRangePreviewIntents(descriptor, actorId, combatants) : [],
+      enabled ? battleRangePreviewIntents(descriptor, actorId, combatants, topology) : [],
       selectedKey,
     )
     return {
@@ -96,6 +100,7 @@ export function useBattleRangePreviews({
     selectedKey,
     targetKind,
     targetTeamPolicy,
+    topology,
     target,
   ])
   const [result, setResult] = useState<{

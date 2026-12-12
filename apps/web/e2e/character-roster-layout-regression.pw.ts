@@ -14,7 +14,7 @@ for (const longName of [false, true]) {
     if (!['localhost', '127.0.0.1'].includes(host))
       throw new Error('Character roster review requires disposable local Supabase.')
 
-    const suffix = `${Date.now()}${info.workerIndex}`
+    const suffix = `${Date.now()}${info.parallelIndex}`
       .split('')
       .map((digit) => String.fromCharCode(65 + Number(digit)))
       .join('')
@@ -26,7 +26,7 @@ for (const longName of [false, true]) {
       .join('')
     const characterName = longName
       ? `Aurelia ${suffix}`
-      : `${shortSuffix}${String.fromCharCode(65 + info.workerIndex)}`
+      : `${shortSuffix}${String.fromCharCode(65 + (info.parallelIndex % 26))}`
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
     await provisionAccountAndEnterCharacter({

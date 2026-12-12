@@ -19,7 +19,7 @@ supabase/.branches/
 *.log
 apps/web/public/media/audio/sfx/phase4/*-v02-*.wav
 apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-v[1-9].webp
-apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-v10.webp
-apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-diagonal-v[1-3].webp
+apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-v1[01].webp
+apps/web/public/media/art/character-catalogue/*/variant-*/world-motion-diagonal-v[1-4].webp
 apps/web/public/media/art/world/runtime/anime/ferry-passenger-hull-*-v01.webp
 apps/web/public/media/art/world/runtime/anime/ferry-travel-hull-*-v01.webp

@@ -1,3 +1,4 @@
+import { worldMapBitmapCache } from './map-bitmap-cache'
 import { isWorldDiagonalFacing } from '@/appearance/appearance-world-motion-layout'
 import { groundMaterialPreview } from './map-ground-preview'
 import type { WorldWalkDirection } from '@/world/directional-walk'
@@ -19,6 +20,8 @@ import {
 import { createGroundProjectionCache } from './map-ground-projection'
 import { drawGroundSurface } from './map-ground-surface'
 import { createRetainedGround } from './map-retained-ground'
+import { boundsOverlap } from './new-engine-travel-bounds'
+import type { createNewEngineTravelTerrain } from './new-engine-travel-terrain'
 import {
   createStaticRasterLayer,
   releaseStaticRaster,
@@ -34,6 +37,7 @@ import {
   worldCanvasImage,
   worldDressingArtVersion,
   worldMapArtSource,
+  regionalGround,
   type DecodedWorldImage,
   type WorldMapImage,
 } from './map-art-source'
@@ -168,6 +172,12 @@ import {
 } from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
+import {
+  type SceneActor,
+  layoutTravelActors,
+  newEngineTravelFrameRate,
+  createNewEngineTravelScene,
+} from './new-engine-travel-scene'
 import { settlementComposition } from './map-settlement-composition'
 import {
   buildSettlementGround,
@@ -221,6 +231,7 @@ import {
 } from './map-warped-ground'
 import {
   regionalBuildingIndex,
+  regionalRockPair,
   legacyStructureContact,
   settlementChimneys,
   townPaving,
@@ -280,17 +291,6 @@ const groundColours: Record<string, string> = {
   'starfall-highlands': '#7c7c77',
   'umbral-march': '#608b51',
   [ASTERWAKE_REGION_ID]: '#566454',
-}
-const regionalGround: Readonly<Partial<Record<string, number>>> = {
-  'aureth-crown': 0,
-  'verdant-expanse': 1,
-  frostmere: 2,
-  'starfall-highlands': 3,
-  emberreach: 4,
-  'glasswind-desert': 5,
-  'hollow-coast': 6,
-  'umbral-march': 7,
-  [ASTERWAKE_REGION_ID]: 6,
 }
 type MaterialCell = Pick<WorldCell, 'x' | 'y' | 'terrain'>
 function terrainMaterialPainter(
@@ -487,11 +487,6 @@ const trailColours: Readonly<Partial<Record<string, string>>> = {
   'glasswind-desert': '#c1a16b',
   'hollow-coast': '#a19b79',
   'umbral-march': '#817d61',
-}
-const regionalRockPair: Readonly<Partial<Record<string, number>>> = {
-  frostmere: 0,
-  'glasswind-desert': 2,
-  emberreach: 4,
 }
 interface BridgeStrip {
   x: number
@@ -921,9 +916,12 @@ export function createMapRenderer(
   selectFerryman?: () => void,
   onHeldMovementChange?: (held: boolean) => void,
   groundPlane?: HTMLDivElement,
+  terrainMeshes?: HTMLDivElement,
+  allowSoftwareWebGL = false,
+  preferSectorMap = false,
 ) {
-  // Compose the stage with the separate identity canvas. Front-buffered
-  // drawing can show a partially drawn frame while ground layers are submitted.
+  // These surfaces paint Aurevane's existing art. Pixi presents them together
+  // when WebGL is available, and they remain the complete Canvas fallback.
   const context = canvas.getContext('2d', { alpha: Boolean(groundPlane), desynchronized: false })
   if (!context) return null
   const compactStage = canvas.clientWidth < 600 || window.matchMedia('(pointer: coarse)').matches
@@ -931,6 +929,15 @@ export function createMapRenderer(
   const retainedGround = groundPlane
     ? createRetainedGround(groundPlane, compactStage ? 5_000_000 : 8_000_000)
     : null
+  const sectorMapEnabled = Boolean(preferSectorMap && groundPlane)
+  const sectorMapIsActive = () => sectorMapEnabled && !view.position.sectorId.startsWith('ferry:')
+  let sectorSceneActive = false
+  let sectorSceneAnimated = false
+  let sectorClipFrameRate = 0
+  let newEngineTerrain: Awaited<ReturnType<typeof createNewEngineTravelTerrain>> | null = null
+  canvas.dataset.worldFrameOutput = 'canvas'
+  let slowWebGLFrames = 0
+  let warmTerrainFrame: number | undefined
   let groundLayerActive = false
   let waitingForGroundLayer = false
   let warmGroundAfter = 0
@@ -1070,6 +1077,7 @@ export function createMapRenderer(
     }
   }
   let camera = motion.sample(performance.now()).point
+  let cameraAboard = initial.position.sectorId.startsWith('ferry:')
   type PaintedProjection = {
     at: number
     camera: MapPoint
@@ -1117,7 +1125,9 @@ export function createMapRenderer(
   const images = new Map<string, HTMLImageElement>(),
     portraits = new Map<string, HTMLImageElement>()
   const decodedScenery = new Map<string, DecodedWorldImage>()
-  const pendingSceneryBitmaps = new Set<ImageBitmap>()
+  const bitmapCache = worldMapBitmapCache(window)
+  const sceneryBitmapLeases = new Map<string, () => void>()
+  const pendingSceneryLeases = new Set<() => void>()
   const decodeRequests = new AbortController()
   const sceneryDecodeQueue: (() => Promise<void>)[] = []
   const groundDecodeQueue: (() => Promise<void>)[] = []
@@ -1272,7 +1282,9 @@ export function createMapRenderer(
   let grandDiscoveries: ReturnType<typeof grandDiscoveryPlacements>
   let oceanDiscoveries: ReturnType<typeof oceanFeaturePlacements>
   const shallowRipples = new ShallowWaterRipples()
-  const clouds = [0, 1, 2].map((i) => snapshot(createCloudTexture('world-cloud:' + i)))
+  const clouds: StaticMapRaster[] = sectorMapEnabled
+    ? []
+    : [0, 1, 2].map((index) => snapshot(createCloudTexture('world-cloud:' + index)))
   let cachedPixels = 0
   let visibleGroundIds = new Set<string>()
   let activeVisibleTerrainIds = new Set<string>()
@@ -1401,13 +1413,14 @@ export function createMapRenderer(
     }
     terrainSources = new Map(renderSectors.map((sector) => [sector.id, sector]))
   }
-  indexTerrain()
+  if (!sectorMapIsActive()) indexTerrain()
   const clearCache = () => {
     if (chartWarmup !== undefined) {
       cancelIdleCallback(chartWarmup)
       chartWarmup = undefined
     }
     nextChartWarmupAt = 0
+    newEngineTerrain?.clear()
     retainedGround?.clear()
     waitingForGroundLayer = false
     finishGroundBlend()
@@ -1427,7 +1440,9 @@ export function createMapRenderer(
     clearStationaryGround()
     clearStationaryScenery()
   }
+  let travelArtRevision = 0
   const applyArtRefresh = (name: string) => {
+    travelArtRevision++
     cancelMovingGround()
     if (
       ['living-trees', 'rounded-outcrops', 'regional-outcrops', 'painterly-landmarks'].includes(
@@ -1490,6 +1505,23 @@ export function createMapRenderer(
       image.src = url
       return
     }
+    const retain = (lease: { bitmap: ImageBitmap; release: () => void }) => {
+      pendingSceneryLeases.add(lease.release)
+      ready(() => {
+        pendingSceneryLeases.delete(lease.release)
+        sceneryBitmapLeases.get(key)?.()
+        sceneryBitmapLeases.set(key, lease.release)
+        decodedScenery.set(key, decodedWorldImage(url, lease.bitmap))
+      })
+    }
+    const cached = bitmapCache.acquire(url)
+    if (cached) {
+      pendingSceneryLeases.add(cached.release)
+      queueMicrotask(() => {
+        if (!disposed) retain(cached)
+      })
+      return
+    }
     // These exact sheets triggered synchronous WebP decoding during movement
     // and canvas commits. Decode their compressed bytes before painting them.
     void fetch(url, {
@@ -1509,11 +1541,7 @@ export function createMapRenderer(
               bitmap.close()
               return
             }
-            pendingSceneryBitmaps.add(bitmap)
-            ready(() => {
-              pendingSceneryBitmaps.delete(bitmap)
-              decodedScenery.set(key, decodedWorldImage(url, bitmap))
-            })
+            retain(bitmapCache.publish(url, bitmap))
           } catch {
             if (!disposed) image.src = url
           }
@@ -1523,14 +1551,21 @@ export function createMapRenderer(
         if (!disposed) image.src = url
       })
   }
-  load('regional-ground', 'v07')
-  load('buildings', 'v03')
-  load('props', 'v03')
-  load('painterly-landmarks', 'v01')
-  load('rounded-outcrops', 'v01')
-  load('painterly-wildlife', 'v01')
-  load('painterly-wildlife-extra', 'v01')
-  load('living-trees', 'v03')
+  const loadClassicArt = () => {
+    const art = [
+      ['regional-ground', 'v07'],
+      ['buildings', 'v03'],
+      ['props', 'v03'],
+      ['painterly-landmarks', 'v01'],
+      ['rounded-outcrops', 'v01'],
+      ['living-trees', 'v03'],
+    ] as const
+    for (const [key, version] of art) if (!images.has(key)) load(key, version)
+    if (!sectorMapEnabled) {
+      if (!images.has('painterly-wildlife')) load('painterly-wildlife', 'v01')
+      if (!images.has('painterly-wildlife-extra')) load('painterly-wildlife-extra', 'v01')
+    }
+  }
   const loadRegionalArt = () => {
     if (
       !images.has('ocean-swell') &&
@@ -1784,8 +1819,11 @@ export function createMapRenderer(
     )
       load('warped-refuges', 'v02')
   }
-  loadRegionalArt()
-  loadFerryVessel(view.position.sectorId)
+  if (!sectorMapIsActive()) {
+    loadClassicArt()
+    loadRegionalArt()
+    loadFerryVessel(view.position.sectorId)
+  }
   // Fit the complete hull at the normal zoom, including on narrow screens.
   const tileSize = () =>
     view.position.sectorId.startsWith('ferry:')
@@ -1809,6 +1847,7 @@ export function createMapRenderer(
             ? Math.max(area, 1_500_000)
             : 4_000_000
     const deviceRatio = window.devicePixelRatio || 1
+    if (sectorMapIsActive()) return Math.min(deviceRatio, 1, Math.sqrt(490_000 / area))
     // Large standard-density desktop scenes can spend much longer submitting
     // the stage canvas than painting it. Size it once per viewport, so two
     // travelling players submit fewer pixels without resizing mid-walk.
@@ -1824,7 +1863,7 @@ export function createMapRenderer(
   // The native-density identity surface can be much larger than the terrain
   // raster on a phone. A lone traveller does not need a viewport of transparent
   // pixels. Use a fixed center area so walking does not resize it every frame.
-  let identitySurface = { compact: false, left: 0, top: 0, w: 0, h: 0 }
+  let identitySurface = { compact: false, left: 0, top: 0, w: 0, h: 0, x: 0, y: 0 }
   function fitIdentitySurface(compact: boolean, realign = false) {
     if (!identityCanvas || !identityContext) return
     const displayWidth = compact ? Math.min(344, width) : width
@@ -1843,16 +1882,16 @@ export function createMapRenderer(
       h === identitySurface.h
     )
       return
-    identitySurface = { compact, left, top, w, h }
     if (identityCanvas.width !== w) identityCanvas.width = w
     if (identityCanvas.height !== h) identityCanvas.height = h
     // Align the surface to the same physical grid as the terrain's DOM box.
     identityCanvas.style.width = `${w / identityRatio}px`
     identityCanvas.style.height = `${h / identityRatio}px`
     const bounds = canvas.getBoundingClientRect()
-    const x = Math.round(bounds.left * identityRatio) + left
-    const y = Math.round(bounds.top * identityRatio) + top
-    identityCanvas.style.transform = `translate(${x / identityRatio - bounds.left}px, ${y / identityRatio - bounds.top}px)`
+    const x = (Math.round(bounds.left * identityRatio) + left) / identityRatio - bounds.left
+    const y = (Math.round(bounds.top * identityRatio) + top) / identityRatio - bounds.top
+    identitySurface = { compact, left, top, w, h, x, y }
+    identityCanvas.style.transform = `translate(${x}px, ${y}px)`
     paintedIdentity = null
     paintedIdentityBounds = null
   }
@@ -2670,6 +2709,7 @@ export function createMapRenderer(
     }
     if (stale) {
       cachedPixels -= stale.pixels
+      newEngineTerrain?.remove(stale.ground)
       groundProjections.forget(stale.ground)
       if (groundBlend?.from !== stale.ground) releaseStaticRaster(stale.ground)
       for (const surface of stale.surfaces.values()) releaseStaticRaster(surface.canvas)
@@ -2686,6 +2726,7 @@ export function createMapRenderer(
         [...cache.keys()].find((id) => !visibleGroundIds.has(id)) ?? cache.keys().next().value!
       const entry = cache.get(oldest)!
       cachedPixels -= entry.pixels
+      newEngineTerrain?.remove(entry.ground)
       groundProjections.forget(entry.ground)
       releaseStaticRaster(entry.ground)
       for (const surface of entry.surfaces.values()) releaseStaticRaster(surface.canvas)
@@ -2826,6 +2867,7 @@ export function createMapRenderer(
       }
       const cellPixels = Math.round(rasterTile * groundScale)
       const ground = resample(entry.ground, GRID_WIDTH * cellPixels, GRID_HEIGHT * cellPixels)
+      newEngineTerrain?.remove(entry.ground)
       groundProjections.forget(entry.ground)
       releaseStaticRaster(entry.ground)
       const surfaces = new Map<string, LiquidSurface>()
@@ -3072,6 +3114,322 @@ export function createMapRenderer(
     }
     return saved.useHtml ? portrait(src) : saved.decoded
   }
+  const travelScene =
+    sectorMapEnabled && groundPlane
+      ? createNewEngineTravelScene(
+          canvas,
+          ctx,
+          groundPlane,
+          indexFeaturePlacements,
+          (name, version) => {
+            if (!images.has(name)) load(name, version)
+            return sceneryArt(name)
+          },
+          portrait,
+          localMotionAtlas,
+          (id) => loadFerryVessel(id, 'ferry-travel-hull'),
+        )
+      : null
+
+  function recordSample(sample: ReturnType<WorldMotion['sample']>, now: number) {
+    const selfPoint = sample.point
+    canvas.dataset.cameraX = String(camera.x + pan.x)
+    canvas.dataset.cameraY = String(camera.y + pan.y)
+    canvas.dataset.travellerX = String(selfPoint.x)
+    canvas.dataset.travellerY = String(selfPoint.y)
+    if (heldDirection && sample.moving) {
+      const center = mapPoint(sample.position, view.sectors, selfPoint)
+      const atCenter = Math.hypot(selfPoint.x - center.x, selfPoint.y - center.y) < 1e-7
+      paintedHeldStep = {
+        direction: heldDirection,
+        landing: atCenter ? sample.position : motion.nextLanding(now),
+        point: selfPoint,
+      }
+    } else paintedHeldStep = null
+    canvas.dataset.tileSize = String(tile)
+    canvas.dataset.mapScaleX = String(MAP_X)
+    canvas.dataset.mapScaleY = String(MAP_Y * deckRowScale())
+  }
+
+  function recordProjection(now: number, ended: number) {
+    paintedProjections.push({
+      // Native input queued during this paint still refers to the preceding
+      // completed frame. The callback's start time can predate that input.
+      at: Math.max(now, ended),
+      camera: { ...camera },
+      pan: { ...pan },
+      tile,
+      width,
+      height,
+      rowScale: deckRowScale(),
+    })
+    if (paintedProjections.length > 64) paintedProjections.shift()
+  }
+
+  function recordGroundCoverage(now: number, getPainted: () => Iterable<string>) {
+    // Coverage and timing are collected together by the native replacement
+    // check. Keep coverage opt-in independent from the single timing mode so
+    // enabling one diagnostic cannot silently disable the other.
+    const coverageEnabled = canvas.dataset.testGroundCoverage !== undefined
+    if (timing || coverageEnabled) {
+      const painted = [...getPainted()]
+      canvas.dataset.paintedGroundIds = JSON.stringify(painted)
+      // Record coverage at the producer boundary after this frame has finished.
+      // External observers and RAF loops can miss the renderer's final mutation
+      // under native load; this opt-in diagnostic has no normal-game cost.
+      if (coverageEnabled && !canvas.dataset.testGroundCoverageStopped) {
+        if (canvas.dataset.testGroundCoverage === '[]' && coverageFrames.length)
+          coverageFrames.length = 0
+        if (coverageFrames.at(-1)?.at !== now) {
+          coverageFrames.push({
+            at: now,
+            x: camera.x + pan.x,
+            y: camera.y + pan.y,
+            width: canvas.clientWidth,
+            height: canvas.clientHeight,
+            tile,
+            painted,
+          })
+          if (coverageFrames.length > 1200) coverageFrames.shift()
+          canvas.dataset.testGroundCoverage = JSON.stringify(coverageFrames)
+        }
+      }
+    } else if (canvas.dataset.paintedGroundIds !== undefined) delete canvas.dataset.paintedGroundIds
+  }
+
+  function nameplateLayout(
+    ctx: CanvasRenderingContext2D,
+    name: string,
+    point: MapPoint,
+    tokenScale: number,
+    personRatio: number,
+  ) {
+    // Small serif strokes and Canvas maxWidth condensation soften identity labels.
+    // Keep glyphs at a readable whole-pixel size and shorten long names instead.
+    const fontSize = Math.max(11, Math.round(12 * tokenScale))
+    const labelHeight = fontSize + 6
+    ctx.font = `600 ${fontSize}px Arial, sans-serif`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    const maxTextWidth = Math.max(112, 180 * tokenScale) - 12
+    const metricKey = `${fontSize}:${maxTextWidth}:${name}`
+    let metric = nameplateMetrics.get(metricKey)
+    if (!metric) {
+      let label = name
+      if (ctx.measureText(label).width > maxTextWidth) {
+        const letters = Array.from(label)
+        let low = 0,
+          high = letters.length
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2)
+          if (ctx.measureText(letters.slice(0, middle).join('') + '…').width <= maxTextWidth)
+            low = middle
+          else high = middle - 1
+        }
+        label = letters.slice(0, low).join('') + '…'
+      }
+      metric = { label, width: ctx.measureText(label).width + 12 }
+      if (nameplateMetrics.size >= 256)
+        nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
+      nameplateMetrics.set(metricKey, metric)
+    }
+    const nameWidth = Math.ceil(metric.width * personRatio) / personRatio
+    const left = Math.round((point.x - nameWidth / 2) * personRatio) / personRatio
+    const top = Math.round((point.y + 2 * tokenScale) * personRatio) / personRatio
+    const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
+
+    return { metric, bounds, fontSize }
+  }
+
+  let travelPortrait: string | null = null
+
+  function drawTravelScene(
+    current: WorldSectorView,
+    sample: ReturnType<WorldMotion['sample']>,
+    now: number,
+    start: number,
+    remoteMoving: boolean,
+  ) {
+    if (!travelScene) return
+    if (!sectorSceneActive) {
+      sectorSceneActive = true
+      setFrameOutput('canvas')
+      canvas.dataset.worldMapScene = 'new-engine-travel'
+      canvas.dataset.worldTerrainRenderer = 'new-engine-sector-map'
+      canvas.dataset.retainedGround = 'true'
+    }
+    const actors: SceneActor[] = []
+    const nearby: string[] = []
+    for (const player of view.players) {
+      const point = remoteMotion.sample(player.characterId, now, camera)
+      if (!point) continue
+      const p = screen(point)
+      if (p.x > -21 && p.x < width + 21 && p.y > -4 && p.y < height + 38)
+        nearby.push(player.characterId)
+      if (p.x < -42 || p.x > width + 42 || p.y < -60 || p.y > height + 90) continue
+      actors.push({ id: player.characterId, point, name: player.name, image: player.imageUrl })
+    }
+    nearby.sort()
+    const nextPlayerKey = JSON.stringify(nearby)
+    if (visiblePlayerKey !== nextPlayerKey) {
+      visiblePlayerKey = nextPlayerKey
+      onVisiblePlayers(nearby)
+    }
+    for (const npc of view.npcs ?? []) {
+      if (!view.sectors.some((sector) => sector.id === npc.position.sectorId)) continue
+      const point =
+        npcMotion.sample(npc.id, now, camera) ?? mapPoint(npc.position, view.sectors, camera)
+      actors.push({
+        id: `npc:${npc.id}`,
+        point,
+        name: npc.name,
+        image: npc.motionImageUrl ?? npc.imageUrl,
+        spriteUrl: npc.spriteUrl,
+        npc: true,
+      })
+    }
+    const portraitUrl = canvas.dataset.portrait ?? null
+    if (travelPortrait !== portraitUrl) {
+      travelPortrait = portraitUrl
+      const appearance = portraitUrl ? appearanceManifestFromImageUrl(portraitUrl) : null
+      for (const source of localMotionImages.keys())
+        if (
+          source !== appearance?.worldMotionAtlas &&
+          source !== appearance?.worldDiagonalMotionAtlas
+        )
+          releaseLocalMotionImage(source)
+    }
+    if (!preview)
+      actors.push({
+        id: view.characterId,
+        name: canvas.dataset.characterName || 'Traveller',
+        image: portraitUrl,
+        point: sample.point,
+        self: true,
+      })
+    if (clickedDestination && now - clickedDestination.at >= 450) clickedDestination = null
+    // The nameplates and their frame metadata must describe the same projection.
+    recordSample(sample, now)
+    canvas.dataset.frameStarted = String(start)
+    canvas.dataset.frameNow = String(now)
+    // Only the local traveller needs a native-density surface. Keep the bounded
+    // stage for crowds and use the full overlay when the camera pans away.
+    const { stacks, useIdentitySurface } = layoutTravelActors(actors)
+    const overlay = useIdentitySurface && !preview ? identityContext : null
+    const localRatio = overlay ? identityRatio : ratio
+    if (identityCanvas) {
+      const visibility = overlay ? '' : 'hidden'
+      if (identityCanvas.style.visibility !== visibility)
+        identityCanvas.style.visibility = visibility
+    }
+    if (overlay) {
+      const feet = screen(sample.point)
+      fitIdentitySurface(
+        height >= 420 &&
+          tile <= 96 &&
+          Math.abs(feet.x - width / 2) < 32 &&
+          Math.abs(feet.y - height / 2) < 32,
+      )
+      overlay.setTransform(1, 0, 0, 1, 0, 0)
+      overlay.clearRect(0, 0, identitySurface.w, identitySurface.h)
+      overlay.setTransform(
+        identityRatio,
+        0,
+        0,
+        identityRatio,
+        -identitySurface.left,
+        -identitySurface.top,
+      )
+    }
+    const prepared = performance.now()
+    const result = travelScene.present({
+      identity: {
+        context: overlay ?? ctx,
+        ratio: localRatio,
+        nameplate(context, name, point) {
+          const { metric, bounds, fontSize } = nameplateLayout(
+            context,
+            name,
+            point,
+            tile / 64,
+            localRatio,
+          )
+          paintMapLabel(context, metric.label, bounds, fontSize, 'self', localRatio)
+        },
+      },
+      current,
+      view,
+      sectors: renderSectors,
+      atlas: chartedTerrain,
+      width,
+      height,
+      tile,
+      ratio,
+      artRevision: travelArtRevision,
+      now,
+      screen,
+      camera,
+      sample,
+      stacks,
+      nextLanding: motion.nextLanding(now),
+      serverNow: view.serverNow + Math.max(0, now - ferryClockAt),
+      showLocationLabels,
+      animate,
+      reduced,
+      quality,
+      clicked: clickedDestination,
+      moving:
+        sample.moving || remoteMoving || sample.point.x !== camera.x || sample.point.y !== camera.y,
+    })
+    hitTargets = result.hits
+    const artStatus = result.terrain.textured ? 'ready' : 'loading'
+    if (canvas.dataset.worldSectorArt !== artStatus) canvas.dataset.worldSectorArt = artStatus
+    waitingForGroundLayer = result.terrain.waiting
+    pendingGroundRefinement = false
+    sectorSceneAnimated = result.animated
+    sectorClipFrameRate = result.clipFrameRate
+    paintedChart = result.terrain.charted
+    visibleGroundIds = new Set(result.visible)
+    canvas.dataset.embodiedActors = String(result.embodied)
+    canvas.dataset.mapQuality = quality
+    canvas.dataset.precipitation = result.precipitation
+    canvas.dataset.precipitationParticles = String(result.particles)
+    canvas.dataset.visiblePlayers = String(view.players.length + 1)
+    const ended = performance.now()
+    recordProjection(now, ended)
+    if (timing) {
+      Object.assign(timing, result.timing, {
+        prepareMs: prepared - start,
+        biomeRasters: 0,
+        biomeRasterPixels: 0,
+        weatherVeilBuilds: 0,
+        weatherVeilPixels: 0,
+        groundBuilds: result.terrain.builds,
+        groundBuildMs: result.terrain.buildMs,
+        sectorRastersPainted: result.terrain.painted,
+        sectorRastersRetained: result.terrain.chunks,
+        completedAt: ended,
+      })
+      canvas.dataset.renderTiming = JSON.stringify(timing)
+    }
+    recordGroundCoverage(now, () => result.terrain.paintedSectors)
+    const cost = ended - start
+    paintCost += (cost - paintCost) * 0.2
+    frameTimes.push(cost)
+    if (frameTimes.length > 120) frameTimes.shift()
+    drawn++
+    if (canvas.dataset.renderDiagnostics === 'frames' || drawn % 60 === 0)
+      canvas.dataset.renderFrames = String(drawn)
+    if (drawn % 60 === 0 || canvas.dataset.frameP95 === undefined) {
+      const sorted = [...frameTimes].sort((a, b) => a - b)
+      canvas.dataset.frameP95 = String(Math.round(sorted[Math.floor(sorted.length * 0.95)] ?? 0))
+      canvas.dataset.cachedSectors = String(result.terrain.chunks)
+      canvas.dataset.cachedPixels = String(result.terrain.pixels)
+      canvas.dataset.visibleScenery = String(result.sceneryCount)
+      canvas.dataset.detailedScenery = '0'
+    }
+  }
+
   function draw(now: number, rafAt: number, remoteMoving: boolean) {
     hitTargets = []
     groundProjections.beginFrame()
@@ -3109,6 +3467,13 @@ export function createMapRenderer(
     let phaseAt = start
     last = now
     lastPaintRaf = rafAt
+    const aboard = sample.position.sectorId.startsWith('ferry:')
+    if (aboard !== cameraAboard) {
+      // Deck and shore coordinates live in different spaces.
+      cameraAboard = aboard
+      camera = sample.point
+      paintedProjections.length = 0
+    }
     // A delayed frame must not prolong easing after the traveller has stopped.
     // Keep the capped follow step for a moving target.
     const followElapsed = sample.moving || !previousFrame ? delta : now - previousFrame
@@ -3129,6 +3494,22 @@ export function createMapRenderer(
         Math.hypot(cameraDx * MAP_X, projectedDy * MAP_Y) * tile * identityRatio <= 0.5)
     )
       camera = sample.point
+    if (sectorMapIsActive()) {
+      const current = renderSectors.find((sector) => sector.id === view.position.sectorId)
+      if (current) drawTravelScene(current, sample, now, start, remoteMoving)
+      return
+    }
+    if (sectorSceneActive) {
+      sectorSceneActive = false
+      sectorSceneAnimated = false
+      travelScene?.clear()
+      waitingForGroundLayer = false
+      paintedIdentity = null
+      paintedIdentityBounds = null
+      if (identityCanvas) identityCanvas.style.visibility = ''
+      delete canvas.dataset.worldMapScene
+      delete canvas.dataset.worldSectorArt
+    }
     const cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y
     const movementActive = cameraMoving || remoteMoving
     // Hold cold work through keyboard receipt gaps and the final movement
@@ -3160,7 +3541,7 @@ export function createMapRenderer(
     const retainedIdentityContext = shareMovingSurface ? null : identityContext
     const personContext = retainedIdentityContext ?? ctx
     const personRatio = movingSharedSurface && shareMovingSurface ? ratio : identityRatio
-    const current = view.sectors.find((sector) => sector.id === view.position.sectorId)
+    const current = renderSectors.find((sector) => sector.id === view.position.sectorId)
     // A movement receipt may announce a charted sector before its authority
     // window arrives. Public chart identity still proves the ground under this frame.
     const chartedFrame =
@@ -3186,7 +3567,11 @@ export function createMapRenderer(
     surfaceRain = advanceSurfaceRain(surfaceRain ?? rainTarget, rainTarget, windElapsed)
     const surfaceWeather = { rain: surfaceRain, windSpeed: wind.speed }
     const budget = mapQualityBudgets[quality]
-    const richAtmosphere = budget.clouds && (width >= 600 || quality === 'high')
+    const effects =
+      newEngineTerrain && deferGroundRefinement && walkRasterPressure >= 16
+        ? mapQualityBudgets.low
+        : budget
+    const richAtmosphere = effects.clouds && (width >= 600 || quality === 'high')
     const colosseum = grandDiscoveries.find((site) => site.id === 'remote-colosseum')
     if (colosseum) {
       const item = {
@@ -3234,15 +3619,18 @@ export function createMapRenderer(
           ambient,
         )
       : null
-    const visible = renderSectors.filter((sector) => {
-      const p = screen(sectorOrigin(sector))
-      return (
-        p.x < width + tile * 4 &&
-        p.y < height + tile * 4 &&
-        p.x + GRID_WIDTH * tile * MAP_X > -tile * 4 &&
-        p.y + GRID_HEIGHT * tile * MAP_Y > -tile * 4
+    const chunkWidth = GRID_WIDTH * tile * MAP_X
+    const chunkHeight = GRID_HEIGHT * tile * MAP_Y
+    const viewport = { minX: 0, minY: 0, maxX: width, maxY: height }
+    const inViewport = ({ x, y }: MapPoint, padding: number) =>
+      boundsOverlap(
+        { minX: x, minY: y, maxX: x + chunkWidth, maxY: y + chunkHeight },
+        viewport,
+        padding,
       )
-    })
+    const visible = renderSectors.filter((sector) =>
+      inViewport(screen(sectorOrigin(sector)), tile * 4),
+    )
     // Scene receipts slide a much larger supplied terrain window around the
     // camera. Re-index when a visible sector actually changed or a newly
     // supplied sector first enters the camera; distant window additions are
@@ -3304,20 +3692,12 @@ export function createMapRenderer(
       clearStationaryScenery()
     }
     // Visibility also admits tall scenery whose ground is beyond the viewport.
-    const groundInView = (p: MapPoint) => {
-      const bleed = 2 / ratio
-      return (
-        p.x + GRID_WIDTH * tile * MAP_X > -bleed &&
-        p.x < width + bleed &&
-        p.y + GRID_HEIGHT * tile * MAP_Y > -bleed &&
-        p.y < height + bleed
-      )
-    }
+    const groundInView = (p: MapPoint) => inViewport(p, 2 / ratio)
     // Budget public terrain misses on every frame, including after asset
     // publication and arrival. The chart remains drawable while detail bakes.
     const pendingDetail = new Map<string, WorldAtlasCell>()
     let groundReadyThisFrame = false
-    if (chartedFrame) {
+    if (chartedFrame && !ferryFrame) {
       const waiting: { sector: WorldSectorView; key: string; distance: number }[] = []
       for (const sector of visible) {
         if (!sector.charted) continue
@@ -3398,35 +3778,63 @@ export function createMapRenderer(
         view.geography === 'isola-archipelago-v1',
       )
     let groundBehindStage = false
+    let gpuGround = false
+    const meshSectors = new Set<string>()
     waitingForGroundLayer = false
-    if (retainedGround && hasOpaqueGround && rasterZoomAt === null && !groundBlend) {
-      const tiles = visible.flatMap((sector) => {
-        const ready = cache.get(sector.id)
-        if (!ready || ready.key !== groundKey(sector)) return []
-        return [{ raster: ready.ground, ...screen(sectorOrigin(sector)) }]
-      })
-      const covers = !visible.some(
+    const canComposeCoast = Boolean(
+      newEngineTerrain && chartedFrame && !ferryFrame && view.geography === 'isola-archipelago-v1',
+    )
+    const canRetainGround = (hasOpaqueGround || canComposeCoast) && rasterZoomAt === null
+    const tiles = canRetainGround
+      ? visible.flatMap((sector) => {
+          const ready = cache.get(sector.id)
+          // Blend an updating chunk above the unchanged meshes.
+          if (groundBlend?.id === sector.id) return []
+          if (newEngineTerrain && sector.cells.length !== GRID_WIDTH * GRID_HEIGHT) return []
+          if (!ready || ready.key !== groundKey(sector)) return []
+          const point = screen(sectorOrigin(sector))
+          return [{ id: sector.id, raster: ready.ground, ...point, required: groundInView(point) }]
+        })
+      : []
+    const warmTerrain =
+      !deferGroundRefinement ||
+      (now >= warmGroundAfter && walkRasterPressure < 8 && performance.now() - start < 6)
+    let groundLayer
+    if (newEngineTerrain) {
+      try {
+        groundLayer = newEngineTerrain.prepare(
+          tiles,
+          { width, height, ratio, chunkWidth, chunkHeight },
+          warmTerrain,
+        )
+        gpuGround = groundLayer.visible
+        if (gpuGround)
+          for (const tile of tiles)
+            if (tile.required && newEngineTerrain.has(tile.raster)) meshSectors.add(tile.id)
+      } catch {
+        disposeTerrainMeshes()
+      }
+    }
+    if (
+      !newEngineTerrain &&
+      canRetainGround &&
+      hasOpaqueGround &&
+      !groundBlend &&
+      !visible.some(
         (sector) =>
           groundInView(screen(sectorOrigin(sector))) &&
           cache.get(sector.id)?.key !== groundKey(sector),
       )
-      if (covers) {
-        const warm =
-          !deferGroundRefinement ||
-          (now >= warmGroundAfter && walkRasterPressure < 8 && performance.now() - start < 6)
-        const layer = retainedGround.present(
-          tiles.map((item) => ({ ...item, required: groundInView(item) })),
-          GRID_WIDTH * tile * MAP_X,
-          GRID_HEIGHT * tile * MAP_Y,
-          ratio,
-          warm,
-        )
-        if (warm) warmGroundAfter = now + 250
-        groundBehindStage = layer.visible
-        waitingForGroundLayer = layer.waiting
-      }
+    ) {
+      groundLayer = retainedGround?.present(tiles, chunkWidth, chunkHeight, ratio, warmTerrain)
     }
-    if (!groundBehindStage) retainedGround?.hide()
+    if (groundLayer && warmTerrain && canRetainGround) warmGroundAfter = now + 250
+    groundBehindStage = groundLayer?.visible ?? false
+    waitingForGroundLayer = groundLayer?.waiting ?? false
+    if (!groundBehindStage || gpuGround) retainedGround?.hide()
+    const terrainRenderer = gpuGround ? 'new-engine-mesh' : 'canvas'
+    if (canvas.dataset.worldTerrainRenderer !== terrainRenderer)
+      canvas.dataset.worldTerrainRenderer = terrainRenderer
     if (groundBehindStage !== groundLayerActive) {
       groundLayerActive = groundBehindStage
       if (groundBehindStage) canvas.dataset.retainedGround = 'true'
@@ -3434,6 +3842,8 @@ export function createMapRenderer(
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     openSeaVisible = false
+    const gpuOcean = gpuGround && !hasOpaqueGround ? newEngineTerrain : null
+    let seaLayer
     if (ferryFrame && current) {
       openSeaVisible = true
       const origin = sectorOrigin(current)
@@ -3462,10 +3872,13 @@ export function createMapRenderer(
           ? '#284b57'
           : '#233d3c'
       ctx.fillRect(0, 0, width, height)
-      if (chartedFrame && !hasOpaqueGround) {
-        openSeaVisible = true
+    }
+    if (!ferryFrame && chartedFrame && !hasOpaqueGround) {
+      openSeaVisible = true
+      const material = images.get('ocean-swell')
+      const paint = (context: CanvasRenderingContext2D, width: number, height: number) =>
         paintOpenSea(
-          ctx,
+          context,
           width,
           height,
           tile,
@@ -3474,9 +3887,17 @@ export function createMapRenderer(
           ambient,
           surfaceWeather,
           quality === 'low' ? 18 : 48,
-          images.get('ocean-swell'),
+          material,
         )
-      }
+      if (gpuOcean)
+        seaLayer = gpuOcean.paintOcean(
+          seaCamera,
+          tile,
+          `${quality}:${weather}:${ambient}:${material?.naturalWidth ?? 0}`,
+          ambient ? now : null,
+          paint,
+        )
+      else paint(ctx, width, height)
     }
     let remainingBreakers = budget.surf * 4
     const paintShoreSurf = (column: number, row: number, p: MapPoint) => {
@@ -3500,7 +3921,7 @@ export function createMapRenderer(
     }
     // A route/read can briefly outpace full scenery. The public chart can paint
     // dry ground immediately without changing collision, fog, or real water.
-    if (!groundBehindStage && chartedFrame && chartedTerrain.size) {
+    if ((!groundBehindStage || gpuOcean) && chartedFrame && chartedTerrain.size) {
       const topLeft = world(0, 0)
       const bottomRight = world(width, height)
       const completeIds = visible.every(
@@ -3837,7 +4258,7 @@ export function createMapRenderer(
           ctx.drawImage(projection.layer, Math.round(projection.left), Math.round(projection.top))
           ctx.restore()
         }
-      } else if (!groundBehindStage) {
+      } else if (!groundBehindStage || (gpuGround && !meshSectors.has(sector.id))) {
         ctx.save()
         ctx.transform(MAP_X, 0, 0, MAP_Y, p.x, p.y)
         // The cached Asterwake shore carries its own shallows through the inlets.
@@ -4687,7 +5108,7 @@ export function createMapRenderer(
             p.x > width + 40 ||
             p.y < 0 ||
             p.y > height ||
-            wildlifeCount >= budget.wildlife
+            wildlifeCount >= effects.wildlife
           )
             continue
           wildlifeCount++
@@ -5104,39 +5525,13 @@ export function createMapRenderer(
     }
     function paintNameplate({ point, person }: Nameplate, occupied: LabelBounds[], dense: boolean) {
       const ctx = personContext
-      // Small serif strokes and Canvas maxWidth condensation soften identity labels.
-      // Keep glyphs at a readable whole-pixel size and shorten long names instead.
-      const fontSize = Math.max(11, Math.round(12 * tokenScale))
-      const labelHeight = fontSize + 6
-      ctx.font = `600 ${fontSize}px Arial, sans-serif`
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'alphabetic'
-      const maxTextWidth = Math.max(112, 180 * tokenScale) - 12
-      const metricKey = `${fontSize}:${maxTextWidth}:${person.name}`
-      let metric = nameplateMetrics.get(metricKey)
-      if (!metric) {
-        let label = person.name
-        if (ctx.measureText(label).width > maxTextWidth) {
-          const letters = Array.from(label)
-          let low = 0,
-            high = letters.length
-          while (low < high) {
-            const middle = Math.ceil((low + high) / 2)
-            if (ctx.measureText(letters.slice(0, middle).join('') + '…').width <= maxTextWidth)
-              low = middle
-            else high = middle - 1
-          }
-          label = letters.slice(0, low).join('') + '…'
-        }
-        metric = { label, width: ctx.measureText(label).width + 12 }
-        if (nameplateMetrics.size >= 256)
-          nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
-        nameplateMetrics.set(metricKey, metric)
-      }
-      const nameWidth = Math.ceil(metric.width * personRatio) / personRatio
-      const left = Math.round((point.x - nameWidth / 2) * personRatio) / personRatio
-      const top = Math.round((point.y + 2 * tokenScale) * personRatio) / personRatio
-      const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
+      const { metric, bounds, fontSize } = nameplateLayout(
+        ctx,
+        person.name,
+        point,
+        tokenScale,
+        personRatio,
+      )
       if (
         dense &&
         !person.self &&
@@ -5284,7 +5679,7 @@ export function createMapRenderer(
     }
     // The camera changes depth order as the avatar walks. Give wind its own
     // stable pass so crossing the shadow budget never snaps a canopy upright.
-    const foliage = ambient ? budget.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
+    const foliage = ambient ? effects.foliage * Math.max(0, Math.min(1, (tile - 22) / 10)) : 0
     let detailedScenery = 0
     let glimmerCount = 0
     let townLightCount = 0
@@ -5600,7 +5995,7 @@ export function createMapRenderer(
         }
         ctx.restore()
       }
-      if (item.forge && ambient && budget.clouds) {
+      if (item.forge && ambient && effects.clouds) {
         const x = item.width * 0.12
         const y = -item.height * 0.22
         const radius = item.width * 0.082
@@ -5611,7 +6006,7 @@ export function createMapRenderer(
         ctx.fillStyle = glow
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
       }
-      if (item.townLight && ambient && budget.clouds && townLightCount < 5) {
+      if (item.townLight && ambient && effects.clouds && townLightCount < 5) {
         townLightCount++
         paintTownLight(
           ctx,
@@ -5625,7 +6020,7 @@ export function createMapRenderer(
           daylight === 'Night',
         )
       }
-      if (item.voidGlimmer && ambient && budget.clouds && glimmerCount < 6) {
+      if (item.voidGlimmer && ambient && effects.clouds && glimmerCount < 6) {
         glimmerCount++
         paintVoidGlimmer(
           ctx,
@@ -5639,7 +6034,7 @@ export function createMapRenderer(
           weather,
         )
       }
-      if (item.chimney && ambient && budget.clouds) {
+      if (item.chimney && ambient && effects.clouds) {
         chimneyPuff ??= createChimneyPuff()
         paintChimneySmoke(
           ctx,
@@ -5663,7 +6058,7 @@ export function createMapRenderer(
           item.height,
           now,
           wind.speed,
-          budget.clouds,
+          effects.clouds,
           item.waterfallStyle,
         )
       ctx.restore()
@@ -5830,7 +6225,7 @@ export function createMapRenderer(
     }
     if (ambient) {
       canvas.dataset.precipitationParticles = String(
-        paintPrecipitation(ctx, width, height, now, weather, regionId, wind, budget.weather),
+        paintPrecipitation(ctx, width, height, now, weather, regionId, wind, effects.weather),
       )
       canvas.dataset.terrainMotes = String(
         paintTerrainAtmosphere(
@@ -5842,7 +6237,7 @@ export function createMapRenderer(
           heatEmitters,
           (point) => screen({ x: wrappedMapX(point.x, camera.x), y: point.y }),
           wind,
-          budget.weather,
+          effects.weather,
         ),
       )
       paintWeatherVeil(
@@ -5859,7 +6254,7 @@ export function createMapRenderer(
       const temperate = !['glasswind-desert', 'emberreach', 'frostmere'].includes(regionId)
       const motes = airborneMoteProfile(weather, petals)
       if (motes) ctx.fillStyle = motes.colour
-      for (let i = 0; i < (temperate && motes ? Math.ceil(14 * budget.weather) : 0); i++) {
+      for (let i = 0; i < (temperate && motes ? Math.ceil(14 * effects.weather) : 0); i++) {
         const phase = (now / (11000 + i * 370) + i * 0.13) % 1
         const span = width + 160
         const x = ((((i * 137 + wind.offset * motes!.drift) % span) + span) % span) - 80,
@@ -5938,6 +6333,7 @@ export function createMapRenderer(
         ctx.restore()
       }
     }
+    canvas.dataset.waterCells = String(waterCells)
     canvas.dataset.clouds = String(cloudCount)
     canvas.dataset.cloudPhase = animate && !reduced ? String(Math.round(now / 100)) : '0'
     canvas.dataset.wildlife = String(wildlifeCount)
@@ -6107,24 +6503,7 @@ export function createMapRenderer(
         }
         return [{ stack, feet: p, ghost, actor, image, previous }]
       })
-    // Publish this frame's projection before drawing identities so native
-    // diagnostics measure peer motion against the same camera, not the last frame.
-    canvas.dataset.cameraX = String(camera.x + pan.x)
-    canvas.dataset.cameraY = String(camera.y + pan.y)
-    canvas.dataset.travellerX = String(selfPoint.x)
-    canvas.dataset.travellerY = String(selfPoint.y)
-    if (heldDirection && sample.moving) {
-      const center = mapPoint(sample.position, view.sectors, selfPoint)
-      const atCenter = Math.hypot(selfPoint.x - center.x, selfPoint.y - center.y) < 1e-7
-      paintedHeldStep = {
-        direction: heldDirection,
-        landing: atCenter ? sample.position : motion.nextLanding(now),
-        point: selfPoint,
-      }
-    } else paintedHeldStep = null
-    canvas.dataset.tileSize = String(tile)
-    canvas.dataset.mapScaleX = String(MAP_X)
-    canvas.dataset.mapScaleY = String(MAP_Y * deckRowScale())
+    recordSample(sample, now)
     canvas.dataset.embodiedActors = String(embodiedActors)
     canvas.dataset.frameNow = String(now)
     canvas.dataset.frameStarted = String(start)
@@ -6264,19 +6643,32 @@ export function createMapRenderer(
         paintedIdentityBounds = identityBounds
       } else ctx.restore()
     }
+    if (newEngineTerrain) {
+      try {
+        const shown = newEngineTerrain.present(
+          canvas,
+          seaLayer,
+          retainedIdentityContext && identityCanvas
+            ? {
+                canvas: identityCanvas,
+                x: identitySurface.x,
+                y: identitySurface.y,
+                width: identitySurface.w / identityRatio,
+                height: identitySurface.h / identityRatio,
+                changed: repaintAllIdentities || Boolean(poseBounds),
+              }
+            : undefined,
+        )
+        if (!shown) throw new Error('World frame could not be presented')
+        setFrameOutput('pixi')
+      } catch {
+        disposeTerrainMeshes()
+        draw(now, rafAt, remoteMoving)
+        return
+      }
+    }
     const ended = performance.now()
-    paintedProjections.push({
-      // Native input queued during this paint still refers to the preceding
-      // completed frame. The callback's start time can predate that input.
-      at: Math.max(now, ended),
-      camera: { ...camera },
-      pan: { ...pan },
-      tile,
-      width,
-      height,
-      rowScale: deckRowScale(),
-    })
-    if (paintedProjections.length > 64) paintedProjections.shift()
+    recordProjection(now, ended)
     if (timing) {
       timing.identityMs = ended - phaseAt
       timing.identityOccluders = occluders.length
@@ -6299,34 +6691,7 @@ export function createMapRenderer(
       canvas.dataset.renderTiming = JSON.stringify(timing)
     }
     paintedChart = chartThisFrame
-    // Coverage and timing are collected together by the native replacement
-    // check. Keep coverage opt-in independent from the single timing mode so
-    // enabling one diagnostic cannot silently disable the other.
-    const coverageEnabled = canvas.dataset.testGroundCoverage !== undefined
-    if (timing || coverageEnabled) {
-      const painted = visible.map((sector) => sector.id)
-      canvas.dataset.paintedGroundIds = JSON.stringify(painted)
-      // Record coverage at the producer boundary after this frame has finished.
-      // External observers and RAF loops can miss the renderer's final mutation
-      // under native load; this opt-in diagnostic has no normal-game cost.
-      if (coverageEnabled && !canvas.dataset.testGroundCoverageStopped) {
-        if (canvas.dataset.testGroundCoverage === '[]' && coverageFrames.length)
-          coverageFrames.length = 0
-        if (coverageFrames.at(-1)?.at !== now) {
-          coverageFrames.push({
-            at: now,
-            x: camera.x + pan.x,
-            y: camera.y + pan.y,
-            width: canvas.clientWidth,
-            height: canvas.clientHeight,
-            tile,
-            painted,
-          })
-          if (coverageFrames.length > 1200) coverageFrames.shift()
-          canvas.dataset.testGroundCoverage = JSON.stringify(coverageFrames)
-        }
-      }
-    } else if (canvas.dataset.paintedGroundIds !== undefined) delete canvas.dataset.paintedGroundIds
+    recordGroundCoverage(now, () => visible.map(({ id }) => id))
     const cost = ended - start
     paintCost += (cost - paintCost) * 0.2
     frameTimes.push(cost)
@@ -6344,7 +6709,6 @@ export function createMapRenderer(
       canvas.dataset.cachedGroundProjectionPixels = String(groundProjections.pixels)
       canvas.dataset.visibleScenery = String(scenery.length)
       canvas.dataset.detailedScenery = String(detailedScenery)
-      canvas.dataset.waterCells = String(waterCells)
       canvas.dataset.renderFrames = String(drawn)
       canvas.dataset.visiblePlayers = String(view.players.length + 1)
     }
@@ -6353,12 +6717,18 @@ export function createMapRenderer(
     frame = 0
     if (disposed || paused || terrainContext !== 'ready' || document.visibilityState !== 'visible')
       return
-    // A delayed RAF stamp can predate a receipt already applied on performance.now().
-    // Sample every visual at callback entry on that same monotonic clock, retaining
-    // the scheduled stamp separately for diagnostics. Never sample before a receipt.
-    const callbackAt = performance.now(),
-      now = Math.max(rafAt, callbackAt)
-    if (timingEnabled()) callbackStarted = callbackAt
+    // A scheduled RAF timestamp can predate a receipt or lead the callback
+    // clock. Use the receipt clock for motion and keep RAF for pacing and diagnostics.
+    const now = performance.now()
+    const sample = motion.sample(now)
+    // Motion can commit before React presents its matching ferry or shore view.
+    // The motion subscription and view update both wake the frame loop.
+    if (
+      sectorMapEnabled &&
+      sample.position.sectorId.startsWith('ferry:') !== view.position.sectorId.startsWith('ferry:')
+    )
+      return
+    if (timingEnabled()) callbackStarted = now
     if (rasterZoomAt !== null && now >= rasterZoomAt) {
       rasterTile = tile
       rasterZoomAt = null
@@ -6368,8 +6738,7 @@ export function createMapRenderer(
     // Resize together with a settled zoom repaint, never during a walk frame or
     // while preserving the previous raster for a pinch or wheel gesture.
     if (rasterZoomAt === null && ratio !== sceneBackingRatio(quality)) resize()
-    const sample = motion.sample(now),
-      remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
+    const remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
       groundBusy = cameraMoving || remoteMoving || heldPreviewDestination !== null
     // A step or a short walk can keep its existing rasters through the landing.
@@ -6377,15 +6746,27 @@ export function createMapRenderer(
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
     wasGroundBusy = groundBusy
     const pacedWalking = quality !== 'low' && (cameraMoving || (quality === 'high' && remoteMoving))
-    if (quality !== 'low' && groundBusy) {
+    if (newEngineTerrain && groundBusy && !allowSoftwareWebGL && priorWalkRaf !== null) {
+      // A single hitch can occur on either backend. Fall back for this map only
+      // when successive refreshes repeatedly miss the interactive frame budget.
+      const missed = rafAt - priorWalkRaf >= 50 || now - rafAt >= 50
+      slowWebGLFrames = missed ? slowWebGLFrames + 2 : Math.max(0, slowWebGLFrames - 1)
+      if (slowWebGLFrames >= 16) {
+        disposeTerrainMeshes()
+        dirty = true
+      }
+    } else slowWebGLFrames = 0
+    if (groundBusy) {
       // Canvas submission can run late even when draw() returned quickly. It
       // can miss the refresh after a skipped paint or delay callback entry
       // without changing the timestamp of the scheduled refresh.
-      const latePaint =
-        priorWalkRaf !== null && (callbackAt - rafAt >= 16 || rafAt - priorWalkRaf >= 25)
-      walkRasterPressure = latePaint
-        ? Math.min(18, walkRasterPressure + 14)
-        : Math.max(0, walkRasterPressure - 1)
+      const latePaint = priorWalkRaf !== null && (now - rafAt >= 16 || rafAt - priorWalkRaf >= 25)
+      walkRasterPressure =
+        quality === 'low'
+          ? 0
+          : latePaint
+            ? Math.min(18, walkRasterPressure + 14)
+            : Math.max(0, walkRasterPressure - 1)
       priorWalkRaf = rafAt
     } else {
       priorWalkRaf = null
@@ -6420,8 +6801,17 @@ export function createMapRenderer(
         !remoteMoving &&
         quality !== 'low' &&
         paintCost < 12,
-      interval =
-        cameraMoving || remoteMoving
+      interval = sectorMapIsActive()
+        ? 1000 /
+          Math.min(
+            pacedWalking ? pacedWalkFps : 60,
+            newEngineTravelFrameRate({
+              isFrozen: !groundBusy && (!animate || reduced),
+              isMoving: groundBusy,
+              clipFrameRate: sectorClipFrameRate,
+            }),
+          )
+        : cameraMoving || remoteMoving
           ? 1000 / (pacedWalking ? pacedWalkFps : 60)
           : animate && !reduced
             ? 1000 /
@@ -6477,7 +6867,9 @@ export function createMapRenderer(
         groundBlend ||
         identityOnStage ||
         (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
-        (animate && !reduced))
+        (sectorMapIsActive()
+          ? sectorSceneAnimated || canvas.dataset.renderDiagnostics === 'frames'
+          : animate && !reduced))
     )
       frame = requestAnimationFrame(loop)
   }
@@ -6491,6 +6883,76 @@ export function createMapRenderer(
       document.visibilityState === 'visible'
     )
       frame = requestAnimationFrame(loop)
+  }
+  function setFrameOutput(output: 'pixi' | 'canvas') {
+    if (canvas.dataset.worldFrameOutput === output) return
+    canvas.dataset.worldFrameOutput = output
+    canvas.style.opacity = output === 'pixi' ? '0' : ''
+    if (identityCanvas) identityCanvas.style.opacity = canvas.style.opacity
+  }
+  function disposeTerrainMeshes() {
+    const terrain = newEngineTerrain
+    newEngineTerrain = null
+    setFrameOutput('canvas')
+    terrain?.dispose()
+  }
+  // Give the first Canvas frame to the player before probing the GPU and
+  // loading the mesh runtime. Devices without WebGL never download it.
+  if (!sectorMapEnabled && terrainMeshes && typeof WebGLRenderingContext !== 'undefined')
+    warmTerrainFrame = requestAnimationFrame(() => {
+      warmTerrainFrame = requestAnimationFrame(() => {
+        warmTerrainFrame = undefined
+        void warmTerrain(terrainMeshes)
+      })
+    })
+
+  async function warmTerrain(mount: HTMLDivElement) {
+    const surface = document.createElement('canvas')
+    const context = surface.getContext('webgl', {
+      alpha: true,
+      antialias: false,
+      stencil: true,
+      powerPreference: 'low-power',
+      failIfMajorPerformanceCaveat: !allowSoftwareWebGL,
+    })
+    if (!context) return
+    if (!allowSoftwareWebGL) {
+      const info = context.getExtension('WEBGL_debug_renderer_info')
+      const backend = String(
+        context.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? context.RENDERER),
+      )
+      if (
+        /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i.test(backend)
+      ) {
+        context.getExtension('WEBGL_lose_context')?.loseContext()
+        return
+      }
+    }
+    try {
+      const { createNewEngineTravelTerrain } = await import('./new-engine-travel-terrain')
+      if (disposed || context.isContextLost()) {
+        context.getExtension('WEBGL_lose_context')?.loseContext()
+        return
+      }
+      const terrain = await createNewEngineTravelTerrain(
+        mount,
+        context,
+        compactStage ? 5_000_000 : 8_000_000,
+        () => {
+          queueMicrotask(() => {
+            disposeTerrainMeshes()
+            requestDraw()
+          })
+        },
+      )
+      if (disposed) terrain.dispose()
+      else {
+        newEngineTerrain = terrain
+        requestDraw()
+      }
+    } catch {
+      context.getExtension('WEBGL_lose_context')?.loseContext()
+    }
   }
   const visibility = () => {
     if (document.visibilityState !== 'visible') {
@@ -6917,6 +7379,12 @@ export function createMapRenderer(
       requestDraw()
     }
   media.addEventListener('change', onReduced)
+  const stopMotionUpdates = sectorMapEnabled ? motion.subscribeVisual(requestDraw) : undefined
+  const diagnosticRequests =
+    sectorMapEnabled && typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(requestDraw)
+      : null
+  diagnosticRequests?.observe(canvas, { attributeFilter: ['data-render-diagnostics'] })
   return {
     setShifterDirection(direction: WorldWalkDirection | null) {
       if (direction) holdDirection(shifterInput, direction)
@@ -6966,13 +7434,16 @@ export function createMapRenderer(
       const nextDependencies = new Set(visibleGroundIds)
       const relevantDependencies = new Set([...activeVisibleTerrainIds, ...nextDependencies])
       const indexRequired =
-        atlasChanged ||
-        (terrainChanged &&
-          (!activeVisibleTerrainIds.size || terrainDependenciesChanged(relevantDependencies)))
+        !sectorMapIsActive() &&
+        (changedDeck ||
+          atlasChanged ||
+          (terrainChanged &&
+            (!activeVisibleTerrainIds.size || terrainDependenciesChanged(relevantDependencies))))
       if (indexRequired) {
         indexTerrain()
+        loadClassicArt()
         loadRegionalArt()
-      } else if (discoveryProofChanged) {
+      } else if (!sectorMapIsActive() && discoveryProofChanged) {
         grandDiscoveries = grandDiscoveryPlacements(
           renderSectors,
           view.publicGrandDiscoveries,
@@ -7036,14 +7507,20 @@ export function createMapRenderer(
       // before teardown. No timer or later disposal submits additional input.
       releaseHeldKeys()
       disposed = true
+      stopMotionUpdates?.()
+      diagnosticRequests?.disconnect()
+      if (warmTerrainFrame !== undefined) cancelAnimationFrame(warmTerrainFrame)
+      disposeTerrainMeshes()
+      travelScene?.clear()
       groundProjections.dispose()
       decodeRequests.abort()
       sceneryDecodeQueue.length = 0
       groundDecodeQueue.length = 0
-      for (const { bitmap } of decodedScenery.values()) bitmap.close()
+      for (const release of sceneryBitmapLeases.values()) release()
+      for (const release of pendingSceneryLeases) release()
+      sceneryBitmapLeases.clear()
+      pendingSceneryLeases.clear()
       decodedScenery.clear()
-      for (const bitmap of pendingSceneryBitmaps) bitmap.close()
-      pendingSceneryBitmaps.clear()
       for (const source of localMotionImages.keys()) releaseLocalMotionImage(source)
       pendingArtRefreshes.clear()
       remoteMotion.dispose()

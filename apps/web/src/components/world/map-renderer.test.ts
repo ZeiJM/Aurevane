@@ -90,6 +90,17 @@ function legacyTownView(sectorId: string, x = 6, y = 4): WorldView {
   return { ...base, sectors: [sector], scenery: [], players: [] }
 }
 
+// Advance the ordinary callback clock with the simulated frame. Timing tests
+// override this spy when scheduling and callback entry intentionally differ.
+let frameClock = 0
+beforeEach(() => {
+  frameClock = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => frameClock)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 function scene(
   reduced = false,
   initial?: WorldView,
@@ -498,6 +509,7 @@ function scene(
       listeners.get('document:visibilitychange')?.(new Event('visibilitychange'))
     },
     frame(now: number) {
+      frameClock = now
       const callbacks = [...frames.values()]
       frames.clear()
       callbacks.forEach((callback) => callback(now))
@@ -529,6 +541,52 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.texts.map(({ text }) => text)).not.toContain('Stern cabin')
       expect(s.texts.map(({ text }) => text)).not.toContain('Foremast')
       expect(view.sectors[0]?.cells.find(({ x, y }) => x === 8 && y === 6)?.walkable).toBe(true)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('centres the first ferry and shore frames in their own coordinate space', () => {
+    const departureAt = 1_800_000_000_000
+    const serverNow = departureAt + 61_000
+    const shore = projectWorld(newWorldState(), [], serverNow)
+    const aboard = projectWorld(
+      {
+        ...newWorldState(),
+        position: { sectorId: `ferry:outbound:${departureAt}`, x: 6, y: 4 },
+        ferry: {
+          direction: 'outbound',
+          departureAt,
+          arrivalAt: departureAt + 300_000,
+          warpedPhase: null,
+        },
+      },
+      [],
+      serverNow,
+    )
+    const s = scene(true, shore)
+    try {
+      s.frame(40)
+      const { travellerX: shoreX, travellerY: shoreY } = s.canvas.dataset
+      s.motion.reconcile(aboard, 60)
+      s.renderer.update(aboard)
+      s.frame(80)
+      expect(s.canvas.dataset).toMatchObject({
+        travellerX: '6.5',
+        travellerY: '4.5',
+        cameraX: '6.5',
+        cameraY: '4.5',
+      })
+      s.motion.reconcile(shore, 100)
+      s.renderer.update(shore)
+      s.frame(120)
+      expect(s.canvas.dataset.travellerY).toBe(shoreY)
+      expect((Number(s.canvas.dataset.travellerX) - Number(shoreX)) % WORLD_MAP_WIDTH).toBeCloseTo(
+        0,
+      )
+      expect(s.canvas.dataset.cameraX).toBe(s.canvas.dataset.travellerX)
+      expect(s.canvas.dataset.cameraY).toBe(s.canvas.dataset.travellerY)
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -965,15 +1023,6 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
-  // The fake RAF timestamps use a zero epoch. Keep the ordinary callback clock
-  // on that epoch; tests for delayed callbacks explicitly advance this clock.
-  beforeEach(() => {
-    vi.spyOn(performance, 'now').mockReturnValue(0)
-  })
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('reuses remote navigation for an equivalent serialized scene receipt', () => {
     const prepare = vi.spyOn(navigation, 'prepareLocalRoute')
     const s = scene()
@@ -1134,6 +1183,24 @@ describe('native map input and bounded lifecycle', () => {
       s.renderer.update(s.view)
       s.frame(80)
       expect(s.canvas.dataset.paintedGroundIds).toBeUndefined()
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('never projects peer motion into the future when RAF leads the callback clock', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    const s = scene()
+    try {
+      s.canvas.dataset.renderDiagnostics = 'timing'
+      clock.mockReturnValue(100)
+      s.frame(100.5)
+      expect(s.canvas.dataset.frameNow).toBe('100')
+      expect(JSON.parse(s.canvas.dataset.renderTiming!)).toMatchObject({
+        frameAt: 100,
+        rafAt: 100.5,
+        startedAt: 100,
+      })
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
@@ -1946,7 +2013,6 @@ describe('native map input and bounded lifecycle', () => {
     }
   })
   it('defers cold public ground during a desktop walk and restores its detail after stopping', () => {
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const view = projectWorld(newWorldState(), [], 1000)
     const s = scene(true, view)
     try {
@@ -1968,7 +2034,6 @@ describe('native map input and bounded lifecycle', () => {
       expect(s.frames.size).toBe(0)
     } finally {
       s.renderer.dispose()
-      clock.mockRestore()
       vi.unstubAllGlobals()
     }
   })
@@ -2064,7 +2129,6 @@ describe('native map input and bounded lifecycle', () => {
   it.each([0, 2])(
     'bounds High-quality ground work while walking (%sms clock step)',
     (clockStep) => {
-      const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
       const position = { sectorId: 'aureth-crown', x: 5, y: 4 }
       const base = projectWorld({ ...newWorldState(), position }, [], 1000)
       const view = {
@@ -2105,7 +2169,7 @@ describe('native map input and bounded lifecycle', () => {
           expect(s.motion.sample(at).moving).toBe(true)
           if (clockStep) {
             let time = at
-            clock.mockImplementation(() => (time += clockStep))
+            vi.mocked(performance.now).mockImplementation(() => (time += clockStep))
           }
           s.frame(at)
           const { frameAt, groundBuilds, groundBuildMs } = JSON.parse(
@@ -2122,7 +2186,6 @@ describe('native map input and bounded lifecycle', () => {
         if (clockStep) expect(frameWithIncompleteRaster).toBe(true)
       } finally {
         s.renderer.dispose()
-        clock.mockRestore()
         vi.unstubAllGlobals()
       }
     },
@@ -2246,8 +2309,13 @@ describe('native map input and bounded lifecycle', () => {
         s.images.some((image) => (image as HTMLImageElement).src.includes('living-trees')),
       ).toBe(false)
       s.renderer.dispose()
-      expect(bitmaps.length).toBeGreaterThan(0)
-      expect(bitmaps.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
+      const retainedPixels = bitmaps
+        .filter(({ close }) => close.mock.calls.length === 0)
+        .reduce((sum, { width, height }) => sum + width * height, 0)
+      expect(retainedPixels).toBeGreaterThan(0)
+      expect(retainedPixels).toBeLessThanOrEqual(4_194_304)
+      expect(bitmaps.some(({ close }) => close.mock.calls.length === 1)).toBe(true)
+      expect(bitmaps.every(({ close }) => close.mock.calls.length <= 1)).toBe(true)
     } finally {
       finishFirstDecode!()
       s.renderer.dispose()
@@ -2288,7 +2356,6 @@ describe('native map input and bounded lifecycle', () => {
   it.each(['effects off', 'reduced motion'])(
     'interpolates a confirmed remote traveller at 60fps with %s and paints the terminal frame',
     (mode) => {
-      vi.useFakeTimers({ toFake: ['performance'] })
       const base = projectWorld(newWorldState(), [], 1000)
       const player = {
         characterId: 'remote',
@@ -2325,7 +2392,6 @@ describe('native map input and bounded lifecycle', () => {
       expect(anchor() - before).toBeCloseTo(2 * 64 * MAP_X, 0)
       expect(s.frames.size).toBe(0)
       s.renderer.dispose()
-      vi.useRealTimers()
       vi.unstubAllGlobals()
     },
   )
@@ -3636,7 +3702,6 @@ describe('native map input and bounded lifecycle', () => {
       version: 1,
       nextStepAt: 1200,
     }
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(true, view)
     try {
       for (let now = 0; now <= 1000; now += 40) s.frame(now)
@@ -3659,7 +3724,6 @@ describe('native map input and bounded lifecycle', () => {
       }
     } finally {
       s.renderer.dispose()
-      clock.mockRestore()
       vi.unstubAllGlobals()
     }
   })
@@ -4987,7 +5051,6 @@ describe('native map input and bounded lifecycle', () => {
   })
 
   it('uses lighter terrain sampling during balanced movement and at the phone overview', () => {
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const s = scene(false, legacyTownView('verdant-expanse', 5, 4))
     const samplingAt = (now: number) => {
       s.stageSampling.length = 0
@@ -5018,7 +5081,6 @@ describe('native map input and bounded lifecycle', () => {
       expect(samplingAt(1080)).toBe('high')
     } finally {
       s.renderer.dispose()
-      clock.mockRestore()
       vi.unstubAllGlobals()
     }
   })
@@ -5317,6 +5379,19 @@ describe('native map input and bounded lifecycle', () => {
     } finally {
       s.renderer.dispose()
       clock.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('reports visible water with the first ambient frame instead of waiting for a stats batch', () => {
+    const state = { ...newWorldState(), position: { sectorId: 'verdant-expanse', x: 8, y: 4 } }
+    const s = scene(false, projectWorld(state, [], 1000))
+    try {
+      s.frame(40)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      expect(Number(s.canvas.dataset.waterCells)).toBeGreaterThan(0)
+      expect(Number(s.canvas.dataset.waterCells)).toBeLessThanOrEqual(60)
+    } finally {
+      s.renderer.dispose()
       vi.unstubAllGlobals()
     }
   })
@@ -6300,7 +6375,6 @@ it('bounds a high-density desktop High stage while identities retain native deta
 it('keeps bounded desktop stages stable during travel and restores native identity paint', () => {
   const position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
   const s = scene(false, projectWorld({ ...newWorldState(), position }, [], 1000))
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   try {
     Object.assign(s.canvas, { clientWidth: 1280, clientHeight: 720 })
     window.devicePixelRatio = 1
@@ -6320,14 +6394,14 @@ it('keeps bounded desktop stages stable during travel and restores native identi
     expect([s.canvas.width, s.canvas.height]).toEqual([width, height])
     expect(s.identityCanvas.style.visibility).toBe('hidden')
 
-    clock.mockReturnValue(800)
+    frameClock = 800
     s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM })
     s.frame(1000)
     expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
     s.frame(1140)
     s.frame(1180)
     expect(s.identityCanvas.style.visibility).not.toBe('hidden')
-    clock.mockReturnValue(1200)
+    frameClock = 1200
     s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM })
     s.frame(1400)
     expect([s.canvas.width, s.canvas.height]).toEqual([1280, 720])
@@ -6338,21 +6412,20 @@ it('keeps bounded desktop stages stable during travel and restores native identi
     expect(s.canvas.width * s.canvas.height).toBeLessThan(700_000)
     expect([s.identityCanvas.width, s.identityCanvas.height]).toEqual([1280, 720])
     s.motion.plan([{ position, durationMs: 200 }], s.view.sectors, 1800)
-    clock.mockReturnValue(1840)
+    frameClock = 1840
     s.frame(1840)
     expect([s.canvas.width, s.canvas.height]).toEqual(highBacking)
     expect(s.identityCanvas.style.visibility).toBe('hidden')
 
-    clock.mockReturnValue(2400)
+    frameClock = 2400
     s.renderer.settings({ animate: true, zoom: WORLD_MAX_ZOOM, quality: 'high' })
     s.frame(2400)
     expect([s.canvas.width, s.canvas.height]).toEqual(highBacking)
-    clock.mockReturnValue(2800)
+    frameClock = 2800
     s.renderer.settings({ animate: true, zoom: WORLD_MIN_ZOOM, quality: 'high' })
     s.frame(2800)
     expect([s.canvas.width, s.canvas.height]).toEqual(highBacking)
   } finally {
-    clock.mockRestore()
     s.renderer.dispose()
     vi.unstubAllGlobals()
   }
@@ -6481,7 +6554,6 @@ it('transfers reusable native canopy crops and closes them when density changes'
 it.each([1, 3].flatMap((dpr) => [{ dpr, sheet: 'living-trees-v03.webp' }]))(
   'reuses native desktop $sheet crops at DPR $dpr while retaining canopy motion',
   ({ dpr, sheet }) => {
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const state = newWorldState()
     state.position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
     const s = scene(false, projectWorld(state, [], 1000))
@@ -6535,13 +6607,11 @@ it.each([1, 3].flatMap((dpr) => [{ dpr, sheet: 'living-trees-v03.webp' }]))(
     } finally {
       s.renderer.dispose()
       vi.unstubAllGlobals()
-      clock.mockRestore()
     }
   },
 )
 
 it('paints the dusk deer gait from the shared artwork without rebuilding scenery or clipping limbs', () => {
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const state = newWorldState()
   state.position = { sectorId: 'atlas:59:28', x: 4, y: 4 }
   const initial = projectWorld(state, [], 1000)
@@ -6581,7 +6651,6 @@ it('paints the dusk deer gait from the shared artwork without rebuilding scenery
     s.renderer.dispose()
     vi.unstubAllGlobals()
     wildlife.mockRestore()
-    clock.mockRestore()
   }
 })
 
@@ -8255,7 +8324,6 @@ it('paints context-preserving valley detail frames in the exact selected master 
 it.each([false, true])(
   'only pulses the Vigil fire with motion allowed (reduced: %s)',
   (reduced) => {
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     const state = { ...newWorldState(), position: { sectorId: 'atlas:71:26', x: 6, y: 4 } }
     const s = scene(reduced, projectWorld(state, [], 1000))
     const fire = () =>
@@ -8278,7 +8346,6 @@ it.each([false, true])(
       }
     } finally {
       s.renderer.dispose()
-      clock.mockRestore()
       vi.unstubAllGlobals()
     }
   },
@@ -8371,7 +8438,6 @@ it('keeps three immutable cloud silhouettes across moving frames and releases th
 })
 
 it('translates a bounded dry terrain composite through short desktop movement without rerasterizing', () => {
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const base = projectWorld(newWorldState(), [], 1000)
   const view: WorldView = {
     ...base,
@@ -8430,7 +8496,6 @@ it('translates a bounded dry terrain composite through short desktop movement wi
     expect(refreshedGround).toBe(true)
   } finally {
     s.renderer.dispose()
-    clock.mockRestore()
     vi.unstubAllGlobals()
   }
 })

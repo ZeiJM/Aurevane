@@ -429,6 +429,7 @@ export class WorldController {
               interactions: incoming.interactions,
               anchors: incoming.anchors,
               archive: incoming.archive,
+              archiveFragmentSets: incoming.archiveFragmentSets,
               livePresence: incoming.livePresence,
             }
           : {}),

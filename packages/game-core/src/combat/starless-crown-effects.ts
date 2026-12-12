@@ -1,3 +1,4 @@
+import { combatTileDistance } from './combat-space'
 import {
   STARLESS_TAGS,
   starlessEffectDescription,
@@ -287,9 +288,7 @@ export function inspectStarlessSelection(
     } else if (
       opcode === 'starless-phantom-body' &&
       ((!effect &&
-        Math.abs(tile.position.x - actorPosition.x) +
-          Math.abs(tile.position.y - actorPosition.y) !==
-          1) ||
+        combatTileDistance(tile.position, actorPosition, state.tactical.topology) !== 1) ||
         phantomBlocked(state, actor.id))
     ) {
       error = 'Phantom Body needs an adjacent tile and can only be used while your body is whole.'
@@ -322,8 +321,7 @@ export function inspectStarlessSelection(
       targetPosition,
       state.terrainOverlays,
     ) ||
-      Math.abs(targetPosition.x - actorPosition.x) + Math.abs(targetPosition.y - actorPosition.y) >
-        5)
+      combatTileDistance(targetPosition, actorPosition, state.tactical.topology) > 5)
   ) {
     error = 'Inspect needs line of sight within five tiles.'
   } else if (

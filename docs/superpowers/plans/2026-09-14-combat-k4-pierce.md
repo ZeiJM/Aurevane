@@ -6,7 +6,7 @@
 
 **Architecture:** Keep Pierce inside the existing authoritative damage pipeline. A piercing damage block bypasses recipient defensive mitigation only: Armor/Ward, legacy incoming reductions, and bounded incoming reduction modifiers. It still applies attacker outgoing modifiers, facing/elemental modifiers, target vulnerabilities, accuracy, and later reactive effects. Historical damage blocks without `piercing` keep identical behavior.
 
-**Spec:** `docs/superpowers/specs/2026-09-12-reactive-effects-accuracy-discipline-rebalance-design.md` §11 and `docs/ROADMAP_C4_AUDIT_COMBAT_KERNEL_V2.md` P4.K4.
+**Spec:** `docs/superpowers/specs/2026-09-12-reactive-effects-accuracy-discipline-rebalance-design.md` §11 and `docs/ROADMAP_NEW_ENGINE_AUDIT_COMBAT_KERNEL_V2.md` P4.K4.
 
 ## Constraints
 

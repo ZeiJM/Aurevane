@@ -1,0 +1,55 @@
+.record {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  margin: 1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.record dt {
+  font-size: 0.8rem;
+}
+
+.record dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.actions button {
+  min-height: 2.75rem;
+}
+
+.ladder {
+  margin: 1rem auto 0;
+  max-width: 34rem;
+}
+
+.ladder table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ladder :is(th, td) {
+  border-bottom: 1px solid currentColor;
+  padding: 0.4rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ladderOptIn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-block: 0.6rem;
+  text-align: start;
+}

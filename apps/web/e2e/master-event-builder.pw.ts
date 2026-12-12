@@ -634,7 +634,8 @@ async function finishFixtureBattle(
   const battlefield = page.locator('main[data-unified-battle="true"]')
   const finish = battlefield.getByRole('button', { name: /^End Turn,/ })
   const readBattle = async () => {
-    const response = await page.request.get(endpoint)
+    // Retry one reset of a reused socket on this observation only. Never replay an intent.
+    const response = await page.request.get(endpoint, { maxRetries: 1 })
     expect(response.ok()).toBe(true)
     return ((await response.json()) as { battle: BattleSessionView }).battle
   }

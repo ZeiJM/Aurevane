@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 6, Vitest 4, pnpm monorepo, existing `packages/game-core` combat engine.
 
-**Spec:** `docs/ROADMAP_C4_AUDIT_COMBAT_KERNEL_V2.md` sections 3, 5, 7, and 9; `docs/superpowers/specs/2026-09-12-reactive-effects-accuracy-discipline-rebalance-design.md` sections 4, 10, and 11; `docs/COMBAT.md`; `AGENTS.md`.
+**Spec:** `docs/ROADMAP_NEW_ENGINE_AUDIT_COMBAT_KERNEL_V2.md` sections 3, 5, 7, and 9; `docs/superpowers/specs/2026-09-12-reactive-effects-accuracy-discipline-rebalance-design.md` sections 4, 10, and 11; `docs/COMBAT.md`; `AGENTS.md`.
 
 ## Global Constraints
 

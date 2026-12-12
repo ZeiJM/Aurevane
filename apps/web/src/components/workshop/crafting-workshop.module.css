@@ -1,0 +1,227 @@
+.workshop {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  width: min(100%, 66rem);
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  margin-inline: auto;
+  padding: clamp(0.65rem, 2vw, 1.5rem);
+  overflow: auto;
+  color: var(--av-text);
+}
+
+.header,
+.toolbar,
+.craftActions,
+.output {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.header h1 {
+  margin: 0;
+  font: 500 clamp(1.8rem, 4vw, 3rem) / 1.1 var(--av-font-display);
+}
+
+.header p,
+.output p,
+.craftActions p {
+  margin: 0.4rem 0 0;
+  line-height: 1.45;
+}
+
+.header a,
+.toolbar button,
+.craft {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.85rem;
+  border: 1px solid #867751;
+  border-radius: 0.25rem;
+  color: #f8e9cc;
+  background: #252a36;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.toolbar button[aria-pressed='true'],
+.header a:hover,
+.toolbar button:hover:enabled {
+  border-color: #e9cc8b;
+  background: #3e3a3c;
+}
+
+.workspace {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(11rem, 0.7fr) minmax(0, 1.75fr);
+  gap: 0.7rem;
+}
+
+.recipeList,
+.ingredients {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipeList button {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #767c87;
+  border-radius: 0.25rem;
+  color: var(--av-text);
+  background: #202936;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.recipeList button[aria-pressed='true'],
+.recipeList button:hover {
+  border-color: #e9cc8b;
+  background: #36313b;
+}
+
+.recipeList small {
+  color: #d7c9af;
+}
+
+.recipe {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+  padding: clamp(0.65rem, 2vw, 1.25rem);
+  border: 1px solid #a99571;
+  border-radius: 0.35rem;
+  color: var(--av-charcoal);
+  background: linear-gradient(138deg, var(--av-moonstone-elevated), var(--av-moonstone));
+  overflow-wrap: anywhere;
+}
+
+.output {
+  justify-content: start;
+  flex-wrap: nowrap;
+}
+
+.output img {
+  width: clamp(3.25rem, 10vw, 5rem);
+  height: auto;
+  flex-shrink: 0;
+  border: 1px solid #8d7960;
+  border-radius: 0.25rem;
+}
+
+.output h2 {
+  margin: 0;
+  font: 500 clamp(1.2rem, 3vw, 1.65rem) / 1.15 var(--av-font-display);
+}
+
+.preview > summary {
+  width: fit-content;
+  min-height: 2.75rem;
+  padding-block: 0.6rem;
+  color: #303d5c;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.ingredients li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #9fa9b2;
+  border-radius: 0.25rem;
+  background: #f7f6fa;
+}
+
+.ingredients li > div {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.ingredients li > div:last-child {
+  text-align: right;
+}
+
+.ingredients span {
+  font-size: 0.875rem;
+}
+
+.missing {
+  color: #8b2c27;
+  font-size: 0.875rem;
+}
+
+.craftActions p {
+  margin: 0;
+}
+
+.craft {
+  background: #35304a;
+}
+
+.craft:hover:enabled {
+  background: #4a4269;
+}
+
+.workshop button:disabled {
+  opacity: 0.65;
+}
+
+.workshop :is(a, button, summary):focus-visible {
+  outline: 2px solid #e4bc66;
+  outline-offset: 2px;
+}
+
+.notice,
+.error {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #897954;
+  border-radius: 0.25rem;
+  color: #fbefda;
+  background: #292831;
+}
+
+.error {
+  border-color: #c28377;
+  background: #492e38;
+}
+
+@media (max-width: 650px) {
+  .workshop {
+    max-height: none;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .header {
+    align-items: start;
+  }
+}

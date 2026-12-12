@@ -2,7 +2,7 @@
 
 **Status:** implementation complete; exact-head verification required before integration.
 **Branch:** `agent/combat-kernel-v2-hardening`
-**Parent program:** `docs/ROADMAP_C4_AUDIT_COMBAT_KERNEL_V2.md`
+**Parent program:** `docs/ROADMAP_NEW_ENGINE_AUDIT_COMBAT_KERNEL_V2.md`
 
 ## Delivered K1 contracts
 

@@ -1,5 +1,7 @@
 'use client'
 
+import { sceneFrames } from '@/lib/scene-frames'
+
 import { useEffect } from 'react'
 
 import styles from './battle-terrain-presentation-polish.module.css'
@@ -131,7 +133,7 @@ export function BattleTerrainPresentationPolish() {
     }
     const schedule = () => {
       if (frame !== 0) return
-      frame = window.requestAnimationFrame(run)
+      frame = sceneFrames.request(run)
     }
 
     run()
@@ -140,7 +142,7 @@ export function BattleTerrainPresentationPolish() {
 
     return () => {
       observer.disconnect()
-      if (frame !== 0) window.cancelAnimationFrame(frame)
+      if (frame !== 0) sceneFrames.cancel(frame)
       for (const marker of battlefield.querySelectorAll<HTMLElement>(
         '[data-terrain-elevation-marker="true"]',
       )) {

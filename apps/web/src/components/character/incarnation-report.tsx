@@ -15,30 +15,26 @@ export function IncarnationReport({
   incarnationId,
   definition,
   presentation,
-  compact = false,
 }: {
   incarnationId: IncarnationId
   definition: AbilityDefinition
   presentation?: AuthoredIncarnationPresentation
-  compact?: boolean
 }) {
   const identity = INCARNATION_ROSTER[incarnationId]
   const portrait = incarnationAbilityArt(presentation?.portrait ?? incarnationId)
   return (
-    <section aria-label="Incarnation" className={compact ? styles.compactReport : styles.report}>
-      {compact ? null : (
-        <header className={styles.identity}>
-          {portrait ? <Image src={portrait} width={80} height={80} alt="" /> : null}
-          <div>
-            <h2>{presentation?.name || identity.name}</h2>
-            <p>{presentation?.lore || identity.lore}</p>
-            <p>
-              {identity.authority}. Activate below 90% HP. Soul Reversal costs 10 AP and opens
-              Severence on a later turn.
-            </p>
-          </div>
-        </header>
-      )}
+    <section aria-label="Incarnation" className={styles.report}>
+      <header className={styles.identity}>
+        {portrait ? <Image src={portrait} width={80} height={80} alt="" /> : null}
+        <div>
+          <h2>{presentation?.name || identity.name}</h2>
+          <p>{presentation?.lore || identity.lore}</p>
+          <p>
+            {identity.authority}. Activate below 90% HP. Soul Reversal costs 10 AP and opens
+            Severence on a later turn.
+          </p>
+        </div>
+      </header>
       {definition.behaviors
         .filter((row) => ['ascension', 'severence', 'severence-earth'].includes(row.id))
         .map((behavior) => {

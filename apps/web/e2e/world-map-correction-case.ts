@@ -242,10 +242,18 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
         if (identityMode === 'occluded') expect(identity.selfGhostPaints).toBeGreaterThan(0)
         else expect(identity.selfGhostPaints).toBe(0)
         expect(
-          await page.locator('canvas[data-world-identity]').evaluate((canvas) => ({
-            opacity: getComputedStyle(canvas).opacity,
-            pixels: (canvas as HTMLCanvasElement).width * (canvas as HTMLCanvasElement).height,
-          })),
+          await page.locator('canvas[data-world-identity]').evaluate((el) => {
+            const canvas = el as HTMLCanvasElement
+            const stage = canvas.previousElementSibling as HTMLCanvasElement
+            const presented =
+              stage.dataset.worldFrameOutput === 'pixi'
+                ? stage.parentElement!.querySelector('canvas[data-world-terrain-mesh]')!
+                : canvas
+            return {
+              opacity: getComputedStyle(presented).opacity,
+              pixels: canvas.width * canvas.height,
+            }
+          }),
         ).toMatchObject({ opacity: '1', pixels: expect.any(Number) })
       }
       return view
@@ -407,7 +415,11 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
           },
           side.identity,
         )
+        // A retained scenery layer can stay unchanged indefinitely while idle.
+        // Exercise a fresh maximum-zoom paint after a real scale change.
+        await zoom(page, 1)
         const before = (await observation(page)).assets
+        await zoom(page, WORLD_MAX_ZOOM)
         await expect
           .poll(
             async () => {

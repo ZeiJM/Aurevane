@@ -1,3 +1,4 @@
+import { newBattlefieldTopology } from './battlefield-topology'
 import { throwItemRpcError } from '@/server/character/supabase-character-items-repository'
 import { throwCoreConversionAdmissionError } from './core-conversion-admission-error'
 import { createBattleUsageProvenance } from './usage-balance-provenance'
@@ -122,7 +123,7 @@ export interface PvpBattleMetadata {
   origin?: 'world' | 'battle-hall'
   lobbyId: string
   mode: PvpMode
-  battleKey: string
+  battleKey: string | null
   localCharacterId: string
   participants: readonly PvpBattleParticipantView[]
 }
@@ -403,6 +404,7 @@ export function createPvpEncounter(
   elevationPolicy: BattlefieldElevationPolicy = defaultBattlefieldElevationPolicy(),
 ): BattleAuthoritativeEncounterState {
   const arena = getTacticalHallArena('duel-yard')
+  const topology = newBattlefieldTopology()
   const profiles = []
   const movementProfiles = []
   const placements = []
@@ -478,11 +480,13 @@ export function createPvpEncounter(
       createCombatEncounterState(
         createTacticalBattleState({
           battle,
+          topology,
           width: arena.width,
           height: arena.height,
           terrains: P2_2_VERTICAL_SLICE_TERRAINS,
           tiles: createStandardBattlefieldTiles({
             elevationPolicy,
+            topology,
             width: arena.width,
             height: arena.height,
             seed: battle.rng.seed,
@@ -772,7 +776,7 @@ export async function getPvpBattleMetadata(
   return {
     lobbyId,
     mode: data.mode,
-    battleKey,
+    battleKey: data.ranked_duel === true ? null : battleKey,
     localCharacterId,
     participants,
     origin: data.origin,

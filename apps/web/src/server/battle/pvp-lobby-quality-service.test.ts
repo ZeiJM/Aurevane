@@ -3,10 +3,14 @@ import { validateStatDrivenCombatEncounterState } from '@aurevane/game-core/comb
 import type { CharacterRecord } from '@aurevane/db/character'
 import type { BattleSessionRecord, BattleSessionRepository } from '@aurevane/db/battle-session'
 import { readCombatBuildSnapshot } from '@aurevane/game-core/combat/build-snapshot'
+import { defaultBasicSkills } from '@aurevane/game-core/combat/combat-basic-actions'
+import type { BattleEquipmentCapture } from '@aurevane/game-core/combat/combat-equipment'
+import { effectiveCombatStatProfile } from '@aurevane/game-core/combat/combat-stat-bonuses'
 import { resolveMatureSkillVersion } from '@aurevane/game-core/combat/mature-skills'
 import { surrenderPvpCombatant, timeoutPvpTurn } from '@aurevane/game-core/combat/pvp-quality'
 import { readPv1fActionEconomy } from '@aurevane/game-core/combat/pv1f-action-economy'
 import { createStandardBattlefieldTiles } from '@aurevane/game-core/combat/standard-battlefield'
+import { starterItemDefinitions } from '@aurevane/game-core/content/starter-items'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   captureAtomic: false,
   timingReads: 0,
   createdRpc: '',
+  withEquipment: false,
   groundSkill: false,
   elevationPolicy: {
     version: 1,
@@ -41,6 +46,17 @@ vi.mock('@/server/combat/combat-content-resolver', async () => {
         resolveCurrentSkillDefinition: async (skillId: string) => resolve(skillId),
         resolvePinnedSkillDefinition: async (skillId: string, contentVersion: number) =>
           resolve(skillId, contentVersion),
+        ...(mocks.withEquipment
+          ? {
+              resolveCurrentBasicSkillDefinitions: async () =>
+                new Map(defaultBasicSkills().map((definition) => [definition.id, definition])),
+              resolveCurrentItemDefinition: async (id: string) =>
+                equippedUnits.find(({ item }) => item.id === id)?.item ?? null,
+              resolvePinnedItemDefinition: async (id: string, version: number) =>
+                equippedUnits.find(({ item }) => item.id === id && item.contentVersion === version)
+                  ?.item ?? null,
+            }
+          : {}),
         ...(mocks.canonicalStartup
           ? {
               resolveCurrentEssenceDefinition: async (
@@ -104,6 +120,40 @@ const characters = new Map([
   [guestCharacterId, character(guestCharacterId, guestUserId, 'Guest')],
 ])
 
+const equippedUnits: BattleEquipmentCapture['equipment'] = [
+  {
+    position: 'body',
+    ownedStackId: 'test-body',
+    item: (() => {
+      const body = starterItemDefinitions().find(({ id }) => id === 'duskplate-cuirass')!
+      const passive = body.ability!.behaviors[0]!
+      return {
+        ...body,
+        ability: {
+          schemaVersion: 1 as const,
+          behaviors: [
+            {
+              ...passive,
+              effects: passive.effects.map((effect) => ({
+                ...effect,
+                payload:
+                  effect.payload.type === 'stat-bonus' && effect.payload.stat === 'physical-defense'
+                    ? { ...effect.payload, amount: 200 }
+                    : effect.payload,
+              })),
+            },
+          ],
+        },
+      }
+    })(),
+  },
+  {
+    position: 'main-hand',
+    ownedStackId: 'test-weapon',
+    item: starterItemDefinitions().find(({ id }) => id === 'iron-shortsword')!,
+  },
+]
+
 vi.mock('@/server/character/supabase-character-repository', () => ({
   createSupabaseCharacterRepository: () => ({
     findByOwnerId: async (userId: string, characterId: string) => {
@@ -115,6 +165,19 @@ vi.mock('@/server/character/supabase-character-repository', () => ({
 
 vi.mock('@/server/character/supabase-character-build-repository', () => ({
   createSupabaseCharacterBuildRepository: () => ({
+    ...(mocks.withEquipment
+      ? {
+          loadBattleEquipment: async (
+            _userId: string,
+            characterId: string,
+          ): Promise<BattleEquipmentCapture> => ({
+            schemaVersion: 2,
+            inventoryRevision: 3,
+            selectedSupport: { kind: 'basic', actionId: 'basic.recover' },
+            equipment: characterId === hostCharacterId ? equippedUnits : [],
+          }),
+        }
+      : {}),
     loadCommittedBuildSnapshot: async (_userId: string, characterId: string) => {
       if (characterId === hostCharacterId) {
         return {
@@ -302,7 +365,11 @@ vi.mock('@/lib/supabase/admin', () => ({
           error: null,
         }
       }
-      if (name === 'create_pvp_battle_session_v1' || name === 'create_pvp_battle_session_v2') {
+      if (
+        name === 'create_pvp_battle_session_v1' ||
+        name === 'create_pvp_battle_session_v2' ||
+        name === 'create_ranked_duel_session_v1'
+      ) {
         mocks.createdRpc = name
         mocks.createdBattleArgs = args
         return {
@@ -334,6 +401,7 @@ describe('P3.7 direct PvP committed build snapshots', () => {
     mocks.captureAtomic = false
     mocks.timingReads = 0
     mocks.createdRpc = ''
+    mocks.withEquipment = false
     mocks.elevationPolicy = {
       version: 1,
       level1BasisPoints: 6000,
@@ -346,6 +414,40 @@ describe('P3.7 direct PvP committed build snapshots', () => {
     mocks.terrainBias = 'neutral'
     mocks.elevationBias = 'neutral'
   })
+
+  it.each([false, true])(
+    'captures literal gear with Arena Tempering enabled only for ranked (%s)',
+    async (ranked) => {
+      mocks.withEquipment = true
+      await startPvpLobbyWithQuality(hostUserId, lobbyId, { rankedDuel: ranked })
+
+      const args = mocks.createdBattleArgs!
+      const state = JSON.parse(
+        JSON.stringify(args.p_initial_snapshot),
+      ) as BattleAuthoritativeEncounterState
+      const hostId = `character:${hostCharacterId}`
+      const base = state.statBridge.combatants.find(({ combatantId }) => combatantId === hostId)!
+      expect(mocks.createdRpc).toBe(
+        ranked ? 'create_ranked_duel_session_v1' : 'create_pvp_battle_session_v2',
+      )
+      for (const snapshot of [args.p_start_snapshot, state]) {
+        if (ranked) expect(snapshot).toHaveProperty('arenaTemperingPolicyVersion', 1)
+        else expect(snapshot).not.toHaveProperty('arenaTemperingPolicyVersion')
+      }
+      expect(validateStatDrivenCombatEncounterState(state)).toEqual([])
+      expect(effectiveCombatStatProfile(state, hostId)).toMatchObject({
+        armor: base.armor + (ranked ? 64 : 200),
+        ward: base.ward + 20,
+      })
+      const gearSources = state.capturedAbilitySources!.filter((source) => source.equipment)
+      expect(gearSources.map((source) => source.equipment!.unit.item)).toEqual(
+        equippedUnits.map(({ item }) => item),
+      )
+      expect(gearSources.find((source) => source.equipment!.roles.attack)?.definition).toEqual(
+        equippedUnits[1]!.item.ability,
+      )
+    },
+  )
 
   it.each(['quality', 'legacy'] as const)(
     'actual %s producer rejects mixed source before admission and captures fresh proof',

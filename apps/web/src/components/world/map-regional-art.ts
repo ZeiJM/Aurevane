@@ -40,6 +40,12 @@ export function regionalBuildingIndex(sector: WorldSectorView, building: WorldBu
     return settlementArt[sector.townId]
 }
 
+export const regionalRockPair: Readonly<Partial<Record<string, number>>> = {
+  frostmere: 0,
+  'glasswind-desert': 2,
+  emberreach: 4,
+}
+
 export const WORLD_STRUCTURE_ASPECT = 336 / 384
 export const WORLD_STRUCTURE_FLOOR = 313 / 336
 

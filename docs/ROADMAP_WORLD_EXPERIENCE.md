@@ -145,7 +145,7 @@ Derive player-readable tags from canonical published structured content; no inde
 
 ## Evidence and exclusions
 
-Ninja evidence: authenticated travel controls and tested shield filtering; Owner screenshots of local map and globe; saved Core 4 source showing neighboring-sector rendering/path/camera continuity. The review browser could not render Ninja's WebGL map. Its speed advantage is Owner feedback, not a timed benchmark. Screenshots show useful geographic context and also label overlap; do not copy the clutter.
+Ninja evidence: authenticated travel controls and tested shield filtering; Owner screenshots of local map and globe; source reviewed for the new engine showing neighboring-sector rendering/path/camera continuity. The review browser could not render Ninja's WebGL map. Its speed advantage is Owner feedback, not a timed benchmark. Screenshots show useful geographic context and also label overlap; do not copy the clutter.
 
 Veilbound evidence: authenticated live Travel, Profile, Field Info, Battle Loadout, Clan recruitment and Inventory. A destination was selected without moving. Its named illustrated districts, effect timing summaries, and faction values/representatives are useful. Public combat screenshots are explicitly illustrative previews, and live balance/combat were not tested. No movement, battle, purchase, faction commitment or loadout mutation was initiated by the review.
 

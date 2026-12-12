@@ -1,5 +1,7 @@
 'use client'
 
+import { sceneFrames } from '@/lib/scene-frames'
+
 import { isBattleShortcutBlocked } from './battle-keyboard-scope'
 
 import { useEffect } from 'react'
@@ -250,7 +252,7 @@ export function BattlePresentationPolish({
 
     const schedule = () => {
       if (frame !== null) return
-      frame = window.requestAnimationFrame(run)
+      frame = sceneFrames.request(run)
     }
 
     run()
@@ -298,7 +300,7 @@ export function BattlePresentationPolish({
     window.addEventListener('keydown', onKeyDown, true)
     return () => {
       observer.disconnect()
-      if (frame !== null) window.cancelAnimationFrame(frame)
+      if (frame !== null) sceneFrames.cancel(frame)
       clearFacingGuides()
       document.removeEventListener('dblclick', onDoubleClick, true)
       window.removeEventListener('keydown', onKeyDown, true)

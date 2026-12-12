@@ -841,6 +841,20 @@ test('expired training releases travel without claiming XP and frontier discover
   ).toBe('0')
   place(initial.characterId, 'umbral-march', 6, 0)
   await reloadWorld(page)
+  const frontier = await world(page)
+  const recordSurvey = await page.request.post('/api/world', {
+    data: {
+      characterId: initial.characterId,
+      expectedVersion: frontier.version,
+      commandId: randomUUID(),
+      intent: { kind: 'tick' },
+    },
+  })
+  expect(recordSurvey.ok()).toBe(true)
+  await reloadWorld(page)
+  const archive = page.getByRole('region', { name: 'Archive' })
+  await expect(archive).toContainText('1 of 2 sources recorded')
+  await expect(archive).not.toContainText('Weathered Observatory')
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Cross into uncharted territory' }).click()
   await expectLocation(page, 'Beyond the Last Map')
@@ -861,7 +875,10 @@ test('expired training releases travel without claiming XP and frontier discover
   place(initial.characterId, survey.id, 11, 1, false)
   await reloadWorld(page)
   const observation = await world(page)
-  expect(observation.archive).toEqual([])
+  expect(observation.archive).toEqual([
+    expect.objectContaining({ id: 'field-observation-last-survey', provenance: 'Field survey' }),
+  ])
+  expect(observation.archiveFragmentSets?.[0]?.reconstruction).toBeUndefined()
   expect(observation.anchors).toEqual([])
   const recordObservation = await page.request.post('/api/world', {
     data: {
@@ -873,15 +890,17 @@ test('expired training releases travel without claiming XP and frontier discover
   })
   expect(recordObservation.ok()).toBe(true)
   await reloadWorld(page)
-  const archive = page.getByRole('region', { name: 'Archive' })
   await expect(archive).toContainText('Weathered Observatory')
   await expect(archive).toContainText('Field Observation')
+  await expect(archive).toContainText('2 of 2 sources recorded')
+  await expect(archive).toContainText('Current reconstruction')
   const archived = await world(page)
   expect(archived.archive).toEqual([
     expect.objectContaining({
       id: 'field-observation-first-observation',
       provenance: 'Direct field observation',
     }),
+    expect.objectContaining({ id: 'field-observation-last-survey', provenance: 'Field survey' }),
   ])
   expect(archived.anchors).toEqual([
     expect.objectContaining({
@@ -895,7 +914,8 @@ test('expired training releases travel without claiming XP and frontier discover
   const archivedVersion = archived.version
   await reloadWorld(page)
   expect((await world(page)).version).toBe(archivedVersion)
-  await expect(page.getByRole('region', { name: 'Archive' })).toContainText('Weathered Observatory')
+  await expect(archive).toContainText('Weathered Observatory')
+  await expect(archive).toContainText('2 of 2 sources recorded')
   await expect(page.getByRole('region', { name: 'Frontier Anchors' })).toContainText(
     'Weathered Observatory',
   )
@@ -1105,6 +1125,7 @@ test('a proximity attack reaches both authenticated players', async ({ page, bro
         exact: true,
       })
     await expect(attackButton).toBeEnabled({ timeout: 15000 })
+    await attackButton.scrollIntoViewIfNeeded()
     // An idle read must never make a real encounter command wait for that read.
     let releaseRead!: () => void,
       heldRead = false
@@ -1132,8 +1153,7 @@ test('a proximity attack reaches both authenticated players', async ({ page, bro
           request.postDataJSON()?.intent?.kind === 'attack',
         { timeout: 1500 },
       )
-      await attackButton.click()
-      await dispatched
+      await Promise.all([dispatched, attackButton.click()])
     } finally {
       releaseRead()
       await page.unroute('**/api/world*', holdRefresh)
@@ -1836,7 +1856,9 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     position: ground[i]!,
   }))
   const identity = page.locator('canvas[data-world-identity]')
-  await identity.evaluate((el) => {
+  const usesNewEngine = (await canvas.getAttribute('data-world-map-scene')) === 'new-engine-travel'
+  const portraits = usesNewEngine ? canvas : identity
+  await portraits.evaluate((el) => {
     // Follow each original portrait through the crop canvas and its immutable bitmap.
     // Count it only when the identity canvas actually paints that portrait.
     const sources = new Set<string>()
@@ -1888,16 +1910,23 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     await route.fulfill({ response, json: { ...body, players } })
   })
   await expect(canvas).toHaveAttribute('data-visible-players', '101', { timeout: 25000 })
-  await expect(identity).toHaveAttribute('data-test-portrait-sources', '100', { timeout: 25000 })
-  await expect(identity).toHaveAttribute('data-test-portrait-minimum-width', '400')
+  await expect(portraits).toHaveAttribute('data-test-portrait-sources', '100', { timeout: 25000 })
+  await expect(portraits).toHaveAttribute('data-test-portrait-minimum-width', '400')
   const density = await identity.evaluate((el) => ({
     width: (el as HTMLCanvasElement).width,
     height: (el as HTMLCanvasElement).height,
     expectedWidth: Math.round(el.clientWidth * window.devicePixelRatio),
     expectedHeight: Math.round(el.clientHeight * window.devicePixelRatio),
   }))
-  expect(density.width).toBe(density.expectedWidth)
-  expect(density.height).toBe(density.expectedHeight)
+  if (usesNewEngine) {
+    await expect(identity).toBeHidden()
+    expect(
+      await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),
+    ).toBeLessThanOrEqual(491_000)
+  } else {
+    expect(density.width).toBe(density.expectedWidth)
+    expect(density.height).toBe(density.expectedHeight)
+  }
   await canvas.evaluate(startWorldFrameCounting)
   const session = await page.context().newCDPSession(page)
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 })
@@ -2084,6 +2113,9 @@ test('the globe rotates by dragging and has a usable charted fallback without We
   await expect(page.getByLabel('Your current position', { exact: true })).toBeVisible()
   await expect(page.getByText('Verdant Expanse', { exact: true }).first()).toBeVisible()
   const fallback = page.locator('canvas[data-globe-fallback]')
+  await expect
+    .poll(() => fallback.evaluate((canvas: HTMLCanvasElement) => canvas.width))
+    .toBeGreaterThanOrEqual(420)
   const beforeRotation = await fallback.screenshot()
   await globe.press('ArrowRight')
   await expect.poll(async () => (await fallback.screenshot()).equals(beforeRotation)).toBe(false)
@@ -2319,6 +2351,8 @@ test('ambient clouds, water and wildlife remain alive with bounded effects and c
   place(initial.characterId, 'verdant-expanse', 8, 4)
   await page.reload()
   const canvas = page.locator('canvas[data-world-stage]')
+  // The separate Isola test owns the software WebGL build and context-loss checks.
+  await expect(canvas).toHaveAttribute('data-world-terrain-renderer', 'new-engine-sector-map')
   await expect.poll(async () => Number(await canvas.getAttribute('data-clouds'))).toBeGreaterThan(0)
   await expect
     .poll(async () => Number(await canvas.getAttribute('data-water-cells')))

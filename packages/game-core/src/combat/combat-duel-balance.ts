@@ -21,6 +21,11 @@ export function facingHitChanceModifierBasisPoints(
   const actor = state.tactical.placements.find((placement) => placement.combatantId === actorId)
   const target = state.tactical.placements.find((placement) => placement.combatantId === targetId)
   if (!actor || !target) throw new TypeError('Facing accuracy requires committed placements.')
-  const relation = classifyFacingRelation(target.position, target.facing, actor.position)
+  const relation = classifyFacingRelation(
+    target.position,
+    target.facing,
+    actor.position,
+    state.tactical.topology,
+  )
   return { front: -500, side: 500, rear: 1000 }[relation]
 }

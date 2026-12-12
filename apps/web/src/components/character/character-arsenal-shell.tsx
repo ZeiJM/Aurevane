@@ -2,7 +2,6 @@ import { contentArtworkKey } from '@aurevane/game-core/combat/content-media'
 import Image from 'next/image'
 import type { ReactNode } from 'react'
 import { BattleInfoPopover } from '@/components/battle/battle-info-popover'
-import { InterfaceIcon } from '@/components/interface-icon'
 import { renderBattleFlavorTemplate } from '@aurevane/game-core/combat/battle-narration'
 import { DEFAULT_SUPPORT_ACTION_ID } from '@aurevane/game-core/combat/support-actions'
 import { pv1fSkillByActionId } from '@aurevane/game-core/combat/pv1f-skills'
@@ -29,6 +28,8 @@ import styles from './character-arsenal-shell.module.css'
 import type { CharacterItemsView } from '@/server/character/character-items-service'
 import { itemSupportOptions } from './item-support-options'
 import { NexusTechniqueReader } from './nexus-technique-reader'
+import { NexusIncarnation } from './nexus-incarnation'
+import { LockedAttunementCard } from './locked-attunement-card'
 
 export function EssenceHoverPreview({ essence }: { essence: EssenceDefinition }) {
   const skill = essenceCombatSkill(essence)
@@ -98,31 +99,6 @@ function ResonanceHoverPreview({
         <ResonanceParameters definition={resonance} knownSkills={knownSkills} />
       </aside>
     </BattleInfoPopover>
-  )
-}
-
-function LockedAttunementCard({
-  label,
-  reason,
-}: {
-  label: 'Essence' | 'Resonance'
-  reason: string
-}) {
-  return (
-    <article className={styles.attunementCard} data-active="false">
-      <span
-        className={`${styles.attunementArt} ${styles.emptyAttunement}`}
-        data-gameplay-art="attunement"
-        aria-hidden="true"
-      >
-        <InterfaceIcon name="react" />
-      </span>
-      <div>
-        <strong>{label}</strong>
-        <p>{reason}</p>
-        <b>▣ Locked</b>
-      </div>
-    </article>
   )
 }
 
@@ -417,10 +393,11 @@ export function CharacterArsenalShell({
             aria-labelledby="nexus-power-heading"
           >
             {incarnation ?? (
-              <>
-                <h2 id="nexus-power-heading">Incarnation</h2>
-                <p>No Incarnation bound.</p>
-              </>
+              <NexusIncarnation
+                characterId={profile.characterId}
+                initialIncarnation={null}
+                canChoose={false}
+              />
             )}
           </section>
         </div>

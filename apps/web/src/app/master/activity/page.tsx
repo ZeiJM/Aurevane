@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 import { MasterPanelShell } from '@/components/master/master-panel-shell'
 import { MasterActivityLog } from '@/components/master/activity-log'
 import { requireMasterPanelPageAccess } from '@/server/master/master-panel-page-access'
@@ -15,6 +17,9 @@ export default async function MasterActivityPage() {
       title="Activity Log"
       description="Changes made in the Master Panel this week."
     >
+      {access.roles.includes('game-owner') ? (
+        <Link href="/master/rollout">Rollout readiness</Link>
+      ) : null}
       <MasterActivityLog initialFeed={feed} />
     </MasterPanelShell>
   )

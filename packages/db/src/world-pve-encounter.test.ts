@@ -582,9 +582,13 @@ it('records genuine player defeat separately from qualifying opponent defeat', a
   expect(await defeats(fight.session)).toEqual([])
 })
 
-it.each(['victory', 'defeat'] as const)(
-  'routes a live Event from a genuine World NPC %s receipt without charging twice',
-  async (outcome) => {
+it.each([
+  { outcome: 'victory', leaves: false, campaignCredits: 1 },
+  { outcome: 'defeat', leaves: false, campaignCredits: 0 },
+  { outcome: 'victory', leaves: true, campaignCredits: 0 },
+] as const)(
+  'routes a World NPC $outcome to the Event and credits eligible allegiance only (leaves: $leaves)',
+  async ({ outcome, leaves, campaignCredits }) => {
     await publishEvidenceOpponent()
     const eventKey = 'event.authored-battle-fork'
     const run = '90000000-0000-4000-8000-000000000004'
@@ -648,7 +652,10 @@ it.each(['victory', 'defeat'] as const)(
       [version, eventKey, def, owner],
     )
     await db.query(
-      "insert into app_private.event_runs(id,event_key,definition_version_id,run_mode,lifecycle_status,scope_type,current_phase_id,started_at,created_by) values($1,$2,$3,'production','live','global','challenge',clock_timestamp(),$4)",
+      `insert into app_private.event_runs(id,event_key,definition_version_id,run_mode,lifecycle_status,
+        scope_type,current_phase_id,scheduled_start_at,scheduled_end_at,created_by)
+        values($1,$2,$3,'production','scheduled','global','challenge',
+        clock_timestamp()+interval '1 minute',clock_timestamp()+interval '1 hour',$4)`,
       [run, eventKey, version, owner],
     )
     await db.query(
@@ -659,6 +666,20 @@ it.each(['victory', 'defeat'] as const)(
     await db.query(
       `insert into app_private.event_run_objectives(run_id,phase_id,objective_id,objective_status,target)
       values($1,'challenge','battle-victory','active',1),($1,'challenge','battle-defeat','active',1)`,
+      [run],
+    )
+    await db.query(
+      `select public.publish_nation_v1($1,$1,'fixture-watch',0,'Test Watch','Fixture values',
+        'Fixture obligations',$2,'verdant-expanse','Verdant Expanse',true)`,
+      [owner, npc],
+    )
+    await db.query('select public.publish_nation_campaign_v1($1,$1,$2,10)', [owner, run])
+    await db.query(
+      "select public.commit_nation_allegiance_v1($1,$1,0,'pledge','fixture-watch',1)",
+      [owner],
+    )
+    await db.query(
+      "update app_private.event_runs set lifecycle_status='live', started_at=clock_timestamp() where id=$1",
       [run],
     )
     const forge = (source: string) =>
@@ -675,6 +696,15 @@ it.each(['victory', 'defeat'] as const)(
       db.query('select app_private.recover_event_phase_transition_v1($1,1) status', [run])
     await expect(recover()).resolves.toMatchObject({ rows: [{ status: 'noop' }] })
     const fight = await admitEvidenceFixture(true, outcome === 'victory', false, undefined, false)
+    if (leaves) {
+      await db.query("select public.commit_nation_allegiance_v1($1,$1,1,'leave',null,null)", [
+        owner,
+      ])
+      await db.query(
+        "select public.commit_nation_allegiance_v1($1,$1,2,'pledge','fixture-watch',1)",
+        [owner],
+      )
+    }
     await fight.commit(
       lethalStrike(fight.state, outcome === 'victory' ? combatant.opponent : combatant.player),
     )
@@ -694,6 +724,12 @@ it.each(['victory', 'defeat'] as const)(
     ).toMatchObject({
       rows: [{ objective_id: `battle-${outcome}`, source_system: 'world-npc-result' }],
     })
+    expect(
+      await db.query(
+        'select count(*)::int count from app_private.nation_campaign_credits where run_id=$1',
+        [run],
+      ),
+    ).toMatchObject({ rows: [{ count: campaignCredits }] })
   },
 )
 

@@ -1,3 +1,4 @@
+import { combatNeighbors, combatTileDistance } from './combat-space'
 import { combatRangeTarget } from './combat-range'
 import { activeCombatEndure } from './combat-endure'
 import { combatReversalKnowledgeState, combatReversalPayload } from './combat-reversal'
@@ -349,7 +350,7 @@ function rangedReposition(
       (row) => row.combatantId === unit.id,
     )?.position
     if (!position) return false
-    const distance = Math.abs(origin.x - position.x) + Math.abs(origin.y - position.y)
+    const distance = combatTileDistance(origin, position, prepared.tactical.topology)
     return ready.some(
       (behavior) =>
         distance < behavior.targeting!.minimumRange || distance > behavior.targeting!.maximumRange,
@@ -410,12 +411,14 @@ function rangedReposition(
   }
   let best: { intent: RecruitAiDecision['intent']; utility: number; key: string } | undefined
   let candidates = 0
-  for (const destination of [
-    { x: origin.x, y: origin.y - 1 },
-    { x: origin.x + 1, y: origin.y },
-    { x: origin.x, y: origin.y + 1 },
-    { x: origin.x - 1, y: origin.y },
-  ]) {
+  for (const destination of prepared.tactical.topology
+    ? combatNeighbors(origin, prepared.tactical.topology)
+    : [
+        { x: origin.x, y: origin.y - 1 },
+        { x: origin.x + 1, y: origin.y },
+        { x: origin.x, y: origin.y + 1 },
+        { x: origin.x - 1, y: origin.y },
+      ]) {
     if (budget.remaining <= 0) break
     // Entry effects can interrupt walking. This narrow projection does not invent their outcomes.
     if (
@@ -1118,8 +1121,7 @@ function visibleEnemyDistance(
       continue
     const placement = state.tactical.placements.find((row) => row.combatantId === unit.id)
     if (!placement) continue
-    const distance =
-      Math.abs(position.x - placement.position.x) + Math.abs(position.y - placement.position.y)
+    const distance = combatTileDistance(position, placement.position, state.tactical.topology)
     nearest = nearest === undefined ? distance : Math.min(nearest, distance)
   }
   return nearest
@@ -1168,12 +1170,14 @@ function walkingPaths(
     const path = queue[index]!
     if (path.length - 1 >= maximumTiles) continue
     const end = path.at(-1)!
-    for (const position of [
-      { x: end.x, y: end.y - 1 },
-      { x: end.x + 1, y: end.y },
-      { x: end.x, y: end.y + 1 },
-      { x: end.x - 1, y: end.y },
-    ]) {
+    for (const position of state.tactical.topology
+      ? combatNeighbors(end, state.tactical.topology)
+      : [
+          { x: end.x, y: end.y - 1 },
+          { x: end.x + 1, y: end.y },
+          { x: end.x, y: end.y + 1 },
+          { x: end.x - 1, y: end.y },
+        ]) {
       const key = `${position.x},${position.y}`
       if (
         position.x < 0 ||

@@ -5,6 +5,8 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { AUTHORED_WORLD_MOTION } from '../src/appearance/appearance-world-motion-layout.ts'
+import { renderWorldMotionAtlas } from './world-sprites/build-world-atlases.mjs'
 const require = createRequire(import.meta.url)
 const { createServer } = await import(
   pathToFileURL(require.resolve('vite', { paths: [require.resolve('vitest')] }))
@@ -69,11 +71,27 @@ const config = {
       configureServer(server) {
         let route
         server.middlewares.use(async (request, response, next) => {
+          const atlas = request.url?.match(
+            /^\/media\/art\/character-catalogue\/([a-z0-9-]+)\/(variant-[12])\/([^/]+)$/,
+          )
           const match = request.url?.match(
             /^\/api\/media\/appearance\/(\d)\/([a-z0-9.-]+)\/([a-z0-9-]+\.svg)$/,
           )
-          if (!match) return next()
           try {
+            if (atlas?.[3] === AUTHORED_WORLD_MOTION.filename) {
+              // These component checks run before the production build bakes the atlases.
+              const source = resolve(
+                web,
+                'public/media/art/character-catalogue',
+                atlas[1],
+                atlas[2],
+                'sprites.webp',
+              )
+              const image = await renderWorldMotionAtlas(source)
+              response.writeHead(200, { 'Content-Type': 'image/webp' })
+              return response.end(image)
+            }
+            if (!match) return next()
             const { GET } = await (route ??= server.ssrLoadModule(
               resolve(web, 'src/app/api/media/appearance/[version]/[blueprint]/[asset]/route.ts'),
             ))
@@ -796,11 +814,15 @@ try {
       await expect(looks.locator('option', { hasText: 'Pollen Court Scribe' })).toHaveCount(1)
       await looks.selectOption({ label: 'Pollen Court Scribe' })
       const rendered = wardrobe.locator('[data-appearance-preview]')
-      await expect(rendered).toHaveAttribute('aria-busy', 'false')
       const primaryPortrait = wardrobe.getByRole('img', { name: 'Neutral appearance portrait' })
-      const original = await primaryPortrait.getAttribute('src')
+      const cataloguePath = '/media/art/character-catalogue/fae-f-0003'
+      await expect(primaryPortrait).toHaveAttribute(
+        'src',
+        `${cataloguePath}/variant-1/neutral.webp`,
+      )
       await variants.selectOption('2')
-      await expect(primaryPortrait).not.toHaveAttribute('src', original)
+      const appearancePath = `${cataloguePath}/variant-2`
+      await expect(primaryPortrait).toHaveAttribute('src', `${appearancePath}/neutral.webp`)
       await expect(rendered).toHaveAttribute('aria-busy', 'false')
       const icon = wardrobe.getByRole('img', { name: 'Character icon' })
       const portraitBox = await primaryPortrait.boundingBox()
@@ -808,8 +830,15 @@ try {
       assert.ok(portraitBox && iconBox)
       assert.ok(iconBox.x > portraitBox.x && iconBox.y > portraitBox.y + portraitBox.height / 2)
       assert.ok(iconBox.y + iconBox.height <= portraitBox.y + portraitBox.height)
-      const sprites = rendered.locator('[data-preview-motion]')
-      await expect(sprites).toHaveCount(7)
+      const walking = rendered
+        .getByRole('group', { name: 'Field previews' })
+        .locator('[data-preview-motion="walk"]')
+      const atlasUrl = new URL(`${appearancePath}/${AUTHORED_WORLD_MOTION.filename}`, page.url())
+      await expect(walking).toHaveCSS('background-image', `url("${atlasUrl.href}")`)
+      const sprites = rendered
+        .getByRole('group', { name: 'Battle poses' })
+        .locator('[data-preview-motion]')
+      await expect(sprites).toHaveCount(6)
       assert.ok(
         await sprites.evaluateAll((nodes) =>
           nodes.every((node) =>
@@ -818,16 +847,13 @@ try {
         ),
       )
       await wardrobe.getByLabel('Find a look').clear()
-      const appearancePath = '/api/media/appearance/7/fae-f-0003.v2'
-      const portrait = wardrobe.getByRole('img', { name: 'Neutral appearance portrait' })
-      await expect(portrait).toHaveAttribute('src', `${appearancePath}/neutral.svg`)
       await expect
-        .poll(() => portrait.evaluate((element) => element.naturalWidth))
+        .poll(() => primaryPortrait.evaluate((element) => element.naturalWidth))
         .toBeGreaterThan(0)
       await page.screenshot({ path: resolve(output, `wardrobe-${viewport.width}.png`) })
       await wardrobe.getByRole('button', { name: 'Use this appearance' }).click()
       await expect(wardrobe).toBeHidden()
-      await expect(greeting).toHaveAttribute('src', `${appearancePath}/happy.svg`)
+      await expect(greeting).toHaveAttribute('src', `${appearancePath}/happy.webp`)
       await expect(page.getByText('Draft saved.', { exact: true })).toHaveCount(0)
       if (viewport.width === 1366) {
         await page.getByRole('button', { name: 'Build appearance', exact: true }).click()
@@ -844,21 +870,21 @@ try {
             }),
           )
         const original = await recipeIds()
-        const sadPattern = /\/api\/media\/appearance\/7\/[^/]+\/sad[.]svg$/
+        // Choose a fresh look so the preview cache cannot satisfy the held request.
+        const sadPattern = /\/media\/art\/character-catalogue\/fae-f-0004\/variant-1\/sad\.webp$/
         let release
         const waitForRelease = new Promise((resolve) => {
           release = resolve
         })
         const holdPortrait = async (route) => {
           await waitForRelease
-          // Resolve the media redirect before releasing the image to the browser.
           await route.fulfill({ response: await route.fetch() })
         }
         await page.route(sadPattern, holdPortrait)
         const portraitResponse = page.waitForResponse((response) => sadPattern.test(response.url()))
         try {
           const requested = page.waitForRequest((request) => sadPattern.test(request.url()))
-          await wardrobe.getByRole('button', { name: 'Randomize' }).click()
+          await looks.selectOption('fae-f-0004')
           await requested
           await expect(rendered).toHaveAttribute('aria-busy', 'true')
           assert.deepEqual(await recipeIds(), original)
@@ -868,17 +894,21 @@ try {
         assert.ok((await portraitResponse).ok(), 'The held portrait resolves to its image')
         await page.unroute(sadPattern, holdPortrait)
         await expect(rendered).toHaveAttribute('aria-busy', 'false')
+        const switched = await recipeIds()
+        assert.equal(switched.length, 13)
+        assert.deepEqual([...new Set(switched)], ['fae-f-0004.v1'])
+        await wardrobe.getByRole('button', { name: 'Randomize' }).click()
+        await expect.poll(recipeIds).not.toEqual(switched)
         const randomized = await recipeIds()
         assert.equal(randomized.length, 13)
         assert.equal(new Set(randomized).size, 1)
-        assert.notEqual(randomized[0], original[0])
         await wardrobe.getByRole('radio', { name: 'Male', exact: true }).check()
         await expect(looks.locator('option')).toHaveCount(10)
         await looks.selectOption('fae-m-0004')
         await expect(rendered).toHaveAttribute('aria-busy', 'false')
         await expect(
           wardrobe.getByRole('img', { name: 'Neutral appearance portrait' }),
-        ).toHaveAttribute('src', '/api/media/appearance/7/fae-m-0004.v1/neutral.svg')
+        ).toHaveAttribute('src', '/media/art/character-catalogue/fae-m-0004/variant-1/neutral.webp')
         await wardrobe.getByRole('button', { name: 'Close', exact: true }).click()
       }
     }

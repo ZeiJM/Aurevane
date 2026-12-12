@@ -44,9 +44,14 @@ export default async function HavenPage() {
         <div className={styles.heading}>
           <h1>Welcome home, {character.name}.</h1>
           <p>A longer road awaits.</p>
-          <Link className={`av-action ${styles.depart}`} href="/game/world">
-            Continue your journey <span aria-hidden="true">→</span>
-          </Link>
+          <div className={styles.departureActions}>
+            <Link className={`av-action ${styles.depart}`} href="/game/world">
+              Continue your journey <span aria-hidden="true">→</span>
+            </Link>
+            <Link className={`av-action ${styles.depart}`} href="/game/activities">
+              Activities <span aria-hidden="true">→</span>
+            </Link>
+          </div>
         </div>
       </header>
       <div className={styles.workspace} data-haven-briefing>

@@ -5,6 +5,7 @@ import { FRONTIER_APPROACH } from '@/world/catalog'
 import { isWorldMentorAction, isWorldRestorationAction } from '@/world/command'
 import { samePosition } from '@/world/travel'
 import type { WorldIntent, WorldInteraction, WorldView } from '@/world/types'
+import { WorldArchive } from './world-archive'
 import styles from './workspace.module.css'
 export function WorldMissions({
   view,
@@ -173,20 +174,7 @@ export function WorldMissions({
           <p className={styles.quiet}>No {filter} quests.</p>
         )}
       </section>
-      {view.archive.length ? (
-        <section className={styles.panel} aria-label="Archive">
-          <h2>▤ Archive</h2>
-          {view.archive.map((entry) => (
-            <div className={styles.quest} key={entry.id}>
-              <h3>{entry.title}</h3>
-              <p>{entry.summary}</p>
-              <p className={styles.quiet}>
-                Field Observation · {entry.location} · {entry.provenance}
-              </p>
-            </div>
-          ))}
-        </section>
-      ) : null}
+      <WorldArchive archive={view.archive} archiveFragmentSets={view.archiveFragmentSets} />
       {view.anchors?.length ? (
         <section className={styles.panel} aria-label="Frontier Anchors">
           <h2>◇ Frontier Anchors</h2>

@@ -1,3 +1,4 @@
+import { combatDirections, combatTileDistance } from '@aurevane/game-core/combat/combat-space'
 import {
   resolveTargetShapeTiles,
   type CombatTargetSpec,
@@ -5,7 +6,6 @@ import {
 } from '@aurevane/game-core/combat/actions'
 import {
   resolveCombatTargetFootprint,
-  combatCardinalDirections,
   type CombatTargetFootprintBoard,
   type CombatTargetSpatialBoard,
   filterCombatTargetSpatialFootprint,
@@ -94,7 +94,7 @@ export function battleTargetReachTiles(
   ) {
     const selections: readonly CombatTargetSelection[] =
       target.shape.kind === 'line'
-        ? combatCardinalDirections.map((direction) => ({ kind: 'direction', direction }))
+        ? combatDirections(tactical.topology).map((direction) => ({ kind: 'direction', direction }))
         : [{ kind: 'activate' }]
     for (const selection of selections) add(footprint(selection))
     if (
@@ -158,9 +158,7 @@ export function battleTargetReachTiles(
                 (row) => row.combatantId === selection.combatantId,
               )?.position
             : undefined
-    const distance = endpoint
-      ? Math.abs(endpoint.x - origin.x) + Math.abs(endpoint.y - origin.y)
-      : -1
+    const distance = endpoint ? combatTileDistance(endpoint, origin, tactical.topology) : -1
     if (
       endpoint &&
       distance >= target.minimumRange &&
@@ -180,7 +178,7 @@ export function battleTargetReachTiles(
     }
   }
   for (const tile of tactical.tiles) {
-    const distance = Math.abs(tile.position.x - origin.x) + Math.abs(tile.position.y - origin.y)
+    const distance = combatTileDistance(tile.position, origin, tactical.topology)
     if (distance < target.minimumRange || distance > target.maximumRange) continue
     if (target.kind === 'self' && distance !== 0) continue
     add(

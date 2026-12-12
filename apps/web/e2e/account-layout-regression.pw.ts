@@ -21,7 +21,9 @@ for (const viewport of [
     const submit = card.getByRole('button', { name: 'Enter AUREVANE', exact: true })
     await expect(submit.locator('svg')).toHaveCount(0)
     await expect(card.getByRole('heading', { name: 'Sign in to Aurevane' })).toBeVisible()
-    await expect(scene).toHaveCSS('background-image', /mist-flats-v01\.webp/)
+    const expectedArt =
+      viewport.width <= 760 ? /citadel-loggia-mobile-v01\.webp/ : /citadel-loggia-v01\.webp/
+    await expect(scene).toHaveCSS('background-image', expectedArt)
     for (const label of ['News', 'Manual', 'Rules']) {
       await expect(page.getByRole('link', { name: label, exact: true })).toBeInViewport()
     }
@@ -53,7 +55,7 @@ for (const viewport of [
     }
     await card.getByRole('button', { name: 'Forgot password?' }).click()
     await expect(card.getByRole('heading', { name: 'Recover your account' })).toBeVisible()
-    await expect(scene).toHaveCSS('background-image', /aether-pasture-v01\.webp/)
+    await expect(scene).toHaveCSS('background-image', expectedArt)
     await expect(scene).toBeEmpty()
     await expect(card.getByRole('button', { name: 'Send reset link' })).toBeInViewport({ ratio: 1 })
   })

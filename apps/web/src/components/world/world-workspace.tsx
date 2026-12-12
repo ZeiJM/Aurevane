@@ -54,7 +54,7 @@ import type {
 } from '@/world/types'
 import { WorldConflict, WorldController, WorldTemporaryUnavailable } from './world-controller'
 import { worldSceneCoversViewport } from './world-scene-coverage'
-import { WorldLivePresence } from './world-live-presence'
+import { createSceneJoinAuthorization, WorldLivePresence } from './world-live-presence'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   clickWalkPreview,
@@ -181,14 +181,16 @@ const subscribeWorldShifterLayout = (changed: () => void) => {
 
 export function WorldWorkspace({
   initialView,
+  initialDestination,
   character,
 }: {
   initialView: WorldView
+  initialDestination?: string
   character: { name: string; portrait: string }
 }) {
   const router = useRouter(),
     [view, setView] = useState(initialView),
-    [mode, setMode] = useState<'local' | 'global'>('local')
+    [mode, setMode] = useState<'local' | 'global'>(initialDestination ? 'global' : 'local')
   const [tab, setTab] = useState<WorldDetailsTab>('nearby')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [desktopActivityExpanded, setDesktopActivityExpanded] = useState(false)
@@ -252,7 +254,7 @@ export function WorldWorkspace({
     [selectedPlayer, setSelectedPlayer] = useState<string | null>(null),
     [settings, setSettings] = useState(false),
     [visiblePlayerIds, setVisiblePlayerIds] = useState<string[] | null>(null),
-    [destinationId, setDestinationId] = useState<string | null>(null),
+    [destinationId, setDestinationId] = useState<string | null>(initialDestination ?? null),
     [confirmDestinationId, setConfirmDestinationId] = useState<string | null>(null),
     [sectorJump, setSectorJump] = useState('')
   const [animate, setAnimate] = useState(true),
@@ -270,7 +272,7 @@ export function WorldWorkspace({
   const controller = useRef<WorldController | null>(null),
     livePresence = useRef<WorldLivePresence | null>(null),
     acceptedAt = useRef(0),
-    localViewActive = useRef(true),
+    localViewActive = useRef(!initialDestination),
     keyboardHeld = useRef(false)
   const sceneCovered = useCallback(
     (current: WorldView) => {
@@ -474,6 +476,14 @@ export function WorldWorkspace({
     })
     controller.current = instance
     let client: ReturnType<typeof createSupabaseBrowserClient> | null = null
+    const authorizeScene = createSceneJoinAuthorization(async () => {
+      const connection = client
+      if (!connection || !mounted) return false
+      const { data } = await connection.auth.getSession()
+      if (!mounted || !data.session) return false
+      await connection.realtime.setAuth(data.session.access_token)
+      return mounted
+    })
     const live = new WorldLivePresence({
       getView: () => instance.view,
       subscribe: (topic, changed) => {
@@ -483,12 +493,9 @@ export function WorldWorkspace({
           .channel(topic, { config: { private: true } })
           .on('broadcast', { event: 'changed' }, changed)
         let alive = true
-        void connection.auth
-          .getSession()
-          .then(async ({ data }) => {
-            if (!alive || !data.session) return
-            await connection.realtime.setAuth(data.session.access_token)
-            if (alive)
+        void authorizeScene()
+          .then((authorized) => {
+            if (alive && authorized)
               channel.subscribe((status) => {
                 if (status === 'SUBSCRIBED') changed()
               })
@@ -1715,6 +1722,7 @@ export function WorldWorkspace({
             />
           ) : (
             <WorldGlobe
+              initialFocus={destinationId === initialDestination ? initialDestination : undefined}
               view={{ ...view, position: approvedPosition }}
               showLocationLabels={showLocationLabels}
               zoom={globeZoom}
