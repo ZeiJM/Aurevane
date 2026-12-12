@@ -42,17 +42,17 @@ Route choices can trade exposure for supplies, time for safer terrain, or unsecu
 
 Suspension starts at a Sanctuary after the required players confirm. The server stores the immutable roster, exact branch, completed rooms, unpaid entitlements, pinned publications, carried state and resume deadline. Players see which state travels with the run and what can be used elsewhere. Resume is compare-and-set against the current run version and verifies its party and active-session claims. Every run ends in extracted, failed or expired state with an auditable event. Temporary content holds can close new admissions while already captured runs read their pinned versions. A forced operational recovery follows the same settlement and auditing authority as normal exits.
 
-## Design lessons from Core 4
+## Design lessons from new engine
 
-The provided Core 4 source shows three patterns worth carrying into Aurevane's own systems.
+The provided new engine source shows three patterns worth carrying into Aurevane's own systems.
 
-| Core 4 pattern reviewed | Aurevane decision |
+| new engine pattern reviewed | Aurevane decision |
 | --- | --- |
 | `libs/dungeon.ts` records a room outcome and computes a retry floor from the run snapshot. | Commit objective results before advancing rooms. An authored Sanctuary is the stable resume boundary, and the receipt identifies exactly which room cleared or failed. |
 | `libs/combat/bossFight.ts` resolves finite authored successive forms with cycle detection. | Model boss phases as bounded published transitions with readable triggers, actor/entity ownership, marked placement, and a validator for cycles and contradictory phases. Test waves in the Balance Harness with each legal party size. |
 | `libs/dungeonRewards.ts` resolves reward bundles from captured inputs and checks award bounds. | Pin a versioned reward table and inventory policy to each run. Resolve eligible character claims from terminal evidence and test duplicates, blocked inventory and repeated settlement. |
 
-Later Party Finder should advertise objective, desired session length and open places while leaving actually joining consensual. A Party chat channel needs the same canonical membership and block checks as other private channels. Add source-authorized invitations to the existing notifications pipeline, discovery-aware teammate build inspection, and map pings with rate limits and accessibility equivalents. PvE stress tests can inform boss readability and AI without borrowing opponents, maps, presentation or lore from Core 4. Guilds and seasonal recognition should consume actual shared receipts rather than awarding a parallel form of progress.
+Later Party Finder should advertise objective, desired session length and open places while leaving actually joining consensual. A Party chat channel needs the same canonical membership and block checks as other private channels. Add source-authorized invitations to the existing notifications pipeline, discovery-aware teammate build inspection, and map pings with rate limits and accessibility equivalents. PvE stress tests can inform boss readability and AI without borrowing opponents, maps, presentation or lore from new engine. Guilds and seasonal recognition should consume actual shared receipts rather than awarding a parallel form of progress.
 
 ## Local verification plan
 

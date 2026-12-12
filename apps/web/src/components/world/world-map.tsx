@@ -2,7 +2,7 @@
 import type { WorldWalkDirection } from '@/world/directional-walk'
 import { useEffect, useRef, type RefObject } from 'react'
 import type { WorldPosition, WorldView } from '@/world/types'
-import { createMapRenderer } from './map-renderer'
+import { createTravelScene } from './new-engine/travel-scene'
 import { WorldMotion } from './world-motion'
 import type { MapQuality } from './map-quality'
 import styles from './workspace.module.css'
@@ -54,8 +54,10 @@ export function WorldMap({
     identityCanvas = useRef<HTMLCanvasElement>(null),
     groundPlane = useRef<HTMLDivElement>(null),
     terrainMeshes = useRef<HTMLDivElement>(null),
-    renderer = useRef<ReturnType<typeof createMapRenderer>>(null)
-  const initial = useRef(view)
+    renderer = useRef<ReturnType<typeof createTravelScene> | null>(null)
+  const latest = useRef(view)
+  const settings = useRef({ animate, quality, zoom, paused, zoomLocked, showLocationLabels })
+  const aboard = view.position.sectorId.startsWith('ferry:')
   const callbacks = useRef({
     onWalk,
     onHeldMovementChange,
@@ -77,41 +79,82 @@ export function WorldMap({
     }
   }, [onWalk, onHeldMovementChange, onStop, onPlayer, onFerryman, onZoom, onVisiblePlayers])
   useEffect(() => {
-    if (!canvas.current) return
-    const map = createMapRenderer(
-      canvas.current,
-      motion,
-      initial.current,
-      (...args) => callbacks.current.onWalk(...args),
-      (id) => callbacks.current.onPlayer(id),
-      (zoom) => callbacks.current.onZoom(zoom),
-      (ids) => callbacks.current.onVisiblePlayers(ids),
-      () => callbacks.current.onStop(),
-      identityCanvas.current ?? undefined,
-      () => {
-        if (canvas.current) callbacks.current.onFerryman?.(canvas.current)
-      },
-      (held) => callbacks.current.onHeldMovementChange?.(held),
-      groundPlane.current ?? undefined,
-      terrainMeshes.current ?? undefined,
-      process.env.NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST === '1',
-      process.env.NEXT_PUBLIC_AUREVANE_WORLD_CLASSIC_MAP !== '1' &&
-        process.env.NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST !== '1',
-    )
-    if (!map) return
-    renderer.current = map
-    if (shifterRef) shifterRef.current = map.setShifterDirection
-    return () => {
-      if (shifterRef) shifterRef.current = null
-      map.dispose()
-    }
-  }, [motion, shifterRef]) // Initial snapshot is replaced below without recreating the renderer.
-  useEffect(() => {
+    latest.current = view
     renderer.current?.update(view)
   }, [view])
   useEffect(() => {
-    renderer.current?.settings({ animate, quality, zoom, paused, zoomLocked, showLocationLabels })
-  }, [animate, quality, zoom, paused, zoomLocked, showLocationLabels, characterName])
+    settings.current = { animate, quality, zoom, paused, zoomLocked, showLocationLabels }
+    renderer.current?.settings(settings.current)
+  }, [animate, quality, zoom, paused, zoomLocked, showLocationLabels, characterName, portrait])
+  useEffect(() => {
+    const stage = canvas.current,
+      identity = identityCanvas.current,
+      ground = groundPlane.current
+    if (!stage || !identity || !ground) return
+    let active = true
+    const ferryman = () => callbacks.current.onFerryman?.(stage)
+    const held = (active: boolean) => callbacks.current.onHeldMovementChange?.(active)
+    const mount = (map: ReturnType<typeof createTravelScene> | null) => {
+      if (!map) return
+      if (!active) {
+        map.dispose()
+        return
+      }
+      renderer.current = map
+      map.settings(settings.current)
+      if (shifterRef) shifterRef.current = map.setShifterDirection
+    }
+    if (aboard) {
+      void import('./map-renderer')
+        .then(({ createMapRenderer }) => {
+          if (!active) return
+          mount(
+            createMapRenderer(
+              stage,
+              motion,
+              latest.current,
+              (...args) => callbacks.current.onWalk(...args),
+              (id) => callbacks.current.onPlayer(id),
+              (next) => callbacks.current.onZoom(next),
+              (ids) => callbacks.current.onVisiblePlayers(ids),
+              () => callbacks.current.onStop(),
+              identity,
+              ferryman,
+              held,
+              ground,
+              terrainMeshes.current ?? undefined,
+            ),
+          )
+        })
+        .catch((error: unknown) => {
+          if (active) console.error('The ferry deck could not be rendered.', error)
+        })
+    } else {
+      mount(
+        createTravelScene({
+          canvas: stage,
+          identityCanvas: identity,
+          plane: ground,
+          motion,
+          initial: latest.current,
+          select: (...args) => callbacks.current.onWalk(...args),
+          selectPlayer: (id) => callbacks.current.onPlayer(id),
+          onZoom: (next) => callbacks.current.onZoom(next),
+          onVisiblePlayers: (ids) => callbacks.current.onVisiblePlayers(ids),
+          onStop: () => callbacks.current.onStop(),
+          selectFerryman: ferryman,
+          onHeldMovementChange: held,
+          allowSoftwareWebGL: process.env.NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST === '1',
+        }),
+      )
+    }
+    return () => {
+      active = false
+      if (shifterRef) shifterRef.current = null
+      renderer.current?.dispose()
+      renderer.current = null
+    }
+  }, [aboard, motion, shifterRef])
   return (
     <>
       <div className={styles.groundLayer} aria-hidden="true">

@@ -29,3 +29,11 @@ The World presents one visible WebGL canvas. Its Pixi scene contains retained te
 Character creation and the account wardrobe use Aurevane’s original painted catalogue. Players select a completed look and authored variant from the eight races. The World atlas preserves each sprite’s painted detail and antialiased outline, with 16-frame walks for cardinal and diagonal directions. The Field preview plays the same cardinal walk served on the World map. Appearance saves and token purchases use the existing version 7 contract.
 
 Run `pnpm check` and the World timing repeat and Living Atlas browser workflows on the revised head. Living Atlas exercises the WebGL terrain, its context-loss fallback and Isola ferries. The character browser suite selects race presets, checks their Field previews, saves an authored variant and reloads it from account settings. Judge walking lag against the existing movement and continuity budgets. The previous candidate’s Atlas load measurements apply to Atlas only.
+
+## December 12 overworld cutover
+
+The World entry mounts the supplied engine’s frame scheduler, pointer controls, and retained terrain program as a standalone scene. Its terrain adapter batches Aurevane’s disclosed cells and painted textures into the engine's ground meshes. Adjacent sectors share one projection and the same shoreline vertices. The scene uses the existing movement snapshots, inputs, art, nameplates, and animated sprite atlas. The ferry interiors load their deck renderer independently when the player boards. Devices without a suitable WebGL context display the travel scene’s Canvas terrain with the same authority and input.
+
+Bound database lock waits on movement and scene registration. A compact movement command may retry once after a lock timeout with its original command ID and expected version. The disposable travel lock test holds an account lock through the timeout, checks the saved position and route, then releases it and verifies the receipt replay.
+
+Restore the shared and account palettes from the preceding release while keeping the new citadel artwork, typography, and page layout. Verify authored Isola crossings, ferries, and the renderer fallback in the Living Atlas browser workflow. Run the World timing repeat workflow, existing map and art suites, and shared shell checks before production promotion.

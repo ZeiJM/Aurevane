@@ -83,6 +83,6 @@ Extend existing Master Panel authority with season, competition, profession, mar
 
 Formal closeout needs coded features and observed play. Product validation covers first-session and return play, co-op, minimum viable ranked population, pricing, accessibility, security/authorization, support recovery, sustained load, phone performance, and a real Closed Alpha cohort. Record checks and real findings per exact build. Product gates stay open when there is no observed proof.
 
-## Core 4 reference
+## new engine reference
 
 The supplied reference snapshot `4c4d92340a2eca7c43f8ea704782abd43c5fedf2` contains widening ranked search, explicit loadout admission, asynchronous crafting orders, clan requests and orders, regional duties, quest parties, and raid browsing. The adopted ideas are time-bounded matchmaking, upfront clarity on eligible builds, explicit transaction states, relationship consent, multiple ways to support a region, and a readable party objective. Aurevane uses its own Discipline, Item, character, NPC, event, politics, privacy, and art authorities. Balance values and data contracts for the systems above are Aurevane's.

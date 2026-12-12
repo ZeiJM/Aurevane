@@ -1255,6 +1255,49 @@ test('contending travel commands commit once and identical retries replay once',
   }
 })
 
+test('a held travel lock times out without changing saved authority and can be retried once', async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== 'desktop-chromium',
+    'Database contention is viewport independent.',
+  )
+  await enter(page)
+  const initial = await world(page)
+  const data = {
+    characterId: initial.characterId,
+    expectedVersion: initial.version,
+    commandId: randomUUID(),
+    intent: { kind: 'stop' },
+  }
+  const request = () =>
+    page.request.post('/api/world', {
+      data,
+      headers: { 'x-world-response': 'movement' },
+      timeout: 3000,
+    })
+  let blocked: ReturnType<typeof request>
+  const [unavailable] = await contend(
+    [initial.characterId],
+    () => [(blocked = request())],
+    async () => {
+      expect((await blocked).status()).toBe(503)
+    },
+  )
+  expect((await unavailable!.json()).error.code).toBe('PERSISTENCE_UNAVAILABLE')
+  expect(await world(page)).toMatchObject({
+    version: initial.version,
+    position: initial.position,
+    route: initial.route,
+  })
+  const resumed = await request()
+  expect(resumed.ok()).toBe(true)
+  expect(await resumed.json()).toMatchObject({ version: initial.version + 1 })
+  const duplicate = await request()
+  expect(duplicate.ok()).toBe(true)
+  expect(await duplicate.json()).toMatchObject({ version: initial.version + 1 })
+})
+
 test('simultaneous mutual attacks create one shared active encounter', async ({
   page,
   browser,
@@ -1856,11 +1899,11 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     position: ground[i]!,
   }))
   const identity = page.locator('canvas[data-world-identity]')
-  const usesNewEngine = (await canvas.getAttribute('data-world-map-scene')) === 'new-engine-travel'
-  const portraits = usesNewEngine ? canvas : identity
+  await expect(canvas).toHaveAttribute('data-world-map-scene', 'retained-travel')
+  const portraits = canvas
   await portraits.evaluate((el) => {
     // Follow each original portrait through the crop canvas and its immutable bitmap.
-    // Count it only when the identity canvas actually paints that portrait.
+    // Count it only when the crowd canvas actually paints that portrait.
     const sources = new Set<string>()
     const origins = new WeakMap<object, HTMLImageElement>()
     const identity = (el as HTMLCanvasElement).getContext('2d')!
@@ -1912,21 +1955,10 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
   await expect(canvas).toHaveAttribute('data-visible-players', '101', { timeout: 25000 })
   await expect(portraits).toHaveAttribute('data-test-portrait-sources', '100', { timeout: 25000 })
   await expect(portraits).toHaveAttribute('data-test-portrait-minimum-width', '400')
-  const density = await identity.evaluate((el) => ({
-    width: (el as HTMLCanvasElement).width,
-    height: (el as HTMLCanvasElement).height,
-    expectedWidth: Math.round(el.clientWidth * window.devicePixelRatio),
-    expectedHeight: Math.round(el.clientHeight * window.devicePixelRatio),
-  }))
-  if (usesNewEngine) {
-    await expect(identity).toBeHidden()
-    expect(
-      await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),
-    ).toBeLessThanOrEqual(491_000)
-  } else {
-    expect(density.width).toBe(density.expectedWidth)
-    expect(density.height).toBe(density.expectedHeight)
-  }
+  await expect(identity).toBeHidden()
+  expect(
+    await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),
+  ).toBeLessThanOrEqual(491_000)
   await canvas.evaluate(startWorldFrameCounting)
   const session = await page.context().newCDPSession(page)
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 })
@@ -2352,7 +2384,8 @@ test('ambient clouds, water and wildlife remain alive with bounded effects and c
   await page.reload()
   const canvas = page.locator('canvas[data-world-stage]')
   // The separate Isola test owns the software WebGL build and context-loss checks.
-  await expect(canvas).toHaveAttribute('data-world-terrain-renderer', 'new-engine-sector-map')
+  await expect(canvas).toHaveAttribute('data-world-map-scene', 'retained-travel')
+  await expect(canvas).toHaveAttribute('data-world-terrain-renderer', 'new-engine-travel-canvas')
   await expect.poll(async () => Number(await canvas.getAttribute('data-clouds'))).toBeGreaterThan(0)
   await expect
     .poll(async () => Number(await canvas.getAttribute('data-water-cells')))

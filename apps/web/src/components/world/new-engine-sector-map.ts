@@ -99,7 +99,7 @@ function flood<T>(seeds: T[], reach: number, around: (tile: T) => T[]) {
 }
 
 const indexedCells = new WeakMap<WorldSectorView, string[]>()
-function materialAt(
+export function travelMaterialAt(
   source: SectorSource | undefined,
   x: number,
   y: number,
@@ -153,7 +153,7 @@ function* bakeSector(
   const at = (x: number, y: number) => {
     const dx = Math.floor(x / GRID_WIDTH)
     const dy = Math.floor(y / GRID_HEIGHT)
-    return materialAt(
+    return travelMaterialAt(
       neighbors[(dy + 1) * 3 + dx + 1],
       x - dx * GRID_WIDTH,
       y - dy * GRID_HEIGHT,
@@ -582,7 +582,7 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
             if (!center) continue
             for (let y = 0; y < GRID_HEIGHT; y++)
               for (let x = 0; x < GRID_WIDTH; x++) {
-                const { kind, color } = materialAt(center, x, y, ocean)
+                const { kind, color } = travelMaterialAt(center, x, y, ocean)
                 if (kind === '~' && ocean) continue
                 context.fillStyle = `#${color.toString(16).padStart(6, '0')}`
                 context.fillRect(x * RESOLUTION, y * RESOLUTION, RESOLUTION, RESOLUTION)

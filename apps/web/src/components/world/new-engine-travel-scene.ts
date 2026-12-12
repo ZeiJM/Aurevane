@@ -73,6 +73,7 @@ import {
   type WorldWind,
 } from './map-weather'
 import { mapPoint, type MapPoint, type WorldMotion } from './world-motion'
+import type { TravelGroundPainter } from './new-engine/terrain-stage'
 
 // Travel timing reference for the new engine at 4c4d923.
 const TRAVEL_ACTOR_BUDGET = 24
@@ -166,6 +167,7 @@ type SceneFrame = {
   quality: MapQuality
   clicked: { position: WorldPosition; at: number } | null
   moving: boolean
+  terrainClock?: number
 }
 
 const landmarkArt: Partial<Record<WorldLandmark['kind'], number>> = {
@@ -479,8 +481,10 @@ export function createNewEngineTravelScene(
   portrait: (src: string | null) => HTMLImageElement | null,
   localAtlas: (src: string) => WorldMapImage | null,
   vesselArt: (id: string) => HTMLImageElement | undefined,
+  groundPainter?: () => TravelGroundPainter,
 ) {
-  const ground = createNewEngineSectorMap(plane)
+  const fallback = groundPainter ? undefined : createNewEngineSectorMap(plane)
+  const readGround = groundPainter ?? (() => fallback!)
   const terrainArt = new WeakMap<WorldSectorView, Sprite[]>()
   const actorFrames = createMapActorFrames()
   const sceneryLayer = document.createElement('canvas')
@@ -910,7 +914,7 @@ export function createNewEngineTravelScene(
 
   return {
     clear() {
-      ground.clear()
+      fallback?.clear()
       actorFrames.clear()
       sceneryLayer.remove()
       lightLayer.remove()
@@ -979,7 +983,7 @@ export function createNewEngineTravelScene(
         discoveries = grandDiscoveryPlacements(sectors, discoveryProof, view.geography)
         discoveriesDirty = false
       }
-      const terrain = ground.present({
+      const terrain = readGround().present({
         direction: frame.sample.moving
           ? { x: frame.sample.point.x - camera.x, y: frame.sample.point.y - camera.y }
           : undefined,
@@ -993,6 +997,18 @@ export function createNewEngineTravelScene(
         tile,
         landTexture: !frame.moving ? art('regional-ground', 'v07') : undefined,
         liquidTexture: !frame.moving ? art('inland-liquids', 'v03') : undefined,
+        ...(frame.terrainClock === undefined
+          ? {}
+          : {
+              ratio,
+              clock: frame.terrainClock,
+              rain:
+                view.environment.weather === 'storm'
+                  ? 0.9
+                  : view.environment.weather === 'rain'
+                    ? 0.45
+                    : 0,
+            }),
       })
       const viewport = { minX: 0, maxX: width, minY: 0, maxY: height }
       const visible = [...terrainIndex.values()].filter((sector) => {
