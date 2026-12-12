@@ -5371,6 +5371,19 @@ describe('native map input and bounded lifecycle', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('reports visible water with the first ambient frame instead of waiting for a stats batch', () => {
+    const state = { ...newWorldState(), position: { sectorId: 'verdant-expanse', x: 8, y: 4 } }
+    const s = scene(false, projectWorld(state, [], 1000))
+    try {
+      s.frame(40)
+      expect(Number(s.canvas.dataset.clouds)).toBeGreaterThan(0)
+      expect(Number(s.canvas.dataset.waterCells)).toBeGreaterThan(0)
+      expect(Number(s.canvas.dataset.waterCells)).toBeLessThanOrEqual(60)
+    } finally {
+      s.renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
   it('caps high-DPI resolution and reports bounded terrain memory', () => {
     const s = scene()
     expect(s.canvas.width).toBe(1200)

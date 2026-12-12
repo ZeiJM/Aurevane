@@ -173,7 +173,8 @@ import {
 
 import { worldRenderTerrain } from './map-render-terrain'
 import {
-  TRAVEL_ACTOR_BUDGET,
+  type SceneActor,
+  layoutTravelActors,
   newEngineTravelFrameRate,
   createNewEngineTravelScene,
 } from './new-engine-travel-scene'
@@ -3257,7 +3258,7 @@ export function createMapRenderer(
       canvas.dataset.worldTerrainRenderer = 'new-engine-sector-map'
       canvas.dataset.retainedGround = 'true'
     }
-    const actors: Parameters<typeof travelScene.present>[0]['actors'] = []
+    const actors: SceneActor[] = []
     const nearby: string[] = []
     for (const player of view.players) {
       const point = remoteMotion.sample(player.characterId, now, camera)
@@ -3313,7 +3314,8 @@ export function createMapRenderer(
     canvas.dataset.frameNow = String(now)
     // Only the local traveller needs a native-density surface. Keep the bounded
     // stage for crowds and use the full overlay when the camera pans away.
-    const overlay = actors.length <= TRAVEL_ACTOR_BUDGET && !preview ? identityContext : null
+    const { stacks, useIdentitySurface } = layoutTravelActors(actors)
+    const overlay = useIdentitySurface && !preview ? identityContext : null
     const localRatio = overlay ? identityRatio : ratio
     if (identityCanvas) {
       const visibility = overlay ? '' : 'hidden'
@@ -3368,7 +3370,7 @@ export function createMapRenderer(
       screen,
       camera,
       sample,
-      actors,
+      stacks,
       nextLanding: motion.nextLanding(now),
       serverNow: view.serverNow + Math.max(0, now - ferryClockAt),
       showLocationLabels,
@@ -6331,6 +6333,7 @@ export function createMapRenderer(
         ctx.restore()
       }
     }
+    canvas.dataset.waterCells = String(waterCells)
     canvas.dataset.clouds = String(cloudCount)
     canvas.dataset.cloudPhase = animate && !reduced ? String(Math.round(now / 100)) : '0'
     canvas.dataset.wildlife = String(wildlifeCount)
@@ -6706,7 +6709,6 @@ export function createMapRenderer(
       canvas.dataset.cachedGroundProjectionPixels = String(groundProjections.pixels)
       canvas.dataset.visibleScenery = String(scenery.length)
       canvas.dataset.detailedScenery = String(detailedScenery)
-      canvas.dataset.waterCells = String(waterCells)
       canvas.dataset.renderFrames = String(drawn)
       canvas.dataset.visiblePlayers = String(view.players.length + 1)
     }

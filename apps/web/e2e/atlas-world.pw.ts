@@ -1125,6 +1125,7 @@ test('a proximity attack reaches both authenticated players', async ({ page, bro
         exact: true,
       })
     await expect(attackButton).toBeEnabled({ timeout: 15000 })
+    await attackButton.scrollIntoViewIfNeeded()
     // An idle read must never make a real encounter command wait for that read.
     let releaseRead!: () => void,
       heldRead = false
@@ -1152,8 +1153,7 @@ test('a proximity attack reaches both authenticated players', async ({ page, bro
           request.postDataJSON()?.intent?.kind === 'attack',
         { timeout: 1500 },
       )
-      await attackButton.click()
-      await dispatched
+      await Promise.all([dispatched, attackButton.click()])
     } finally {
       releaseRead()
       await page.unroute('**/api/world*', holdRefresh)
@@ -2351,6 +2351,8 @@ test('ambient clouds, water and wildlife remain alive with bounded effects and c
   place(initial.characterId, 'verdant-expanse', 8, 4)
   await page.reload()
   const canvas = page.locator('canvas[data-world-stage]')
+  // The separate Isola test owns the software WebGL build and context-loss checks.
+  await expect(canvas).toHaveAttribute('data-world-terrain-renderer', 'new-engine-sector-map')
   await expect.poll(async () => Number(await canvas.getAttribute('data-clouds'))).toBeGreaterThan(0)
   await expect
     .poll(async () => Number(await canvas.getAttribute('data-water-cells')))

@@ -75,7 +75,7 @@ import {
 import { mapPoint, type MapPoint, type WorldMotion } from './world-motion'
 
 // Travel timing reference for the new engine at 4c4d923.
-export const TRAVEL_ACTOR_BUDGET = 24
+const TRAVEL_ACTOR_BUDGET = 24
 const MAX_FRAME_RATE = 60
 // Water glints and slowly drifting shadows need fewer submissions than rain or movement.
 const AMBIENT_FRAME_RATE = 18
@@ -94,7 +94,7 @@ export const newEngineTravelFrameRate = (state: {
 
 type Asset = (key: string, version: string) => WorldMapImage | undefined
 
-type SceneActor = {
+export type SceneActor = {
   id: string
   name: string
   image: string | null
@@ -102,6 +102,24 @@ type SceneActor = {
   point: MapPoint
   self?: boolean
   npc?: boolean
+}
+
+// A stack draws a single portrait. Count those draws before choosing the identity
+// surface so a busy landing does not force the local nameplate onto the low-DPI map.
+export function layoutTravelActors(actors: readonly SceneActor[]) {
+  const stacks = new Map<string, { actor: SceneActor; peers: number }>()
+  for (const actor of actors) {
+    const key = actor.npc ? actor.id : `${actor.point.x}:${actor.point.y}`
+    const current = stacks.get(key)
+    if (current) {
+      if (actor.self) current.actor = actor
+      current.peers++
+    } else stacks.set(key, { actor, peers: 1 })
+  }
+  return {
+    stacks: [...stacks.values()].sort((a, b) => a.actor.point.y - b.actor.point.y),
+    useIdentitySurface: stacks.size <= TRAVEL_ACTOR_BUDGET,
+  }
 }
 
 type Sprite = MapPoint & {
@@ -141,7 +159,7 @@ type SceneFrame = {
   screen: (point: MapPoint) => MapPoint
   sample: ReturnType<WorldMotion['sample']>
   nextLanding: WorldPosition
-  actors: SceneActor[]
+  stacks: ReturnType<typeof layoutTravelActors>['stacks']
   showLocationLabels: boolean
   animate: boolean
   reduced: boolean
@@ -518,7 +536,7 @@ export function createNewEngineTravelScene(
 
   function paintActors(frame: SceneFrame) {
     const stage = ctx
-    const { actors, screen, tile, sample, nextLanding, view, identity } = frame
+    const { stacks, screen, tile, sample, nextLanding, view, identity } = frame
     const nextPoses = new Map<string, ActorPose>()
     const hits: {
       id: string
@@ -528,19 +546,8 @@ export function createNewEngineTravelScene(
       radius: number
       halfWidth: number
     }[] = []
-    const stacks = new Map<string, { actor: SceneActor; peers: number }>()
-    for (const actor of actors) {
-      const key = actor.npc ? actor.id : `${actor.point.x}:${actor.point.y}`
-      const current = stacks.get(key)
-      if (current) {
-        if (actor.self) current.actor = actor
-        current.peers++
-      } else stacks.set(key, { actor, peers: 1 })
-    }
     let embodied = 0
-    for (const { actor, peers } of [...stacks.values()].sort(
-      (a, b) => a.actor.point.y - b.actor.point.y,
-    )) {
+    for (const { actor, peers } of stacks) {
       const ctx = actor.self ? identity.context : stage
       const ratio = actor.self ? identity.ratio : frame.ratio
       const scale = actor.self ? tile / 64 : Math.max(0.44, tile / 64)
@@ -679,9 +686,14 @@ export function createNewEngineTravelScene(
         }
       }
       ctx.restore()
-      const name = peers > 1 ? `${actor.name} +${peers - 1}` : actor.name
-      if (actor.self) identity.nameplate(ctx, name, point)
-      else label(ctx, name, point.x, point.y + 12, '#eee4cf')
+      if (actor.self) {
+        identity.nameplate(ctx, actor.name, point)
+        if (peers > 1)
+          label(ctx, `+${peers - 1}`, point.x + radius + 16, point.y - radius, '#ead399')
+      } else {
+        const name = peers > 1 ? `${actor.name} +${peers - 1}` : actor.name
+        label(ctx, name, point.x, point.y + 12, '#eee4cf')
+      }
       hits.push({
         id: actor.id,
         self: Boolean(actor.self),

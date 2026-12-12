@@ -87,11 +87,15 @@ concurrency:
   cancel-in-progress: ${{ !inputs.staging_dry_run && !inputs.staging_apply && !inputs.production_dry_run && !inputs.production_world_map_apply && !inputs.production_void_cron_activate }}
 
 jobs:
-  verify:
+  browser:
     if: ${{ !inputs.staging_dry_run && !inputs.staging_apply && !inputs.production_dry_run && !inputs.production_world_map_apply && !inputs.production_void_cron_activate }}
     runs-on: ubuntu-latest
-    # Build, story checks and the full serial Atlas matrix outgrew60 minutes.
-    # Retain every case and all individual test/performance budgets.
+    # The software mesh opt-in changes renderer selection at build time.
+    # Keep the full Atlas suite on the release renderer with its own disposable DB.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [atlas, story, isola]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -138,10 +142,11 @@ jobs:
           "
       - name: Build the production web bundle
         env:
-          NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST: '1'
+          NEXT_PUBLIC_AUREVANE_WORLD_SOFTWARE_WEBGL_TEST: ${{ matrix.suite == 'isola' && '1' || '' }}
         run: pnpm --filter @aurevane/web build
       - name: Verify authenticated quests, NPC admission and painted wardrobe
         id: story
+        if: matrix.suite == 'story'
         run: |
           pnpm --filter @aurevane/web exec playwright test e2e/master-event-builder.pw.ts e2e/painted-wardrobe.pw.ts \
             --project=desktop-chromium --project=mobile-chromium \
@@ -156,16 +161,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Verify authenticated Atlas and multiplayer
-        if: ${{ !cancelled() && (steps.story.outcome == 'success' || steps.story.outcome == 'failure') }}
+        if: matrix.suite == 'atlas'
         run: pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --reporter=list,github
       - name: Measure the requested authenticated crowd
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.crowd_cohort != 'none' }}
+        if: ${{ matrix.suite == 'atlas' && github.event_name == 'workflow_dispatch' && inputs.crowd_cohort != 'none' }}
         env:
           AV_WORLD_LOAD_COHORT: ${{ inputs.crowd_cohort }}
         run: |
           pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --project=desktop-chromium --grep '@world-crowd-load' --output=test-results-crowd --reporter=list,github
       - name: Measure the requested sustained-walk profile
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.walk_soak != 'none' }}
+        if: ${{ matrix.suite == 'atlas' && github.event_name == 'workflow_dispatch' && inputs.walk_soak != 'none' }}
         env:
           AV_WORLD_WALK_SOAK: ${{ inputs.walk_soak }}
         run: |
@@ -176,6 +181,7 @@ jobs:
           esac
           pnpm --filter @aurevane/web exec playwright test e2e/atlas-world.pw.ts --project="$project" --grep '@world-walk-soak' --output=test-results-soak --reporter=list,github
       - name: Verify the isolated Isola chart and ferry authority
+        if: matrix.suite == 'isola'
         env:
           AUREVANE_WORLD_GEOGRAPHY: isola-archipelago-v1
           AUREVANE_WORLD_MESH_TEST: '1'
@@ -242,7 +248,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: living-atlas-evidence
+          name: living-atlas-evidence${{ matrix.suite != 'atlas' && format('-{0}', matrix.suite) || '' }}
           path: |
             apps/web/test-results/**/synthetic-world-render-cost.json
             apps/web/test-results/**/world-private-scene-join-diagnostics.json
@@ -343,7 +349,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: living-atlas-browser
+          name: living-atlas-browser${{ matrix.suite != 'atlas' && format('-{0}', matrix.suite) || '' }}
           path: |
             apps/web/test-results
             apps/web/test-results-story/**/error-context.md
@@ -351,6 +357,14 @@ jobs:
       - name: Stop disposable database
         if: always()
         run: pnpm exec supabase stop --no-backup
+
+  verify:
+    if: ${{ always() && !inputs.staging_dry_run && !inputs.staging_apply && !inputs.production_dry_run && !inputs.production_world_map_apply && !inputs.production_void_cron_activate }}
+    needs: browser
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all authenticated browser suites
+        run: test "${{ needs.browser.result }}" = success
 
   staging-migration-plan:
     if: >-
