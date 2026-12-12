@@ -1,5 +1,6 @@
 import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { AurevaneError } from '@aurevane/game-core/errors'
 import type { NpcDialogueRequest } from '@aurevane/validation/combat/npc-design'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -737,18 +738,24 @@ export async function commitWorldCommand(
   ])
   const persistStarted = performance.now()
   if (timings) timings.resolve = persistStarted - resolveStarted
-  const { data: committed, error } = await createSupabaseAdminClient().rpc(
-    'commit_world_state_v1',
-    {
-      p_user_id: userId,
-      p_character_id: characterId,
-      p_expected_version: command.expectedVersion,
-      p_command_id: command.commandId,
-      p_kind: movementCommitKind(command.intent.kind, state, next),
-      p_next_state: storedState(next),
-      p_request_fingerprint: fingerprint,
-    },
-  )
+  const client = createSupabaseAdminClient()
+  const params = {
+    p_user_id: userId,
+    p_character_id: characterId,
+    p_expected_version: command.expectedVersion,
+    p_command_id: command.commandId,
+    p_kind: movementCommitKind(command.intent.kind, state, next),
+    p_next_state: storedState(next),
+    p_request_fingerprint: fingerprint,
+  }
+  let result = await client.rpc('commit_world_state_v1', params)
+  // The database rolled back the write when its lock budget expired. Give the
+  // holder time to finish, then retry the same authority version and command ID.
+  if (compactMovement && result.error?.code === '55P03') {
+    await delay(100)
+    result = await client.rpc('commit_world_state_v1', params)
+  }
+  const { data: committed, error } = result
   if (timings) timings.persist = performance.now() - persistStarted
   if (error) worldRpcError(error)
   if (compactMovement) {

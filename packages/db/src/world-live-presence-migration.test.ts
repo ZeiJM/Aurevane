@@ -109,6 +109,7 @@ beforeAll(async () => {
   await db.exec(sql)
   await db.exec(existing('20261107165921_world_scene_registration_lock_nowait.sql'))
   await db.exec(existing('20261108140122_world_scene_fallback_movement.sql'))
+  await db.exec(existing('20261212170500_world_travel_lock_budgets.sql'))
 }, 30000)
 beforeEach(async () => {
   await db.exec('begin')
@@ -122,6 +123,39 @@ afterEach(async () => {
 })
 afterAll(async () => {
   await db?.close()
+})
+
+it('bounds lock waits on the travel writer and presence readers while retaining service-only execution', async () => {
+  const { rows } = await db.query(`
+    select proname, proconfig, has_function_privilege('service_role', oid, 'EXECUTE') as service,
+      has_function_privilege('authenticated', oid, 'EXECUTE') as player
+    from pg_proc where oid in (
+      'public.commit_world_state_v1(uuid,uuid,bigint,uuid,text,jsonb,text)'::regprocedure,
+      'public.read_world_live_players_v1(uuid,uuid,bigint)'::regprocedure,
+      'public.read_world_scene_players_v2(uuid,uuid,bigint,text[],jsonb)'::regprocedure
+    )
+    order by proname
+  `)
+  expect(rows).toEqual([
+    {
+      proname: 'commit_world_state_v1',
+      proconfig: expect.arrayContaining(['lock_timeout=600ms']),
+      service: true,
+      player: false,
+    },
+    {
+      proname: 'read_world_live_players_v1',
+      proconfig: expect.arrayContaining(['lock_timeout=150ms']),
+      service: true,
+      player: false,
+    },
+    {
+      proname: 'read_world_scene_players_v2',
+      proconfig: expect.arrayContaining(['lock_timeout=150ms']),
+      service: true,
+      player: false,
+    },
+  ])
 })
 
 it('registers only a matching owned scene with a bounded two-minute expiry and server initial position', async () => {

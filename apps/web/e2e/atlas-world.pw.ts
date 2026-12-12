@@ -1255,6 +1255,49 @@ test('contending travel commands commit once and identical retries replay once',
   }
 })
 
+test('a held travel lock times out without changing saved authority and can be retried once', async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== 'desktop-chromium',
+    'Database contention is viewport independent.',
+  )
+  await enter(page)
+  const initial = await world(page)
+  const data = {
+    characterId: initial.characterId,
+    expectedVersion: initial.version,
+    commandId: randomUUID(),
+    intent: { kind: 'stop' },
+  }
+  const request = () =>
+    page.request.post('/api/world', {
+      data,
+      headers: { 'x-world-response': 'movement' },
+      timeout: 3000,
+    })
+  let blocked: ReturnType<typeof request>
+  const [unavailable] = await contend(
+    [initial.characterId],
+    () => [(blocked = request())],
+    async () => {
+      expect((await blocked).status()).toBe(503)
+    },
+  )
+  expect((await unavailable!.json()).error.code).toBe('PERSISTENCE_UNAVAILABLE')
+  expect(await world(page)).toMatchObject({
+    version: initial.version,
+    position: initial.position,
+    route: initial.route,
+  })
+  const resumed = await request()
+  expect(resumed.ok()).toBe(true)
+  expect(await resumed.json()).toMatchObject({ version: initial.version + 1 })
+  const duplicate = await request()
+  expect(duplicate.ok()).toBe(true)
+  expect(await duplicate.json()).toMatchObject({ version: initial.version + 1 })
+})
+
 test('simultaneous mutual attacks create one shared active encounter', async ({
   page,
   browser,

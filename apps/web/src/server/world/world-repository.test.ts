@@ -257,6 +257,36 @@ it('uses the normalized committed snapshot and database-anchored elapsed display
   }
 })
 
+it('retries a locked movement commit with the same command and saved version', async () => {
+  let firstCommit = true
+  rpc.mockImplementation(async (name: string, args: { p_next_state: WorldState }) => {
+    if (name !== 'commit_world_state_v1') return { data: payload() }
+    if (firstCommit) {
+      firstCommit = false
+      return { error: { code: '55P03', message: 'lock timeout' } }
+    }
+    return { data: { ...args.p_next_state, version: 2 } }
+  })
+
+  const receipt = await commitWorldCommand(
+    'owner',
+    characterId,
+    {
+      ...command,
+      intent: { kind: 'walk', destination: { sectorId: 'verdant-expanse', x: 6, y: 4 } },
+    },
+    true,
+  )
+  const commits = rpc.mock.calls.filter(([name]) => name === 'commit_world_state_v1')
+  expect(commits).toHaveLength(2)
+  expect(commits[1]).toEqual(commits[0])
+  expect(commits[0]?.[1]).toMatchObject({
+    p_command_id: command.commandId,
+    p_expected_version: command.expectedVersion,
+  })
+  expect(receipt).toMatchObject({ kind: 'movement', version: 2 })
+})
+
 it('supplies the approaching sector so an approved crossing can animate before scene hydration', async () => {
   const boundary = resolveSector('atlas:126:32')!.roads.find(
     (road) => road.to.sectorId === 'atlas:126:33',
