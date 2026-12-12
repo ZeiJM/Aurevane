@@ -51,7 +51,7 @@ Introduce Nation Hearth through a membership-derived chat ACL when the moderatio
 
 ### Use the same operation for public work, politics, and later warfare
 
-Core 4’s village and war source shows distinct pre-combat and live windows, objective state, an explicit deadline, and side assignment separate from an avatar’s displayed identity. Those useful structural ideas translate into separately published conduct rules and scheduled, active, settling and archived campaign phases. Aurevane uses its own geography, event receipts, roles and tuning. It can begin with civic collaboration and postpone declared hostilities until attendance, matchmaking and recovery evidence support them.
+The new engine’s village and war source shows distinct pre-combat and live windows, objective state, an explicit deadline, and side assignment separate from an avatar’s displayed identity. Those useful structural ideas translate into separately published conduct rules and scheduled, active, settling and archived campaign phases. Aurevane uses its own geography, event receipts, roles and tuning. It can begin with civic collaboration and postpone declared hostilities until attendance, matchmaking and recovery evidence support them.
 
 | Expansion | Player experience | Authority and fairness |
 | --- | --- | --- |

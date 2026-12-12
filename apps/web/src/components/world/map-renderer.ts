@@ -31,6 +31,14 @@ import {
 import { bridgeDeckContains, paintNorthUpBridge, type BridgeDeck } from './map-bridge-deck'
 import { ARCHIPELAGO_BRIDGES } from '@/world/archipelago-bridges'
 import { paintArchipelagoBridge } from './map-archipelago-bridge'
+import {
+  bridgeBounds,
+  indexFeaturePlacements,
+  isBridgeRoad,
+  type BridgeStrip,
+  type FeaturePlacement,
+} from './map-feature-placements'
+import { createWorldMapKeyboard } from './world-map-keyboard'
 import { mapSceneDomain } from './map-scene-domain'
 import {
   decodedWorldImage,
@@ -74,13 +82,7 @@ import {
   appearanceMotionFrameIndex,
   type AppearanceFacing,
 } from '@/appearance/appearance-manifest'
-import {
-  directionalStep,
-  KEY_LOOKAHEAD_STEPS,
-  walkLane,
-  walkOffset,
-} from '@/world/directional-walk'
-import { GRID_HEIGHT, GRID_WIDTH, STEP_MS } from '@/world/catalog'
+import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
 import {
   FERRY_NORTH_DOCK,
   FERRY_ASTERWAKE_DOCK,
@@ -116,8 +118,7 @@ import {
 import { mapPoint, type MapPoint, WorldMotion } from './world-motion'
 import { WorldPlayerMotion } from './map-player-motion'
 import { clampWorldZoom, WORLD_MIN_ZOOM } from './world-zoom'
-import { samePosition } from '@/world/travel'
-import { isLocalVoidWalk, isVoidRealmSectorId } from '@/world/void-realms'
+import { isLocalVoidWalk } from '@/world/void-realms'
 import { retainWorldSceneReferences } from '@/world/presence'
 import {
   createCloudTexture,
@@ -488,13 +489,6 @@ const trailColours: Readonly<Partial<Record<string, string>>> = {
   'hollow-coast': '#a19b79',
   'umbral-march': '#817d61',
 }
-interface BridgeStrip {
-  x: number
-  y: number
-  width: number
-  height: number
-  axis: number
-}
 interface LiquidSurface {
   canvas: StaticMapRaster
   tint?: WorldSectorView['warpedTheme']
@@ -503,16 +497,6 @@ interface LiquidSurface {
   width: number
   height: number
   cells: { x: number; y: number; profile: WaterCell }[]
-}
-function bridgeBounds(strips: readonly BridgeStrip[]) {
-  const x = Math.min(...strips.map((strip) => strip.x))
-  const y = Math.min(...strips.map((strip) => strip.y))
-  return {
-    x,
-    y,
-    width: Math.max(...strips.map((strip) => strip.x + strip.width)) - x,
-    height: Math.max(...strips.map((strip) => strip.y + strip.height)) - y,
-  }
 }
 interface Scenery {
   x: number
@@ -577,198 +561,6 @@ const decodedScenerySheets = new Set([
 ])
 function usesCompactScenery(item: Scenery) {
   return !item.wall && !item.underpass && !item.mirror && !item.waterfall && !item.oceanFeature
-}
-interface FeaturePlacement {
-  point: MapPoint
-  width: number
-  height: number
-  anchorX: number
-  anchorY: number
-  mirror: boolean
-  source?: readonly [number, number, number, number]
-  underpass?: 'water' | 'lava'
-  span?: number
-  deck?: BridgeDeck
-  fallMaterial?: 'water' | 'lava'
-  bridgeStrips?: BridgeStrip[]
-}
-function isBridgeRoad(cell: WorldCell | undefined): boolean {
-  return Boolean(cell?.walkable && (cell.terrain === '=' || cell.terrain === 's'))
-}
-/** Positions are presentation-only and use exclusively supplied, known terrain. */
-function indexFeaturePlacements(sectors: readonly WorldSectorView[]) {
-  const fields = new Map<string, Map<string, FeaturePlacement | null>>()
-  const known = new Map<string, WorldCell>()
-  const namespace = mapSceneDomain
-  const address = (sector: WorldSectorView, x: number, y: number) =>
-    `${namespace(sector)}:${namespace(sector) === 'atlas' ? ((x % WORLD_MAP_WIDTH) + WORLD_MAP_WIDTH) % WORLD_MAP_WIDTH : x}:${y}`
-  const at = (sector: WorldSectorView, x: number, y: number) => known.get(address(sector, x, y))
-  const liquid = (cell: WorldCell | undefined) =>
-    isWaterTerrain(cell?.terrain) || cell?.terrain === 'l'
-  const fallMaterial = (cell: WorldCell | undefined) => {
-    if (cell?.walkable) return undefined
-    if (cell?.terrain === 'l') return 'lava'
-    return isWaterTerrain(cell?.terrain) ? 'water' : undefined
-  }
-  for (const sector of sectors) {
-    const origin = sectorMapOrigin(sector)
-    for (const cell of sector.cells)
-      known.set(address(sector, origin.x + cell.x, origin.y + cell.y), cell)
-  }
-  for (const sector of sectors) {
-    const placements = new Map<string, FeaturePlacement | null>()
-    fields.set(sector.id, placements)
-    const origin = sectorMapOrigin(sector)
-    for (const landmark of sector.landmarks) {
-      const x = origin.x + landmark.x,
-        y = origin.y + landmark.y
-      if (landmark.kind === 'bridge') {
-        placements.set(landmark.id, null)
-        if (!isBridgeRoad(at(sector, x, y))) continue
-        for (const axis of [0, 1]) {
-          const dx = axis === 0 ? 1 : 0,
-            dy = axis === 1 ? 1 : 0
-          const crossing = (cx: number, cy: number) => {
-            const cell = at(sector, cx, cy)
-            if (!isBridgeRoad(cell)) return null
-            const waterSide = (sign: number) => {
-              for (let i = 1; i <= 4; i++) {
-                const next = at(sector, cx + dy * sign * i, cy + dx * sign * i)
-                if (liquid(next))
-                  return { terrain: isWaterTerrain(next!.terrain) ? '~' : 'l', distance: i }
-                if (!isBridgeRoad(next)) break
-              }
-              return null
-            }
-            const a = waterSide(-1),
-              b = waterSide(1)
-            return a !== null && b !== null && a.terrain === b.terrain
-              ? { terrain: a.terrain, from: a.distance, to: b.distance }
-              : null
-          }
-          if (!crossing(x, y)) continue
-          let before = 0,
-            after = 0
-          while (before < 5 && crossing(x - (before + 1) * dx, y - (before + 1) * dy)) before++
-          while (after < 5 && crossing(x + (after + 1) * dx, y + (after + 1) * dy)) after++
-          if (before === 5 || after === 5) continue
-          const a = at(sector, x - (before + 1) * dx, y - (before + 1) * dy),
-            b = at(sector, x + (after + 1) * dx, y + (after + 1) * dy)
-          if (!a?.walkable || !b?.walkable || liquid(a) || liquid(b)) continue
-          const span = before + after + 2
-          const bridgeStrips: BridgeStrip[] = []
-          for (let offset = -before; offset <= after; offset++) {
-            const cx = x + offset * dx,
-              cy = y + offset * dy,
-              support = crossing(cx, cy)!
-            bridgeStrips.push({
-              x: cx - dy * (support.from - 1),
-              y: cy - dx * (support.from - 1),
-              width: axis === 0 ? 1 : support.from + support.to - 1,
-              height: axis === 0 ? support.from + support.to - 1 : 1,
-              axis,
-            })
-          }
-          const point = {
-            x: x + 0.5 + ((after - before) * dx) / 2,
-            y: y + 0.5 + ((after - before) * dy) / 2,
-          }
-          const bounds = bridgeBounds(bridgeStrips)
-          const across = axis === 0 ? 'y' : 'x'
-          const left = point[across] - bounds[across]
-          placements.set(landmark.id, {
-            point,
-            width: axis === 0 ? span * MAP_X : bounds.width * MAP_X + 0.5,
-            height: (axis === 1 ? span : bounds.height) * MAP_Y + 0.5,
-            anchorX: 0.5,
-            anchorY: 0.5,
-            mirror: false,
-            deck: {
-              point,
-              span,
-              profile: 'footbridge',
-              along: axis === 0 ? 'x' : 'y',
-              left,
-              right: bounds[axis === 0 ? 'height' : 'width'] - left,
-            },
-            source: [950 / 1774, 60 / 887, 460 / 1774, 380 / 887],
-            underpass: crossing(x, y)!.terrain === 'l' ? 'lava' : 'water',
-            bridgeStrips,
-            span,
-          })
-          break
-        }
-      } else if (
-        landmark.sceneryIndex === 4 ||
-        (landmark.sceneryIndex === undefined &&
-          (landmark.kind === 'spring' || landmark.kind === 'grove'))
-      ) {
-        placements.set(landmark.id, null)
-        if (!at(sector, x, y)?.walkable) continue
-        if (landmark.sceneryIndex === 4) {
-          // The art is north-to-south. Use a channel with a real feeder and
-          // receiving reach, even when the latter continues under a bridge.
-          let best = 3.25
-          for (let dy = -3; dy <= 3; dy++)
-            for (let dx = -3; dx <= 3; dx++) {
-              const distance = Math.hypot(dx, dy)
-              if (distance >= best) continue
-              const cx = x + dx,
-                cy = y + dy
-              const material = fallMaterial(at(sector, cx, cy))
-              const next = at(sector, cx, cy + 1)
-              if (
-                !material ||
-                fallMaterial(at(sector, cx, cy - 1)) !== material ||
-                fallMaterial(at(sector, cx, cy - 2)) !== material ||
-                (fallMaterial(next) !== material &&
-                  (!isBridgeRoad(next) || fallMaterial(at(sector, cx, cy + 2)) !== material))
-              )
-                continue
-              best = distance
-              placements.set(landmark.id, {
-                point: { x: cx + 0.5, y: cy + 0.73 },
-                width: sector.charted ? 3.35 : 2.85,
-                height: sector.charted ? 3.65 : 2.9,
-                anchorX: 0.5,
-                anchorY: 0.94,
-                fallMaterial: material,
-                mirror: false,
-              })
-            }
-          continue
-        }
-        let closest: MapPoint | null = null,
-          distance = 3.25
-        for (const candidate of sectors) {
-          if (namespace(candidate) !== namespace(sector)) continue
-          const o = sectorMapOrigin(candidate, namespace(sector) === 'atlas' ? x : undefined)
-          for (const cell of candidate.cells) {
-            const material = fallMaterial(cell)
-            if (material !== 'water') continue
-            const wx = o.x + cell.x,
-              wy = o.y + cell.y,
-              d = Math.hypot(wx - x, wy - y)
-            if (d < distance) {
-              closest = { x: wx + 0.5, y: wy + 0.5 }
-              distance = d
-            }
-          }
-        }
-        if (!closest) continue
-        placements.set(landmark.id, {
-          point: closest,
-          width: 1.55,
-          height: 1.55,
-          anchorX: 0.53,
-          anchorY: 0.66,
-          source: [975 / 1774, 480 / 887, 453 / 1774, 372 / 887],
-          mirror: false,
-        })
-      }
-    }
-  }
-  return fields
 }
 /** Presentation beneath proven decks only; supplied collision cells are never rewritten. */
 function indexBridgeWater(
@@ -991,8 +783,6 @@ export function createMapRenderer(
     nextMovingGroundBuildAt = 0,
     visiblePlayerKey: string | null = null
   const pan = { x: 0, y: 0 }
-  const heldKeys = new Map<string | symbol, WorldWalkDirection>()
-  const shifterInput = Symbol('World shifter')
   const pendingArtRefreshes = new Map<string, () => void>()
   let movingGround: {
     id: string
@@ -1009,73 +799,7 @@ export function createMapRenderer(
     now >= nextMovingGroundBuildAt &&
     walkRasterPressure < 8 &&
     (paintCost < 11 || now >= nextMovingGroundBuildAt + 750)
-  let keyTimer: ReturnType<typeof setTimeout> | null = null
-  let heldDirection: WorldWalkDirection | null = null
-  let heldReleaseOrigin: WorldPosition | null = null
-  let heldFirstDestination: WorldPosition | null = null
-  let requestedKeyDestination: WorldPosition | null = null
-  let heldPreviewDestination: WorldPosition | null = null
   let clickedDestination: { position: WorldPosition; at: number } | null = null
-  let initialKeyStep = false
-  let paintedHeldStep: {
-    direction: WorldWalkDirection
-    landing: WorldPosition
-    point: MapPoint
-  } | null = null
-  function releaseHeldKeys(finishStep = true) {
-    const direction = heldDirection
-    const destination = requestedKeyDestination
-    const origin = heldReleaseOrigin
-    const first = heldFirstDestination
-    const paintedStep = paintedHeldStep
-    paintedHeldStep = null
-    heldReleaseOrigin = null
-    heldFirstDestination = null
-    requestedKeyDestination = null
-    heldPreviewDestination = null
-    heldKeys.clear()
-    heldDirection = null
-    onHeldMovementChange?.(false)
-    if (sceneryDecodeQueue.length) requestDraw()
-    if (keyTimer !== null) clearTimeout(keyTimer)
-    keyTimer = null
-    if (finishStep && direction && destination && !view.movementBlocked && !view.battleSessionId) {
-      const now = performance.now()
-      const landing = motion.nextLanding(now)
-      // The movement receipt can arrive after an immediate keyup. In that gap
-      // WorldMotion still reports the old origin, which must not overwrite the
-      // already-approved route. Finish its first legal step instead.
-      let released =
-        first && (initialKeyStep || (origin && samePosition(landing, origin))) ? first : landing
-      // The motion clock can advance after the painted frame. Cap the release
-      // at the landing that frame showed, including an exact tile center.
-      if (!initialKeyStep && paintedStep?.direction === direction) {
-        const target = mapPoint(released, view.sectors, paintedStep.point)
-        const visible = mapPoint(paintedStep.landing, view.sectors, paintedStep.point)
-        const offset = walkOffset[direction]
-        const advance = (target.x - visible.x) * offset.x + (target.y - visible.y) * offset.y
-        if (advance > 1e-7) {
-          released = paintedStep.landing
-          motion.finishPaintedLanding(released, view.sectors, now)
-        }
-      }
-      if (
-        !samePosition(released, destination) ||
-        (!initialKeyStep &&
-          !samePosition(motion.approvedPosition(now), released) &&
-          !view.route.some(({ position }) => samePosition(position, released)))
-      ) {
-        select(released, direction, undefined, 'release')
-        requestDraw()
-      } else if (initialKeyStep) {
-        // Keydown already requested this one-tile tap. Shorten only its
-        // speculative lookahead. If a delayed repeat let the preview pass
-        // that edge, reconcile the release through the authority queue.
-        if (!motion.endPreviewAt(released, now)) select(released, direction, undefined, 'release')
-        requestDraw()
-      }
-    }
-  }
   let camera = motion.sample(performance.now()).point
   let cameraAboard = initial.position.sectorId.startsWith('ferry:')
   type PaintedProjection = {
@@ -1112,6 +836,17 @@ export function createMapRenderer(
     position: WorldPosition | null
     player: { id: string; self: boolean } | null
   } | null = null
+  const keyboard = createWorldMapKeyboard({
+    canvas,
+    motion,
+    getView: () => view,
+    pick: (point, allowChart) => pick(point) ?? pick(point, renderSectors, camera.x, allowChart),
+    isPaused: () => paused,
+    select,
+    onStop,
+    onHeldMovementChange,
+    requestDraw,
+  })
   const actorAssets = new Map<string, ReturnType<typeof appearanceManifestFromImageUrl>>()
   let actorPositions = new Map<
     string,
@@ -1139,7 +874,7 @@ export function createMapRenderer(
     // the canvas compositor, even when the browser runs them on other threads.
     const decode =
       groundDecodeQueue.shift() ??
-      (heldKeys.size || wasMoving ? undefined : sceneryDecodeQueue.shift())
+      (keyboard.held || wasMoving ? undefined : sceneryDecodeQueue.shift())
     if (!decode) return
     sceneryDecoding = true
     void decode().finally(() => {
@@ -1486,7 +1221,7 @@ export function createMapRenderer(
       }
       // Publish decoded art and invalidate its caches together. Otherwise a
       // live image swap can rebuild scenery mid-stride.
-      if (heldKeys.size || heldDirection || wasMoving || wasRemoteMoving)
+      if (keyboard.held || wasMoving || wasRemoteMoving)
         pendingArtRefreshes.set(key, publishAndRefresh)
       else publishAndRefresh()
       requestDraw()
@@ -3137,15 +2872,7 @@ export function createMapRenderer(
     canvas.dataset.cameraY = String(camera.y + pan.y)
     canvas.dataset.travellerX = String(selfPoint.x)
     canvas.dataset.travellerY = String(selfPoint.y)
-    if (heldDirection && sample.moving) {
-      const center = mapPoint(sample.position, view.sectors, selfPoint)
-      const atCenter = Math.hypot(selfPoint.x - center.x, selfPoint.y - center.y) < 1e-7
-      paintedHeldStep = {
-        direction: heldDirection,
-        landing: atCenter ? sample.position : motion.nextLanding(now),
-        point: selfPoint,
-      }
-    } else paintedHeldStep = null
+    keyboard.record(sample, now)
     canvas.dataset.tileSize = String(tile)
     canvas.dataset.mapScaleX = String(MAP_X)
     canvas.dataset.mapScaleY = String(MAP_Y * deckRowScale())
@@ -3514,8 +3241,7 @@ export function createMapRenderer(
     const movementActive = cameraMoving || remoteMoving
     // Hold cold work through keyboard receipt gaps and the final movement
     // paint. A neighbour's movement needs the same budget as our camera.
-    const localMotion =
-      cameraMoving || cameraWasFollowing || wasMoving || heldPreviewDestination !== null
+    const localMotion = cameraMoving || cameraWasFollowing || wasMoving || keyboard.hasPreview
     const deferGroundRefinement = localMotion || remoteMoving || wasRemoteMoving
     // The moving stage already paints the whole viewport. Submit its identities
     // with that frame instead of making Chromium flush a second full-size canvas.
@@ -6740,7 +6466,7 @@ export function createMapRenderer(
     if (rasterZoomAt === null && ratio !== sceneBackingRatio(quality)) resize()
     const remoteMoving = remoteMotion.moving(now) || npcMotion.moving(now),
       cameraMoving = sample.moving || sample.point.x !== camera.x || sample.point.y !== camera.y,
-      groundBusy = cameraMoving || remoteMoving || heldPreviewDestination !== null
+      groundBusy = cameraMoving || remoteMoving || keyboard.hasPreview
     // A step or a short walk can keep its existing rasters through the landing.
     // Longer motion earns a bounded refinement slot after its first few frames.
     if (groundBusy && !wasGroundBusy) nextMovingGroundBuildAt = now + 250
@@ -6853,7 +6579,7 @@ export function createMapRenderer(
     }
     wasMoving = sample.moving
     wasRemoteMoving = remoteMoving
-    if (!sample.moving && !heldKeys.size) decodeNextScenery()
+    if (!sample.moving && !keyboard.held) decodeNextScenery()
     if (
       !frame &&
       (sample.moving ||
@@ -6866,7 +6592,7 @@ export function createMapRenderer(
         clickedDestination ||
         groundBlend ||
         identityOnStage ||
-        (pendingArtRefreshes.size > 0 && heldPreviewDestination === null) ||
+        (pendingArtRefreshes.size > 0 && !keyboard.hasPreview) ||
         (sectorMapIsActive()
           ? sectorSceneAnimated || canvas.dataset.renderDiagnostics === 'frames'
           : animate && !reduced))
@@ -6956,7 +6682,7 @@ export function createMapRenderer(
   }
   const visibility = () => {
     if (document.visibilityState !== 'visible') {
-      releaseHeldKeys()
+      keyboard.release()
       motion.suspend(performance.now())
     } else motion.resume(performance.now())
     if (frame) cancelAnimationFrame(frame)
@@ -7096,7 +6822,7 @@ export function createMapRenderer(
     }
     const position = start.position
     if (position) {
-      releaseHeldKeys(false)
+      keyboard.release(false)
       if (!view.movementBlocked && !view.battleSessionId)
         clickedDestination = { position, at: performance.now() }
       select(position)
@@ -7109,269 +6835,10 @@ export function createMapRenderer(
     if (!pointers.size) gestured = false
     drag = null
   }
-  const keyDirections: Record<string, WorldWalkDirection> = {
-    arrowleft: 'west',
-    arrowright: 'east',
-    arrowup: 'north',
-    arrowdown: 'south',
-    w: 'north',
-    a: 'west',
-    s: 'south',
-    d: 'east',
-  }
-  const diagonalHeadings = {
-    '-1:-1': 'northwest',
-    '1:-1': 'northeast',
-    '-1:1': 'southwest',
-    '1:1': 'southeast',
-  } as const
-  function heldHeading(): WorldWalkDirection | undefined {
-    let direction: WorldWalkDirection | undefined
-    let shifter = false
-    let x = 0
-    let y = 0
-    for (const [input, heading] of heldKeys) {
-      direction = heading
-      shifter = input === shifterInput
-      if (shifter) continue
-      const offset = walkOffset[heading]
-      // The most recently pressed key on each axis wins an opposing pair.
-      if (offset.x) x = offset.x
-      if (offset.y) y = offset.y
-    }
-    if (shifter || !x || !y) return direction
-    return diagonalHeadings[`${x}:${y}` as keyof typeof diagonalHeadings]
-  }
-  function walkHeldKey(initial = false) {
-    keyTimer = null
-    const direction = heldHeading()
-    if (!direction || disposed || paused || document.visibilityState !== 'visible') return
-    const offset = walkOffset[direction]
-    if (view.movementBlocked || view.battleSessionId) {
-      releaseHeldKeys(false)
-      return
-    }
-    const now = performance.now(),
-      sample = motion.sample(now),
-      approved = mapPoint(motion.approvedPosition(now), view.sectors, sample.point),
-      pivot = motion.directionalOrigin(direction, view.sectors, now, sample),
-      standing = mapPoint(pivot, view.sectors, sample.point)
-    const lane = (point: MapPoint) => walkLane(offset, point)
-    const sampleOnLane = Math.abs(lane(standing) - lane(sample.point)) < 1e-7
-    const landing = mapPoint(motion.nextLanding(now), view.sectors, sample.point)
-    const followingCurrentHeading =
-      (landing.x - sample.point.x) * offset.x + (landing.y - sample.point.y) * offset.y > 1e-7
-    // A fresh reversal starts from the visible tile. An older approval may be
-    // ahead in the new direction only because the visual has already passed it.
-    const useApproved =
-      (!initial || followingCurrentHeading) &&
-      Math.abs(lane(approved) - lane(standing)) < 1e-7 &&
-      (approved.x - sample.point.x) * offset.x + (approved.y - sample.point.y) * offset.y > 0
-    const p = useApproved ? approved : sampleOnLane ? sample.point : standing
-    const base = { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }
-    const localVoid = isVoidRealmSectorId(sample.position.sectorId)
-    const pickStep = (point: MapPoint) =>
-      pick(point) ?? pick(point, renderSectors, camera.x, !localVoid)
-    const diagonal = offset.x !== 0 && offset.y !== 0
-    const sectorAt = (id: string) => view.sectors.find((sector) => sector.id === id)
-    let from = diagonal
-      ? useApproved
-        ? motion.approvedPosition(now)
-        : pivot
-      : (pickStep(base) ?? sample.position)
-    let position: WorldPosition | null = null
-    let first: WorldPosition | null = null
-    let firstDuration: number | undefined
-    // Keep a known legal route ahead of the key timer instead of exhausting a
-    // single tile at every callback. WorldMotion still caps unconfirmed preview.
-    for (let distance = 1; distance <= KEY_LOOKAHEAD_STEPS; distance++) {
-      if (diagonal) {
-        const step = directionalStep(from, offset, sectorAt)
-        if (!step) break
-        first ??= step.position
-        firstDuration ??= step.durationMs
-        position = from = step.position
-        continue
-      }
-      const candidate = pickStep({
-        x: base.x + offset.x * distance,
-        y: base.y + offset.y * distance,
-      })
-      if (!candidate) break
-      const source = view.sectors.find((sector) => sector.id === from.sectorId),
-        adjacent =
-          from.sectorId === candidate.sectorId &&
-          Math.abs(from.x - candidate.x) + Math.abs(from.y - candidate.y) === 1,
-        crossing = source?.exits.some(
-          (exit) => samePosition(exit.from, from) && samePosition(exit.to, candidate),
-        )
-      // Void terrain connects across dry cardinal neighbors at sector edges.
-      if (
-        !adjacent &&
-        !crossing &&
-        !(localVoid && isLocalVoidWalk(sample.position.sectorId, candidate.sectorId))
-      )
-        break
-      first ??= candidate
-      position = candidate
-      from = candidate
-    }
-    let cadence = STEP_MS
-    if (position && first) {
-      const sector = view.sectors.find((sector) => sector.id === sample.position.sectorId)
-      const crossing = sector?.exits.find(
-        (exit) => samePosition(exit.from, sample.position) && samePosition(exit.to, first),
-      )
-      cadence = Math.max(
-        STEP_MS,
-        firstDuration ?? crossing?.durationMs ?? sector?.stepMs ?? STEP_MS,
-      )
-      const requested = initial ? first : position
-      const sendKeyWalk =
-        initial ||
-        heldDirection !== direction ||
-        !requestedKeyDestination ||
-        !samePosition(requestedKeyDestination, requested) ||
-        (!sample.moving && !samePosition(sample.position, requested))
-      if (sendKeyWalk) {
-        initialKeyStep = initial
-        heldReleaseOrigin = motion.nextLanding(now)
-        heldFirstDestination = first
-        requestedKeyDestination = requested
-        heldPreviewDestination = position
-      }
-      heldDirection = direction
-      // The release write can queue behind a delayed receipt. A tap must never
-      // authorize three steps while it waits. Keep lookahead for interpolation
-      // and extend the server route only after a held-key interval elapses.
-      if (sendKeyWalk) {
-        if (initial && !samePosition(first, position)) select(first, direction, position)
-        else if (initial) select(position, direction)
-        else select(position, direction, undefined, 'held')
-        requestDraw()
-      }
-    } else if (heldDirection !== direction) {
-      // A blocked turn must also cancel the previous click or held heading.
-      requestedKeyDestination = null
-      heldPreviewDestination = null
-      heldDirection = direction
-      onStop()
-    }
-    // Browser key-repeat never owns cadence or creates extra RPCs. The legal
-    // terrain/exit duration controls the next intent; the server still commits it.
-    // Selection/navigation work is part of this interval, not extra time
-    // between steps. Keep the next intent on the captured authored deadline.
-    keyTimer = setTimeout(walkHeldKey, Math.max(0, now + cadence - performance.now()))
-  }
-  const key = (event: KeyboardEvent) => {
-    if (
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.metaKey
-    )
-      return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      releaseHeldKeys(false)
-      if (!event.repeat) onStop()
-      return
-    }
-    const name = event.key.toLowerCase(),
-      direction = keyDirections[name]
-    if (!Object.hasOwn(keyDirections, name) || !direction) return
-    event.preventDefault()
-    if (!event.repeat && !heldKeys.has(name)) holdDirection(name, direction)
-  }
-  function holdDirection(input: string | symbol, direction: WorldWalkDirection) {
-    if (
-      disposed ||
-      paused ||
-      document.visibilityState !== 'visible' ||
-      navigator.onLine === false ||
-      view.movementBlocked ||
-      view.battleSessionId ||
-      heldKeys.get(input) === direction
-    )
-      return
-    const previous = heldHeading()
-    heldKeys.delete(input)
-    heldKeys.set(input, direction)
-    if (!previous) onHeldMovementChange?.(true)
-    if (previous === heldHeading()) return
-    paintedHeldStep = null
-    if (keyTimer !== null) clearTimeout(keyTimer)
-    walkHeldKey(true)
-  }
-  function releaseDirection(input: string | symbol) {
-    const previous = heldHeading()
-    if (!heldKeys.delete(input)) return
-    const direction = heldHeading()
-    if (!direction) releaseHeldKeys()
-    else if (direction !== previous) {
-      paintedHeldStep = null
-      if (keyTimer !== null) clearTimeout(keyTimer)
-      walkHeldKey(true)
-    }
-  }
-  const keyUp = (event: KeyboardEvent) => releaseDirection(event.key.toLowerCase())
-  const blur = (event: FocusEvent) => {
-    // A deliberate Approach/Attack replaces movement itself. Do not start an
-    // extra release write immediately before its high-priority action click.
-    const target = event.relatedTarget as HTMLElement | null
-    releaseHeldKeys(!target?.getAttribute?.('data-world-primary-action'))
-  }
-  const worldKeyboardTarget = (target: EventTarget | null): target is Element => {
-    if (!(target instanceof Element)) return false
-    const workspace = canvas.closest('[data-world-workspace]')
-    return Boolean(
-      workspace &&
-      (target === document.body ||
-        target === document.documentElement ||
-        workspace.contains(target)) &&
-      !target.closest(
-        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="slider"], [role="menu"], [role="dialog"], dialog',
-      ) &&
-      !workspace.querySelector('[role="dialog"], dialog[open]') &&
-      !document.querySelector('[aria-modal="true"], dialog[open]'),
-    )
-  }
-  const documentKey = (event: KeyboardEvent) => {
-    // The World stays keyboard-controlled after opening it or using its sidebar.
-    // Keep Escape local, and let controls that handled a key keep it.
-    const name = event.key.toLowerCase()
-    if (
-      event.defaultPrevented ||
-      !Object.hasOwn(keyDirections, name) ||
-      !worldKeyboardTarget(event.target) ||
-      (name.startsWith('arrow') && event.target.closest('[role="tablist"]'))
-    )
-      return
-    key(event)
-  }
-  const focusChanged = (event: FocusEvent) => {
-    if (heldKeys.size && !worldKeyboardTarget(event.target)) releaseHeldKeys()
-  }
-  const windowBlur = () => releaseHeldKeys()
-  const windowOffline = () => {
-    if (!heldKeys.size) return
-    releaseHeldKeys(false)
-    motion.clearPendingTurn()
-    motion.hold(performance.now())
-    requestDraw()
-  }
-  document.addEventListener('keydown', documentKey)
-  document.addEventListener('keyup', keyUp, true)
-  document.addEventListener('focusin', focusChanged)
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointermove', move)
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('pointercancel', cancel)
-  canvas.addEventListener('keydown', key)
-  canvas.addEventListener('blur', blur)
-  window.addEventListener('blur', windowBlur)
-  window.addEventListener('offline', windowOffline)
   canvas.addEventListener('wheel', wheel, { passive: false })
   const media = window.matchMedia('(prefers-reduced-motion: reduce)'),
     onReduced = () => {
@@ -7386,10 +6853,7 @@ export function createMapRenderer(
       : null
   diagnosticRequests?.observe(canvas, { attributeFilter: ['data-render-diagnostics'] })
   return {
-    setShifterDirection(direction: WorldWalkDirection | null) {
-      if (direction) holdDirection(shifterInput, direction)
-      else releaseDirection(shifterInput)
-    },
+    setShifterDirection: keyboard.setShifterDirection,
     update(next: WorldView) {
       const profiling = timingEnabled()
       const started = profiling ? performance.now() : 0
@@ -7492,7 +6956,7 @@ export function createMapRenderer(
       authorityOverlay = value.authorityOverlay ?? false
       zoomLocked = value.zoomLocked ?? false
       paused = value.paused ?? false
-      if (paused) releaseHeldKeys()
+      if (paused) keyboard.release()
       if (paused && frame) {
         cancelAnimationFrame(frame)
         frame = 0
@@ -7505,7 +6969,7 @@ export function createMapRenderer(
       if (disposed) return
       // A still-live host (such as switching to the globe) can shorten the route
       // before teardown. No timer or later disposal submits additional input.
-      releaseHeldKeys()
+      keyboard.dispose()
       disposed = true
       stopMotionUpdates?.()
       diagnosticRequests?.disconnect()
@@ -7532,9 +6996,6 @@ export function createMapRenderer(
       cancelAnimationFrame(frame)
       observer.disconnect()
       document.removeEventListener('visibilitychange', visibility)
-      document.removeEventListener('keydown', documentKey)
-      document.removeEventListener('keyup', keyUp, true)
-      document.removeEventListener('focusin', focusChanged)
       clearCache()
       for (const image of images.values()) image.onload = null
       for (const image of portraits.values()) {
@@ -7548,10 +7009,6 @@ export function createMapRenderer(
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancel)
-      canvas.removeEventListener('keydown', key)
-      canvas.removeEventListener('blur', blur)
-      window.removeEventListener('blur', windowBlur)
-      window.removeEventListener('offline', windowOffline)
       canvas.removeEventListener('wheel', wheel)
       pointers.clear()
       cache.clear()

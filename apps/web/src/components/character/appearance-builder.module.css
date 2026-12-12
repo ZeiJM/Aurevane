@@ -20,16 +20,16 @@
 }
 
 .dialog::backdrop {
-  background: rgb(8 20 29 / 78%);
+  background: rgb(23 20 36 / 76%);
 }
 
 .dialog .builder :is(button, select, input),
 .dialog > header button,
 .dialog > footer button {
   min-height: var(--control-height);
-  border: 1px solid #88724e;
+  border: 1px solid #756887;
   border-radius: 0.55rem;
-  background: #203944;
+  background: #3c3456;
   color: var(--av-iris-on);
   font: inherit;
 }
@@ -94,7 +94,7 @@
 .dialogError,
 .legacyHint {
   margin: 0;
-  color: #e6d6af;
+  color: var(--av-iris-on);
   font-size: 0.8rem;
   line-height: 1.3;
 }
@@ -158,7 +158,7 @@
   inset-block: 50% auto;
   inset-inline-start: 0;
   padding: 0;
-  color: #e6d6af;
+  color: var(--av-iris-on);
   font-size: 0.8rem;
   font-weight: 600;
   transform: translateY(-50%);
@@ -458,7 +458,7 @@
 .controls > legend {
   margin-block-end: 0.35rem;
   padding: 0;
-  color: #e6d6af;
+  color: var(--av-iris-on);
   font-size: 0.85rem;
   font-weight: 600;
 }

@@ -45,4 +45,4 @@ Guild and Vowbond support actions use existing protected Master Panel principals
 
 The source gate covers founding/name uniqueness, recipient-only consent, invitation replay, scope and privacy changes, blocks, expiry, banned players, stale membership, ownership transfer, deletion, and roster limits. A signed-in multiplayer check should additionally verify the route on phone and desktop, keyboard roster actions, the two-player invite and join, session reconnection, and succession after a member leaves. Larger groups should verify coordination without constant notifications before the design opens treasury, competition, or territory mechanics.
 
-Core 4's clan request review and role-specific management show the value of a clear activity queue and explicit responsibility. Aurevane's guild roster, recruitment, projects, and authority follow its own social-hearth, world, and moderation rules.
+The new engine's clan request review and role-specific management show the value of a clear activity queue and explicit responsibility. Aurevane's guild roster, recruitment, projects, and authority follow its own social-hearth, world, and moderation rules.

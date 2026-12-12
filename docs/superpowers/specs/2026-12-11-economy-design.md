@@ -35,7 +35,7 @@ Open listing and commissions only after recurring supply and a Crown ledger are 
 
 A fixed crafting commission pins the recipe, version, selected variation, min profession level, expiry, payment and each party's material responsibility. Buyer payment and materials are held at posting. An eligible artisan sees the effect preview, contribution and net Crowns before accepting. Use one active artisan reservation with an expiry, and cleanly return the commission to open if a reservation expires and fulfillment has not begun. Fulfillment invokes the same material/recipe authority as personal crafting, then in one transaction delivers the product to the buyer, pays the craftsperson, and records XP and provenance. Cancellation, fulfillment and timeout contend for the same state. Enchanter service adds an escrowed target Item instance, approved replacement preview and existing enchantment fingerprint. The buyer retains beneficial ownership and can recover the item on cancellation. Commit the replacement as one versioned change and preserve the previous version for history and active battle snapshots.
 
-Core 4 provided a useful example of distinct eligibility and service reservation states. Aurevane's commission design uses its own deterministic recipes, existing Item ownership and effects, and a single authoritative fulfillment receipt.
+The new engine provided a useful example of distinct eligibility and service reservation states. Aurevane's commission design uses its own deterministic recipes, existing Item ownership and effects, and a single authoritative fulfillment receipt.
 
 ## Prices, custody and audit
 
