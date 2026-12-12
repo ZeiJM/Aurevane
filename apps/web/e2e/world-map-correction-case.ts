@@ -415,7 +415,11 @@ export function registerWorldMapCorrectionCases(harness: Harness) {
           },
           side.identity,
         )
+        // A retained scenery layer can stay unchanged indefinitely while idle.
+        // Exercise a fresh maximum-zoom paint after a real scale change.
+        await zoom(page, 1)
         const before = (await observation(page)).assets
+        await zoom(page, WORLD_MAX_ZOOM)
         await expect
           .poll(
             async () => {

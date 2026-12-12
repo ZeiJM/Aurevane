@@ -221,9 +221,11 @@ it('advances across the five-level data and scales down introductory crafts as t
   await craft(await workshop())
   expect(craftChoice(await read())).toMatchObject({ level: 3, xp: 180, nextLevelXp: 460 })
   expect(
-    (await db.query('select level from app_private.profession_levels order by level')).rows.map(
-      (row) => row.level,
-    ),
+    (
+      await db.query<{ level: number }>(
+        'select level from app_private.profession_levels order by level',
+      )
+    ).rows.map((row) => row.level),
   ).toEqual([1, 2, 3, 4, 5])
 })
 

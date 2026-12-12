@@ -8,6 +8,7 @@ import { isWorldDiagonalFacing } from '@/appearance/appearance-world-motion-layo
 import { ARCHIPELAGO_BRIDGES } from '@/world/archipelago-bridges'
 import { GRID_HEIGHT, GRID_WIDTH } from '@/world/catalog'
 import { isFerryTerminalLandmark, projectIsolaVessel } from '@/world/ferry'
+import { worldDayPhase } from '@/world/environment'
 import { hashString } from '@/world/terrain-gen'
 import { sectorMapOrigin, wrapAtlasColumn, wrappedMapX } from '@/world/topology'
 import type {
@@ -28,7 +29,13 @@ import {
 } from './map-actor-walk'
 import { paintArchipelagoBridge } from './map-archipelago-bridge'
 import { worldCanvasImage, type WorldMapImage } from './map-art-source'
-import { paintNorthUpBridge } from './map-bridge-deck'
+import { createCloudTexture, createWildlife, wildlifeVisible, wildlifePose } from './map-ambient'
+import { drawPaintedWildlife } from './map-wildlife'
+import { buildPublicCoasts } from './map-coast'
+import { colosseumDetailArt } from './map-colosseum-detail-art'
+import { valleyDetailArt } from './map-grand-detail-art'
+import { grandBridgeArt, grandBridgeDiscoveryArt, lavaFallSite } from './map-surface-art'
+import { type BridgeDeck, paintNorthUpBridge } from './map-bridge-deck'
 import { worldLightProfile } from './map-daylight'
 import { paintTravelingFerry, SAILING_FERRY_WIDTH_TILES } from './map-ferry-deck'
 import {
@@ -38,12 +45,17 @@ import {
   keepFerryHullClear,
   paintFerryPier,
 } from './map-ferry-pier'
-import { grandDiscoveryPlacements } from './map-grand-discoveries'
+import {
+  type GrandDiscoveryPlacement,
+  grandDiscoveryPlacements,
+  oceanFeaturePlacements,
+} from './map-grand-discoveries'
 import { indexMountainPlacements } from './map-mountains'
 import { MAP_X, MAP_Y, mapWalkFacing } from './map-projection'
 import { mapQualityBudgets, type MapQuality } from './map-quality'
 import {
   regionalBuildingIndex,
+  regionalRockPair,
   WORLD_STRUCTURE_ASPECT,
   WORLD_STRUCTURE_FLOOR,
 } from './map-regional-art'
@@ -51,12 +63,22 @@ import { mapSceneDomain } from './map-scene-domain'
 import { crownWallArt, crownWallSegments, townArchitectureArt } from './map-town-architecture'
 import { mainlandTreeIndex, vegetationPose } from './map-vegetation'
 import { isWaterTerrain } from './map-water'
-import { paintPrecipitation, precipitationKind, worldWindTarget } from './map-weather'
+import {
+  advanceWorldWind,
+  paintPrecipitation,
+  paintTerrainAtmosphere,
+  precipitationKind,
+  terrainHeatEmitters,
+  worldWindTarget,
+  type WorldWind,
+} from './map-weather'
 import { mapPoint, type MapPoint, type WorldMotion } from './world-motion'
 
 // Travel timing reference for the new engine at 4c4d923.
+export const TRAVEL_ACTOR_BUDGET = 24
 const MAX_FRAME_RATE = 60
-const AMBIENT_FRAME_RATE = 30
+// Water glints and slowly drifting shadows need fewer submissions than rain or movement.
+const AMBIENT_FRAME_RATE = 18
 const STILL_FRAME_RATE = 1
 
 export const newEngineTravelFrameRate = (state: {
@@ -92,9 +114,18 @@ type Sprite = MapPoint & {
   height?: number
   anchorX?: number
   anchorY?: number
+  arenaFloor?: GrandDiscoveryPlacement['arenaFloor']
+  occludes?: boolean
+  deck?: BridgeDeck
+  bridgeId?: string
 }
 
 type SceneFrame = {
+  identity: {
+    context: CanvasRenderingContext2D
+    ratio: number
+    nameplate: (context: CanvasRenderingContext2D, name: string, point: MapPoint) => void
+  }
   view: WorldView
   sectors: readonly WorldSectorView[]
   current: WorldSectorView
@@ -135,15 +166,18 @@ function scenery(sector: WorldSectorView): Sprite[] {
   const ordered: Sprite[] = []
   for (const cell of sector.cells) {
     if (cell.terrain === '#') {
+      const pair = sector.warpedTheme ? 6 : regionalRockPair[sector.regionId]
+      const seed = hashString(`outcrop:${sector.id}:${cell.x}:${cell.y}`)
       ordered.push({
         x: cell.x + 0.5,
         y: cell.y + 0.58,
-        sheet: 'rounded-outcrops',
+        sheet: pair === undefined ? 'rounded-outcrops' : 'regional-outcrops',
         version: 'v01',
-        index: hashString(`${sector.id}:${cell.x}:${cell.y}`) % 8,
-        columns: 4,
+        index: pair === undefined ? seed % 4 : pair + (seed % 2),
+        columns: pair === undefined ? 2 : 4,
         rows: 2,
-        width: 1.34,
+        width: pair === undefined ? 1.12 : 1.5,
+        height: 1,
         anchorY: 0.9,
       })
     }
@@ -153,6 +187,7 @@ function scenery(sector: WorldSectorView): Sprite[] {
       x: cell.x + 0.5 + pose.x,
       y: cell.y + 0.75 + pose.y,
       sheet: 'living-trees',
+      occludes: true,
       version: 'v03',
       columns: 4,
       rows: 2,
@@ -181,8 +216,13 @@ function scenery(sector: WorldSectorView): Sprite[] {
       continue
     }
     const { x, y, width, height, propIndex, artIndex } = building
-    const base = { x: x + width / 2, y: y + height, width: (width + height) * 0.8 }
     const architecture = townArchitectureArt(sector, building)
+    const base = {
+      x: x + width / 2,
+      y: y + height,
+      width: (width + height) * (architecture ? 1.0625 : 0.8),
+      occludes: true,
+    }
     const regional = regionalBuildingIndex(sector, building)
     if (architecture) {
       ordered.push({
@@ -267,10 +307,23 @@ function scenery(sector: WorldSectorView): Sprite[] {
         columns: sceneryIndex === undefined ? 3 : 4,
         rows: sceneryIndex === undefined ? 3 : 2,
         width: landmark.kind === 'bridge' ? 2.7 : 2.1,
+        bridgeId: landmark.kind === 'bridge' ? landmark.id : undefined,
         anchorY: 0.85,
       })
     }
   }
+  const fall = lavaFallSite(sector)
+  if (fall)
+    ordered.push({
+      ...fall,
+      sheet: 'lavafalls',
+      version: 'v02',
+      columns: 2,
+      width: 2.55,
+      height: 2.55,
+      anchorX: 0.49,
+      anchorY: 0.9,
+    })
   return ordered
 }
 
@@ -294,6 +347,38 @@ function paintSprite(
   const sw = image.naturalWidth / columns
   const sh = image.naturalHeight / rows
   const h = item.height === undefined ? (w * sh) / sw : item.height * tile
+  if (item.deck) {
+    const deck = item.deck
+    const vertical = deck.along === 'y'
+    const half = (deck.span * tile * (vertical ? MAP_Y : MAP_X)) / 2
+    const across = tile * (vertical ? MAP_X : MAP_Y)
+    ctx.save()
+    ctx.translate(point.x, point.y)
+    paintNorthUpBridge(
+      ctx,
+      vertical ? { x: 0, y: -half } : { x: -half, y: 0 },
+      vertical ? { x: 0, y: half } : { x: half, y: 0 },
+      deck.left * across,
+      deck.right * across,
+      tile,
+      deck.profile,
+      (length, top, cross) =>
+        ctx.drawImage(
+          worldCanvasImage(image),
+          (index % columns) * sw,
+          Math.floor(index / columns) * sh,
+          sw,
+          sh,
+          0,
+          top,
+          length,
+          cross,
+        ),
+    )
+    ctx.restore()
+    return
+  }
+  const y = point.y - h * (item.anchorY ?? 1)
   ctx.drawImage(
     worldCanvasImage(image),
     (index % columns) * sw,
@@ -301,10 +386,42 @@ function paintSprite(
     sw,
     sh,
     x,
-    point.y - h * (item.anchorY ?? 1),
+    y,
     w,
     h,
   )
+  const details =
+    item.sheet === 'remote-colosseum'
+      ? colosseumDetailArt
+      : item.sheet === 'elemental-waterfall-valley'
+        ? valleyDetailArt
+        : null
+  if (!details) return
+  for (const detail of details) {
+    if (w <= detail.minProjectedMacroWidth) continue
+    const [u, v, dw, dh] = detail.target
+    const left = x + u * w,
+      top = y + v * h
+    if (item.arenaFloor && (left > width || top > height || left + dw * w < 0 || top + dh * h < 0))
+      continue
+    const overlay = art(detail.sheet, 'v02')
+    if (!overlay?.naturalWidth) continue
+    const [sx, sy, sw, sh] = detail.source
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, (w - detail.minProjectedMacroWidth) / 768)
+    ctx.drawImage(
+      worldCanvasImage(overlay),
+      sx * overlay.naturalWidth,
+      sy * overlay.naturalHeight,
+      sw * overlay.naturalWidth,
+      sh * overlay.naturalHeight,
+      left,
+      top,
+      dw * w,
+      dh * h,
+    )
+    ctx.restore()
+  }
 }
 
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string) {
@@ -337,6 +454,9 @@ export function createNewEngineTravelScene(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   plane: HTMLDivElement,
+  indexFeatures: (
+    sectors: readonly WorldSectorView[],
+  ) => ReadonlyMap<string, ReadonlyMap<string, { deck?: BridgeDeck } | null>>,
   art: Asset,
   portrait: (src: string | null) => HTMLImageElement | null,
   localAtlas: (src: string) => WorldMapImage | null,
@@ -365,6 +485,7 @@ export function createNewEngineTravelScene(
     revision: number
     domain: string
     count: number
+    occluders: Sprite[]
   } | null = null
   const manifests = new Map<string, ReturnType<typeof appearanceManifestFromImageUrl>>()
   let actorPoses = new Map<string, ActorPose>()
@@ -375,6 +496,15 @@ export function createNewEngineTravelScene(
   let discoveries: ReturnType<typeof grandDiscoveryPlacements> = []
   let discoveryProof: WorldView['publicGrandDiscoveries']
   let discoveriesDirty = true
+  let offshore: ReturnType<typeof oceanFeaturePlacements> = []
+  let coastAtlas: WorldView['atlas']
+  let crossings: ReturnType<typeof indexFeatures> = new Map()
+  let emitters: ReturnType<typeof terrainHeatEmitters> = []
+  const animals = new WeakMap<WorldSectorView, ReturnType<typeof createWildlife>>()
+  const water = new WeakMap<WorldSectorView, WorldSectorView['cells']>()
+  let cloud: HTMLCanvasElement | undefined
+  let wind: WorldWind | undefined
+  let previousTime = 0
   const address = (column: number, row: number) => `${column}:${row}`
 
   function manifestFor(image: string | null) {
@@ -387,7 +517,8 @@ export function createNewEngineTravelScene(
   }
 
   function paintActors(frame: SceneFrame) {
-    const { actors, screen, tile, ratio, sample, nextLanding, view } = frame
+    const stage = ctx
+    const { actors, screen, tile, sample, nextLanding, view, identity } = frame
     const nextPoses = new Map<string, ActorPose>()
     const hits: {
       id: string
@@ -397,8 +528,6 @@ export function createNewEngineTravelScene(
       radius: number
       halfWidth: number
     }[] = []
-    const scale = Math.max(0.44, tile / 64)
-    const radius = Math.max(9, 16 * scale)
     const stacks = new Map<string, { actor: SceneActor; peers: number }>()
     for (const actor of actors) {
       const key = actor.npc ? actor.id : `${actor.point.x}:${actor.point.y}`
@@ -412,6 +541,12 @@ export function createNewEngineTravelScene(
     for (const { actor, peers } of [...stacks.values()].sort(
       (a, b) => a.actor.point.y - b.actor.point.y,
     )) {
+      const ctx = actor.self ? identity.context : stage
+      const ratio = actor.self ? identity.ratio : frame.ratio
+      const scale = actor.self ? tile / 64 : Math.max(0.44, tile / 64)
+      const radius = actor.self
+        ? Math.round(34 * scale * ratio) / (2 * ratio)
+        : Math.max(9, 16 * scale)
       const position = screen(actor.point)
       const point = {
         x: Math.round(position.x * ratio) / ratio,
@@ -449,7 +584,7 @@ export function createNewEngineTravelScene(
       let frameIndex = { column: 0, row: 0 }
       let frameScale = 1
       let displayedFacing = facing as ActorPose['authoredFacing']
-      if (embodied < 24 && tile >= (actor.self || actor.npc ? 23 : 42)) {
+      if ((actor.self || embodied < TRAVEL_ACTOR_BUDGET) && tile >= (actor.npc ? 23 : 42)) {
         if (actor.spriteUrl) {
           image = portrait(actor.spriteUrl)
           still = true
@@ -477,7 +612,30 @@ export function createNewEngineTravelScene(
         }
       }
       if (actor.self) canvas.dataset.travellerFacing = displayedFacing
+      const ghost =
+        actor.self &&
+        sceneryFrame?.occluders.some((item) => {
+          const p = screen(item)
+          const w = item.width * tile,
+            h = (item.height ?? item.width) * tile
+          const u = (point.x - p.x) / w + (item.anchorX ?? 0.5)
+          const v = (point.y - p.y) / h + (item.anchorY ?? 1)
+          if (point.y >= p.y || u <= 0.15 || u >= 0.85 || v <= 0 || v >= 1) return false
+          const floor = item.arenaFloor
+          return !floor || ((u - floor.cx) / floor.rx) ** 2 + ((v - floor.cy) / floor.ry) ** 2 > 1
+        })
+      ctx.save()
+      ctx.strokeStyle = actor.self ? '#ead399' : '#b3c4be'
+      ctx.lineWidth = 1
       if (image) {
+        if (actor.self) {
+          ctx.beginPath()
+          ctx.ellipse(point.x, point.y, radius, radius * 0.42, 0, 0, Math.PI * 2)
+          ctx.fillStyle = '#14242d80'
+          ctx.fill()
+          ctx.stroke()
+        }
+        if (ghost) ctx.globalAlpha = 0.85
         const size = scale * (actor.self ? 1.53 : 1.36)
         actorFrames.draw(
           ctx,
@@ -486,7 +644,7 @@ export function createNewEngineTravelScene(
           point.y - (frameScale === 2 ? 56.5 : APPEARANCE_FRAME.anchorY) * size,
           size,
           ratio,
-          false,
+          Boolean(ghost),
           !frame.moving || Boolean(actor.self),
         )
         ctx.filter = 'none'
@@ -494,16 +652,18 @@ export function createNewEngineTravelScene(
       } else {
         ctx.beginPath()
         ctx.arc(point.x, point.y - radius, radius, 0, Math.PI * 2)
-        ctx.fillStyle = '#14242d'
+        ctx.fillStyle = ghost ? '#a6b1b0' : '#14242d'
         ctx.fill()
-        ctx.strokeStyle = actor.self ? '#efcf8d' : '#b3c4be'
-        ctx.lineWidth = 1
         ctx.stroke()
         const icon = portrait(manifest?.icon ?? actor.image)
         if (icon) {
           const size = Math.min(icon.naturalWidth, icon.naturalHeight)
           ctx.save()
           ctx.clip()
+          if (ghost) {
+            ctx.filter = 'grayscale(1)'
+            ctx.globalAlpha = 0.85
+          }
           ctx.drawImage(
             icon,
             (icon.naturalWidth - size) / 2,
@@ -518,13 +678,10 @@ export function createNewEngineTravelScene(
           ctx.restore()
         }
       }
-      label(
-        ctx,
-        peers > 1 ? `${actor.name} +${peers - 1}` : actor.name,
-        point.x,
-        point.y + 12,
-        actor.self ? '#ffe1a4' : '#eee4cf',
-      )
+      ctx.restore()
+      const name = peers > 1 ? `${actor.name} +${peers - 1}` : actor.name
+      if (actor.self) identity.nameplate(ctx, name, point)
+      else label(ctx, name, point.x, point.y + 12, '#eee4cf')
       hits.push({
         id: actor.id,
         self: Boolean(actor.self),
@@ -536,6 +693,123 @@ export function createNewEngineTravelScene(
     }
     actorPoses = nextPoses
     return { embodied, hits }
+  }
+
+  function paintAmbient(frame: SceneFrame, visible: WorldSectorView[]) {
+    const { now, current, width, height, tile, camera, screen, view } = frame
+    const { minuteOfDay, weather } = view.environment
+    const active = frame.animate && !frame.reduced
+    const budget = mapQualityBudgets[frame.quality]
+    const windSpeed = worldWindTarget(weather, current.regionId)
+    wind = advanceWorldWind(
+      wind ?? { speed: windSpeed, offset: 0 },
+      windSpeed,
+      active ? Math.max(0, Math.min(250, now - previousTime)) : 0,
+    )
+    previousTime = now
+    let waterCells = 0,
+      wildlife = 0,
+      walking = 0,
+      clouds = 0
+    const daylight = worldDayPhase(minuteOfDay)
+    ctx.save()
+    if (active) {
+      ctx.strokeStyle = '#d5ece2'
+      ctx.lineWidth = Math.max(0.8, tile * 0.02)
+      ctx.lineCap = 'round'
+      for (const sector of visible) {
+        if (waterCells >= budget.water) break
+        let cells = water.get(sector)
+        if (!cells) {
+          cells = sector.cells.filter(
+            (cell) => isWaterTerrain(cell.terrain) && cell.terrain !== 'j',
+          )
+          water.set(sector, cells)
+        }
+        const base = sectorMapOrigin(sector, camera.x)
+        for (const cell of cells) {
+          if (waterCells >= budget.water) break
+          const p = screen({ x: base.x + cell.x + 0.5, y: base.y + cell.y + 0.5 })
+          if (p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue
+          const phase = now / 930 + cell.x * 7 + cell.y * 4.1
+          const x = p.x + tile * 0.15 * Math.sin(phase * 0.73),
+            y = p.y + tile * 0.14 * Math.cos(phase)
+          ctx.globalAlpha = 0.18 + 0.13 * Math.sin(phase)
+          ctx.beginPath()
+          ctx.moveTo(x - 0.14 * tile, y)
+          ctx.quadraticCurveTo(x, y + 0.045 * tile, x + 0.14 * tile, y)
+          ctx.stroke()
+          waterCells++
+        }
+      }
+    }
+    ctx.restore()
+    for (const sector of visible) {
+      if (wildlife >= budget.wildlife) break
+      let local = animals.get(sector)
+      if (!local) {
+        local = createWildlife(sector)
+        animals.set(sector, local)
+      }
+      for (const animal of local) {
+        if (!wildlifeVisible(animal, daylight, weather) || wildlife >= budget.wildlife) continue
+        const base = sectorMapOrigin(sector, camera.x)
+        const pose = wildlifePose(animal, now, active)
+        const p = screen({ x: base.x + pose.x, y: base.y + pose.y })
+        if (p.x < -40 || p.x > width + 40 || p.y < 0 || p.y > height) continue
+        const sheet = art(
+          animal.index < 8 ? 'painterly-wildlife' : 'painterly-wildlife-extra',
+          'v01',
+        )
+        if (!sheet?.naturalWidth) continue
+        drawPaintedWildlife(ctx, worldCanvasImage(sheet), animal, pose, p.x, p.y, tile)
+        wildlife++
+        if (!animal.flying && pose.moving) walking++
+      }
+    }
+    if (active && budget.clouds) {
+      cloud ??= createCloudTexture('world-cloud:0')
+      const w = tile * 9,
+        span = width + w
+      ctx.save()
+      ctx.globalAlpha = weather === 'clear' ? 0.42 : 0.65
+      const anchor = screen({ x: 0, y: 0 })
+      for (let i = 0; i < 3; i++) {
+        const x =
+          ((((anchor.x + wind.offset * 0.58 + (span * (i + 0.5)) / 3) % span) + span) % span) - w
+        const spanY = height + w / 2
+        const y = ((((anchor.y + (spanY * (i + 0.5)) / 3) % spanY) + spanY) % spanY) - w / 4
+        ctx.drawImage(cloud, x, y - w / 4, w, w / 2)
+        clouds++
+      }
+      ctx.restore()
+    }
+    const particles = active
+      ? paintPrecipitation(ctx, width, height, now, weather, current.regionId, wind, budget.weather)
+      : 0
+    const motes = active
+      ? paintTerrainAtmosphere(
+          ctx,
+          width,
+          height,
+          now,
+          current.regionId,
+          emitters,
+          (point) => screen({ x: wrappedMapX(point.x, camera.x), y: point.y }),
+          wind,
+          budget.weather,
+        )
+      : 0
+    canvas.dataset.clouds = String(clouds)
+    canvas.dataset.cloudPhase = clouds ? String(Math.round(wind.offset * 10)) : '0'
+    canvas.dataset.waterCells = String(waterCells)
+    canvas.dataset.terrainMotes = String(motes)
+    canvas.dataset.wildlife = String(wildlife)
+    canvas.dataset.wildlifeWalking = String(walking)
+    return {
+      particles,
+      animated: active && Boolean(waterCells || wildlife || clouds || particles || motes),
+    }
   }
 
   function presentScenery(frame: SceneFrame, collect: () => Sprite[]) {
@@ -561,7 +835,22 @@ export function createNewEngineTravelScene(
     ) {
       const paintWidth = width + margin * 2
       const paintHeight = height + margin * 2
-      const density = Math.min(ratio, Math.sqrt(550_000 / (paintWidth * paintHeight)))
+      // Preserve masonry and the statue artwork at close zoom in the retained layer.
+      const detailed = discoveries.some((site) => {
+        const p = screen({ x: wrappedMapX(site.worldx, camera.x), y: site.worldy })
+        const w = site.widthTiles * tile,
+          h = site.heightTiles * tile
+        return (
+          w > 1536 &&
+          p.x - w * site.anchorX < width &&
+          p.x + w * (1 - site.anchorX) > 0 &&
+          p.y - h * site.anchorY < height &&
+          p.y + h * (1 - site.anchorY) > 0
+        )
+      })
+      const density = detailed
+        ? Math.min(window.devicePixelRatio || 1, Math.sqrt(2_000_000 / (paintWidth * paintHeight)))
+        : Math.min(ratio, Math.sqrt(550_000 / (paintWidth * paintHeight)))
       const w = Math.round(paintWidth * density)
       const h = Math.round(paintHeight * density)
       if (sceneryLayer.width !== w) sceneryLayer.width = w
@@ -572,7 +861,7 @@ export function createNewEngineTravelScene(
       if (!target) return 0
       target.setTransform(density, 0, 0, density, 0, 0)
       target.clearRect(0, 0, paintWidth, paintHeight)
-      target.imageSmoothingQuality = 'low'
+      target.imageSmoothingQuality = detailed ? 'high' : 'low'
       const artwork = collect()
       for (const item of artwork) {
         const point = screen(item)
@@ -598,6 +887,7 @@ export function createNewEngineTravelScene(
         revision: artRevision,
         domain: sceneDomain,
         count: artwork.length,
+        occluders: artwork.filter((item) => item.occludes),
       }
       sceneryLayer.style.transform = `translate3d(${-margin}px, ${-margin}px, 0)`
       return artwork.length
@@ -614,6 +904,8 @@ export function createNewEngineTravelScene(
       lightLayer.remove()
       sceneryLayer.width = sceneryLayer.height = 0
       sceneryFrame = null
+      cloud = undefined
+      previousTime = 0
       mounted = false
       actorPoses.clear()
     },
@@ -653,7 +945,22 @@ export function createNewEngineTravelScene(
           [...terrainIndex.values()],
           view.geography === 'isola-archipelago-v1',
         )
+        const local = [...terrainIndex.values()]
+        emitters = terrainHeatEmitters(local)
+        crossings = local.some((s) => s.landmarks.some((l) => l.kind === 'bridge'))
+          ? indexFeatures(local)
+          : new Map()
         discoveriesDirty = true
+      }
+      if (isAtlas && (discoveriesDirty || coastAtlas !== view.atlas)) {
+        coastAtlas = view.atlas
+        const local = [...terrainIndex.values()]
+        offshore = oceanFeaturePlacements(
+          local,
+          buildPublicCoasts({ sectors: local, atlas: coastAtlas }),
+          coastAtlas,
+        )
+        sceneryFrame = null
       }
       if (isAtlas && (discoveriesDirty || discoveryProof !== view.publicGrandDiscoveries)) {
         discoveryProof = view.publicGrandDiscoveries
@@ -670,6 +977,7 @@ export function createNewEngineTravelScene(
         height,
         tile,
         landTexture: !frame.moving ? art('regional-ground', 'v07') : undefined,
+        liquidTexture: !frame.moving ? art('inland-liquids', 'v03') : undefined,
       })
       const viewport = { minX: 0, maxX: width, minY: 0, maxY: height }
       const visible = [...terrainIndex.values()].filter((sector) => {
@@ -795,7 +1103,33 @@ export function createNewEngineTravelScene(
             terrainArt.set(sector, items)
           }
           const base = origin(sector)
-          for (const item of items) placed.push({ ...item, x: base.x + item.x, y: base.y + item.y })
+          for (const item of items) {
+            const deck = item.bridgeId
+              ? crossings.get(sector.id)?.get(item.bridgeId)?.deck
+              : undefined
+            if (deck && !sector.warpedTheme) {
+              const index = grandBridgeArt(sector, deck.span)
+              if (index !== undefined) {
+                const discovery = grandBridgeDiscoveryArt(sector, deck.span)
+                placed.push({
+                  x: isAtlas ? wrappedMapX(deck.point.x, camera.x) : deck.point.x,
+                  y: deck.point.y,
+                  sheet: discovery?.sheet ?? 'grand-bridges',
+                  version: 'v02',
+                  width: deck.span,
+                  columns: discovery?.columns ?? 3,
+                  rows: discovery?.rows ?? 1,
+                  index: discovery?.index ?? index,
+                  deck: {
+                    ...deck,
+                    profile: discovery ? 'causeway' : index === 1 ? 'timber' : 'stone',
+                  },
+                })
+                continue
+              }
+            }
+            placed.push({ ...item, x: base.x + item.x, y: base.y + item.y })
+          }
         }
         for (const feature of mountains) {
           placed.push({
@@ -812,17 +1146,19 @@ export function createNewEngineTravelScene(
           })
         }
         if (isAtlas) {
-          for (const site of discoveries)
+          for (const site of [...discoveries, ...offshore])
             placed.push({
               x: wrappedMapX(site.worldx, camera.x),
               y: site.worldy,
               sheet: site.sheet,
-              version: 'v02',
+              version: site.sheet === 'ocean-features' ? 'v01' : 'v02',
               index: site.index,
               columns: site.columns,
               rows: site.rows,
               width: site.widthTiles,
               height: site.heightTiles,
+              occludes: 'footprint' in site && !site.waterfall,
+              arenaFloor: 'arenaFloor' in site ? site.arenaFloor : undefined,
               anchorX: site.anchorX,
               anchorY: site.anchorY,
             })
@@ -839,19 +1175,7 @@ export function createNewEngineTravelScene(
         lightLayer.style.backgroundColor = shade
       }
       const precipitation = precipitationKind(weather, current.regionId)
-      const particles =
-        frame.animate && !frame.reduced && precipitation
-          ? paintPrecipitation(
-              ctx,
-              width,
-              height,
-              now,
-              weather,
-              current.regionId,
-              { speed: worldWindTarget(weather, current.regionId), offset: 0 },
-              mapQualityBudgets[frame.quality].weather,
-            )
-          : 0
+      const { particles, animated } = paintAmbient(frame, visible)
       const visibleNames: MapPoint[] = []
       if (frame.showLocationLabels) {
         for (const sector of visible) {
@@ -901,7 +1225,8 @@ export function createNewEngineTravelScene(
           identityMs: performance.now() - atmosphereEnded,
         },
         visible: visible.map(({ id }) => id),
-        animated: frame.animate && !frame.reduced && (movingFerry || Boolean(precipitation)),
+        animated: animated || (frame.animate && !frame.reduced && movingFerry),
+        clipFrameRate: movingFerry || particles ? 30 : 0,
         precipitation: precipitation ?? 'none',
         particles,
       }

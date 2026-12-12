@@ -128,12 +128,25 @@ const BORDER = WATER_FIELD_REACH + 1
 const FIELD_WIDTH = GRID_WIDTH + BORDER * 2
 const FIELD_HEIGHT = GRID_HEIGHT + BORDER * 2
 
+// Use the same weights on both sides of a public sector edge, including
+// diagonal neighbours. Sample the same world texel from each material.
+function regionBlendAxis(size: number) {
+  return Array.from({ length: size }, (_, i) => {
+    const distance = (Math.min(i, size - 1 - i) + 0.5) / RESOLUTION
+    const t = Math.min(1, Math.max(0, (distance - 0.16) / 1.75))
+    return { step: i < size / 2 ? -1 : 1, weight: 0.5 * (1 - t * t * (3 - 2 * t)) }
+  })
+}
+const blendColumns = regionBlendAxis(CHUNK_WIDTH)
+const blendRows = regionBlendAxis(CHUNK_HEIGHT)
+
 function bakeSector(
   context: CanvasRenderingContext2D,
   neighbors: readonly (SectorSource | undefined)[],
   origin: MapPoint,
   ocean: boolean,
   texture: ImageData | undefined,
+  liquids: ImageData | undefined,
 ) {
   const at = (x: number, y: number) => {
     const dx = Math.floor(x / GRID_WIDTH)
@@ -198,6 +211,15 @@ function bakeSector(
     return [base[0] - terrace * 3, base[1] - terrace * 2, base[2] - terrace, 255]
   })
 
+  const materials = neighbors.map((source) => {
+    if (!source || (!isChart(source) && source.warpedTheme)) return
+    const slot = regionalGround[source.regionId]
+    if (slot === undefined || !texture) return
+    return ((slot % 4) + Math.floor(slot / 4) * texture.width) * TEXTURE_SIZE * 4
+  })
+  const centerMaterial = materials[4]
+  const transitions =
+    centerMaterial !== undefined && materials.some((m) => m !== undefined && m !== centerMaterial)
   const image = context.createImageData(CHUNK_WIDTH, CHUNK_HEIGHT)
   const worldX = origin.x * RESOLUTION
   const worldY = origin.y * RESOLUTION
@@ -229,21 +251,61 @@ function bakeSector(
       const grain =
         (((Math.imul(worldX + x, 92837111) ^ Math.imul(worldY + y, 689287499)) >>> 24) % 9) - 4
       const { kind, region } = ground[cellIndex]!
-      const regionIndex = regionalGround[region]
-      const textured =
-        texture && regionIndex !== undefined && !isWater(kind) && kind !== 'l' && !isFlat(kind)
+      const wet = isWater(kind) || kind === 'l'
+      const atlas = wet ? liquids : texture
+      const regionIndex = wet ? (kind === 'l' ? 3 : 1) : regionalGround[region]
+      const atlasColumns = wet ? 2 : 4
+      const textured = atlas && regionIndex !== undefined && !isFlat(kind) && kind !== 'i'
       const paintX = (worldX + x) & (TEXTURE_SIZE - 1)
       const paintY = (worldY + y) & (TEXTURE_SIZE - 1)
       const texel = textured
-        ? ((paintY + Math.floor(regionIndex / 4) * TEXTURE_SIZE) * texture.width +
+        ? ((paintY + Math.floor(regionIndex / atlasColumns) * TEXTURE_SIZE) * atlas.width +
             paintX +
-            (regionIndex % 4) * TEXTURE_SIZE) *
+            (regionIndex % atlasColumns) * TEXTURE_SIZE) *
           4
         : 0
+      const bx = blendColumns[x]!,
+        by = blendRows[y]!
+      const blend = transitions && textured && !wet && (bx.weight > 0 || by.weight > 0)
       const shoreEdge =
         (isWater(ground[cellIndex + dx.step]!.kind) ? dx.edge : 0) +
         (isWater(ground[cellIndex + dy.step * FIELD_WIDTH]!.kind) ? dy.edge : 0)
-      const textureStrength = textured ? Math.max(0, 0.67 - shoreEdge * 1.34) : 0
+      const landStrength = Math.max(0, 1 - 2 * shoreEdge)
+      const textureStrength = textured ? (wet ? 0.38 : 0.67 * landStrength) : 0
+      if (blend) {
+        const offset = (paintY * atlas.width + paintX) * 4
+        const a = offset + centerMaterial
+        const b = offset + (materials[4 + bx.step] ?? centerMaterial)
+        const d = offset + (materials[4 + 3 * by.step] ?? centerMaterial)
+        const e = offset + (materials[4 + bx.step + 3 * by.step] ?? centerMaterial)
+        if (
+          (bx.weight && a !== b) ||
+          (by.weight && a !== d) ||
+          (bx.weight && by.weight && a !== e)
+        ) {
+          const mix =
+            2 *
+            Math.max(
+              a === b ? 0 : bx.weight,
+              a === d ? 0 : by.weight,
+              a === e ? 0 : Math.min(bx.weight, by.weight),
+            )
+          const strength = landStrength * (0.67 + mix * 0.33)
+          for (let c = 0; c < 3; c++) {
+            const upper = atlas.data[a + c]! * (1 - bx.weight) + atlas.data[b + c]! * bx.weight
+            const lower = atlas.data[d + c]! * (1 - bx.weight) + atlas.data[e + c]! * bx.weight
+            const surface = upper * (1 - by.weight) + lower * by.weight
+            const top = cell[c]! + (across[c]! - cell[c]!) * dx.edge
+            const bottom = down[c]! + (corner[c]! - down[c]!) * dx.edge
+            const base = top + (bottom - top) * dy.edge
+            image.data[index + c] = base + (surface - base) * strength + grain * (1 - mix * 0.75)
+          }
+          const topAlpha = cell[3] + (across[3] - cell[3]) * dx.edge
+          const bottomAlpha = down[3] + (corner[3] - down[3]) * dx.edge
+          image.data[index + 3] = topAlpha + (bottomAlpha - topAlpha) * dy.edge
+          continue
+        }
+      }
       for (let c = 0; c < 4; c++) {
         const top = cell[c]! + (across[c]! - cell[c]!) * dx.edge
         const bottom = down[c]! + (corner[c]! - down[c]!) * dx.edge
@@ -251,7 +313,7 @@ function bakeSector(
         image.data[index + c] =
           c === 3
             ? base
-            : base + grain + (textured ? (texture.data[texel + c]! - base) * textureStrength : 0)
+            : base + grain + (textured ? (atlas.data[texel + c]! - base) * textureStrength : 0)
       }
     }
   }
@@ -271,6 +333,7 @@ interface Chunk {
   canvas: HTMLCanvasElement
   refined: boolean
   texture: ImageData | undefined
+  liquids?: ImageData
   neighbors: readonly (SectorSource | undefined)[]
   column: number
   row: number
@@ -287,6 +350,34 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
   let scale = -1
   let density = -1
   let material: GroundMaterial | undefined
+  let liquids: GroundMaterial | undefined
+  function sampleMaterial(source: WorldMapImage, columns: number) {
+    const sampler = document.createElement('canvas')
+    sampler.width = columns * TEXTURE_SIZE
+    sampler.height = 2 * TEXTURE_SIZE
+    const context = sampler.getContext('2d')
+    if (!context) return
+    // Each region has its own two-pixel gutter. Sampling the entire sheet at
+    // once repeats these gutters as horizontal and vertical lines on the map.
+    const image = worldCanvasImage(source)
+    const w = source.naturalWidth / columns,
+      h = source.naturalHeight / 2
+    for (let y = 0; y < 2; y++)
+      for (let x = 0; x < columns; x++) {
+        context.drawImage(
+          image,
+          x * w + 2,
+          y * h + 2,
+          w - 4,
+          h - 4,
+          x * TEXTURE_SIZE,
+          y * TEXTURE_SIZE,
+          TEXTURE_SIZE,
+          TEXTURE_SIZE,
+        )
+      }
+    return { source, data: context.getImageData(0, 0, sampler.width, sampler.height) }
+  }
   let background = ''
 
   function retire(id: string, chunk: Chunk) {
@@ -314,6 +405,7 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
       height,
       tile,
       landTexture,
+      liquidTexture,
     }: {
       sectors: readonly WorldSectorView[]
       current: WorldSectorView
@@ -324,6 +416,7 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
       height: number
       tile: number
       landTexture?: WorldMapImage
+      liquidTexture?: WorldMapImage
     }) {
       const nextDomain = mapSceneDomain(current)
       if (nextDomain !== domain) {
@@ -350,27 +443,21 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
         background = nextBackground
         plane.parentElement.style.background = background
       }
-      if (landTexture?.naturalWidth && material?.source !== landTexture) {
-        const sampler = document.createElement('canvas')
-        sampler.width = 4 * TEXTURE_SIZE
-        sampler.height = 2 * TEXTURE_SIZE
-        const context = sampler.getContext('2d')
-        if (context) {
-          context.drawImage(worldCanvasImage(landTexture), 0, 0, sampler.width, sampler.height)
-          material = {
-            source: landTexture,
-            data: context.getImageData(0, 0, sampler.width, sampler.height),
-          }
-        }
-      }
+      if (landTexture?.naturalWidth && material?.source !== landTexture)
+        material = sampleMaterial(landTexture, 4)
+      if (liquidTexture?.naturalWidth && liquids?.source !== liquidTexture)
+        liquids = sampleMaterial(liquidTexture, 2)
       const base = origin(current)
       const baseScreen = screen(base)
       const chunkWidth = GRID_WIDTH * tile * MAP_X
       const chunkHeight = GRID_HEIGHT * tile * MAP_Y
       const baseColumn = base.x / GRID_WIDTH
       const baseRow = base.y / GRID_HEIGHT
-      const left = baseColumn + Math.floor(-baseScreen.x / chunkWidth)
-      const right = baseColumn + Math.floor((width - baseScreen.x) / chunkWidth)
+      // At overview zoom the camera can cross a sector before a delayed scene
+      // response arrives. Prepaint a public strip on both sides of wide views.
+      const lead = ocean && width >= 3 * chunkWidth ? 1 : 0
+      const left = baseColumn + Math.floor(-baseScreen.x / chunkWidth) - lead
+      const right = baseColumn + Math.floor((width - baseScreen.x) / chunkWidth) + lead
       const top = baseRow + Math.floor(-baseScreen.y / chunkHeight)
       const bottom = baseRow + Math.floor((height - baseScreen.y) / chunkHeight)
       const sourceAt = (column: number, row: number) => {
@@ -381,6 +468,8 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
       const charted = new Set<string>()
       const paintedSectors = new Set<string>()
       let painted = 0
+      let builds = 0
+      let buildMs = 0
       let waiting = false
       const start = performance.now()
       for (let row = top; row <= bottom; row++)
@@ -408,7 +497,14 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
             if (isChart(center)) charted.add(center.id)
           }
           const sameTerrain = chunk?.neighbors.every((entry, i) => entry === neighborhood[i])
-          if (chunk && sameTerrain && chunk.refined && chunk.texture === material?.data) continue
+          if (
+            chunk &&
+            sameTerrain &&
+            chunk.refined &&
+            chunk.texture === material?.data &&
+            chunk.liquids === liquids?.data
+          )
+            continue
           if (!chunk) {
             const canvas = document.createElement('canvas')
             canvas.width = CHUNK_WIDTH
@@ -427,14 +523,19 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
           }
           const context = chunk.canvas.getContext('2d')
           if (!context) continue
-          if (performance.now() - start < 4) {
+          const buildStart = performance.now()
+          if (builds === 0 || buildStart - start < 4) {
             bakeSector(
               context,
               neighborhood,
               { x: column * GRID_WIDTH, y: row * GRID_HEIGHT },
               ocean,
               material?.data,
+              liquids?.data,
             )
+            buildMs += performance.now() - buildStart
+            builds++
+            chunk.liquids = liquids?.data
             chunk.neighbors = neighborhood
             chunk.texture = material?.data
             chunk.refined = true
@@ -499,6 +600,8 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
         chunks: chunks.size,
         pixels: chunks.size * CHUNK_WIDTH * CHUNK_HEIGHT,
         painted,
+        builds,
+        buildMs,
         waiting,
         textured: Boolean(material) && !waiting,
       }

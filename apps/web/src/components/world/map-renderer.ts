@@ -172,7 +172,11 @@ import {
 } from './map-biome-transitions'
 
 import { worldRenderTerrain } from './map-render-terrain'
-import { newEngineTravelFrameRate, createNewEngineTravelScene } from './new-engine-travel-scene'
+import {
+  TRAVEL_ACTOR_BUDGET,
+  newEngineTravelFrameRate,
+  createNewEngineTravelScene,
+} from './new-engine-travel-scene'
 import { settlementComposition } from './map-settlement-composition'
 import {
   buildSettlementGround,
@@ -226,6 +230,7 @@ import {
 } from './map-warped-ground'
 import {
   regionalBuildingIndex,
+  regionalRockPair,
   legacyStructureContact,
   settlementChimneys,
   townPaving,
@@ -481,11 +486,6 @@ const trailColours: Readonly<Partial<Record<string, string>>> = {
   'glasswind-desert': '#c1a16b',
   'hollow-coast': '#a19b79',
   'umbral-march': '#817d61',
-}
-const regionalRockPair: Readonly<Partial<Record<string, number>>> = {
-  frostmere: 0,
-  'glasswind-desert': 2,
-  emberreach: 4,
 }
 interface BridgeStrip {
   x: number
@@ -932,6 +932,7 @@ export function createMapRenderer(
   const sectorMapIsActive = () => sectorMapEnabled && !view.position.sectorId.startsWith('ferry:')
   let sectorSceneActive = false
   let sectorSceneAnimated = false
+  let sectorClipFrameRate = 0
   let newEngineTerrain: Awaited<ReturnType<typeof createNewEngineTravelTerrain>> | null = null
   canvas.dataset.worldFrameOutput = 'canvas'
   let slowWebGLFrames = 0
@@ -3118,6 +3119,7 @@ export function createMapRenderer(
           canvas,
           ctx,
           groundPlane,
+          indexFeaturePlacements,
           (name, version) => {
             if (!images.has(name)) load(name, version)
             return sceneryArt(name)
@@ -3194,6 +3196,50 @@ export function createMapRenderer(
     } else if (canvas.dataset.paintedGroundIds !== undefined) delete canvas.dataset.paintedGroundIds
   }
 
+  function nameplateLayout(
+    ctx: CanvasRenderingContext2D,
+    name: string,
+    point: MapPoint,
+    tokenScale: number,
+    personRatio: number,
+  ) {
+    // Small serif strokes and Canvas maxWidth condensation soften identity labels.
+    // Keep glyphs at a readable whole-pixel size and shorten long names instead.
+    const fontSize = Math.max(11, Math.round(12 * tokenScale))
+    const labelHeight = fontSize + 6
+    ctx.font = `600 ${fontSize}px Arial, sans-serif`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    const maxTextWidth = Math.max(112, 180 * tokenScale) - 12
+    const metricKey = `${fontSize}:${maxTextWidth}:${name}`
+    let metric = nameplateMetrics.get(metricKey)
+    if (!metric) {
+      let label = name
+      if (ctx.measureText(label).width > maxTextWidth) {
+        const letters = Array.from(label)
+        let low = 0,
+          high = letters.length
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2)
+          if (ctx.measureText(letters.slice(0, middle).join('') + '…').width <= maxTextWidth)
+            low = middle
+          else high = middle - 1
+        }
+        label = letters.slice(0, low).join('') + '…'
+      }
+      metric = { label, width: ctx.measureText(label).width + 12 }
+      if (nameplateMetrics.size >= 256)
+        nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
+      nameplateMetrics.set(metricKey, metric)
+    }
+    const nameWidth = Math.ceil(metric.width * personRatio) / personRatio
+    const left = Math.round((point.x - nameWidth / 2) * personRatio) / personRatio
+    const top = Math.round((point.y + 2 * tokenScale) * personRatio) / personRatio
+    const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
+
+    return { metric, bounds, fontSize }
+  }
+
   let travelPortrait: string | null = null
 
   function drawTravelScene(
@@ -3207,7 +3253,6 @@ export function createMapRenderer(
     if (!sectorSceneActive) {
       sectorSceneActive = true
       setFrameOutput('canvas')
-      if (identityCanvas) identityCanvas.style.visibility = 'hidden'
       canvas.dataset.worldMapScene = 'new-engine-travel'
       canvas.dataset.worldTerrainRenderer = 'new-engine-sector-map'
       canvas.dataset.retainedGround = 'true'
@@ -3266,8 +3311,50 @@ export function createMapRenderer(
     recordSample(sample, now)
     canvas.dataset.frameStarted = String(start)
     canvas.dataset.frameNow = String(now)
+    // Only the local traveller needs a native-density surface. Keep the bounded
+    // stage for crowds and use the full overlay when the camera pans away.
+    const overlay = actors.length <= TRAVEL_ACTOR_BUDGET && !preview ? identityContext : null
+    const localRatio = overlay ? identityRatio : ratio
+    if (identityCanvas) {
+      const visibility = overlay ? '' : 'hidden'
+      if (identityCanvas.style.visibility !== visibility)
+        identityCanvas.style.visibility = visibility
+    }
+    if (overlay) {
+      const feet = screen(sample.point)
+      fitIdentitySurface(
+        height >= 420 &&
+          tile <= 96 &&
+          Math.abs(feet.x - width / 2) < 32 &&
+          Math.abs(feet.y - height / 2) < 32,
+      )
+      overlay.setTransform(1, 0, 0, 1, 0, 0)
+      overlay.clearRect(0, 0, identitySurface.w, identitySurface.h)
+      overlay.setTransform(
+        identityRatio,
+        0,
+        0,
+        identityRatio,
+        -identitySurface.left,
+        -identitySurface.top,
+      )
+    }
     const prepared = performance.now()
     const result = travelScene.present({
+      identity: {
+        context: overlay ?? ctx,
+        ratio: localRatio,
+        nameplate(context, name, point) {
+          const { metric, bounds, fontSize } = nameplateLayout(
+            context,
+            name,
+            point,
+            tile / 64,
+            localRatio,
+          )
+          paintMapLabel(context, metric.label, bounds, fontSize, 'self', localRatio)
+        },
+      },
       current,
       view,
       sectors: renderSectors,
@@ -3298,6 +3385,7 @@ export function createMapRenderer(
     waitingForGroundLayer = result.terrain.waiting
     pendingGroundRefinement = false
     sectorSceneAnimated = result.animated
+    sectorClipFrameRate = result.clipFrameRate
     paintedChart = result.terrain.charted
     visibleGroundIds = new Set(result.visible)
     canvas.dataset.embodiedActors = String(result.embodied)
@@ -3314,6 +3402,8 @@ export function createMapRenderer(
         biomeRasterPixels: 0,
         weatherVeilBuilds: 0,
         weatherVeilPixels: 0,
+        groundBuilds: result.terrain.builds,
+        groundBuildMs: result.terrain.buildMs,
         sectorRastersPainted: result.terrain.painted,
         sectorRastersRetained: result.terrain.chunks,
         completedAt: ended,
@@ -3335,7 +3425,6 @@ export function createMapRenderer(
       canvas.dataset.cachedPixels = String(result.terrain.pixels)
       canvas.dataset.visibleScenery = String(result.sceneryCount)
       canvas.dataset.detailedScenery = '0'
-      canvas.dataset.waterCells = '0'
     }
   }
 
@@ -5434,39 +5523,13 @@ export function createMapRenderer(
     }
     function paintNameplate({ point, person }: Nameplate, occupied: LabelBounds[], dense: boolean) {
       const ctx = personContext
-      // Small serif strokes and Canvas maxWidth condensation soften identity labels.
-      // Keep glyphs at a readable whole-pixel size and shorten long names instead.
-      const fontSize = Math.max(11, Math.round(12 * tokenScale))
-      const labelHeight = fontSize + 6
-      ctx.font = `600 ${fontSize}px Arial, sans-serif`
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'alphabetic'
-      const maxTextWidth = Math.max(112, 180 * tokenScale) - 12
-      const metricKey = `${fontSize}:${maxTextWidth}:${person.name}`
-      let metric = nameplateMetrics.get(metricKey)
-      if (!metric) {
-        let label = person.name
-        if (ctx.measureText(label).width > maxTextWidth) {
-          const letters = Array.from(label)
-          let low = 0,
-            high = letters.length
-          while (low < high) {
-            const middle = Math.ceil((low + high) / 2)
-            if (ctx.measureText(letters.slice(0, middle).join('') + '…').width <= maxTextWidth)
-              low = middle
-            else high = middle - 1
-          }
-          label = letters.slice(0, low).join('') + '…'
-        }
-        metric = { label, width: ctx.measureText(label).width + 12 }
-        if (nameplateMetrics.size >= 256)
-          nameplateMetrics.delete(nameplateMetrics.keys().next().value!)
-        nameplateMetrics.set(metricKey, metric)
-      }
-      const nameWidth = Math.ceil(metric.width * personRatio) / personRatio
-      const left = Math.round((point.x - nameWidth / 2) * personRatio) / personRatio
-      const top = Math.round((point.y + 2 * tokenScale) * personRatio) / personRatio
-      const bounds = { left, top, right: left + nameWidth, bottom: top + labelHeight }
+      const { metric, bounds, fontSize } = nameplateLayout(
+        ctx,
+        person.name,
+        point,
+        tokenScale,
+        personRatio,
+      )
       if (
         dense &&
         !person.self &&
@@ -6746,7 +6809,7 @@ export function createMapRenderer(
             newEngineTravelFrameRate({
               isFrozen: !groundBusy && (!animate || reduced),
               isMoving: groundBusy,
-              clipFrameRate: 0,
+              clipFrameRate: sectorClipFrameRate,
             }),
           )
         : cameraMoving || remoteMoving

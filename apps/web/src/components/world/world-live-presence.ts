@@ -12,6 +12,18 @@ const sceneKey = (view: WorldView) =>
 const receiptKey = (view: WorldView) => `${view.characterId}:${sceneKey(view)}`
 const PRESENCE_REQUEST_TIMEOUT_MS = 5000
 
+/** A scene can join up to 25 private topics on one connection. Share only
+ * the pending session check. A later batch must read the current session. */
+export function createSceneJoinAuthorization(authorize: () => Promise<boolean>) {
+  let pending: Promise<boolean> | undefined
+  return () => {
+    pending ??= authorize().finally(() => {
+      pending = undefined
+    })
+    return pending
+  }
+}
+
 /** Private invalidations and peer reads run independently of travel commands. */
 export class WorldLivePresence {
   private context = ''

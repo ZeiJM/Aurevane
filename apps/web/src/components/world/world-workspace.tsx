@@ -54,7 +54,7 @@ import type {
 } from '@/world/types'
 import { WorldConflict, WorldController, WorldTemporaryUnavailable } from './world-controller'
 import { worldSceneCoversViewport } from './world-scene-coverage'
-import { WorldLivePresence } from './world-live-presence'
+import { createSceneJoinAuthorization, WorldLivePresence } from './world-live-presence'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   clickWalkPreview,
@@ -476,6 +476,14 @@ export function WorldWorkspace({
     })
     controller.current = instance
     let client: ReturnType<typeof createSupabaseBrowserClient> | null = null
+    const authorizeScene = createSceneJoinAuthorization(async () => {
+      const connection = client
+      if (!connection || !mounted) return false
+      const { data } = await connection.auth.getSession()
+      if (!mounted || !data.session) return false
+      await connection.realtime.setAuth(data.session.access_token)
+      return mounted
+    })
     const live = new WorldLivePresence({
       getView: () => instance.view,
       subscribe: (topic, changed) => {
@@ -485,12 +493,9 @@ export function WorldWorkspace({
           .channel(topic, { config: { private: true } })
           .on('broadcast', { event: 'changed' }, changed)
         let alive = true
-        void connection.auth
-          .getSession()
-          .then(async ({ data }) => {
-            if (!alive || !data.session) return
-            await connection.realtime.setAuth(data.session.access_token)
-            if (alive)
+        void authorizeScene()
+          .then((authorized) => {
+            if (alive && authorized)
               channel.subscribe((status) => {
                 if (status === 'SUBSCRIBED') changed()
               })

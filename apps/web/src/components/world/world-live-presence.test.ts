@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { WorldLivePresence } from './world-live-presence'
+import { createSceneJoinAuthorization, WorldLivePresence } from './world-live-presence'
 import type { WorldLivePlayersResponse } from '@/world/live-presence'
 import type { WorldView } from '@/world/types'
 
@@ -18,6 +18,22 @@ function deferred<T>() {
   })
   return { promise, resolve }
 }
+it('shares only in-flight scene authorization and retries after an expired or failed session', async () => {
+  const first = deferred<boolean>()
+  const read = vi
+    .fn<() => Promise<boolean>>()
+    .mockReturnValueOnce(first.promise)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(true)
+  const authorize = createSceneJoinAuthorization(read)
+  const joins = Array.from({ length: 25 }, () => authorize())
+  expect(read).toHaveBeenCalledTimes(1)
+  first.resolve(false)
+  expect(await Promise.all(joins)).toEqual(Array(25).fill(false))
+  await expect(authorize()).rejects.toThrow('offline')
+  await expect(authorize()).resolves.toBe(true)
+  expect(read).toHaveBeenCalledTimes(3)
+})
 function fixture() {
   let current = initial
   const events = new Map<string, () => void>()
