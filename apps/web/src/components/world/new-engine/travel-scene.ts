@@ -9,6 +9,7 @@ import { isLocalVoidWalk } from '@/world/void-realms'
 import { worldMapArtSource } from '../map-art-source'
 import { indexFeaturePlacements } from '../map-feature-placements'
 import { ferryVesselVersion } from '../map-ferry-deck'
+import { createNameplateLayout, paintMapLabel } from '../map-nameplate'
 import { WorldPlayerMotion } from '../map-player-motion'
 import { MAP_X, MAP_Y, projectMapPoint, unprojectMapPoint } from '../map-projection'
 import { DEFAULT_MAP_QUALITY, type MapQuality } from '../map-quality'
@@ -33,6 +34,7 @@ const frames = createFrameLoop(
   (id) => cancelAnimationFrame(id),
 )
 const stagePixels = 490_000
+const portraitLimit = 128
 const viewportOrigin = { x: 0, y: 0 }
 
 type Settings = {
@@ -86,7 +88,7 @@ export function createTravelScene({
   onHeldMovementChange: (held: boolean) => void
   allowSoftwareWebGL: boolean
 }) {
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', { desynchronized: false })
   const identity = identityCanvas.getContext('2d')
   if (!ctx || !identity) return
   const lifetime = new AbortController()
@@ -116,6 +118,7 @@ export function createTravelScene({
   let quality: MapQuality = DEFAULT_MAP_QUALITY
   let needsFrame = true,
     unsubscribe: (() => void) | undefined
+  let contextLost = false
   let lastFrame = -Infinity,
     lastPaint = -Infinity,
     drawingMotion = false
@@ -176,13 +179,14 @@ export function createTravelScene({
       artworkRevision++
       invalidate()
     }
+    next.onerror = invalidate
     next.src = url
     return null
   }
 
   const art = (key: string, version: string) =>
     image(sourceImages, worldMapArtSource(`${key}-${version}.webp`), 100) ?? undefined
-  const avatar = (url: string | null) => (url ? image(portraits, url, 80) : null)
+  const avatar = (url: string | null) => (url ? image(portraits, url, portraitLimit) : null)
   const painting = createNewEngineTravelScene(
     canvas,
     ctx,
@@ -352,24 +356,7 @@ export function createTravelScene({
     },
   )
 
-  function nameplate(context: CanvasRenderingContext2D, name: string, point: MapPoint) {
-    const font = Math.min(14, Math.max(10, (tile / 64) * 12))
-    context.save()
-    context.font = `650 ${font}px system-ui, sans-serif`
-    context.textAlign = 'center'
-    context.textBaseline = 'middle'
-    const w = Math.min(190, context.measureText(name).width + 16)
-    const y = point.y + 13
-    context.beginPath()
-    context.roundRect(point.x - w / 2, y, w, font + 7, 5)
-    context.fillStyle = '#10222de8'
-    context.fill()
-    context.strokeStyle = '#c1a768'
-    context.stroke()
-    context.fillStyle = '#f7e9bf'
-    context.fillText(name, point.x, y + (font + 7) / 2, w - 8)
-    context.restore()
-  }
+  const nameplateLayout = createNameplateLayout()
 
   function draw(rafAt: number) {
     if (!ctx || !identity || lifetime.signal.aborted || paused || !width || !height) return
@@ -451,8 +438,12 @@ export function createTravelScene({
     const localRatio = useIdentitySurface ? identityRatio : ratio
     identityCanvas.style.visibility = useIdentitySurface ? '' : 'hidden'
     if (useIdentitySurface) {
-      const p = screen(sample.point),
-        compact = Math.abs(p.x - width / 2) < 32 && Math.abs(p.y - height / 2) < 32
+      const p = screen(sample.point)
+      const compact =
+        height >= 420 &&
+        tile <= 96 &&
+        Math.abs(p.x - width / 2) < 32 &&
+        Math.abs(p.y - height / 2) < 32
       const w = Math.round(Math.min(compact ? 344 : width, width) * identityRatio)
       const h = Math.round(Math.min(compact ? 264 : height, height) * identityRatio)
       const left = Math.round((width * identityRatio - w) / 2),
@@ -468,8 +459,34 @@ export function createTravelScene({
       identity.clearRect(0, 0, w, h)
       identity.setTransform(identityRatio, 0, 0, identityRatio, -left, -top)
     }
+    const cameraX = camera.x + pan.x
+    const cameraY = camera.y + pan.y
+    Object.assign(canvas.dataset, {
+      frameNow: String(now),
+      frameStarted: String(started),
+      cameraX: String(cameraX),
+      cameraY: String(cameraY),
+      travellerX: String(sample.point.x),
+      travellerY: String(sample.point.y),
+      tileSize: String(tile),
+      mapScaleX: String(MAP_X),
+      mapScaleY: String(MAP_Y),
+    })
     const frame = {
-      identity: { context: useIdentitySurface ? identity : ctx, ratio: localRatio, nameplate },
+      identity: {
+        context: useIdentitySurface ? identity : ctx,
+        ratio: localRatio,
+        nameplate(context: CanvasRenderingContext2D, name: string, point: MapPoint) {
+          const { metric, bounds, fontSize } = nameplateLayout(
+            context,
+            name,
+            point,
+            tile / 64,
+            localRatio,
+          )
+          paintMapLabel(context, metric.label, bounds, fontSize, 'self', localRatio)
+        },
+      },
       current,
       view,
       sectors,
@@ -513,18 +530,7 @@ export function createTravelScene({
     timings.push(ended - started)
     if (timings.length > 120) timings.shift()
     frameCount++
-    const cameraX = camera.x + pan.x,
-      cameraY = camera.y + pan.y
     Object.assign(canvas.dataset, {
-      frameNow: String(now),
-      frameStarted: String(started),
-      cameraX: String(cameraX),
-      cameraY: String(cameraY),
-      travellerX: String(sample.point.x),
-      travellerY: String(sample.point.y),
-      tileSize: String(tile),
-      mapScaleX: String(MAP_X),
-      mapScaleY: String(MAP_Y),
       worldSectorArt: result.terrain.textured ? 'ready' : 'loading',
       mapQuality: quality,
       precipitation: result.precipitation,
@@ -586,7 +592,8 @@ export function createTravelScene({
 
   function invalidate() {
     needsFrame = true
-    if (lifetime.signal.aborted || paused || document.visibilityState !== 'visible') return
+    if (lifetime.signal.aborted || paused || contextLost || document.visibilityState !== 'visible')
+      return
     unsubscribe ??= frames.subscribe(draw)
   }
 
@@ -623,6 +630,23 @@ export function createTravelScene({
     attributeFilter: ['data-render-diagnostics'],
   })
   const unsubscribeMotion = motion.subscribeVisual(invalidate)
+  canvas.addEventListener(
+    'contextlost',
+    () => {
+      contextLost = true
+      painted.length = 0
+      stopFrames()
+    },
+    listening,
+  )
+  canvas.addEventListener(
+    'contextrestored',
+    () => {
+      contextLost = false
+      invalidate()
+    },
+    listening,
+  )
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -721,7 +745,7 @@ export function createTravelScene({
       painting.clear()
       fallback.clear()
       for (const cache of [sourceImages, portraits]) {
-        for (const image of cache.values()) image.onload = null
+        for (const image of cache.values()) image.onload = image.onerror = null
         cache.clear()
       }
     },

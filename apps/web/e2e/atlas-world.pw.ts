@@ -1899,11 +1899,11 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
     position: ground[i]!,
   }))
   const identity = page.locator('canvas[data-world-identity]')
-  const usesNewEngine = (await canvas.getAttribute('data-world-map-scene')) === 'new-engine-travel'
-  const portraits = usesNewEngine ? canvas : identity
+  await expect(canvas).toHaveAttribute('data-world-map-scene', 'retained-travel')
+  const portraits = canvas
   await portraits.evaluate((el) => {
     // Follow each original portrait through the crop canvas and its immutable bitmap.
-    // Count it only when the identity canvas actually paints that portrait.
+    // Count it only when the crowd canvas actually paints that portrait.
     const sources = new Set<string>()
     const origins = new WeakMap<object, HTMLImageElement>()
     const identity = (el as HTMLCanvasElement).getContext('2d')!
@@ -1955,21 +1955,10 @@ test('a synthetic population of 100 has bounded rendering at high DPI and lower 
   await expect(canvas).toHaveAttribute('data-visible-players', '101', { timeout: 25000 })
   await expect(portraits).toHaveAttribute('data-test-portrait-sources', '100', { timeout: 25000 })
   await expect(portraits).toHaveAttribute('data-test-portrait-minimum-width', '400')
-  const density = await identity.evaluate((el) => ({
-    width: (el as HTMLCanvasElement).width,
-    height: (el as HTMLCanvasElement).height,
-    expectedWidth: Math.round(el.clientWidth * window.devicePixelRatio),
-    expectedHeight: Math.round(el.clientHeight * window.devicePixelRatio),
-  }))
-  if (usesNewEngine) {
-    await expect(identity).toBeHidden()
-    expect(
-      await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),
-    ).toBeLessThanOrEqual(491_000)
-  } else {
-    expect(density.width).toBe(density.expectedWidth)
-    expect(density.height).toBe(density.expectedHeight)
-  }
+  await expect(identity).toBeHidden()
+  expect(
+    await canvas.evaluate((el: HTMLCanvasElement) => el.width * el.height),
+  ).toBeLessThanOrEqual(491_000)
   await canvas.evaluate(startWorldFrameCounting)
   const session = await page.context().newCDPSession(page)
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 })
@@ -2395,7 +2384,8 @@ test('ambient clouds, water and wildlife remain alive with bounded effects and c
   await page.reload()
   const canvas = page.locator('canvas[data-world-stage]')
   // The separate Isola test owns the software WebGL build and context-loss checks.
-  await expect(canvas).toHaveAttribute('data-world-terrain-renderer', 'new-engine-sector-map')
+  await expect(canvas).toHaveAttribute('data-world-map-scene', 'retained-travel')
+  await expect(canvas).toHaveAttribute('data-world-terrain-renderer', 'new-engine-travel-canvas')
   await expect.poll(async () => Number(await canvas.getAttribute('data-clouds'))).toBeGreaterThan(0)
   await expect
     .poll(async () => Number(await canvas.getAttribute('data-water-cells')))
