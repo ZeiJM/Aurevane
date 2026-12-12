@@ -188,6 +188,26 @@ export function readWorldPeerDrawCapture(element: HTMLElement | SVGElement) {
   return (canvas.__worldPeerDrawCapture?.samples ?? []).map((sample) => ({ ...sample }))
 }
 
+/** Serialized by Playwright only on failure. Keep the bounded in-memory
+ * measurements without exporting peer names, canvas references or observers. */
+export function readWorldMotionDiagnostics(element: HTMLElement | SVGElement) {
+  const canvas = element as HTMLCanvasElement & {
+    __worldPeerDrawCapture?: {
+      options: { sampleKey: string }
+      samples: WorldPeerDrawSample[]
+    }
+    __worldRenderTimingRecords?: Record<string, number>[]
+    __worldMovingObserverLongTasks?: { at: number; durationMs: number }[]
+  }
+  const capture = canvas.__worldPeerDrawCapture
+  return {
+    remote: capture?.options.sampleKey === 'testRemoteDraws' ? capture.samples : [],
+    moving: capture?.options.sampleKey === 'testMovingObserverDraws' ? capture.samples : [],
+    renderTimings: canvas.__worldRenderTimingRecords ?? [],
+    longTasks: canvas.__worldMovingObserverLongTasks ?? [],
+  }
+}
+
 export async function hashWorldBackingPixels(element: HTMLElement | SVGElement) {
   const bitmap = element as HTMLCanvasElement
   // Never call getImageData on the live renderer: repeated reads can migrate

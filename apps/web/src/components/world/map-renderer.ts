@@ -6717,11 +6717,9 @@ export function createMapRenderer(
     frame = 0
     if (disposed || paused || terrainContext !== 'ready' || document.visibilityState !== 'visible')
       return
-    // A delayed RAF stamp can predate a receipt already applied on performance.now().
-    // Sample every visual at callback entry on that same monotonic clock, retaining
-    // the scheduled stamp separately for diagnostics. Never sample before a receipt.
-    const callbackAt = performance.now(),
-      now = Math.max(rafAt, callbackAt)
+    // A scheduled RAF timestamp can predate a receipt or lead the callback
+    // clock. Use the receipt clock for motion and keep RAF for pacing and diagnostics.
+    const now = performance.now()
     const sample = motion.sample(now)
     // Motion can commit before React presents its matching ferry or shore view.
     // The motion subscription and view update both wake the frame loop.
@@ -6730,7 +6728,7 @@ export function createMapRenderer(
       sample.position.sectorId.startsWith('ferry:') !== view.position.sectorId.startsWith('ferry:')
     )
       return
-    if (timingEnabled()) callbackStarted = callbackAt
+    if (timingEnabled()) callbackStarted = now
     if (rasterZoomAt !== null && now >= rasterZoomAt) {
       rasterTile = tile
       rasterZoomAt = null
@@ -6751,7 +6749,7 @@ export function createMapRenderer(
     if (newEngineTerrain && groundBusy && !allowSoftwareWebGL && priorWalkRaf !== null) {
       // A single hitch can occur on either backend. Fall back for this map only
       // when successive refreshes repeatedly miss the interactive frame budget.
-      const missed = rafAt - priorWalkRaf >= 50 || callbackAt - rafAt >= 50
+      const missed = rafAt - priorWalkRaf >= 50 || now - rafAt >= 50
       slowWebGLFrames = missed ? slowWebGLFrames + 2 : Math.max(0, slowWebGLFrames - 1)
       if (slowWebGLFrames >= 16) {
         disposeTerrainMeshes()
@@ -6762,8 +6760,7 @@ export function createMapRenderer(
       // Canvas submission can run late even when draw() returned quickly. It
       // can miss the refresh after a skipped paint or delay callback entry
       // without changing the timestamp of the scheduled refresh.
-      const latePaint =
-        priorWalkRaf !== null && (callbackAt - rafAt >= 16 || rafAt - priorWalkRaf >= 25)
+      const latePaint = priorWalkRaf !== null && (now - rafAt >= 16 || rafAt - priorWalkRaf >= 25)
       walkRasterPressure =
         quality === 'low'
           ? 0

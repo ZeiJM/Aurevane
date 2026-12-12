@@ -4,6 +4,7 @@ import {
   hashWorldBackingPixels,
   installWorldRenderTiming,
   installWorldPeerDrawCapture,
+  readWorldMotionDiagnostics,
   readWorldPeerDrawCapture,
   readWorldRenderTiming,
   startWorldFrameCounting,
@@ -304,6 +305,12 @@ describe('native peer draw capture', () => {
       canvas.dataset.frameNow = '120'
       await Promise.resolve()
       const samples = readWorldPeerDrawCapture(canvas)
+      expect(readWorldMotionDiagnostics(canvas)).toEqual({
+        remote: samples,
+        moving: [],
+        renderTimings: [],
+        longTasks: [],
+      })
       expect(canvas.dataset.testRemoteDraws).toBeUndefined()
       expect(samples).toHaveLength(2)
       expect(samples[1].x - samples[0].x).toBeCloseTo(0.1)
@@ -429,6 +436,27 @@ describe('native peer draw capture', () => {
       context.fillText('Peer', 430.72, 300)
       expect(readWorldPeerDrawCapture(canvas)).toHaveLength(2)
       expect(JSON.stringify(readWorldPeerDrawCapture(canvas))).not.toContain('Peer')
+      installWorldPeerDrawCapture(canvas, {
+        name: 'Moving traveller',
+        sampleKey: 'testMovingObserverDraws',
+        limit: 2,
+      })
+      canvas.dataset.frameNow = '211'
+      context.fillText('Moving traveller', 430.72, 300)
+      const renderTimings = [frame(211)]
+      const longTasks = [{ at: 155, durationMs: 53 }]
+      Object.assign(canvas, {
+        __worldRenderTimingRecords: renderTimings,
+        __worldMovingObserverLongTasks: longTasks,
+      })
+      const evidence = readWorldMotionDiagnostics(canvas)
+      expect(evidence).toEqual({
+        remote: [],
+        moving: [expect.objectContaining({ frameAt: 211, at: 210 })],
+        renderTimings,
+        longTasks,
+      })
+      expect(JSON.stringify(evidence)).not.toContain('Moving traveller')
     } finally {
       clock.mockRestore()
       vi.unstubAllGlobals()

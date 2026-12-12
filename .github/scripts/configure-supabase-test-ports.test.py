@@ -149,6 +149,14 @@ printf '%s' "$TEST_AUTH_API_URL"
         for path in (SCRIPT.name, Path(__file__).name, "verify-world-map-release-transaction.py"):
             self.assertIn(f"      - '.github/scripts/{path}'", source)
 
+    def test_database_foundation_selects_ports_before_startup_and_uses_selected_api(self):
+        source = (Path(__file__).parents[1] / "workflows/ci.yml").read_text()
+        configure = "python .github/scripts/configure-supabase-test-ports.py"
+        self.assertIn(configure, source)
+        self.assertLess(source.index(configure), source.index("pnpm exec supabase start"))
+        self.assertIn("source .github/scripts/auth-test-helpers.sh", source)
+        self.assertIn('api_url="$TEST_AUTH_API_URL"', source)
+
     def test_wayfarer_selects_disposable_database_ports_before_startup(self):
         workflow = Path(__file__).parents[1] / "workflows/wayfarers-practice-db.yml"
         source = workflow.read_text()
