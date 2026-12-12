@@ -12,6 +12,8 @@ import { MAP_X, MAP_Y } from './map-projection'
 import type { MapPoint } from './world-motion'
 
 const RESOLUTION = 16
+// About a second of normal walking, always within the retained one-sector ring.
+const LOOKAHEAD_TILES = 5
 const SHORE_REACH = 4
 const WATER_FIELD_REACH = 6
 const OCEAN = 0x245465
@@ -140,7 +142,7 @@ function regionBlendAxis(size: number) {
 const blendColumns = regionBlendAxis(CHUNK_WIDTH)
 const blendRows = regionBlendAxis(CHUNK_HEIGHT)
 
-function bakeSector(
+function* bakeSector(
   context: CanvasRenderingContext2D,
   neighbors: readonly (SectorSource | undefined)[],
   origin: MapPoint,
@@ -233,7 +235,10 @@ function bakeSector(
     Math.round(Math.sin(position * 0.037) * 2 + Math.sin(position * 0.124))
   const columns = Array.from({ length: CHUNK_WIDTH }, (_, x) => bend(worldX + x))
   const rows = Array.from({ length: CHUNK_HEIGHT }, (_, y) => bend(worldY + y + 300))
+  // A cold sector can exceed an entire frame. Yield in small bands while
+  // retaining the private buffer until every shoreline and road is complete.
   for (let y = 0; y < CHUNK_HEIGHT; y++) {
+    if (y > 0 && y % 4 === 0) yield
     for (let x = 0; x < CHUNK_WIDTH; x++) {
       const sampleX = x + rows[y]!
       const sampleY = y + columns[x]!
@@ -332,6 +337,7 @@ function bakeSector(
 interface Chunk {
   canvas: HTMLCanvasElement
   refined: boolean
+  work?: ReturnType<typeof bakeSector>
   texture: ImageData | undefined
   liquids?: ImageData
   neighbors: readonly (SectorSource | undefined)[]
@@ -397,6 +403,7 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
     clear,
     present({
       sectors,
+      direction,
       current,
       atlas,
       origin,
@@ -408,6 +415,7 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
       liquidTexture,
     }: {
       sectors: readonly WorldSectorView[]
+      direction?: MapPoint
       current: WorldSectorView
       atlas: ReadonlyMap<string, WorldAtlasCell>
       origin: (sector: WorldSectorView) => MapPoint
@@ -471,91 +479,117 @@ export function createNewEngineSectorMap(plane: HTMLDivElement) {
       let builds = 0
       let buildMs = 0
       let waiting = false
-      const start = performance.now()
+      // Prepare only the approaching edge of the existing spare ring. The
+      // viewport always gets first use of the shared four-millisecond budget.
+      const tiles: { column: number; row: number; ahead: boolean }[] = []
       for (let row = top; row <= bottom; row++)
-        for (let column = left; column <= right; column++) {
-          const center = sourceAt(column, row)
-          if (!center && !ocean) continue
-          const key = sectorAddress(column, row)
-          let chunk = chunks.get(key)
-          const neighborhood = [
-            sourceAt(column - 1, row - 1),
-            sourceAt(column, row - 1),
-            sourceAt(column + 1, row - 1),
-            sourceAt(column - 1, row),
-            center,
-            sourceAt(column + 1, row),
-            sourceAt(column - 1, row + 1),
-            sourceAt(column, row + 1),
-            sourceAt(column + 1, row + 1),
-          ]
-          // Ocean uses one static backdrop. Only bake ocean immediately alongside a bank.
-          if (!center && !neighborhood.some(Boolean)) continue
-          visible.add(key)
-          if (center) {
-            paintedSectors.add(center.id)
-            if (isChart(center)) charted.add(center.id)
+        for (let column = left; column <= right; column++) tiles.push({ column, row, ahead: false })
+      if (direction) {
+        const dx = Math.sign(direction.x) * LOOKAHEAD_TILES * tile * MAP_X
+        const dy = Math.sign(direction.y) * LOOKAHEAD_TILES * tile * MAP_Y
+        const nextLeft = baseColumn + Math.floor((dx - baseScreen.x) / chunkWidth)
+        const nextRight = baseColumn + Math.floor((width + dx - baseScreen.x) / chunkWidth)
+        const nextTop = baseRow + Math.floor((dy - baseScreen.y) / chunkHeight)
+        const nextBottom = baseRow + Math.floor((height + dy - baseScreen.y) / chunkHeight)
+        for (let row = nextTop; row <= nextBottom; row++)
+          for (let column = nextLeft; column <= nextRight; column++)
+            if (row < top || row > bottom || column < left || column > right)
+              tiles.push({ column, row, ahead: true })
+      }
+      const deadline = performance.now() + 4
+      for (const { column, row, ahead } of tiles) {
+        if (ahead && performance.now() >= deadline) break
+        const center = sourceAt(column, row)
+        if (!center && !ocean) continue
+        const key = sectorAddress(column, row)
+        let chunk = chunks.get(key)
+        const neighborhood = [
+          sourceAt(column - 1, row - 1),
+          sourceAt(column, row - 1),
+          sourceAt(column + 1, row - 1),
+          sourceAt(column - 1, row),
+          center,
+          sourceAt(column + 1, row),
+          sourceAt(column - 1, row + 1),
+          sourceAt(column, row + 1),
+          sourceAt(column + 1, row + 1),
+        ]
+        // Ocean uses one static backdrop. Only bake ocean immediately alongside a bank.
+        if (!center && !neighborhood.some(Boolean)) continue
+        if (!ahead) visible.add(key)
+        if (!ahead && center) {
+          paintedSectors.add(center.id)
+          if (isChart(center)) charted.add(center.id)
+        }
+        const sameTerrain = chunk?.neighbors.every((entry, i) => entry === neighborhood[i])
+        if (
+          chunk &&
+          sameTerrain &&
+          chunk.refined &&
+          chunk.texture === material?.data &&
+          chunk.liquids === liquids?.data
+        )
+          continue
+        if (!chunk) {
+          const canvas = document.createElement('canvas')
+          canvas.width = CHUNK_WIDTH
+          canvas.height = CHUNK_HEIGHT
+          chunk = {
+            canvas,
+            neighbors: neighborhood,
+            column,
+            row,
+            refined: false,
+            texture: undefined,
           }
-          const sameTerrain = chunk?.neighbors.every((entry, i) => entry === neighborhood[i])
-          if (
-            chunk &&
-            sameTerrain &&
-            chunk.refined &&
-            chunk.texture === material?.data &&
-            chunk.liquids === liquids?.data
+          chunks.set(key, chunk)
+          plane.append(canvas)
+          painted++
+        }
+        const context = chunk.canvas.getContext('2d')
+        if (!context) continue
+        if (!sameTerrain || chunk.texture !== material?.data || chunk.liquids !== liquids?.data) {
+          chunk.work = undefined
+          chunk.neighbors = neighborhood
+          chunk.texture = material?.data
+          chunk.liquids = liquids?.data
+          chunk.refined = false
+        }
+        const buildStart = performance.now()
+        if (builds === 0 || buildStart < deadline) {
+          chunk.work ??= bakeSector(
+            context,
+            neighborhood,
+            { x: column * GRID_WIDTH, y: row * GRID_HEIGHT },
+            ocean,
+            material?.data,
+            liquids?.data,
           )
-            continue
-          if (!chunk) {
-            const canvas = document.createElement('canvas')
-            canvas.width = CHUNK_WIDTH
-            canvas.height = CHUNK_HEIGHT
-            chunk = {
-              canvas,
-              neighbors: neighborhood,
-              column,
-              row,
-              refined: false,
-              texture: undefined,
+          do {
+            if (chunk.work.next().done) {
+              chunk.work = undefined
+              chunk.refined = true
+              break
             }
-            chunks.set(key, chunk)
-            plane.append(canvas)
-            painted++
-          }
-          const context = chunk.canvas.getContext('2d')
-          if (!context) continue
-          const buildStart = performance.now()
-          if (builds === 0 || buildStart - start < 4) {
-            bakeSector(
-              context,
-              neighborhood,
-              { x: column * GRID_WIDTH, y: row * GRID_HEIGHT },
-              ocean,
-              material?.data,
-              liquids?.data,
-            )
-            buildMs += performance.now() - buildStart
-            builds++
-            chunk.liquids = liquids?.data
-            chunk.neighbors = neighborhood
-            chunk.texture = material?.data
-            chunk.refined = true
-          } else {
-            waiting = true
-            if (!sameTerrain) {
-              chunk.neighbors = neighborhood
-              chunk.refined = false
-              context.clearRect(0, 0, CHUNK_WIDTH, CHUNK_HEIGHT)
-              if (!center) continue
-              for (let y = 0; y < GRID_HEIGHT; y++)
-                for (let x = 0; x < GRID_WIDTH; x++) {
-                  const { kind, color } = materialAt(center, x, y, ocean)
-                  if (kind === '~' && ocean) continue
-                  context.fillStyle = `#${color.toString(16).padStart(6, '0')}`
-                  context.fillRect(x * RESOLUTION, y * RESOLUTION, RESOLUTION, RESOLUTION)
-                }
-            }
+          } while (performance.now() < deadline)
+          buildMs += performance.now() - buildStart
+          builds++
+        }
+        if (!chunk.refined) {
+          if (!ahead) waiting = true
+          if (!sameTerrain) {
+            context.clearRect(0, 0, CHUNK_WIDTH, CHUNK_HEIGHT)
+            if (!center) continue
+            for (let y = 0; y < GRID_HEIGHT; y++)
+              for (let x = 0; x < GRID_WIDTH; x++) {
+                const { kind, color } = materialAt(center, x, y, ocean)
+                if (kind === '~' && ocean) continue
+                context.fillStyle = `#${color.toString(16).padStart(6, '0')}`
+                context.fillRect(x * RESOLUTION, y * RESOLUTION, RESOLUTION, RESOLUTION)
+              }
           }
         }
+      }
 
       // Retain one spare ring while traversing. Only the group origin and scale
       // change on a typical movement frame, including during a zoom gesture.

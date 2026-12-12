@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as terrain from './globe-terrain'
 import {
   atlasSectors,
   ATLAS_COLUMNS,
@@ -6,7 +7,12 @@ import {
   longitudeCountrysideLatitude,
 } from '@/world/atlas'
 import { globeSectorCenter, globeSectorCoordinate } from '@/world/globe-math'
-import { globeAtlasPixels, globeAtlasDetailPixels, GLOBE_DETAIL_SCALE } from './globe-atlas'
+import {
+  globeAtlasPixels,
+  globeAtlasDetailPixels,
+  globeAtlasDetailKey,
+  GLOBE_DETAIL_SCALE,
+} from './globe-atlas'
 it('renders continuous public settlement fabric without changing coast alpha or liquid identity', () => {
   const plain = Array.from({ length: 9 }, (_, i) => ({
     id: `land-${i}`,
@@ -249,6 +255,12 @@ it('reuses unchanged public surface across server confirmations and invalidates 
     row: 1,
     charted: true,
   }
+  const key = globeAtlasDetailKey([cell], 4, 4)
+  expect(globeAtlasDetailKey([{ ...cell }, { ...cell, id: 'private', charted: false }], 4, 4)).toBe(
+    key,
+  )
+  expect(globeAtlasDetailKey([{ ...cell, waterTiles: '~'.repeat(117) }], 4, 4)).not.toBe(key)
+  expect(globeAtlasDetailKey([cell], 8, 4)).not.toBe(key)
   const first = globeAtlasDetailPixels([cell], 4, 4)
   expect(globeAtlasDetailPixels([{ ...cell }], 4, 4)).toBe(first)
   expect(globeAtlasDetailPixels([{ ...cell, waterTiles: '~'.repeat(117) }], 4, 4)).not.toBe(first)
@@ -434,4 +446,30 @@ it('keeps narrow public island shores continuous across internal district bounda
   for (const x of [72, 88, 104])
     expect(image.pixels[(72 * image.width + x) * 4 + 3]!).toBeGreaterThan(128)
   for (let x = 0; x < image.width; x++) expect(image.pixels[(63 * image.width + x) * 4 + 3]).toBe(0)
+})
+
+it('skips displaced procedural relief when the painted globe supplies the surface', () => {
+  const cell = {
+    id: 'painted',
+    name: 'Painted range',
+    coordinate: 'S02-02',
+    regionId: 'frostmere',
+    column: 1,
+    row: 1,
+    charted: true,
+  }
+  const relief = vi.spyOn(terrain, 'globeRangeHeight')
+  try {
+    const painted = globeAtlasDetailPixels([cell], 4, 4, {
+      width: 1,
+      height: 1,
+      pixels: new Uint8Array([80, 120, 160, 255]),
+    })
+    expect(painted.pixels.some((value) => value > 0)).toBe(true)
+    expect(relief).not.toHaveBeenCalled()
+    globeAtlasDetailPixels([cell], 4, 4)
+    expect(relief).toHaveBeenCalled()
+  } finally {
+    relief.mockRestore()
+  }
 })

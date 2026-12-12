@@ -1,12 +1,13 @@
 'use client'
 
 import { sceneFrames } from '@/lib/scene-frames'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { unprojectGlobePoint, type GlobeLocation } from '@/world/globe-math'
 import { createSphericalRenderer } from './spherical-renderer'
 import styles from './world.module.css'
 import type { WorldAtlasCell } from '@/world/types'
 import {
+  globeAtlasDetailKey,
   globeAtlasDetailPixels,
   globeAtlasPixels,
   loadGlobeImage,
@@ -88,7 +89,7 @@ export function SphericalView({
   const hasAtlas = Boolean(atlas)
   const [painting, setPainting] = useState<GlobePainting | null>()
   const [prepared, setPrepared] = useState<{
-    atlas: readonly WorldAtlasCell[]
+    key: string
     painting: GlobePainting | null
     detail: GlobeAtlasDetail
   }>()
@@ -106,22 +107,34 @@ export function SphericalView({
       cancelled = true
     }
   }, [failed, src, hasAtlas])
+  // An equivalent server confirmation must not cancel the atlas worker.
+  // Use the same public terrain identity as the pixel cache, including grid size.
+  const detailKey = useMemo(
+    () =>
+      failed && atlas && !bakedAtlas
+        ? globeAtlasDetailKey(atlas, gridColumns, gridRows)
+        : undefined,
+    [failed, atlas, bakedAtlas, gridColumns, gridRows],
+  )
+  const readAtlas = useEffectEvent(() => atlas)
   useEffect(() => {
-    if (!failed || !atlas || bakedAtlas || painting === undefined) return
+    if (!detailKey || painting === undefined) return
+    const cells = readAtlas()
+    if (!cells) return
     return renderGlobeInWorker<GlobeAtlasDetail>(
       {
         kind: 'atlas',
-        cells: atlas,
+        cells,
         columns: gridColumns,
         rows: gridRows,
         painting: painting ?? undefined,
       },
-      (detail) => setPrepared({ atlas, painting, detail }),
-      () => globeAtlasDetailPixels(atlas, gridColumns, gridRows, painting ?? undefined),
+      (detail) => setPrepared({ key: detailKey, painting, detail }),
+      () => globeAtlasDetailPixels(cells, gridColumns, gridRows, painting ?? undefined),
     )
-  }, [atlas, bakedAtlas, failed, gridColumns, gridRows, painting])
+  }, [detailKey, gridColumns, gridRows, painting])
   const preparedAtlas =
-    prepared && prepared.atlas === atlas && prepared.painting === painting
+    prepared && prepared.key === detailKey && prepared.painting === painting
       ? prepared.detail
       : undefined
   const detailReady = bakedAtlas ? Boolean(painting) : Boolean(preparedAtlas)

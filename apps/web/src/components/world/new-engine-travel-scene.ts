@@ -980,6 +980,9 @@ export function createNewEngineTravelScene(
         discoveriesDirty = false
       }
       const terrain = ground.present({
+        direction: frame.sample.moving
+          ? { x: frame.sample.point.x - camera.x, y: frame.sample.point.y - camera.y }
+          : undefined,
         sectors,
         current,
         atlas,

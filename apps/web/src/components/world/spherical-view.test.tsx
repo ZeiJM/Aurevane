@@ -6,6 +6,7 @@ vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useRef: (current: unknown) => ({ current }),
   useEffect: () => undefined,
+  useEffectEvent: (callback: () => unknown) => callback,
   useMemo: (calculate: () => unknown) => calculate(),
   useState: (current: unknown) => [current, vi.fn()],
 }))
